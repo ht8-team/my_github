@@ -47,8 +47,14 @@ class Proxy(socketserver.BaseRequestHandler):
             s.sendall(b"\x05\x00\x00\x01\x7f\x00\x00\x01\x01\xbb")
         with context.wrap_socket(s, server_side=True) as tls:
             request = headers(tls)
-            assert target in (b"github.com", b"api.github.com", b"login.example.test")
-            if target == b"login.example.test":
+            assert target in (b"github.com", b"api.github.com", b"login.example.test", b"fixture.blob.core.windows.net")
+            status=b"200 OK"
+            extra=b""
+            if target==b"fixture.blob.core.windows.net":
+                assert not any(line.lower().startswith(b"authorization:") for line in request)
+                assert request[0].startswith(b"GET /fixture?sig=example ")
+                body=b"test log line"
+            elif target == b"login.example.test":
                 assert request[0].startswith(b"POST /exchange ")
                 assert not any(x.lower().startswith(b"authorization:") for x in request)
                 length = next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
@@ -74,7 +80,13 @@ class Proxy(socketserver.BaseRequestHandler):
                     assert form["device_code"] == ["local-example"]
                     assert form["grant_type"] == ["urn:ietf:params:oauth:grant-type:device_code"]
                     body = b'{"access_token":"test-only"}'
+            elif request[0].startswith(b"GET /repos/example/testing/actions/jobs/"):
+                status=b"302 Found"
+                host=b"fixture.blob.core.windows.net" if b"/jobs/8/logs " in request[0] else b"untrusted.example"
+                extra=b"Location: https://"+host+b"/fixture?sig=example\r\n"
+                body=b""
             elif request[0].startswith(b"PATCH /notifications/threads/17 "):
+                status=b"205 Reset Content"
                 body=b""
             elif request[0].startswith(b"GET /repos/example/testing/pulls/8 "):
                 body=json.dumps({"state":"open","head":{"sha":"a"*40}}).encode()
@@ -90,14 +102,14 @@ class Proxy(socketserver.BaseRequestHandler):
                 assert request[0].startswith(b"GET /user ")
                 body = json.dumps(dict(id=i, login=f"user{i}")).encode()
             if target == b"api.github.com": assert f"Authorization: Bearer test{i}".encode() in request
-            tls.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
+            tls.sendall(b"HTTP/1.1 "+status+b"\r\n"+extra+b"Content-Type: application/json\r\nConnection: close\r\nContent-Length: "
                         + str(len(body)).encode() + b"\r\n\r\n" + body)
             self.server.count += 1
 
 with tempfile.TemporaryDirectory() as tmp:
     crt, key = tmp+"/test.crt", tmp+"/test.key"
     subprocess.run(["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1",
-                    "-subj", "/CN=api.github.com", "-addext", "subjectAltName=DNS:api.github.com,DNS:github.com,DNS:login.example.test",
+                    "-subj", "/CN=api.github.com", "-addext", "subjectAltName=DNS:api.github.com,DNS:github.com,DNS:login.example.test,DNS:fixture.blob.core.windows.net",
                     "-keyout", key, "-out", crt], check=True, stderr=subprocess.DEVNULL)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(crt, key)
@@ -109,5 +121,5 @@ with tempfile.TemporaryDirectory() as tmp:
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.shutdown()
-        assert server.count == 13 + server.exchanges
+        assert server.count == 16 + server.exchanges
         if os.environ.get("MYGH_EXCHANGE_ORIGIN"): assert server.exchanges == (1 if server.account==1 else 0)

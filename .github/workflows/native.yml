@@ -127,6 +127,36 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/MyGitHub-arm64-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify dist/*.apk
+      - name: Compile the non-debuggable ARM64 variant
+        if: matrix.abi == 'arm64-v8a'
+        run: gradle -p android :app:assembleRelease
+      - name: Sign the ARM64 app when the main branch has a signing identity
+        if: matrix.abi == 'arm64-v8a' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          KEY_JKS: ${{ secrets.KEY_JKS }}
+          SIGNING_ALIAS: ${{ vars.ALIAS || secrets.ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEY_JKS" && -z "$ANDROID_STORE_PASSWORD" && -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "::notice::No signing identity configured. This build contains a debug preview only."
+            exit 0
+          fi
+          if [[ -z "$KEY_JKS" || -z "$SIGNING_ALIAS" || -z "$ANDROID_KEY_PASSWORD" || -z "$ANDROID_STORE_PASSWORD" ]]; then
+            echo "::error::Incomplete Android signing configuration."
+            exit 1
+          fi
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/mygithub.XXXXXXXX")"
+          trap 'unlink "$key"' EXIT
+          printf '%s' "$KEY_JKS" | base64 --decode > "$key"
+          unset KEY_JKS
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-key-alias "$SIGNING_ALIAS" \
+            --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --out dist/MyGitHub-arm64.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify --verbose --print-certs dist/MyGitHub-arm64.apk
       - name: Build isolated ARM64 backup UI checks
         if: matrix.abi == 'arm64-v8a'
         run: |

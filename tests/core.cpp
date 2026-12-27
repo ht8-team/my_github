@@ -102,6 +102,11 @@ int main(int argc, char** argv) {
             require(!execute(p,change,argv[3]).value("ok",true),"reject stale merge");
             change["sha"]=std::string(40,'a');
             require(execute(p,change,argv[3]).value("ok",false),"confirmed merge");
+            Json logs={{"op","log"},{"repo","example/testing"},{"number","8"}};
+            require(execute(p,logs,argv[3]).value("text","")=="test log line","anonymous log redirect");
+            logs["number"]="9";
+            auto refused=execute(p,logs,argv[3]);
+            require(!refused.value("ok",true) && refused.dump().find("sig=")==std::string::npos,"reject unknown storage");
             p["id"] = "999";
             require(!execute(p, {{"op","check"}}, argv[3]).at("ok").get<bool>(), "mismatched id");
         };

@@ -23,7 +23,13 @@ adb shell input keyevent 82
 adb install -t android/app/build/outputs/apk/debug/app-debug.apk
 adb install -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 for shape in phone tablet; do
-  if [[ "$shape" == phone ]]; then adb shell wm size 800x1600; else adb shell wm size 1920x1200; fi
+  if [[ "$shape" == phone ]]; then
+    adb shell cmd uimode night no
+    adb shell wm size 800x1600
+  else
+    adb shell cmd uimode night yes
+    adb shell wm size 1920x1200
+  fi
   adb shell wm density 320
   sleep 4
   timeout 90 adb shell am instrument -w -e shape "$shape" team.ht8.mygithub.test/team.ht8.mygithub.DeviceChecks | tee /tmp/result

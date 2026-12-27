@@ -57,7 +57,12 @@ public final class DeviceChecks extends Instrumentation {
             Activity screen=startActivitySync(new Intent(target,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
             check(screen.getResources().getConfiguration().screenWidthDp>=720 == "tablet".equals(shape),"width");
+            int night=screen.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            check((night==android.content.res.Configuration.UI_MODE_NIGHT_YES)=="tablet".equals(shape),"night mode");
             View root=screen.getWindow().getDecorView();
+            check(find(root,"恢复加密 ZIP")!=null,"restore entry");
+            check(Preview.format("# Title\n- **item**","md",0).toString().equals("Title\n• item"),"markdown");
+            check(Preview.format("+++\n-old\n+new","diff",0).toString().equals("+++\n-old\n+new"),"diff");
             View add=find(root,"添加 GitHub 账号");
             check(add!=null && add.isShown(),"add account");
             if("tablet".equals(shape)) check(add.getWidth()<root.getWidth()/2,"two columns");
@@ -91,6 +96,30 @@ public final class DeviceChecks extends Instrumentation {
             vault.save(fake);
             check(vault.load().get(0).getString("token").equals("fixture-only"),"keystore roundtrip");
             check(vault.remove("123") && vault.load().isEmpty(),"delete");
+            runOnMainSync(()->{
+                for(View window:WindowInspector.getGlobalWindowViews()) {
+                    View cancel=window.findViewById(android.R.id.button2);
+                    if(cancel!=null && cancel.isShown())cancel.performClick();
+                }
+                screen.finish();
+            });
+            waitForIdleSync();
+            // Dashboard and local tabs must never make a network request.
+            vault.save(new JSONObject().put("login","fixture-one").put("id","101").put("mode","direct"));
+            vault.save(new JSONObject().put("login","fixture-two").put("id","102").put("mode","socks5"));
+            Activity dashboard=startActivitySync(new Intent(target,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            waitForIdleSync();
+            View work=dashboard.getWindow().getDecorView();
+            check(find(work,"我的工作")!=null && find(work,"Pull requests")!=null,"dashboard");
+            runOnMainSync(()->find(work,"探索").performClick());
+            waitForIdleSync();
+            check(find(work,"搜索 GitHub")!=null,"explore");
+            runOnMainSync(()->find(work,"首页").performClick());
+            waitForIdleSync();
+            check(find(work,"我的仓库")!=null,"home");
+            runOnMainSync(dashboard::finish);
+            waitForIdleSync();
+            check(vault.remove("101") && vault.remove("102") && vault.load().isEmpty(),"clean dashboard fixtures");
             output.putString("checks","PASS-"+shape);
             finish(Activity.RESULT_OK,output);
         } catch(Throwable e) {

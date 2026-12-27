@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
         GradientDrawable shape = new GradientDrawable();
         shape.setCornerRadius(dp(12)); shape.setColor(fill); v.setBackground(shape);
     }
-    private TextView label(String s, int size, int color, boolean strong) {
+    private TextView label(CharSequence s, int size, int color, boolean strong) {
         TextView t = new TextView(this);
         t.setText(s); t.setTextSize(size); t.setTextColor(color);
         if (strong) t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -604,7 +604,7 @@ public final class MainActivity extends Activity {
         if(quickLogin)oauthButton.performClick();
     }
     private void remember() {
-        if(active==null || history.isEmpty())return;
+        if(active==null || history.isEmpty() || !profiles.contains(active))return;
         if(list.getChildCount()>0)try {history.peek().put("scroll",scroll.getScrollY());} catch(JSONException ignored) {}
         lastTabs.put(active,tab);
     }
@@ -764,6 +764,10 @@ public final class MainActivity extends Activity {
                 return;
             }
             String where=active.has("sshRepo")?"SSH · 分支":q.optString("path",q.optString("repo",q.optString("op")));
+            if(!q.has("repo") && !active.has("sshRepo"))where=switch(op) {
+                case "repos"->"我的仓库";case "stars"->"已加星";case "pulls"->"Pull requests";
+                case "issues"->"Issues";case "inbox"->"消息";default->"搜索结果";
+            };
             status.setText(where+"  ·  "+q.optString("ref","")+"  "+r.optLong("ms")+" ms"+(r.optBoolean("verified")?"  ·  Git 校验通过":""));
             if(r.has("text")) {
                 boolean md=op.equals("readme") || q.optString("path").toLowerCase(Locale.ROOT).endsWith(".md");

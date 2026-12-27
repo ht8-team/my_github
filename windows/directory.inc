@@ -1,0 +1,165 @@
+// Native modal controllers. Dialog state belongs to the invoking window.
+struct Directory {
+    bool routes=false,pick=false;
+    int choice=-1;
+    std::vector<Json> library;
+    std::vector<vault::fs::path> failed;
+    std::vector<int> visible;
+    const std::vector<Json>& items() const {return routes?library:accounts;}
+};
+vault::fs::path routeFolder() {return vault::root().parent_path()/L"proxies";}
+
+void fillRoute(HWND h,const Json& p,bool allowDirect) {
+    auto mode=p.value("mode","direct");
+    send(h,PROXY_MODE,CB_SETCURSEL,allowDirect?(mode=="http"?1:mode=="socks5"?2:0):(mode=="socks5"?1:0));
+    set(h,SERVER,wide(p.value("host","")));
+    set(h,USER_INPUT,wide(p.value("user","")));
+    set(h,PASS_INPUT,wide(p.value("password","")));
+    if(p.value("port",0))SetDlgItemInt(h,PORT_INPUT,p.value("port",0),FALSE);
+    else set(h,PORT_INPUT,L"");
+}
+
+INT_PTR CALLBACK routeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG) {
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        e=reinterpret_cast<Editor*>(l);
+        set(h,ROUTE_NAME,wide(e->data.value("name","")));
+        for(auto name:{L"HTTP",L"SOCKS5"})send(h,PROXY_MODE,CB_ADDSTRING,0,(LPARAM)name);
+        fillRoute(h,e->data,false);
+        ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->data.contains("id")?SW_SHOW:SW_HIDE);
+        return TRUE;
+    }
+    if(!e)return FALSE;
+    auto fields=[&](bool ready){
+        for(int id:{ROUTE_NAME,SERVER,PORT_INPUT,PROXY_MODE,USER_INPUT,PASS_INPUT,TEST_BUTTON,IDOK,DELETE_ACCOUNT})
+            enabled(h,id,ready);
+    };
+    if(msg==WM_TIMER && e->task.valid() && e->task.wait_for(0s)==std::future_status::ready) {
+        auto response=e->task.get();
+        KillTimer(h,8);fields(true);
+        if(response.value("ok",false))set(h,INFO,L"已连接 GitHub · "+std::to_wstring(response.value("ms",0)) + L" ms");
+        else set(h,INFO,wide(response.value("error","测试失败")));
+        return TRUE;
+    }
+    if(msg!=WM_COMMAND)return FALSE;
+    int id=LOWORD(w);
+    if(id==IDCANCEL) {
+        if(e->task.valid())jobs.push_back({0,std::move(e->task)});
+        EndDialog(h,IDCANCEL);return TRUE;
+    }
+    if(e->task.valid())return FALSE;
+    try {
+        if(id==DELETE_ACCOUNT) {
+            if(MessageBoxW(h,L"删除此模板？已经使用它的账号会保留自己的副本。",L"代理管理",MB_YESNO|MB_DEFBUTTON2)==IDYES){
+                vault::fs::remove(vault::file(e->data,routeFolder()));
+                EndDialog(h,DELETE_ACCOUNT);
+            }
+            return TRUE;
+        }
+        if(id!=IDOK && id!=TEST_BUTTON)return FALSE;
+        auto port=GetDlgItemInt(h,PORT_INPUT,nullptr,FALSE);
+        if(!port || port>65535 || text(h,SERVER).empty()) {
+            set(h,INFO,L"请检查主机和端口（1–65535）");return TRUE;
+        }
+        Json route={{"name",readField(h,ROUTE_NAME)},{"host",readField(h,SERVER)},{"port",port},
+            {"mode",send(h,PROXY_MODE,CB_GETCURSEL)==0?"http":"socks5"},
+            {"user",readField(h,USER_INPUT)},{"password",readField(h,PASS_INPUT)}};
+        if(id==TEST_BUTTON) {
+            fields(false);set(h,INFO,L"正在通过代理连接 GitHub…");
+            e->task=request(route,{{"op","proxyCheck"}});SetTimer(h,8,100,nullptr);return TRUE;
+        }
+        if(route.value("name","").empty()){set(h,INFO,L"请填写配置名称");return TRUE;}
+        auto stamp=std::chrono::system_clock::now().time_since_epoch().count();
+        route["id"]=e->data.value("id",std::to_string(stamp));
+        vault::save(route,routeFolder());e->data=std::move(route);
+        EndDialog(h,IDOK);
+    } catch(...) {set(h,INFO,L"无法保存或移除代理配置");}
+    return TRUE;
+}
+
+void filterDirectory(HWND h,Directory& d) {
+    auto search=text(h,QUERY);
+    auto group=send(h,FILTER_GROUP,CB_GETCURSEL)>0?readField(h,FILTER_GROUP):"";
+    send(h,ITEMS,LB_RESETCONTENT);d.visible.clear();
+    for(int i=0;i<static_cast<int>(d.items().size());++i) {
+        const auto& p=d.items()[i];
+        if(!group.empty() && p.value("group","")!=group)continue;
+        std::string name;
+        if(d.routes)name=p.value("name","")+"   ·   "+p.value("host","")+":"+std::to_string(p.value("port",0));
+        else {
+            name=display(p);
+            if(i==selected)name+="  [当前]";
+            for(auto attr:{"group","note"})if(!p.value(attr,"").empty())name+="   ·   "+p.value(attr,"");
+        }
+        auto label=wide(name+"   ·   "+p.value("mode","direct"));
+        if(!search.empty() && FindStringOrdinal(FIND_FROMSTART,label.c_str(),-1,search.c_str(),-1,TRUE)<0)continue;
+        d.visible.push_back(i);
+        send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)label.c_str());
+    }
+    if(!d.visible.empty())send(h,ITEMS,LB_SETCURSEL,0);
+    enabled(h,IDOK,!d.visible.empty());enabled(h,EDIT_ACCOUNT,!d.visible.empty());
+    auto info=std::to_wstring(d.visible.size())+(d.routes?L" 个代理配置":L" 个账号");
+    if(!d.failed.empty())info+=L" · 部分配置不可用";
+    set(h,INFO,info);
+}
+
+INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto d=reinterpret_cast<Directory*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG) {
+        d=reinterpret_cast<Directory*>(l);
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        ShowWindow(GetDlgItem(h,NEW_ROUTE),d->routes?SW_SHOW:SW_HIDE);
+        ShowWindow(GetDlgItem(h,FILTER_GROUP),d->routes?SW_HIDE:SW_SHOW);
+        if(d->routes) {
+            SetWindowTextW(h,d->pick?L"选择代理 · 复制到当前档案":L"代理管理");
+            set(h,IDOK,d->pick?L"使用":L"编辑");
+            ShowWindow(GetDlgItem(h,EDIT_ACCOUNT),d->pick?SW_SHOW:SW_HIDE);
+            send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索配置名称、主机或类型");
+        } else {
+            send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索账号、分组或备注");
+            send(h,FILTER_GROUP,CB_ADDSTRING,0,(LPARAM)L"全部分组");
+            for(const auto& p:accounts) {
+                auto group=wide(p.value("group",""));
+                if(!group.empty() && send(h,FILTER_GROUP,CB_FINDSTRINGEXACT,-1,(LPARAM)group.c_str())==CB_ERR)
+                    send(h,FILTER_GROUP,CB_ADDSTRING,0,(LPARAM)group.c_str());
+            }
+            send(h,FILTER_GROUP,CB_SETCURSEL,0);
+        }
+        filterDirectory(h,*d);return TRUE;
+    }
+    if(!d || msg!=WM_COMMAND)return FALSE;
+    int id=LOWORD(w);
+    if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if((id==QUERY && HIWORD(w)==EN_CHANGE) || (id==FILTER_GROUP && HIWORD(w)==CBN_SELCHANGE)) {
+        filterDirectory(h,*d);return TRUE;
+    }
+    if(id==ITEMS && HIWORD(w)==LBN_DBLCLK)id=IDOK;
+    if(id!=NEW_ROUTE && id!=EDIT_ACCOUNT && id!=IDOK)return FALSE;
+    auto index=send(h,ITEMS,LB_GETCURSEL);
+    if(id!=NEW_ROUTE && (index<0 || static_cast<size_t>(index)>=d->visible.size()))return TRUE;
+    d->choice=id==NEW_ROUTE?-1:d->visible.at(static_cast<size_t>(index));
+    if(!d->routes || (d->pick && id==IDOK)){EndDialog(h,id);return TRUE;}
+    Editor e;e.data=d->choice<0?Json::object():d->library.at(d->choice);
+    auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(ROUTE_DIALOG),h,routeProc,(LPARAM)&e);
+    if(result==IDOK || result==DELETE_ACCOUNT) {
+        if(result==DELETE_ACCOUNT)d->library.erase(d->library.begin()+d->choice);
+        else if(d->choice<0)d->library.push_back(e.data);
+        else d->library[d->choice]=e.data;
+        if(result==IDOK && d->pick && id==NEW_ROUTE) {
+            d->choice=static_cast<int>(d->library.size())-1;
+            EndDialog(h,IDOK);return TRUE;
+        }
+        filterDirectory(h,*d);
+    }
+    return TRUE;
+}
+
+void openRoutes(HWND h,bool pick) {
+    try {
+        Directory d;d.routes=true;d.pick=pick;
+        d.library=vault::load(routeFolder(),d.failed);
+        if(DialogBoxParamW(app,MAKEINTRESOURCEW(DIRECTORY_DIALOG),h,directoryProc,(LPARAM)&d)==IDOK && pick)
+            fillRoute(h,d.library.at(d.choice),true);
+    } catch(...) {MessageBoxW(h,L"无法读取代理配置",L"MyGitHub",MB_ICONWARNING);}
+}

@@ -71,6 +71,26 @@ public final class DeviceChecks extends Instrumentation {
         waitForIdleSync();
         check(clicked[0] && find(root,name)!=null,"account picker");
     }
+    private Activity recreate(Activity current) throws Exception {
+        java.util.concurrent.BlockingQueue<Activity> resumed=new java.util.concurrent.LinkedBlockingQueue<>();
+        Application.ActivityLifecycleCallbacks callbacks=new Application.ActivityLifecycleCallbacks() {
+            public void onActivityCreated(Activity a,Bundle state){}
+            public void onActivityStarted(Activity a){}
+            public void onActivityResumed(Activity a){if(a instanceof MainActivity && a!=current)resumed.add(a);}
+            public void onActivityPaused(Activity a){}
+            public void onActivityStopped(Activity a){}
+            public void onActivitySaveInstanceState(Activity a,Bundle state){}
+            public void onActivityDestroyed(Activity a){}
+        };
+        current.getApplication().registerActivityLifecycleCallbacks(callbacks);
+        try {
+            runOnMainSync(current::recreate);
+            Activity next=resumed.poll(15,java.util.concurrent.TimeUnit.SECONDS);
+            check(next!=null,"activity recreation");
+            waitForIdleSync();
+            return next;
+        } finally {current.getApplication().unregisterActivityLifecycleCallbacks(callbacks);}
+    }
     @Override public void onStart() {
         Bundle output=new Bundle();
         try {
@@ -164,10 +184,13 @@ public final class DeviceChecks extends Instrumentation {
             check(find(work,"我的工作")!=null && find(work,"搜索 GitHub")==null,"independent workspace");
             switchProfile(work,first);
             check(find(work,"搜索 GitHub")!=null,"restore active tab");
-            runOnMainSync(()->find(work,"首页").performClick());
+            Activity rebuilt=recreate(dashboard);
+            View restored=rebuilt.getWindow().getDecorView();
+            check(find(restored,"搜索 GitHub")!=null && find(restored,first)!=null,"restore tab after recreation");
+            runOnMainSync(()->find(restored,"首页").performClick());
             waitForIdleSync();
-            check(find(work,"我的仓库")!=null,"home");
-            runOnMainSync(dashboard::finish);
+            check(find(restored,"我的仓库")!=null,"home");
+            runOnMainSync(rebuilt::finish);
             waitForIdleSync();
             check(vault.remove("101") && vault.remove("102") && vault.load().isEmpty(),"clean dashboard fixtures");
             output.putString("checks","PASS-"+shape);

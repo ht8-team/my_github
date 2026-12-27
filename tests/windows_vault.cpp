@@ -15,6 +15,11 @@ int main() {
     std::ofstream(file(bob,dir),std::ios::binary|std::ios::trunc)<<"damaged";
     auto records=load(dir);
     if(records.size()!=1 || records.front()!=alice || unavailable.size()!=1)return 2;
+    Json templateData={{"id","20"},{"mode","http"},{"name","demo"},{"host","localhost"},{"port",8080}};
+    save(templateData,dir/"routes");
+    std::vector<fs::path> failures;
+    auto library=load(dir/"routes",failures);
+    if(library.size()!=1 || library[0]!=templateData || unavailable.size()!=1)return 5;
     save(bob,dir);
     if(load(dir).size()!=2 || !unavailable.empty())return 3;
     for(const auto& entry:fs::directory_iterator(dir)) {

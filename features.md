@@ -10,11 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.3 可靠性 · in progress
+### v0.3 账号管理与可靠性 · implemented
 
 - 两端按记录加载本地账号。异常记录跳过并提示，同 ID 重新验证并保存时保留原密文。PR 文件列表加载前后复核提交，换版本时需要重新查看。加载列表不代表逐行审查完成。
 - Android Workspace 按账号保留各栏目位置、编辑草稿和阅读上下文，生命周期限定在当前进程的界面重建。登录和文件选择中断时仍可能需要重试。
-- Android 已增加分组筛选、备注搜索和独立代理库。代理测试请求 GitHub 公共接口，不附加账号令牌。应用配置时复制代理字段，后续修改模板不影响现有账号。Windows 正在接入。
+- 两端均已增加分组筛选、备注搜索和独立代理库。代理测试请求 GitHub 公共接口，不附加账号令牌。应用配置时复制代理字段，后续修改模板不影响现有账号。Windows 使用 directory.inc 的原生弹窗和单独的 DPAPI 目录，Android 使用 AccountPicker、ProxyLibrary 和独立的加密存储。独立模板不随账号备份导出。
 
 ### 账号、代理和连通性 · implemented
 
@@ -40,7 +40,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### 移动端导航 · implemented
 
-- Android 原生四栏导航、账号独立历史、浅色与深色外观、平板双栏、离线 Markdown 基础排版与代码、差异着色。导航记录只在当前 Activity 存活期间有效。
+- Android 原生四栏导航、账号独立历史、浅色与深色外观、平板双栏、离线 Markdown 基础排版与代码、差异着色。切换账号及 Activity 配置重建保留导航与草稿。进程退出后清空。
 
 ## 后续功能
 
@@ -57,6 +57,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。预览产物与正式发布分开管理。
 
 ## 更新记录
+
+- 2026-12-27 接入 Win32 账号和代理管理、分账号内存草稿。增加 Windows 窗口操作与 Android Activity 重建验证。
 
 - 2026-12-27 增加 Android 账号选择器与代理库、匿名代理测试和本地分类检索验证。
 

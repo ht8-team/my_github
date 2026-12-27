@@ -1,0 +1,60 @@
+param([Parameter(Mandatory)][System.Diagnostics.Process]$App)
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MyGitHubWindow {
+    private delegate bool Visit(IntPtr window, IntPtr parameter);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr process);
+    [DllImport("user32.dll")] private static extern bool EnumThreadWindows(uint thread, Visit visit, IntPtr parameter);
+    public static IntPtr FindDialog(IntPtr root,int id) {
+        IntPtr match=IntPtr.Zero;
+        EnumThreadWindows(GetWindowThreadProcessId(root,IntPtr.Zero),(window,unused)=>{
+            if(IsWindowVisible(window) && IsWindowEnabled(window) && IsWindowVisible(GetDlgItem(window,id))) {
+                match=window;
+                return false;
+            }
+            return true;
+        },IntPtr.Zero);
+        return match;
+    }
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint msg, IntPtr wParam, IntPtr lParam);
+}
+'@
+$main = $App.MainWindowHandle
+function Invoke-MyGitHubButton([IntPtr]$Window, [int]$Id) {
+    $button = [MyGitHubWindow]::GetDlgItem($Window, $Id)
+    if (!$button -or ![MyGitHubWindow]::IsWindowVisible($button) -or ![MyGitHubWindow]::IsWindowEnabled($button)) {
+        throw "Missing or disabled button $Id"
+    }
+    if (![MyGitHubWindow]::PostMessageW($button, 0x00f5, [IntPtr]::Zero, [IntPtr]::Zero)) {
+        throw "Button click failed for $Id"
+    }
+}
+function Wait-MyGitHubDialog([int]$Control) {
+    for ($i = 0; $i -lt 100; $i++) {
+        $window = [MyGitHubWindow]::FindDialog($main,$Control)
+        if ($window -and [MyGitHubWindow]::IsWindowEnabled($window) -and [MyGitHubWindow]::IsWindowVisible($window)) {
+            $item = [MyGitHubWindow]::GetDlgItem($window,$Control)
+            if ($item -and [MyGitHubWindow]::IsWindowVisible($item)) { return $window }
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    throw "Timed out waiting for dialog control $Control"
+}
+Invoke-MyGitHubButton $main 1500
+$accounts = Wait-MyGitHubDialog 1505
+Invoke-MyGitHubButton $accounts 2
+$null = Wait-MyGitHubDialog 1500
+Invoke-MyGitHubButton $main 1501
+$library = Wait-MyGitHubDialog 1507
+Invoke-MyGitHubButton $library 1507
+$editor = Wait-MyGitHubDialog 1506
+Invoke-MyGitHubButton $editor 2
+$library = Wait-MyGitHubDialog 1507
+Invoke-MyGitHubButton $library 2
+$null = Wait-MyGitHubDialog 1500
+Write-Output 'Account directory, proxy library and route editor opened and closed successfully.'

@@ -24,6 +24,7 @@ COLORREF canvas,surface,ink,accent,highlight,muted;
 struct Workspace {
     int tab=NAV;
     std::map<int,std::vector<Json>> screens;
+    std::map<std::string,std::pair<std::wstring,std::wstring>> drafts;
 };
 std::map<std::string,Workspace> workspaces;
 int nav = NAV;
@@ -287,10 +288,12 @@ struct Editor {
     bool save=false,quick=false;
     int index=-1;
 };
+#include "directory.inc"
+
 void enableFields(HWND h, bool ready) {
     bool proxy = send(h,PROXY_MODE,CB_GETCURSEL)>0;
     for (int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT}) enabled(h,id,ready&&proxy);
-    for (int id:{IDOK,TEST_BUTTON,OAUTH_LOGIN,DEVICE_LOGIN,WEB_SCOPE,NOTICE_SCOPE,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_MODE,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE}) enabled(h,id,ready);
+    for (int id:{IDOK,PROFILE_NOTE,PROFILE_GROUP,ROUTE_PICK,TEST_BUTTON,OAUTH_LOGIN,DEVICE_LOGIN,WEB_SCOPE,NOTICE_SCOPE,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_MODE,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE}) enabled(h,id,ready);
     enabled(h,NOTICE_SCOPE,ready && IsDlgButtonChecked(h,WEB_SCOPE)!=BST_CHECKED);
 }
 INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
@@ -307,13 +310,10 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,SSH_PHRASE,wide(p.value("sshPass","")));
         set(h,TOKEN_INPUT,wide(p.value("token","")));
         updateMode(h,p);
-        set(h,SERVER,wide(p.value("host","")));
-        set(h,USER_INPUT,wide(p.value("user","")));
-        set(h,PASS_INPUT,wide(p.value("password","")));
-        if (p.value("port",0)) SetDlgItemInt(h,PORT_INPUT,p.value("port",0),FALSE);
+        set(h,PROFILE_NOTE,wide(p.value("note","")));
+        set(h,PROFILE_GROUP,wide(p.value("group","")));
         for(auto name:{L"直接连接",L"HTTP",L"SOCKS5"}) send(h,PROXY_MODE,CB_ADDSTRING,0,(LPARAM)name);
-        const auto mode=p.value("mode","direct");
-        send(h,PROXY_MODE,CB_SETCURSEL,mode=="http"?1:mode=="socks5"?2:0);
+        fillRoute(h,p,true);
         ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->index<0?SW_HIDE:SW_SHOW);
         enableFields(h,true);
         if(e->quick) PostMessageW(h,WM_COMMAND,OAUTH_LOGIN,0);
@@ -323,6 +323,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(!e) return FALSE;
     if (msg==WM_COMMAND) {
         switch(LOWORD(w)) {
+        case ROUTE_PICK: openRoutes(h,true);enableFields(h,true);return TRUE;
         case WEB_SCOPE: {
             bool full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
             if(full)CheckDlgButton(h,NOTICE_SCOPE,BST_UNCHECKED);
@@ -361,6 +362,17 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             p["user"]=m?readField(h,USER_INPUT):"";
             p["password"]=m?readField(h,PASS_INPUT):"";
             p["port"]=m?GetDlgItemInt(h,PORT_INPUT,nullptr,FALSE):0;
+            p["group"]=readField(h,PROFILE_GROUP);
+            p["note"]=readField(h,PROFILE_NOTE);
+            if(e->save && e->index>=0) {
+                auto updated=accounts.at(e->index);
+                updated["group"]=p.at("group");updated["note"]=p.at("note");
+                if(p==updated) {
+                    try {vault::save(updated);EndDialog(h,IDOK);}
+                    catch(...) {set(h,INFO,L"无法保存分组与备注");}
+                    return TRUE;
+                }
+            }
             if(LOWORD(w)==OAUTH_LOGIN || LOWORD(w)==DEVICE_LOGIN) {
                 DeviceFlow flow;
                 flow.automatic=LOWORD(w)==OAUTH_LOGIN;
@@ -512,12 +524,24 @@ void selectAccount(HWND h,int i) {
     }
     home(h,NAV,{{"op","repos"}});
 }
+auto& draftsForCurrentAccount() {
+    return workspaces[accounts.at(selected).at("id").get<std::string>()].drafts;
+}
+std::string draftKey(const Json& q) {
+    return q.value("repo","")+"#"+q.value("number","")+"/"+q.value("action","compose")+"/"+q.value("sha","");
+}
 INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
         SetWindowLongPtrW(h,DWLP_USER,l);
         e=reinterpret_cast<Editor*>(l);
         set(h,INFO,wide("@"+accounts[selected].value("login","")+"   →   "+e->data.value("target",e->data.value("repo",""))));
+        auto& drafts=draftsForCurrentAccount();
+        auto saved=drafts.find(draftKey(e->data));
+        if(saved!=drafts.end()){
+            set(h,SUBJECT_INPUT,saved->second.first);
+            set(h,BODY_INPUT,saved->second.second);
+        }
         if(e->data.value("op","")=="mutate") {
             auto caption=wide(e->data.value("label",""));
             auto hint=wide(e->data.value("input",""));
@@ -539,7 +563,14 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(!e)return FALSE;
     if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL) {
-        if(!e->task.valid()) EndDialog(h,IDCANCEL);
+        if(!e->task.valid()) {
+            auto title=text(h,SUBJECT_INPUT),body=text(h,BODY_INPUT);
+            auto& drafts=draftsForCurrentAccount();
+            auto key=draftKey(e->data);
+            if(title.empty() && body.empty()) drafts.erase(key);
+            else drafts[key]={std::move(title),std::move(body)};
+            EndDialog(h,IDCANCEL);
+        }
         return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(w)==IDOK && !e->task.valid()) {
@@ -556,7 +587,10 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg==WM_TIMER && e->task.valid() && e->task.wait_for(0s)==std::future_status::ready) {
         auto r=e->task.get();KillTimer(h,3);
-        if(r.value("ok",false)) {detail(GetParent(h),r.value("url",""));EndDialog(h,IDOK);}
+        if(r.value("ok",false)) {
+            draftsForCurrentAccount().erase(draftKey(e->data));
+            detail(GetParent(h),r.value("url",""));EndDialog(h,IDOK);
+        }
         else {
             for(int id:{IDOK,IDCANCEL,SUBJECT_INPUT,BODY_INPUT})enabled(h,id,true);
             MessageBoxW(h,wide(r.value("error","")+"。若网络中断，请先确认是否已发布。").c_str(),L"MyGitHub",MB_ICONWARNING);
@@ -621,6 +655,19 @@ void arrange(HWND h) {
     int x=anchor.left, margin=x/10, y=anchor.bottom+margin, b=anchor.right-x;
     int usable=r.right-x-margin, height=r.bottom-y-3*margin;
     auto place=[&](int id,int left,int top,int width,int ht){MoveWindow(GetDlgItem(h,id),left,top,width,ht,TRUE);};
+    // Keep account and proxy actions reachable in a short window.
+    int railLeft=margin,railWidth=x-2*margin;
+    RECT addButton{};GetWindowRect(GetDlgItem(h,NEW_ACCOUNT),&addButton);
+    MapWindowPoints(HWND_DESKTOP,h,(POINT*)&addButton,2);
+    int railTop=addButton.bottom+margin/2;
+    int railHeight=std::max(1,(static_cast<int>(r.bottom)-railTop-margin)/11);
+    int row=0;
+    auto side=[&](int id){
+        place(id,railLeft,railTop+row*railHeight,railWidth,railHeight-2);++row;
+    };
+    side(QUICK_LOGIN);
+    for(int i=NAV;i<NAV+5;++i)side(i);
+    for(int id:{ACCOUNT_CENTER,ROUTE_CENTER,AUTHORIZE,EXPORT_ZIP,IMPORT_ZIP})side(id);
     place(HEADING,x,margin,usable,anchor.top-margin);
     const int buttons[]={OPEN_ROW,RELOAD,SEARCH};
     for (int i=0;i<3;++i)place(buttons[i],x+usable-b-i*(b+5),anchor.top,b,anchor.bottom-anchor.top);
@@ -739,21 +786,30 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(id==AUTHORIZE && selected>=0){DialogBoxW(app,MAKEINTRESOURCEW(AUTHORIZE_DIALOG),h,authorizeProc);return TRUE;}
+        if(id==ROUTE_CENTER){openRoutes(h,false);return TRUE;}
+        int editIndex=selected;
+        if(id==ACCOUNT_CENTER) {
+            Directory d;
+            auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(DIRECTORY_DIALOG),h,directoryProc,(LPARAM)&d);
+            if(result==IDOK && d.choice>=0){remember(h);selectAccount(h,d.choice);return TRUE;}
+            if(result!=EDIT_ACCOUNT || d.choice<0)return TRUE;
+            id=EDIT_ACCOUNT;editIndex=d.choice;
+        }
         if(id==NEW_ACCOUNT || id==EDIT_ACCOUNT || id==QUICK_LOGIN){
             remember(h);
             Editor e;
             e.quick=id==QUICK_LOGIN;
-            e.index=id==EDIT_ACCOUNT?selected:-1;
+            e.index=id==EDIT_ACCOUNT?editIndex:-1;
             e.data=e.index<0?Json::object():accounts.at(e.index);
             auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&e);
             if(result==IDOK){
                 if(e.index<0){e.index=static_cast<int>(accounts.size());accounts.push_back(e.data);}
                 else accounts[e.index]=e.data;
-                selectAccount(h,e.index);
+                selectAccount(h,id==EDIT_ACCOUNT && selected>=0?selected:e.index);
             } else if(result==DELETE_ACCOUNT) {
                 workspaces.erase(accounts.at(e.index).at("id").get<std::string>());
                 accounts.erase(accounts.begin()+e.index);
-                selectAccount(h,accounts.empty()?-1:0);
+                selectAccount(h,accounts.empty()?-1:selected==e.index?0:selected>e.index?selected-1:selected);
             }
         } else if(id==ACCOUNTS && HIWORD(w)==CBN_SELCHANGE) {
             remember(h);

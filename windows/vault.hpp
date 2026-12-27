@@ -53,9 +53,9 @@ inline void save(const Json& p,const fs::path& dir=root()) {
     std::erase(unavailable,dest);
 }
 
-inline std::vector<Json> load(const fs::path& dir=root()) {
+inline std::vector<Json> load(const fs::path& dir=root(),std::vector<fs::path>& failed=unavailable) {
     std::vector<Json> result;
-    unavailable.clear();
+    failed.clear();
     if (!fs::exists(dir)) return result;
     for (const auto& e : fs::directory_iterator(dir)) {
         if (e.path().extension() != L".dpapi") continue;
@@ -71,12 +71,12 @@ inline std::vector<Json> load(const fs::path& dir=root()) {
         SecureZeroMemory(out.pbData, out.cbData);
         LocalFree(out.pbData);
         if (p.is_discarded() || file(p,dir) != e.path()) throw std::runtime_error("Account record invalid");
-        for(auto key:{"login","mode","host","token","group","note","user","password","sshRepo","sshPass","sshCert","sshKey","client"})
+        for(auto key:{"name","login","mode","host","token","group","note","user","password","sshRepo","sshPass","sshCert","sshKey","client"})
             if(p.contains(key) && !p.at(key).is_string())throw std::runtime_error("Invalid profile field");
         if(p.contains("port") && !p.at("port").is_number_integer())throw std::runtime_error("Invalid port");
         result.push_back(std::move(p));
         } catch(const std::exception&) {
-            unavailable.push_back(e.path());
+            failed.push_back(e.path());
         }
     }
     return result;

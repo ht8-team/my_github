@@ -61,7 +61,7 @@ struct Identity {
 struct Session {
     ssh_session s=ssh_new();
     ~Session(){ if (s) { ssh_disconnect(s); ssh_free(s); } }
-    void connect(curl_socket_t socket) {
+    void connect(curl_socket_t socket,const std::string& expected) {
         const bool config=false;
         const long timeout=12;
         const unsigned int port=443;
@@ -77,8 +77,7 @@ struct Session {
         ssh_key raw=nullptr;
         require(ssh_get_server_publickey(s,&raw)==SSH_OK,"未收到主机公钥");
         Key host(raw,ssh_key_free);
-        // GitHub's published Ed25519 host key. Never accept a replacement silently.
-        require(fingerprint(host.get())=="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU",
+        require(fingerprint(host.get())==expected,
                 "GitHub SSH 主机指纹不符，已停止连接");
     }
 };
@@ -122,7 +121,9 @@ Json refs(ssh_channel ch) {
 
 std::string sshProfileId(const Json& profile) { return Identity(profile).id; }
 
-Json sshBranches(const Json& p) {
+// The native test fixture provides its own ephemeral host key. No JSON field
+// or platform setting can override GitHub's key in the application.
+Json readPinnedBranches(const Json& p,const std::string& expected) {
     auto start=Clock::now();
     Identity identity(p);
     std::unique_ptr<CURL,decltype(&curl_easy_cleanup)> tunnel(curl_easy_init(),curl_easy_cleanup);
@@ -138,7 +139,7 @@ Json sshBranches(const Json& p) {
     require(curl_easy_perform(c)==CURLE_OK && curl_easy_getinfo(c,CURLINFO_ACTIVESOCKET,&fd)==CURLE_OK,
             "无法连接 ssh.github.com:443，请检查代理");
     Session session;
-    session.connect(fd);
+    session.connect(fd,expected);
     require(ssh_userauth_publickey(session.s,nullptr,identity.key.get())==SSH_AUTH_SUCCESS,
             "GitHub 未接受此 SSH 身份，请检查密钥或证书有效期");
     std::unique_ptr<ssh_channel_struct,decltype(&ssh_channel_free)> channel(ssh_channel_new(session.s),ssh_channel_free);
@@ -148,5 +149,8 @@ Json sshBranches(const Json& p) {
     auto rows=refs(channel.get());
     auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count();
     return {{"ok",true},{"login","SSH · "+identity.repo},{"id",identity.id},{"ms",ms},{"rows",std::move(rows)}};
+}
+Json sshBranches(const Json& p) {
+    return readPinnedBranches(p,"SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU");
 }
 }

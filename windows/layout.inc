@@ -27,6 +27,10 @@ void arrange(HWND h) {
     bool changes=localMode && !localLog;
     bool stash=changes && localView.stash;
     bool hasStash=changes && !localView.stashes.empty();
+    bool undo=changes && localView.undo.is_object();
+    int composeBottom=bottom-(undo?u(47):0);
+    if(!undo)hide(LOG_UNDO);
+    hide(LOG_ACTIONS);
     for(int id:{STASH_VIEW,STASH_RESTORE,STASH_DROP,STASH_PREV,STASH_NEXT})hide(id);
 
     for(int id:{BRAND,EDIT_ACCOUNT,EXPORT_ZIP,AUTHORIZE})hide(id);
@@ -48,7 +52,8 @@ void arrange(HWND h) {
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
     if(localMode) {
         split=std::clamp(u(localView.side),u(206),std::max(u(206),width-u(518)));
-        if(hasStash)place(STASH_VIEW,0,bottom-u(199),split,u(36));
+        if(hasStash)place(STASH_VIEW,0,composeBottom-u(199),split,u(36));
+        if(undo)place(LOG_UNDO,split-u(65),bottom-u(36),u(55),u(25));
         int x=u(33);
         for(int id=MENU_FILE;id<=MENU_HELP;++id) {
             place(id,x,0,u(50),u(28));x+=u(50);
@@ -108,8 +113,9 @@ void arrange(HWND h) {
             hide(PICK_ALL);
             place(LOG_COMPARE,u(6),top+u(5),split-u(12),u(26));
             sideTop=top+u(37);
-            place(HEADING,split+u(12),bar+u(5),width-split-u(138),u(22));
-            place(LOG_COPY,width-u(115),bar+u(8),u(104),u(25));
+            place(HEADING,split+u(12),bar+u(5),width-split-u(217),u(22));
+            place(LOG_COPY,width-u(199),bar+u(5),u(90),u(25));
+            place(LOG_ACTIONS,width-u(103),bar+u(5),u(92),u(25));
             patchTop=bar+u(64);
             localView.filesWidth=std::min(u(250),(width-split)*38/100);
             place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
@@ -142,9 +148,9 @@ void arrange(HWND h) {
     if(!localMode || !localLog)for(int id:{LOG_COMPARE,LOG_COPY})hide(id);
     if(!stash && (!localMode || !localLog))hide(LOG_FILES);
     if(changes) {
-        place(LOCAL_SUMMARY,u(40),bottom-u(153),split-u(50),u(25));
-        place(LOCAL_BODY,u(10),bottom-u(120),split-u(20),u(77));
-        place(LOCAL_COMMIT,u(10),bottom-u(35),split-u(20),u(25));
+        place(LOCAL_SUMMARY,u(40),composeBottom-u(153),split-u(50),u(25));
+        place(LOCAL_BODY,u(10),composeBottom-u(120),split-u(20),u(77));
+        place(LOCAL_COMMIT,u(10),composeBottom-u(35),split-u(20),u(25));
     } else for(int id:{LOCAL_STAGE,LOCAL_SUMMARY,LOCAL_BODY,LOCAL_COMMIT})hide(id);
     divider={};
     if(!localMode || (rows.empty() && !stash))hide(PATCH_VIEW);
@@ -152,7 +158,7 @@ void arrange(HWND h) {
     else {
         if(!reading) {
             divider={split,localMode?bar:top,split+u(localMode?2:6),bottom};
-            place(ITEMS,0,sideTop,split,bottom-sideTop-(changes?u(hasStash?199:163):0));
+            place(ITEMS,0,sideTop,split,composeBottom-sideTop-(changes?u(hasStash?199:163):0));
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);

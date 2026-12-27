@@ -686,7 +686,7 @@ void syncToolbar(HWND h) {
 struct LocalView {
     HWND lastEdit=nullptr;
     int side=250,filesWidth=250,selection=0;
-    Json files=Json::array(),stashes=Json::array();
+    Json files=Json::array(),stashes=Json::array(),undo;
     bool stash=false;
     std::string compare;
     std::wstring meta,syncTitle;
@@ -846,6 +846,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             arrange(h);return TRUE;
         }
         return FALSE;
+    case WM_CONTEXTMENU:
+        if(localMode && localLog && HWND(w)==GetDlgItem(h,ITEMS)){showCommitMenu(h,l,false);return TRUE;}
+        return FALSE;
     case WM_CAPTURECHANGED:dragging=false;return FALSE;
     case WM_LBUTTONUP:
         if(dragging){dragging=false;ReleaseCapture();return TRUE;}
@@ -909,6 +912,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
+        if(localMode && id>=LOG_UNDO && id<=LOG_WEB) {
+            if(id==LOG_ACTIONS)showCommitMenu(h,0,true);
+            else desktop.historyAction(h,id);
+            return TRUE;
+        }
         if(localMode && (id==BRANCH_RENAME || id==BRANCH_DELETE)) {
             if(desktop.task.valid()){if(desktop.operation=="diff")desktop.deferred=id;}
             else if(id==BRANCH_RENAME)createBranch(h,true);

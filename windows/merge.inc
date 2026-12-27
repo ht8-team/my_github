@@ -128,17 +128,25 @@ INT_PTR CALLBACK mergeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     (*q)["confirmed"]=true;(*q)["op"]="merge";EndDialog(h,IDOK);return TRUE;
 }
-bool confirmMerge(HWND h,Json& request,Json& plan) {
-    request["mode"]=plan.at("mode");request["targetHead"]=plan.at("targetHead");
-    request["commits"]=plan.at("commits");request["answers"]=Json::object();
+bool resolveFiles(HWND h,Json& request,Json& plan) {
+    request["answers"]=Json::object();
     auto& conflicts=plan.at("conflicts");
     size_t position=0;
     for(auto& item:conflicts) {
+        auto action=request.value("action","");
+        auto current=action=="pick"?request.value("target",""):request.at("version").value("branch","");
+        auto incoming=action.empty()?request.value("target",""):request.value("sha","").substr(0,8);
         item["caption"]="冲突 "+std::to_string(++position)+" / "+std::to_string(conflicts.size())+
-            "    ·    当前 "+request.at("version").value("branch","")+"    ·    来源 "+request.value("target","");
+            "    ·    当前 "+current+(action=="revert"?"    ·    还原至提交前 ":"    ·    来源 ")+incoming;
         if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&item)!=IDOK)return false;
         request["answers"][item.at("path").get<std::string>()]=std::move(item.at("answer"));
     }
+    return true;
+}
+bool confirmMerge(HWND h,Json& request,Json& plan) {
+    request["mode"]=plan.at("mode");request["targetHead"]=plan.at("targetHead");
+    request["commits"]=plan.at("commits");
+    if(!resolveFiles(h,request,plan))return false;
     int dialog=plan.at("mode")=="fastForward"?MERGE_FAST_DIALOG:MERGE_DIALOG;
     return DialogBoxParamW(app,MAKEINTRESOURCEW(dialog),h,mergeProc,(LPARAM)&request)==IDOK;
 }

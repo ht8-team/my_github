@@ -4,6 +4,32 @@
 #include <iostream>
 #include <cstdlib>
 bool snapshot(HWND window,const wchar_t* name);
+struct HistoryDriver {
+    int command,step=0;
+    ULONGLONG deadline=GetTickCount64()+10000;
+    bool cancel=false;
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto state=reinterpret_cast<HistoryDriver*>(GetPropW(owner,L"HistoryDriver"));
+        if(!state)return;
+        if(GetTickCount64()>state->deadline)std::exit(95);
+        auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
+        if(GetDlgItem(dlg,PICK_BRANCH) && state->step==0) {
+            if(send(dlg,PICK_BRANCH,CB_GETCOUNT)!=1 || IsDlgButtonChecked(dlg,PICK_SWITCH)!=BST_CHECKED ||
+               !snapshot(dlg,L"pick-target"))std::exit(96);
+            ++state->step;send(dlg,IDOK,BM_CLICK);
+        } else if(GetDlgItem(dlg,BODY_INPUT) && GetDlgItem(dlg,MERGE_NOTE)) {
+            bool pick=state->command==LOG_PICK;
+            if(state->step!=(pick?1:0) || !IsWindowEnabled(GetDlgItem(dlg,IDOK)) ||
+               text(dlg,BODY_INPUT).find(pick?L"保留置顶仓库":L"This reverts commit")==std::wstring::npos ||
+               !snapshot(dlg,pick?L"cherry-pick":L"revert"))std::exit(97);
+            ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
+        } else if(state->command==LOG_UNDO && GetDlgItem(dlg,ROUTE_TITLE)) {
+            if(!snapshot(dlg,L"undo"))std::exit(98);
+            ++state->step;send(dlg,IDOK,BM_CLICK);
+        }
+    }
+};
 
 // Drive the modal production dialogs while DialogBox runs its own message loop.
 // Bound the wait even if Windows fails to focus one of the expected controls.
@@ -280,6 +306,33 @@ int captureWindows(bool night) {
     desktop.start(h,{{"op","deleteBranch"},{"target","incoming"},{"targetHead",desktop.branchTips.at("incoming")},
         {"version",desktop.version},{"confirmed",true}});
     if(!settle() || desktop.branchTips.contains("incoming") || desktop.version.at("head")!=mergedHead)return 87;
+    desktop.open(h,night?"history-dark":"history-light");
+    if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
+    auto runHistory=[&](int command,bool cancel=false) {
+        HistoryDriver driver{command};driver.cancel=cancel;
+        if(!SetPropW(h,L"HistoryDriver",&driver) || !SetTimer(h,89,40,HistoryDriver::tick))return false;
+        if(command==LOG_UNDO)send(h,LOG_UNDO,BM_CLICK);
+        else SendMessageW(h,WM_COMMAND,command,0);
+        bool done=settle();
+        KillTimer(h,89);RemovePropW(h,L"HistoryDriver");
+        return done && driver.step==(command==LOG_PICK?2:1);
+    };
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit() || rows.size()!=2 || !IsWindowVisible(GetDlgItem(h,LOG_ACTIONS)))return 100;
+    auto actions=commitMenu(0);
+    if(GetMenuState(actions,LOG_UNDO,MF_BYCOMMAND)==UINT(-1) ||
+       (GetMenuState(actions,LOG_PICK,MF_BYCOMMAND)&MF_GRAYED))return 101;
+    DestroyMenu(actions);
+    auto sourceHead=desktop.version.at("head");
+    if(!runHistory(LOG_PICK,true) || desktop.version.at("head")!=sourceHead || !localLog)return 102;
+    if(!runHistory(LOG_PICK) || desktop.version.at("branch")!="release/preview" || !rows.empty() ||
+       desktop.branchTips.at("main")!=sourceHead || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)))return 103;
+    auto picked=desktop.version.at("head");
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit() || !runHistory(LOG_REVERT) || desktop.version.at("head")==picked || !rows.empty())return 104;
+    if(!runHistory(LOG_UNDO) || desktop.version.at("head")!=picked || desktop.staged || rows.size()!=1 ||
+       !text(h,LOCAL_SUMMARY).starts_with(L"Revert") || text(h,LOCAL_BODY).find(L"This reverts commit")==std::wstring::npos ||
+       !snapshot(h,L"undone"))return 105;
     selectAccount(h,1);
     if(localMode || !recentPaths.empty())return 50;
     DestroyWindow(h);

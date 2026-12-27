@@ -83,9 +83,16 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         if(i>=0 && size_t(i)<localView.files.size())
             label(dc,{x+u(10),bottom,r.right-u(12),bottom+u(29)},wide(localView.files.at(i).value("title","")),compactBold,ink);
     } else {
-        fill(dc,{0,ft-u(163),split,ft},canvas);
-        fill(dc,{0,ft-u(163),split,ft-u(163)+1},border());
-        avatar(h,dc,u(10),ft-u(152),u(23),localView.author);
+        int composeBottom=ft-(localView.undo.is_object()?u(47):0);
+        fill(dc,{0,composeBottom-u(163),split,ft},canvas);
+        fill(dc,{0,composeBottom-u(163),split,composeBottom-u(163)+1},border());
+        avatar(h,dc,u(10),composeBottom-u(152),u(23),localView.author);
+        if(localView.undo.is_object()) {
+            fill(dc,{0,composeBottom,split,composeBottom+1},border());
+            label(dc,{u(10),composeBottom+u(4),split-u(73),ft-u(23)},
+                L"本地提交  ·  "+relativeTime(localView.undo),smallFont,muted);
+            label(dc,{u(10),ft-u(23),split-u(73),ft-u(4)},wide(localView.undo.value("title","")),compactFont,ink);
+        }
         if(localView.stash) {
             int edge=split+u(2)+localView.filesWidth;
             fill(dc,{split+u(2),bar,r.right,bar+u(43)},surface);

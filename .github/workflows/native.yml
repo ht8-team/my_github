@@ -147,6 +147,19 @@ jobs:
           git clone --local sample-desktop clean-desktop
           for theme in light dark; do
             (
+              git init -b main "history-$theme"
+              cd "history-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              echo base > file.txt
+              git add file.txt
+              git commit -m "初始化工作区"
+              git branch release/preview
+              echo updated > file.txt
+              git commit -am "按更新时间排列仓库" -m "保留置顶仓库的原有顺序。"
+            )
+            (
               git init -b main "merge-$theme"
               cd "merge-$theme"
               git remote add origin https://github.com/octo-lab/desktop.git
@@ -166,6 +179,11 @@ jobs:
               git commit -am current
             )
             build/Release/windows_reader_tests.exe "--$theme"
+            test "$(git -C "history-$theme" branch --show-current)" = release/preview
+            test "$(git -C "history-$theme" rev-list --count HEAD)" -eq 2
+            test "$(git -C "history-$theme" show HEAD:file.txt)" = updated
+            test "$(git -C "history-$theme" show ORIG_HEAD:file.txt)" = base
+            test "$(git -C "history-$theme" status --porcelain)" = " M file.txt"
             test "$(git -C "merge-$theme" rev-list --parents -1 HEAD | wc -w)" -eq 3
             test "$(git -C "merge-$theme" rev-parse HEAD^2)" = "$(git -C "merge-$theme" rev-parse refs/remotes/origin/main)"
             test "$(git -C "merge-$theme" branch --show-current)" = feature/summary

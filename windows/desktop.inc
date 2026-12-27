@@ -1,6 +1,7 @@
 #include "sync.inc"
 #include "stash.inc"
 #include "merge.inc"
+#include "history.inc"
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -104,6 +105,47 @@ struct Desktop {
     std::string defaultBranch;
     int staged=0,cursor=0,deferred=0,fileIndex=0;
     Json pendingCheckout,pendingMerge,trackingNames=Json::array();
+    Json pendingReplay;
+    void historyAction(HWND h,int id) {
+        if(task.valid()) {
+            if(operation=="diff")deferred=id;
+            return;
+        }
+        if(id==LOG_UNDO) {
+            if(!localView.undo.is_object() || (localLog && (size_t(cursor)>=rows.size() ||
+               rows.at(cursor).at("sha")!=localView.undo.at("sha"))))return;
+            auto q=localView.undo;
+            q["op"]="undo";q["version"]=version;
+            q["hasDraft"]=!text(h,LOCAL_SUMMARY).empty() || !text(h,LOCAL_BODY).empty();
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(UNDO_DIALOG),h,undoProc,(LPARAM)&q)==IDOK)start(h,std::move(q));
+            return;
+        }
+        if(!localLog || size_t(cursor)>=rows.size())return;
+        const auto& row=rows.at(cursor);
+        if(id==LOG_WEB) {
+            if(origin.contains("repo"))browser(h,"https://github.com/"+origin.value("repo","")+"/commit/"+row.value("sha",""));
+            return;
+        }
+        bool pick=id==LOG_PICK;
+        auto branch=version.value("branch","");
+        Json q={{"op","replayPreview"},{"action",pick?"pick":"revert"},{"version",version},
+            {"title",row.at("title")},{"sha",row.at("sha")},{"parents",row.at("parents")},
+            {"author",author},{"email",email},{"targets",Json::array()}};
+        if(pick) {
+            for(const auto& name:branches) {
+                auto label=name.get<std::string>();
+                if(label!=branch && branchTips.contains(label))
+                    q["targets"].push_back({{"name",label},{"tip",branchTips.at(label)}});
+            }
+            if(q.at("targets").empty()){set(h,STATUS,L"请先创建另一个本地分支，再拣选提交");return;}
+        } else {
+            q["target"]=branch;q["targetHead"]=version.at("head");
+            q["targets"].push_back({{"name",branch},{"tip",version.at("head")}});
+        }
+        if((pick || row.value("parents",0)>1) &&
+           DialogBoxParamW(app,MAKEINTRESOURCEW(PICK_COMMIT_DIALOG),h,pickCommitProc,(LPARAM)&q)!=IDOK)return;
+        q.erase("targets");pendingReplay=q;start(h,std::move(q));
+    }
     size_t stashPosition=0;
     void showStash(HWND h,size_t pos,int file=0) {
         if(task.valid() || pos>=localView.stashes.size())return;
@@ -209,6 +251,8 @@ struct Desktop {
         enabled(h,LOCAL_STAGE,ready && !localView.stash && !rows.empty() && !localLog && !task.valid());
         enabled(h,PICK_ALL,ready && !localLog && localView.eligible);
         enabled(h,LOG_COPY,ready && localLog && !rows.empty());
+        enabled(h,LOG_ACTIONS,ready && localLog && !rows.empty());
+        enabled(h,LOG_UNDO,ready && localView.undo.is_object());
         enabled(h,LOG_COMPARE,ready && !task.valid());
         enabled(h,LOCAL_COMMIT,ready && !localView.stash && localView.selection && !task.valid() &&
             text(h,LOCAL_SUMMARY).find_first_not_of(L" \t\r\n")!=std::wstring::npos);
@@ -250,6 +294,7 @@ struct Desktop {
         send(h,LOG_FILES,LB_RESETCONTENT);
         if(version!=result.at("version"))localView.choices.clear();
         version=result.at("version");
+        localView.undo=result.at("undo");
         changeDraft(h,version);
         send(h,HEADING,WM_SETFONT,(WPARAM)compactBold,TRUE);
         if(!log) {
@@ -298,6 +343,7 @@ struct Desktop {
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
             if(!localMode)return;
+            if(previewQueued && deferred>=LOG_UNDO && deferred<=LOG_WEB){previewQueued=false;preview(h);return;}
             if(deferred) {
                 int id=deferred;deferred=0;previewQueued=false;
                 if(id==LOCAL_HISTORY || id==LOCAL_CHANGES || id==RELOAD){command(h,id,0);return;}
@@ -330,7 +376,7 @@ struct Desktop {
             revealStash=false;
             if(operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="merge" ||
-               operation=="renameBranch" || operation=="deleteBranch") {
+               operation=="renameBranch" || operation=="deleteBranch" || operation=="undo" || operation=="replay") {
                 notice=wide(result.value("error","操作失败"));
                 start(h,{{"op","changes"}});return;
             }
@@ -352,6 +398,15 @@ struct Desktop {
             } else set(h,STATUS,L"已取消合并，工作区没有改动");
             pendingMerge=nullptr;controls(h);return;
         }
+        if(operation=="replayPreview") {
+            auto q=std::move(pendingReplay);
+            for(auto key:{"originalAuthor","originalEmail","message"})q[key]=result.at(key);
+            if(resolveFiles(h,q,result) &&
+               DialogBoxParamW(app,MAKEINTRESOURCEW(REPLAY_DIALOG),h,replayProc,(LPARAM)&q)==IDOK) {
+                start(h,std::move(q));return;
+            }
+            set(h,STATUS,L"操作已取消，分支和工作区没有改动");controls(h);return;
+        }
         if(operation=="stashPreview"){displayStash(h,result);return;}
         if(operation=="changes" || operation=="history") {
             bool opened=!pendingPath.empty();
@@ -365,6 +420,25 @@ struct Desktop {
             if(opened)saveRecent(h);
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {
+            if(operation=="undo" || operation=="replay") {
+                localView.compare.clear();cursor=0;
+                if(operation=="undo") {
+                    bool draft=!text(h,LOCAL_SUMMARY).empty() || !text(h,LOCAL_BODY).empty();
+                    if(!draft) {
+                        set(h,LOCAL_SUMMARY,wide(result.value("title","")));
+                        set(h,LOCAL_BODY,commitText(result.value("body","")));
+                    }
+                    notice=draft?L"提交已撤销，保留现有草稿":L"提交已撤销，已恢复提交说明";
+                    if(result.value("keptIndex",false))notice+=L"    ·    已保留暂存区";
+                } else {
+                    notice=(result.at("action")=="pick"?L"已拣选到 ":L"已还原更改到 ")+wide(result.value("target",""))+
+                        L"    ·    "+wide(result.value("commit","").substr(0,8));
+                }
+                if(result.contains("warning")) {
+                    notice=wide(result.value("warning",""));
+                    MessageBoxW(h,notice.c_str(),L"请核对本地仓库",MB_ICONWARNING);
+                }
+            }
             if(operation=="renameBranch") {
                 messages.erase(draftKey);
                 draftKey.second=result.at("renamed").get<std::string>();
@@ -447,6 +521,54 @@ struct Desktop {
         return true;
     }
 } desktop;
+
+HMENU commitMenu(size_t row) {
+    auto menu=CreatePopupMenu();
+    auto add=[&](int id,const wchar_t* caption,bool enabled=true) {
+        AppendMenuW(menu,MF_STRING|(enabled?MF_ENABLED:MF_GRAYED),id,caption);
+    };
+    if(localView.undo.is_object() && rows.at(row).at("sha")==localView.undo.at("sha"))
+        add(LOG_UNDO,L"撤销最近提交…");
+    add(LOG_REVERT,L"还原此提交的更改…");
+    add(LOG_PICK,L"拣选到其他分支…",desktop.branches.size()>1);
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    add(LOG_COPY,L"复制提交 ID");
+    add(LOG_WEB,L"在 GitHub 上查看",desktop.origin.contains("repo"));
+    return menu;
+}
+void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
+    if(!localLog || !localMode || desktop.busy() || rows.empty())return;
+    auto list=GetDlgItem(h,ITEMS);
+    int row=int(send(h,ITEMS,LB_GETCURSEL));
+    POINT pt{};
+    if(toolbar) {
+        RECT bounds{};GetWindowRect(GetDlgItem(h,LOG_ACTIONS),&bounds);
+        pt={bounds.right,bounds.bottom};
+    } else if(point==-1) {
+        RECT bounds{};
+        if(row<0 || send(h,ITEMS,LB_GETITEMRECT,row,(LPARAM)&bounds)==LB_ERR)return;
+        pt={bounds.left+px(h,24),bounds.bottom};ClientToScreen(list,&pt);
+    } else {
+        pt={short(LOWORD(point)),short(HIWORD(point))};
+        auto local=pt;ScreenToClient(list,&local);
+        auto hit=send(h,ITEMS,LB_ITEMFROMPOINT,0,MAKELPARAM(local.x,local.y));
+        if(HIWORD(hit) || size_t(LOWORD(hit))>=rows.size())return;
+        RECT bounds{};
+        if(send(h,ITEMS,LB_GETITEMRECT,LOWORD(hit),(LPARAM)&bounds)==LB_ERR || !PtInRect(&bounds,local))return;
+        if(row!=LOWORD(hit)) {
+            row=LOWORD(hit);send(h,ITEMS,LB_SETCURSEL,row);
+            desktop.command(h,ITEMS,LBN_SELCHANGE);
+        }
+    }
+    if(row<0 || size_t(row)>=rows.size())return;
+    auto sha=rows.at(row).at("sha");
+    auto menu=commitMenu(row);
+    auto command=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON|(toolbar?TPM_RIGHTALIGN:0),pt.x,pt.y,0,h,nullptr);
+    DestroyMenu(menu);
+    if(!command || !localLog || size_t(row)>=rows.size() || rows.at(row).at("sha")!=sha)return;
+    if(command==LOG_COPY){Reader copy;copy.original=sha.get<std::string>();copy.copy(h);set(h,STATUS,L"已复制提交 ID");}
+    else desktop.historyAction(h,command);
+}
 
 int popup(HWND h,int id,HMENU menu) {
     RECT r{};GetWindowRect(GetDlgItem(h,id),&r);
@@ -578,6 +700,8 @@ void mainMenu(HWND h,int id) {
             separator();
             add(LOCAL_INFO,L"在资源管理器中显示");
             add(LOG_COPY,L"复制提交 ID",localLog && !rows.empty());
+            add(LOG_ACTIONS,L"提交操作…",localLog && !rows.empty());
+            if(!localLog)add(LOG_UNDO,L"撤销最近提交…",localView.undo.is_object());
             add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),!localLog && !localView.stash && !rows.empty());
             add(LOCAL_COMMIT,L"提交所选文件…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
         case MENU_BRANCH:

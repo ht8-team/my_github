@@ -42,7 +42,9 @@ unsigned generation = 0;
 struct Pending {
     unsigned version;
     std::future<Json> future;
+    bool preview=false;
 };
+bool waitingForReadme=false;
 std::vector<Pending> jobs;
 
 std::wstring wide(const std::string& s) {
@@ -463,6 +465,7 @@ INT_PTR CALLBACK restoreProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return TRUE;
 }
 void reset(HWND h) {
+    waitingForReadme=false;
     ++generation;
     send(h,ITEMS,LB_RESETCONTENT);
     rows=Json::array();
@@ -614,6 +617,7 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return FALSE;
 }
 void selectItem(HWND h,bool open) {
+    waitingForReadme=false;
     auto i=send(h,ITEMS,LB_GETCURSEL);
     if(i<0 || (size_t)i>=rows.size())return;
     auto& row=rows.at(static_cast<size_t>(i));
@@ -667,9 +671,9 @@ void show(HWND h,const Json& r) {
         selectItem(h,false);
     }
     else detail(h,"暂无内容");
-    if(r.contains("readme")) {
-        reader.open(h,r.at("readme"));
-        reader.active=false; // Overview keeps the repository list, with a standalone README row for tools.
+    if(r.contains("preview")) {
+        waitingForReadme=true;
+        jobs.push_back({generation,request(p,r.at("preview")),true});
     }
     if(history.back().value("op","")=="home")status=wide(display(p)+"   ·   本机工作台");
     set(h,STATUS,status);
@@ -882,10 +886,19 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(selected>=0 && transfer.id==accounts.at(selected).value("id",""))
                 set(h,STATUS,result.value("ok",false)?(result.value("verified",false)?L"已保存 · SHA-256 校验通过":L"已保存 · 仅校验了文件大小"):wide(result.value("error","")));
         }
-        for(auto it=jobs.begin();it!=jobs.end();) {
-            if(it->future.wait_for(0s)!=std::future_status::ready){++it;continue;}
-            if(it->version==generation){show(h,it->future.get());arrange(h);}
-            it=jobs.erase(it);
+        for(size_t index=0;index<jobs.size();) {
+            if(jobs[index].future.wait_for(0s)!=std::future_status::ready){++index;continue;}
+            auto job=std::move(jobs[index]);
+            jobs.erase(jobs.begin()+index); // show() can enqueue a README request.
+            if(job.version!=generation)continue;
+            auto response=job.future.get();
+            if(job.preview) {
+                if(waitingForReadme && response.value("ok",false)) {
+                    reader.open(h,response);
+                    reader.active=false;
+                }
+                waitingForReadme=false;
+            } else {show(h,response);arrange(h);}
         }
         return TRUE;
     case WM_COMMAND: {

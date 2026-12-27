@@ -9,6 +9,19 @@ std::wstring normalize(const std::string& input) {
     w.resize(j);
     return w;
 }
+struct PlainTextStream {
+    const BYTE* data;
+    size_t remaining;
+    static DWORD CALLBACK read(DWORD_PTR cookie,LPBYTE buffer,LONG capacity,LONG* copied) {
+        auto& stream=*reinterpret_cast<PlainTextStream*>(cookie);
+        auto size=std::min(stream.remaining,static_cast<size_t>(capacity));
+        memcpy(buffer,stream.data,size);
+        *copied=static_cast<LONG>(size);
+        stream.data+=size;
+        stream.remaining-=size;
+        return 0;
+    }
+};
 struct Reader {
     bool active=false,source=false,jump=false;
     std::string original;
@@ -19,10 +32,10 @@ struct Reader {
         auto edit=GetDlgItem(h,DETAIL);
         SendMessageW(edit,WM_SETREDRAW,FALSE,0);
         SendMessageW(edit,EM_SETREADONLY,FALSE,0);
-        SendMessageW(edit,EM_SETSEL,0,-1);
-        // Insert plain Unicode, even if a repository file starts with an RTF header.
-        SendMessageW(edit,EM_REPLACESEL,FALSE,(LPARAM)content.c_str());
-        SendMessageW(edit,EM_SETREADONLY,TRUE,0);
+        // Force literal Unicode instead of relying on Rich Edit format detection.
+        PlainTextStream input{reinterpret_cast<const BYTE*>(content.data()),content.size()*sizeof(wchar_t)};
+        EDITSTREAM stream{reinterpret_cast<DWORD_PTR>(&input),0,PlainTextStream::read};
+        SendMessageW(edit,EM_STREAMIN,SF_TEXT|SF_UNICODE,(LPARAM)&stream);
         SendMessageW(edit,EM_EMPTYUNDOBUFFER,0,0);
         auto format=[&](LONG start,LONG end,int mask) {
             CHARRANGE at{start,end};
@@ -46,6 +59,7 @@ struct Reader {
                 offset=end;
             }
         }
+        SendMessageW(edit,EM_SETREADONLY,TRUE,0);
         SendMessageW(edit,EM_SETSEL,0,0);
         SendMessageW(edit,WM_VSCROLL,SB_TOP,0);
         SendMessageW(edit,WM_SETREDRAW,TRUE,0);
@@ -90,7 +104,8 @@ struct Reader {
             end=start+term.size();
         }
         SetFocus(GetDlgItem(h,DETAIL));
-        send(h,DETAIL,EM_SETSEL,start,end);
+        CHARRANGE match{static_cast<LONG>(start),static_cast<LONG>(end)};
+        send(h,DETAIL,EM_EXSETSEL,0,(LPARAM)&match);
         send(h,DETAIL,EM_SCROLLCARET);
         set(h,STATUS,source?L"第 "+std::to_wstring(std::upper_bound(starts.begin(),starts.end(),start)-starts.begin())+L" 行":L"已定位");
     }

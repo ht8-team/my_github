@@ -371,16 +371,7 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
         } else if (op == "createIssue") {
             out = {{"url", res.data.at("html_url")}};
         } else out = render(q, res.data);
-        long extra=0;
-        if(op=="repo") {
-            Json readme={{"op","readme"},{"repo",q.at("repo")},{"ref",out.at("ref")}};
-            try {
-                auto doc=fetch(p,endpoint(readme),caFile,"");
-                extra=doc.ms;
-                out["readme"]=render(readme,doc.data);
-            } catch(const std::exception&) { /* Optional preview. The explicit README row allows retry. */ }
-        }
-        out["ms"] = res.ms+extra;
+        out["ms"] = res.ms;
         out["ok"] = true;
         return out;
     } catch (const Json::exception&) {

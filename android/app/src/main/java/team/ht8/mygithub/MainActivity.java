@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
         localLogin(json("op","browserCancel","session",browserSession));
         browserSession="";
     }
-    private int version;
+    private int version,previewRevision;
     private TextView account, status;
     private SourceView detail;
     private LinearLayout tools;
@@ -876,6 +876,7 @@ public final class MainActivity extends Activity {
     }
     private void home(JSONObject q){ if(active==null){choose();return;} remember(); history.push(q); refresh(); }
     private void showPreview(CharSequence text,boolean code){
+        previewRevision++;
         if (wide) {
             detail.display(text,code); preview.scrollTo(0,0);
         } else {
@@ -1079,12 +1080,23 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(dp(5),0,dp(5),dp(8));
                 list.addView(card,lp);
             }
-            JSONObject readme=r.optJSONObject("readme");
-            if(readme!=null) {
+            JSONObject background=r.optJSONObject("preview");
+            int revision=previewRevision;
+            if(background!=null)run(active,background,readme->{
+                if(generation!=version || history.peek()!=q || revision!=previewRevision || !readme.optBoolean("ok"))return;
                 JSONArray runs=readme.optJSONArray("runs");
-                if(!wide)list.addView(label("README",18,INK,true));
-                showPreview(runs==null || runs.length()==0?readme.optString("text"):Preview.runs(runs,BLUE),false);
-            }
+                CharSequence body=runs==null || runs.length()==0?readme.optString("text"):Preview.runs(runs,BLUE);
+                if(wide)showPreview(body,false);
+                else {
+                    list.addView(label("README",18,INK,true));
+                    TextView text=label(body,15,INK,false);text.setTextIsSelectable(true);
+                    list.addView(text);
+                    scroll.post(()->{
+                        if(generation==version && scroll.getScrollY()<q.optInt("scroll") && !scroll.isPressed())
+                            scroll.scrollTo(0,q.optInt("scroll"));
+                    });
+                }
+            });
             scroll.post(()->{if(q==history.peek())scroll.scrollTo(0,q.optInt("scroll"));});
         });
     }

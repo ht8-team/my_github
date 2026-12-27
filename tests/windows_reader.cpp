@@ -5,39 +5,51 @@
 INT_PTR CALLBACK fixtureProc(HWND,UINT,WPARAM,LPARAM){return FALSE;}
 
 int main() {
+    auto failure=[](int n) {
+        std::cerr<<"Windows reader check "<<n<<" failed (Win32 error "<<GetLastError()<<")\n";
+        return n;
+    };
     app=GetModuleHandleW(nullptr);
     InitCommonControls();
-    if(!LoadLibraryW(L"Msftedit.dll"))return 1;
+    if(!LoadLibraryW(L"Msftedit.dll"))return failure(1);
     auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,fixtureProc);
-    if(!h)return 2;
+    if(!h)return failure(2);
     accounts={Json{{"id","101"},{"login","alice"}},Json{{"id","102"},{"login","bob"}}};
     places["101"]={{"id","101"},{"pins",Json::array({"org/sample"})},{"recent",Json::array()}};
     if(!pinned(accounts[0],"ORG/sample") || pinned(accounts[1],"org/sample") ||
-       dashboard(accounts[0]).at("rows").size()!=5 || dashboard(accounts[1]).at("rows").size()!=4)return 3;
+       dashboard(accounts[0]).at("rows").size()!=5 || dashboard(accounts[1]).at("rows").size()!=4)return failure(3);
     selected=0;
     history={Json{{"op","repo"},{"repo","org/sample"},{"ref","main"}}};
     arrange(h);
     auto before=divider.left;
     splitPercent=60;arrange(h);
-    if(divider.left<=before || overviewIndex()!=0)return 4;
+    std::cerr<<"Split: "<<before<<" -> "<<divider.left<<", overview "<<overviewIndex()<<"\n";
+    if(divider.left<=before || overviewIndex()!=0)return failure(4);
     std::string md="# Hello\r\n\r\n👋 sample\nsample";
     reader.open(h,{{"text",md},{"runs",mygh::markdown(md)}});
     arrange(h);
-    if(reader.source || text(h,DETAIL).find(L"Hello")==std::wstring::npos || overviewIndex()!=-1)return 5;
+    std::cerr<<"Preview: "<<readField(h,DETAIL)<<"\n";
+    if(reader.source || text(h,DETAIL).find(L"Hello")==std::wstring::npos || overviewIndex()!=-1)return failure(5);
     reader.display(h,true);
     arrange(h);
-    if(reader.starts.size()!=4 || reader.starts.at(3)!=19)return 6;
+    std::cerr<<"Source: "<<readField(h,DETAIL)<<", offsets:";
+    for(auto start:reader.starts)std::cerr<<" "<<start;
+    std::cerr<<"\n";
+    if(reader.starts.size()!=4 || reader.starts.at(3)!=19)return failure(6);
     set(h,FIND_TERM,L"sample");
     reader.locate(h,false);reader.locate(h,false);
     CHARRANGE range{};
     send(h,DETAIL,EM_EXGETSEL,0,(LPARAM)&range);
-    if(range.cpMin!=19 || range.cpMax!=25)return 7;
+    std::cerr<<"Selection: "<<range.cpMin<<" to "<<range.cpMax<<"\n";
+    if(range.cpMin!=19 || range.cpMax!=25)return failure(7);
     set(h,FIND_TERM,L"3");
     reader.locate(h,true);
     send(h,DETAIL,EM_EXGETSEL,0,(LPARAM)&range);
-    if(range.cpMin!=9 || range.cpMax!=18)return 8;
+    std::cerr<<"Selection: "<<range.cpMin<<" to "<<range.cpMax<<"\n";
+    if(range.cpMin!=9 || range.cpMax!=18)return failure(8);
     reader.open(h,{{"text","{\\rtf1 literal}"}});
-    if(text(h,DETAIL)!=L"{\\rtf1 literal}")return 9;
+    std::cerr<<"Literal: "<<readField(h,DETAIL)<<"\n";
+    if(text(h,DETAIL)!=L"{\\rtf1 literal}")return failure(9);
     DestroyWindow(h);
     std::cout<<"Reader, UTF-16 offsets, split layout and local dashboard passed\n";
 }

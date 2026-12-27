@@ -190,6 +190,7 @@ int main(int argc, char** argv) {
     require(list.at("rows")[0]["next"]["op"]=="repo","repository overview");
     auto branch=render({{"op","branches"},{"repo","a/b"}},Json::parse(R"([{"name":"fix/a+b","commit":{"sha":"abc"}}])"));
     auto overview=render(branch["rows"][0]["next"],Json::object());
+    require(overview.at("preview")==overview.at("rows")[2].at("next"),"background README follows selected branch");
     require(endpoint(overview["rows"][2]["next"])=="/repos/a/b/readme?ref=fix%2Fa%2Bb","branch readme");
     auto pr=render({{"op","pull"},{"repo","a/b"},{"number","9"}},Json::parse(R"({"head":{"sha":"abc"},"base":{},"state":"open"})"));
     bool found=false;

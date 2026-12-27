@@ -234,7 +234,7 @@ Json render(const Json& q, const Json& response) {
                               {"Actions","actions"},{"发布版本","releases"}})add(label,repo,link(kind));
         add("Star、Watch 和 Fork",repo,link("repoTools"));
         add(q.value("pinned",false)?"取消本机置顶":"置顶到首页",repo,link("pin"));
-        return {{"rows",rows},{"ref",ref}};
+        return {{"rows",rows},{"ref",ref},{"preview",{{"op","readme"},{"repo",repo},{"ref",ref}}}};
     }
     if(op=="issue" || op=="pull") {
         const bool open=field(response,"state")=="open";

@@ -61,13 +61,24 @@ Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「
 
 用支持 AES ZIP 的工具（如 7-Zip）输入导出时设置的密码即可读取 `profiles.json`。解密后的 JSON 包含明文凭据，请勿分享、提交到仓库或长期保存。在 Android 首屏或「我的」、Windows 左侧选择「恢复加密 ZIP」，输入备份密码，再选择一个档案。已有账号会跳过，请逐一确认代理和仓库，点击保存时会重新验证身份。应用只读取本项目格式的单条目 AES-256 ZIP，压缩包上限 64 MiB，解压内容上限 16 MiB，最多 500 个档案，每个档案最多 512 KiB。备份不会延长令牌或证书有效期。
 
+## 仓库浏览与下载
+
+登录 GitHub API 账号后，首页会显示本机置顶和最近访问的八个仓库。打开仓库，选择「置顶到首页」或「取消本机置顶」。这些记录按账号加密保存在本机，移除账号时一并删除，不随凭据 ZIP 导出。置顶不会改变 GitHub 的 Star 状态。
+
+- **仓库栏目**　从概览切换到代码、Issues、PR、Actions、版本或仓库操作。切换分支后，README、文件和提交历史使用所选分支。Issues、PR、版本和仓库操作属于整个仓库。
+- **阅读文件**　概览尝试显示 README。打开 README 或 Markdown 文件后可在排版预览和源码之间切换。源码按原始行号显示，自动折行不会增加行号。「复制原文」保留原始文本。查找区分大小写，到结尾后从头继续。远程图片仅展示替代文字，外部链接不自动打开。
+- **Windows 快捷键**　拖动列表和预览之间的空隙调整分栏。用 `Ctrl+K` 搜索仓库，`F5` 刷新，`Alt+←` 返回。在文件中按 `Ctrl+F` 查找，按 `Ctrl+G` 输入行号，再按回车定位。
+- **仓库操作**　进入「Star、Watch 和 Fork」查看加星和订阅状态。可以加星、取消加星、订阅全部活动、取消订阅，或 Fork 到自己的个人账号。确认前请核对账号和目标仓库。令牌权限和仓库策略会影响操作，Fork 受理后可能需要等待 GitHub 完成创建。
+- **下载附件**　打开「发布版本」，选择版本，再选择上传的附件和保存位置。下载沿用当前账号的代理，跳转到受支持的 GitHub 存储域名时不携带账号令牌。应用检查附件长度，GitHub 提供 SHA-256 时还会比对摘要。校验无法证明软件本身可信，应用不会自动运行附件。
+- **保存位置**　Windows 请选择新文件名。Android 需要足够的应用缓存空间暂存附件，校验通过后才写入系统文件选择器指定的目标。若下载失败，文档提供方可能留下空文件。
+
 ## 使用与限制
 
 - Android 从首页进入我的仓库、Issues、Pull requests 和已加星仓库。底部可切换消息、探索和我的。Windows 双击列表项或点「打开」。运行期间按账号记住当前位置，切换后重新请求数据。Android 跟随系统外观，Windows 在启动时读取系统配色并应用到主窗口。
-- 仓库概览可切换分支，查看 README、文件和提交。Android 支持在当前已加载目录中筛选文件名，切换标签时保存目录滚动位置和文档阅读位置。对小于等于 128 Ki 字符的内容提供基础 Markdown 排版、关键词和差异着色，较长文本和 Windows 使用纯文本。
+- 仓库概览可切换分支，查看 README、文件和提交。Android 支持在当前已加载目录中筛选文件名，切换标签时保存目录滚动位置和文档阅读位置。两端使用共享的 Markdown 解析器，过于复杂的文档回退到源码。Android 还为不超过 128 Ki 字符的代码和差异提供基础着色。
 - 从消息进入 Issue、PR 或关联仓库，按需标为已读。列表可切换进行中和已关闭。详情中可以阅读评论、回复、添加标签或负责人以及开关议题。PR 可查看文件差异、审查记录、批准、请求修改和合并。请先打开当前提交的变更文件列表，返回后才会显示审查和合并操作。提交版本更新后需要重新查看。打开列表不会验证你是否逐个阅读了补丁。GitHub 可能省略大型文件或二进制文件的补丁。
 - 从 PR 的「检查与工作流」按提交筛选 Actions，或从仓库查看全部运行。可查看任务、步骤、已完成任务的日志，取消运行或重新运行。日志下载仅允许受支持的 GitHub Actions 或 Azure 存储域名，跨域请求不会携带 GitHub 令牌。
-- 支持预览 512 KiB 以内的 UTF-8 文本，单次网络响应上限为 8 MiB。Git blob 校验用于确认文件与 API 返回的 ID 一致，不验证提交者身份。
+- 支持预览 512 KiB 以内的 UTF-8 文本，普通接口和日志响应上限为 8 MiB，Release 附件单独流式下载。Git blob 校验用于确认文件与 API 返回的 ID 一致，不验证提交者身份。
 - 在仓库概览或仓库 Issues 中选择「新建 Issue」。所有写入均需确认目标和账号，提交前复核登录身份，审查和合并还会检查 PR 最新提交。发布遇到网络中断时先到 GitHub 查看结果，避免重复提交。
 - 账号可选直连、HTTP CONNECT 或 SOCKS5，支持代理用户名和密码。主机和端口分开填，IPv6 地址加方括号。代理错误时停止请求。代理认证信息可能以明文传至代理，请只使用可信网络。应用的连接测试通过实际 GitHub 身份请求测量总耗时。
 - Windows 用当前用户的 DPAPI 独立保存账号，Android 用 Keystore 和 AES-GCM 加密各条记录。每次请求单独创建 libcurl 句柄，不共享 Cookie 或连接池。切换账号会丢弃旧界面请求的返回值。已发送的写请求无法由切换撤销。多个账号仍在同一应用和操作系统用户下运行。
@@ -88,8 +99,8 @@ Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「
 | tests | C++ 回归测试、两种本地 TLS 代理模拟服务、模拟器启动脚本 |
 | .github/workflows/native.yml | 所有编译、测试及产物打包 |
 
-在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Linux 在本地回环模拟网络上验证并发隔离、OAuth 兑换、Issue 写入、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
+在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台和原生阅读器，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Linux 在本地回环模拟网络上验证并发隔离、OAuth 兑换、模拟仓库写入、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
 
 参考 [GitHub Mobile 账号管理](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)、[GitHub OAuth 官方协议](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) 和 [OAuth App 注册指引](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)。本项目独立开发，与 GitHub 官方无隶属关系。
 
-本项目原创代码采用 [MIT](LICENSE) 协议。第三方库遵循各自许可证，包括 libgit2 的链接例外、libzip 的 BSD 许可和 libssh 的 LGPL。可按本仓库源代码、固定基线的 vcpkg 端口和 Actions 工作流替换并重新链接 libssh。依赖清单见 [vcpkg.json](vcpkg.json)。
+本项目原创代码采用 [MIT](LICENSE) 协议。Markdown 解析使用 [MD4C 0.5.2](https://github.com/mity/md4c/tree/release-0.5.2)，CMake 校验源码 SHA-256，产物附带 MD4C-LICENSE.md。第三方库遵循各自许可证，包括 libgit2 的链接例外、libzip 的 BSD 许可和 libssh 的 LGPL。可按本仓库源代码、固定基线的 vcpkg 端口和 Actions 工作流替换并重新链接 libssh。依赖清单见 [vcpkg.json](vcpkg.json)。

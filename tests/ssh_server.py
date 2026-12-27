@@ -50,7 +50,10 @@ async def relay(reader, writer):
 
 async def proxy(reader, writer, port, socks):
     if socks:
-        assert await reader.readexactly(3) == b"\x05\x01\x00"
+        version, count = await reader.readexactly(2)
+        assert version == 5 and count > 0
+        methods = await reader.readexactly(count)
+        assert 0 in methods
         writer.write(b"\x05\x00")
         target = b"\x05\x01\x00\x03\x0essh.github.com\x01\xbb"
         assert await reader.readexactly(len(target)) == target

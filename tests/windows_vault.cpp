@@ -1,0 +1,28 @@
+#include "../windows/vault.hpp"
+#include <iostream>
+int main() {
+    using namespace vault;
+    const auto dir=fs::temp_directory_path()/("MyGitHub-check-"+std::to_string(GetCurrentProcessId()));
+    if(!fs::create_directory(dir))return 1;
+    struct Cleanup {
+        fs::path dir;
+        ~Cleanup(){std::error_code ec;fs::remove_all(dir,ec);}
+    } cleanup{dir};
+    Json alice={{"id","10"},{"login","alice"},{"token","fixture"}};
+    Json bob={{"id","20"},{"login","bob"},{"token","demo"}};
+    save(alice,dir);
+    save(bob,dir);
+    std::ofstream(file(bob,dir),std::ios::binary|std::ios::trunc)<<"damaged";
+    auto records=load(dir);
+    if(records.size()!=1 || records.front()!=alice || unavailable.size()!=1)return 2;
+    save(bob,dir);
+    if(load(dir).size()!=2 || !unavailable.empty())return 3;
+    for(const auto& entry:fs::directory_iterator(dir)) {
+        if(entry.path().filename().string().starts_with("20.dpapi.unreadable.")) {
+            std::string original;
+            std::ifstream(entry.path())>>original;
+            if(original=="damaged")return 0;
+        }
+    }
+    return 4;
+}

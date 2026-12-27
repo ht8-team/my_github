@@ -78,7 +78,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
     option(c, CURLOPT_NOSIGNAL, 1L);
     option(c, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
     option(c, CURLOPT_TIMEOUT_MS, 25000L);
-    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.2");
+    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.3");
     option(c, CURLOPT_WRITEFUNCTION, &writeBody);
     option(c, CURLOPT_WRITEDATA, &body);
     if (!caFile.empty()) option(c, CURLOPT_CAINFO, caFile.c_str());
@@ -217,6 +217,25 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             if (title.find_first_not_of(" \t\r\n") == std::string::npos || title.size() > 1024 || body.size() > 64000)
                 throw std::runtime_error("请检查标题和正文长度");
             post = Json{{"title", title}, {"body", body}}.dump();
+        }
+        if(op=="diff") {
+            auto pull=q;
+            pull["op"]="pull";
+            auto sha=q.at("sha").get<std::string>();
+            auto checkHead=[&] {
+                auto pr=fetch(p,endpoint(pull),caFile,"");
+                if(sha.empty() || pr.data.at("head").at("sha")!=sha)
+                    throw std::runtime_error("PR 已更新，请返回详情重新打开变更");
+                return pr.ms;
+            };
+            auto elapsed=checkHead();
+            auto files=fetch(p,endpoint(q),caFile,"");
+            elapsed+=checkHead();
+            auto out=render(q,files.data);
+            if(!files.data.empty())out["viewedHead"]=sha;
+            out["ms"]=elapsed+files.ms;
+            out["ok"]=true;
+            return out;
         }
         if(op=="jobs") {
             auto detail=q;

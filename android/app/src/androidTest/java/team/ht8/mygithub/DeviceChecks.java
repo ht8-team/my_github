@@ -116,6 +116,17 @@ public final class DeviceChecks extends Instrumentation {
             check(new JSONObject(new String(response,UTF_8)).getString("error").contains("私钥"),"SSH preflight");
             vault.save(fake);
             check(vault.load().get(0).getString("token").equals("fixture-only"),"keystore roundtrip");
+            android.content.SharedPreferences store=target.getSharedPreferences("profiles",Context.MODE_PRIVATE);
+            check(store.edit().putString("999","damaged").commit(),"fixture corruption");
+            check(vault.load().size()==1 && vault.failedCount()==1,"skip damaged record");
+            vault.save(new JSONObject().put("id","999").put("login","recovered"));
+            check(vault.load().size()==2 && vault.failedCount()==0,"restore without losing valid profiles");
+            boolean preserved=false;
+            for(String key:store.getAll().keySet())if(key.startsWith("quarantine.999.")) {
+                preserved="damaged".equals(store.getString(key,""));
+                store.edit().remove(key).commit();
+            }
+            check(preserved && vault.remove("999"),"retain previous encrypted record");
             check(vault.remove("123") && vault.load().isEmpty(),"delete");
             runOnMainSync(()->{
                 for(View window:WindowInspector.getGlobalWindowViews()) {

@@ -22,8 +22,9 @@ public final class MainActivity extends Activity {
     static native byte[] call(byte[] profile, byte[] request, byte[] roots);
     private int SURFACE=Color.WHITE,TINT=0xffdceafd,INK=0xff17273b, MUTED=0xff526981, BLUE=0xff1055b7, BG=0xfff3f6fb;
     private final ExecutorService worker = Executors.newFixedThreadPool(3);
-    private final Map<JSONObject,Map<Integer,ArrayDeque<JSONObject>>> stacks=new IdentityHashMap<>();
-    private final Map<JSONObject,Integer> lastTabs=new IdentityHashMap<>();
+    private Workspace workspace;
+    private JSONObject displayedList;
+    private boolean destroyed;
     private LinearLayout nav;
     private int tab;
     private ArrayDeque<JSONObject> history = new ArrayDeque<>();
@@ -89,6 +90,8 @@ public final class MainActivity extends Activity {
             INK=0xffedf3fa;MUTED=0xffa3b5cc;BLUE=0xff91bfff;BG=0xff0d1117;SURFACE=0xff161d27;TINT=0xff1a3354;
         }
         super.onCreate(saved);
+        Object retained=getLastNonConfigurationInstance();
+        workspace=retained instanceof Workspace?(Workspace)retained:new Workspace();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         wide = getResources().getConfiguration().screenWidthDp >= 720;
         loginConfig=localLogin(req("loginConfig"));
@@ -143,6 +146,9 @@ public final class MainActivity extends Activity {
         JSONObject selected = profiles.isEmpty()? null : profiles.get(0);
         for (JSONObject p:profiles) if (p.optString("id").equals(last)) selected = p;
         select(selected);
+        if(vault.failedCount()>0)new AlertDialog.Builder(this).setTitle("部分档案不可用")
+            .setMessage(vault.failedCount()+" 个档案无法解锁，其他账号仍可使用。可重新登录或恢复备份，原加密记录将保留。")
+            .setPositiveButton("知道了",null).setNeutralButton("恢复备份",(d,i)->importZip()).show();
         if(saved==null)handleShare(getIntent());
     }
     @Override protected void onNewIntent(Intent intent) {
@@ -164,11 +170,14 @@ public final class MainActivity extends Activity {
         if (active != null) out.putString("id",active.optString("id"));
         super.onSaveInstanceState(out);
     }
-    @Override protected void onDestroy() { ++version; cancelBrowser();worker.shutdownNow(); super.onDestroy(); }
+    @Override public Object onRetainNonConfigurationInstance() {
+        remember();return workspace;
+    }
+    @Override protected void onDestroy() { destroyed=true; ++version; cancelBrowser();worker.shutdownNow(); super.onDestroy(); }
     @Override public void onBackPressed() { if (history.size()>1) back(); else super.onBackPressed(); }
     private void back() { if (history.size()>1) { history.pop(); refresh(); } }
     private void select(JSONObject p) {
-        remember(); ++version; active=p; history=new ArrayDeque<>(); list.removeAllViews();
+        remember(); ++version; displayedList=null;active=p; history=new ArrayDeque<>(); list.removeAllViews();
         getPreferences(0).edit().putString("last",p==null?"":p.optString("id")).apply();
         account.setText(p==null?"＋ 添加账号":display(p)+"  ▾");
         boolean git=p!=null && p.has("sshRepo");
@@ -178,7 +187,7 @@ public final class MainActivity extends Activity {
         tools.setVisibility(View.GONE);
         tools.getChildAt(2).setVisibility(git?View.GONE:View.VISIBLE);
         if (wide) detail.setText("");
-        if (p!=null) { switchTab(lastTabs.getOrDefault(p,0)); return; }
+        if (p!=null) { switchTab(workspace.forProfile(p).activeTab); return; }
         status.setText("从这里连接 GitHub");
         list.addView(label("你的代码与协作",25,INK,true));
         list.addView(label("在 GitHub 官网登录或使用访问令牌。也可通过 SSH 私钥和证书查看仓库分支。",16,MUTED,false));
@@ -345,15 +354,16 @@ public final class MainActivity extends Activity {
     }
 
     private void run(JSONObject profile, JSONObject query, Consumer<JSONObject> done) {
-        int generation = ++version;
+        // Modal requests have their own lifetime. Only navigation invalidates a page.
+        byte[] queryBytes=query.toString().getBytes(UTF_8);
         worker.execute(()->{
             try {
                 String ca = profile.has("sshRepo")?"":Vault.roots(this);
-                byte[] bytes = call(profile.toString().getBytes(UTF_8),query.toString().getBytes(UTF_8),ca.getBytes(UTF_8));
+                byte[] bytes = call(profile.toString().getBytes(UTF_8),queryBytes,ca.getBytes(UTF_8));
                 JSONObject result = new JSONObject(new String(bytes,UTF_8));
-                runOnUiThread(()-> { if (version==generation && !isFinishing()) done.accept(result); });
+                runOnUiThread(()-> { if (!destroyed && !isFinishing()) done.accept(result); });
             } catch(Exception e) {
-                runOnUiThread(()-> { if(version==generation) done.accept(json("error","系统证书或响应读取失败")); });
+                runOnUiThread(()-> { if(!destroyed && !isFinishing()) done.accept(json("error","系统证书或响应读取失败")); });
             }
         });
     }
@@ -444,7 +454,7 @@ public final class MainActivity extends Activity {
         full.setChecked(expanded);panel.addView(full);
         CheckBox inbox=new CheckBox(this);inbox.setText("仅追加通知权限");inbox.setChecked(notices);panel.addView(inbox);
         inbox.setEnabled(!expanded);
-        full.setOnCheckedChangeListener((v,on)->inbox.setEnabled(!on));
+        full.setOnCheckedChangeListener((v,on)->{if(on)inbox.setChecked(false);inbox.setEnabled(!on);});
         TextView code=label("",24,BLUE,true);code.setTextIsSelectable(true);panel.addView(code);
         TextView info=label("默认仅申请 read:user。请在官网确认应用名称。",14,INK,false);panel.addView(info);
         ScrollView frame=new ScrollView(this);frame.addView(panel);
@@ -503,7 +513,7 @@ public final class MainActivity extends Activity {
         boolean webEnabled=!loginConfig.optString("origin").isEmpty();
         CheckBox extra=new CheckBox(this);extra.setText("另授予仓库读写和通知权限");web.addView(extra);
         CheckBox inbox=new CheckBox(this);inbox.setText("仅追加通知权限");web.addView(inbox);
-        extra.setOnCheckedChangeListener((v,on)->inbox.setEnabled(!on));
+        extra.setOnCheckedChangeListener((v,on)->{if(on)inbox.setChecked(false);inbox.setEnabled(!on);});
         TextView deviceButton=button("设备码登录与设置",()->{});web.addView(deviceButton);
         web.addView(label("账号密码仅在官网输入。也可在下方使用 Token。",13,MUTED,false));
         EditText token = input(web,"个人访问令牌（PAT）",p.optString("token"),true);
@@ -551,12 +561,12 @@ public final class MainActivity extends Activity {
             .setMessage("从本机移除 "+display(p)+"？").setNegativeButton("取消",null)
             .setPositiveButton("移除",(x,i)->{
                 if(!vault.remove(p.optString("id"))) { info.setText("无法删除"); return; }
-                profiles.remove(p); stacks.remove(p);lastTabs.remove(p); d.dismiss(); select(profiles.isEmpty()?null:profiles.get(0));
+                profiles.remove(p); workspace.forget(p); d.dismiss(); select(profiles.isEmpty()?null:profiles.get(0));
             }).show()));
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         d.show();
         d.setOnDismissListener(x->picked=null);
-        View[] controls={ssh,repo,key,cert,clear,phrase,oauthButton,deviceButton,extra,token,mode,host,port,user,pass};
+        View[] controls={ssh,repo,key,cert,clear,phrase,oauthButton,deviceButton,extra,inbox,token,mode,host,port,user,pass};
         for(int which:new int[]{-1,-3,0,1}) (which==0?oauthButton:which==1?deviceButton:d.getButton(which)).setOnClickListener(v->{
             int pos=mode.getSelectedItemPosition(), number=0;
             if(pos!=0) try {number=Integer.parseInt(port.getText().toString());}
@@ -587,6 +597,7 @@ public final class MainActivity extends Activity {
             run(candidate,req("check"),r->{
                 if(!d.isShowing()) return;
                 for(View field:controls) field.setEnabled(true);
+                inbox.setEnabled(!extra.isChecked());
                 d.getButton(-1).setEnabled(true); d.getButton(-3).setEnabled(true);
                 if(!r.optBoolean("ok")){info.setText(r.optString("error"));return;}
                 info.setText((ssh.isChecked()?"":"@")+r.optString("login")+"  ·  已连接  "+r.optLong("ms")+" ms");
@@ -597,7 +608,7 @@ public final class MainActivity extends Activity {
                         info.setText("此账号已存在，请切换到该账号编辑");return;
                     }
                     vault.save(candidate);
-                    profiles.remove(old); stacks.remove(old);lastTabs.remove(old);profiles.add(candidate); d.dismiss(); select(candidate);
+                    profiles.remove(old);profiles.add(candidate); d.dismiss(); select(candidate);
                 } catch(Exception e) {info.setText("无法安全保存账号");}
             });
         });
@@ -606,13 +617,13 @@ public final class MainActivity extends Activity {
     private void remember() {
         if(active==null || history.isEmpty() || !profiles.contains(active))return;
         if(list.getChildCount()>0)try {history.peek().put("scroll",scroll.getScrollY());} catch(JSONException ignored) {}
-        lastTabs.put(active,tab);
+        workspace.forProfile(active).activeTab=tab;
     }
     private void switchTab(int index) {
         if(active==null)return;
         remember();
         tab=index;
-        history=stacks.computeIfAbsent(active,k->new HashMap<>()).computeIfAbsent(tab,k->new ArrayDeque<>());
+        history=workspace.forProfile(active).history(tab);
         for(int i=0;i<nav.getChildCount();i++) {
             TextView item=(TextView)nav.getChildAt(i);
             item.setTextColor(i==index?BLUE:MUTED);
@@ -657,6 +668,21 @@ public final class MainActivity extends Activity {
         }
         if(wide)detail.setText("选择左侧的项目继续浏览");
     }
+    private Runnable draft(EditText editor,JSONObject target,String field) {
+        Map<String,String> drafts=workspace.forProfile(active).drafts;
+        String key=Workspace.draftKey(target,field);
+        editor.setText(drafts.getOrDefault(key,""));
+        editor.setSelection(editor.length());
+        editor.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(Editable text) {
+                if(text.length()==0)drafts.remove(key);
+                else drafts.put(key,text.toString());
+            }
+        });
+        return ()->drafts.remove(key);
+    }
     private void mutate(JSONObject next) {
         JSONObject owner=active;
         String prompt=next.optString("input"),verb=next.optString("label");
@@ -668,7 +694,8 @@ public final class MainActivity extends Activity {
         if(!prompt.isEmpty()){
             body.setHint(prompt);body.setMinLines(2);body.setSaveEnabled(false);panel.addView(body);
         }
-        TextView message=label("",14,MUTED,false);panel.addView(message);
+        Runnable clear=draft(body,next,"body");
+        TextView message=label(prompt.isEmpty()?"":"草稿将在本次使用期间保留",14,MUTED,false);panel.addView(message);
         ScrollView frame=new ScrollView(this);frame.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(verb).setView(frame)
             .setNegativeButton("取消",null).setPositiveButton("继续",null).show();
@@ -690,7 +717,7 @@ public final class MainActivity extends Activity {
                             dialog.setCancelable(true);dialog.getButton(-1).setEnabled(true);dialog.getButton(-2).setEnabled(true);
                             body.setEnabled(true);message.setText(r.optString("error")+"。如连接中断，请先核对结果。");return;
                         }
-                        dialog.dismiss();Toast.makeText(this,"已提交 · "+verb,Toast.LENGTH_SHORT).show();
+                        clear.run();dialog.dismiss();Toast.makeText(this,"已提交 · "+verb,Toast.LENGTH_SHORT).show();
                         if("read".equals(next.optString("action")))history.peek().remove("thread");
                         if("cancel".equals(next.optString("action")) || "rerun".equals(next.optString("action")))back();
                         else refresh();
@@ -705,7 +732,8 @@ public final class MainActivity extends Activity {
         EditText title=input(panel,"标题","",false);
         EditText body=new EditText(this);body.setHint("问题描述");body.setMinLines(4);body.setGravity(Gravity.TOP);
         body.setSaveEnabled(false);panel.addView(body);
-        TextView result=label("",13,MUTED,false);panel.addView(result);
+        Runnable clearTitle=draft(title,next,"title"),clearBody=draft(body,next,"body");
+        TextView result=label("草稿将在本次使用期间保留",13,MUTED,false);panel.addView(result);
         ScrollView frame=new ScrollView(this);frame.addView(panel);
         AlertDialog editor=new AlertDialog.Builder(this).setTitle("新建 Issue").setView(frame)
             .setPositiveButton("发布 Issue",null).setNegativeButton("取消",null).show();
@@ -717,7 +745,7 @@ public final class MainActivity extends Activity {
                 title.setEnabled(false);body.setEnabled(false);result.setText("正在提交…");
                 run(active,q,r->{
                     if(r.optBoolean("ok")) {
-                        editor.dismiss();
+                        clearTitle.run();clearBody.run();editor.dismiss();
                         new AlertDialog.Builder(this).setTitle("Issue 已发布").setMessage(r.optString("url"))
                             .setPositiveButton("关闭",null).show();
                     } else {
@@ -747,21 +775,34 @@ public final class MainActivity extends Activity {
     private void refresh() {
         if (active==null || history.isEmpty()) return;
         JSONObject q=history.peek();
-        ++version;
+        int generation=++version;
         String op=q.optString("op");
         tools.setVisibility(history.size()>1?View.VISIBLE:View.GONE);
         ((TextView)tools.getChildAt(1)).setText(q.optString("repo","工作区"));
         if(op.equals("home") || op.equals("profile") || op.equals("explore")) {
-            dashboard(op);scroll.post(()->{if(q==history.peek())scroll.scrollTo(0,q.optInt("scroll"));});return;
+            displayedList=null;dashboard(op);scroll.post(()->{if(q==history.peek())scroll.scrollTo(0,q.optInt("scroll"));});return;
         }
         status.setText("正在加载…");
-        if (!wide || !q.has("path")) list.removeAllViews();
+        if(!wide || !Workspace.sameDirectory(displayedList,q) || !history.contains(displayedList)) {
+            list.removeAllViews();displayedList=null;
+        }
         if (wide) detail.setText("选择条目查看详情");
         run(active,q,r->{
+            if(generation!=version || history.peek()!=q)return;
             if(!r.optBoolean("ok")) {
                 status.setText(r.optString("error"));
                 if(op.equals("inbox"))shortcut("检查通知权限","OAuth 需要 notifications 权限。也可使用具备相应权限的经典 PAT。",()->edit(active));
                 return;
+            }
+            if(r.has("viewedHead")) {
+                for(JSONObject parent:history) {
+                    if("diff".equals(parent.optString("op")))continue;
+                    if("pull".equals(parent.optString("op")) && parent.optString("repo").equals(q.optString("repo")) &&
+                       parent.optString("number").equals(q.optString("number"))) {
+                        try {parent.put("viewedHead",r.getString("viewedHead"));} catch(JSONException ignored) {}
+                    }
+                    break;
+                }
             }
             String where=active.has("sshRepo")?"SSH · 分支":q.optString("path",q.optString("repo",q.optString("op")));
             if(!q.has("repo") && !active.has("sshRepo"))where=switch(op) {
@@ -778,7 +819,7 @@ public final class MainActivity extends Activity {
                 }
                 showPreview(Preview.format(r.optString("text"),md?"md":op,BLUE),!md);return;
             }
-            list.removeAllViews(); scroll.scrollTo(0,0);
+            list.removeAllViews(); displayedList=q;scroll.scrollTo(0,0);
             JSONArray items=r.optJSONArray("rows");
             if(wide && (op.equals("issue") || op.equals("pull") || op.equals("repo"))) {
                 int summary=q.has("thread")?1:0;
@@ -801,14 +842,18 @@ public final class MainActivity extends Activity {
                     if(next!=null && "mutate".equals(next.optString("op"))) {mutate(next);return;}
                     if(next!=null && "compose".equals(next.optString("op"))) {compose(next);return;}
                     if (next!=null){
-                        if(wide && q!=history.peek() && history.size()>1) history.pop();
+                        if(displayedList!=q)return;
+                        if(wide && q!=history.peek() && history.size()>1)history.pop();
+                        if(q!=history.peek())return;
                         remember();
-                        if(op.equals(next.optString("op")) && (op.equals("issues") || op.equals("pulls") || op.equals("inbox")) && !next.has("page"))history.pop();
+                        if(op.equals(next.optString("op")) && (op.equals("issues") || op.equals("pulls") || op.equals("inbox")) && !next.has("page")) {
+                            while(!history.isEmpty() && op.equals(history.peek().optString("op")))history.pop();
+                        }
                         history.push(next);refresh();
                     } else {
                         String text=item.optString("title")+"\n\n"+item.optString("detail");
                         boolean diff=op.equals("diff");
-                        CharSequence content=Preview.format(text,diff?"diff":"md",BLUE);
+                        CharSequence content=Preview.format(text,diff?"diff":"md",BLUE,SURFACE!=Color.WHITE);
                         if(wide) showPreview(content,diff);
                         else {
                             ScrollView panel=new ScrollView(this); TextView t=label(text,15,INK,false);

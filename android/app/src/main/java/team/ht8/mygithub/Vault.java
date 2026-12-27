@@ -7,6 +7,7 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import org.json.JSONObject;
 import java.io.File;
+import java.io.IOException;
 import java.io.FileOutputStream;
 import java.security.KeyStore;
 import java.util.Collections;
@@ -19,6 +20,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 final class Vault {
     private final SharedPreferences store;
+    private final ArrayList<String> unavailable = new ArrayList<>();
+    int failedCount() {return unavailable.size();}
     private static final String ALIAS = "mygithub.profiles.v1";
     Vault(Context context) { store = context.getSharedPreferences("profiles", Context.MODE_PRIVATE); }
 
@@ -36,14 +39,25 @@ final class Vault {
 
     ArrayList<JSONObject> load() throws Exception {
         ArrayList<JSONObject> all = new ArrayList<>();
+        unavailable.clear();
         for (String id : store.getAll().keySet()) {
+            if(id.startsWith("quarantine."))continue;
+            try {
+                all.add(decrypt(id));
+            } catch(Exception invalid) {
+                unavailable.add(id);
+            }
+        }
+        return all;
+    }
+    private JSONObject decrypt(String id) throws Exception {
             String[] parts = store.getString(id, "").split(":");
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(parts[0], 0)));
             cipher.updateAAD(id.getBytes(UTF_8));
-            all.add(new JSONObject(new String(cipher.doFinal(Base64.decode(parts[1], 0)), UTF_8)));
-        }
-        return all;
+            JSONObject p=new JSONObject(new String(cipher.doFinal(Base64.decode(parts[1], 0)), UTF_8));
+            if(!id.equals(p.getString("id")))throw new IOException("Account mismatch");
+            return p;
     }
 
     void save(JSONObject p) throws Exception {
@@ -53,7 +67,13 @@ final class Vault {
         cipher.updateAAD(id.getBytes(UTF_8));
         String record = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":" +
             Base64.encodeToString(cipher.doFinal(p.toString().getBytes(UTF_8)), Base64.NO_WRAP);
-        if (!store.edit().putString(id, record).commit()) throw new java.io.IOException();
+        SharedPreferences.Editor edit=store.edit();
+        if(unavailable.contains(id)) {
+            String previous=store.getString(id,null);
+            if(previous!=null)edit.putString("quarantine."+id+"."+java.util.UUID.randomUUID(),previous);
+        }
+        if(!edit.putString(id,record).commit())throw new IOException();
+        unavailable.remove(id);
     }
     boolean remove(String id) { return store.edit().remove(id).commit(); }
 

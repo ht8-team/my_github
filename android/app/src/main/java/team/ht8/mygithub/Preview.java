@@ -10,6 +10,9 @@ final class Preview {
     private static final Pattern CODE=Pattern.compile("\\b(class|public|private|static|final|int|void|return|if|else|while|for|true|false|null|def|function|const|let|import|include|auto|namespace|struct|enum|val|var|fun)\\b");
     private static final Pattern MARK=Pattern.compile("`([^`\\n]+)`|\\*\\*([^*\\n]+)\\*\\*");
     static CharSequence format(String text,String kind,int accent) {
+        return format(text,kind,accent,false);
+    }
+    static CharSequence format(String text,String kind,int accent,boolean dark) {
         if(text.length()>128*1024 || kind.equals("log"))return text;
         SpannableStringBuilder out=new SpannableStringBuilder();
         boolean fenced=false, first=true;
@@ -46,7 +49,8 @@ final class Preview {
             } else {
                 out.append(line);
                 if(kind.equals("diff")) {
-                    int c=line.startsWith("+")?0xff28985b:line.startsWith("-")?0xffdc5555:line.startsWith("@@")?accent:0;
+                    int c=line.startsWith("+")?(dark?0xff7ee787:0xff116329):
+                          line.startsWith("-")?(dark?0xffff938a:0xffb42318):line.startsWith("@@")?accent:0;
                     if(c!=0){out.setSpan(new ForegroundColorSpan(c),start,out.length(),33);spans++;}
                 } else {
                     Matcher m=CODE.matcher(line);

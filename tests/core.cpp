@@ -102,6 +102,10 @@ int main(int argc, char** argv) {
             require(!execute(p,change,argv[3]).value("ok",true),"reject stale merge");
             change["sha"]=std::string(40,'a');
             require(execute(p,change,argv[3]).value("ok",false),"confirmed merge");
+            Json diff={{"op","diff"},{"repo","example/testing"},{"number","8"},{"sha",std::string(40,'b')}};
+            require(!execute(p,diff,argv[3]).value("ok",true),"reject stale diff");
+            diff["sha"]=std::string(40,'a');
+            require(execute(p,diff,argv[3]).value("viewedHead","")==diff["sha"],"bind viewed diff to head");
             Json logs={{"op","log"},{"repo","example/testing"},{"number","8"}};
             require(execute(p,logs,argv[3]).value("text","")=="test log line","anonymous log redirect");
             logs["number"]="9";
@@ -152,6 +156,14 @@ int main(int argc, char** argv) {
         found=endpoint(row.at("next"))=="/repos/a/b/actions/runs?head_sha=abc&per_page=30&page=1";
     }
     require(found,"PR workflow filter");
+    auto canMerge=[](const std::string& viewed) {
+        auto screen=render({{"op","pull"},{"repo","a/b"},{"number","9"},{"viewedHead",viewed}},
+            Json::parse(R"({"head":{"sha":"abc"},"base":{},"state":"open"})"));
+        for(auto& row:screen.at("rows"))
+            if(row["next"].is_object() && row["next"].value("action","")=="merge")return true;
+        return false;
+    };
+    require(!canMerge("") && !canMerge("old") && canMerge("abc"),"must view current PR changes");
     auto notification=Json::parse(R"([{"id":"7","repository":{"full_name":"a/b"},"subject":{"url":"https://api.github.com/repos/a/b/pulls/9"}}])");
     auto target=render({{"op","inbox"}},notification)["rows"][1]["next"];
     require(endpoint(target)=="/repos/a/b/pulls/9","inbox PR target");

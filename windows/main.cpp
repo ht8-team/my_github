@@ -201,7 +201,8 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             SetTimer(h,5,450,nullptr);return TRUE;
         }
         CheckDlgButton(h,FULL_SCOPE,flow.full?BST_CHECKED:BST_UNCHECKED);
-        CheckDlgButton(h,NOTICE_SCOPE,flow.notices?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,NOTICE_SCOPE,flow.notices && !flow.full?BST_CHECKED:BST_UNCHECKED);
+        enabled(h,NOTICE_SCOPE,!flow.full);
         send(h,VERIFY_CODE,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,OAUTH_FIELD,EM_SETCUEBANNER,TRUE,(LPARAM)L"OAuth Client ID");
         set(h,OAUTH_FIELD,wide(flow.client));
@@ -211,6 +212,12 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(!state)return FALSE;
     auto& f=*state;
+    if(msg==WM_COMMAND && LOWORD(w)==FULL_SCOPE) {
+        bool full=IsDlgButtonChecked(h,FULL_SCOPE)==BST_CHECKED;
+        if(full)CheckDlgButton(h,NOTICE_SCOPE,BST_UNCHECKED);
+        enabled(h,NOTICE_SCOPE,!full);
+        return TRUE;
+    }
     if(msg==WM_COMMAND && LOWORD(w)==REGISTER_APP) {
         browser(h,"https://github.com/settings/applications/new");return TRUE;
     }
@@ -236,7 +243,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     auto fail=[&](const std::wstring& message) {
         KillTimer(h,5);f.device.clear();set(h,VERIFY_CODE,L"");set(h,INFO,message);
-        set(h,IDOK,L"重新获取");enabled(h,IDOK,true);enabled(h,OAUTH_FIELD,true);enabled(h,FULL_SCOPE,true);
+        set(h,IDOK,L"重新获取");enabled(h,IDOK,true);enabled(h,OAUTH_FIELD,true);enabled(h,FULL_SCOPE,true);enabled(h,NOTICE_SCOPE,IsDlgButtonChecked(h,FULL_SCOPE)!=BST_CHECKED);
     };
     if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){
         if(f.task.valid())jobs.push_back({0,std::move(f.task)});
@@ -246,7 +253,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(!f.device.empty()){browser(h,"https://github.com/login/device");return TRUE;}
         if(f.task.valid())return TRUE;
         f.client=readField(h,OAUTH_FIELD);
-        enabled(h,IDOK,false);enabled(h,OAUTH_FIELD,false);enabled(h,FULL_SCOPE,false);
+        enabled(h,IDOK,false);enabled(h,OAUTH_FIELD,false);enabled(h,FULL_SCOPE,false);enabled(h,NOTICE_SCOPE,false);
         set(h,INFO,L"正在请求设备码…");
         f.task=request(f.route,{{"op","deviceStart"},{"client",f.client},{"privateRepos",IsDlgButtonChecked(h,FULL_SCOPE)==BST_CHECKED},{"notifications",IsDlgButtonChecked(h,NOTICE_SCOPE)==BST_CHECKED}});
         SetTimer(h,5,150,nullptr);return TRUE;
@@ -284,6 +291,7 @@ void enableFields(HWND h, bool ready) {
     bool proxy = send(h,PROXY_MODE,CB_GETCURSEL)>0;
     for (int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT}) enabled(h,id,ready&&proxy);
     for (int id:{IDOK,TEST_BUTTON,OAUTH_LOGIN,DEVICE_LOGIN,WEB_SCOPE,NOTICE_SCOPE,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_MODE,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE}) enabled(h,id,ready);
+    enabled(h,NOTICE_SCOPE,ready && IsDlgButtonChecked(h,WEB_SCOPE)!=BST_CHECKED);
 }
 INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
@@ -315,6 +323,11 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(!e) return FALSE;
     if (msg==WM_COMMAND) {
         switch(LOWORD(w)) {
+        case WEB_SCOPE: {
+            bool full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
+            if(full)CheckDlgButton(h,NOTICE_SCOPE,BST_UNCHECKED);
+            enabled(h,NOTICE_SCOPE,!full);return TRUE;
+        }
         case SSH_MODE: updateMode(h,e->data);return TRUE;
         case SSH_KEY: case SSH_CERT: pickSsh(h,e->data,LOWORD(w)==SSH_CERT);return TRUE;
         case SSH_CLEAR: e->data.erase("sshCert");updateMode(h,e->data);return TRUE;
@@ -569,7 +582,7 @@ void selectItem(HWND h,bool open) {
         } else {
             remember(h);
             if((op=="issues" || op=="pulls" || op=="inbox") && op==history.back().value("op","") && !row.at("next").contains("page"))
-                history.pop_back();
+                while(!history.empty() && history.back().value("op","")==op)history.pop_back();
             history.push_back(row.at("next"));refresh(h);
         }
     } else detail(h,row.value("title","")+"\n\n"+row.value("detail","")+
@@ -581,6 +594,14 @@ void show(HWND h,const Json& r) {
     auto status=wide(display(p)+"   ·   "+p.value("mode","direct")+"   ·   "+std::to_string(r.value("ms",0))+" ms");
     if(r.contains("text")) {
         detail(h,r.value("text",""),true); set(h,STATUS,status+(r.value("verified",false)?L"   ·   Git 校验通过":L"   ·   任务日志"));return;
+    }
+    if(r.contains("viewedHead")) {
+        for(auto it=history.rbegin();it!=history.rend();++it) {
+            if(it->value("op","")=="diff")continue;
+            if(it->value("op","")=="pull" && it->at("repo")==history.back().at("repo") &&
+               it->at("number")==history.back().at("number"))(*it)["viewedHead"]=r.at("viewedHead");
+            break;
+        }
     }
     rows=r.at("rows");
     for(const auto& row:rows) send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
@@ -627,6 +648,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         try { accounts=vault::load(); }
         catch(...){MessageBoxW(h,L"无法解锁账号记录，请检查本机凭据",L"MyGitHub",MB_ICONWARNING);}
         selectAccount(h,accounts.empty()?-1:0);
+        if(!vault::unavailable.empty())MessageBoxW(h,
+            (std::to_wstring(vault::unavailable.size())+L" 个档案无法读取，其他账号仍可使用。请重新登录或恢复备份。原加密记录会保留。").c_str(),
+            L"部分档案不可用",MB_ICONWARNING);
         arrange(h);SetTimer(h,1,100,nullptr);
         return TRUE;
     }

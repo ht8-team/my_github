@@ -202,11 +202,19 @@ Json render(const Json& q, const Json& response) {
         action("reply","发表评论","评论内容");
         if(op=="pull") {
             auto sha=field(response.at("head"),"sha");
+            auto diff=link("diff");
+            diff["sha"]=sha;
+            auto reviewed=field(q,"viewedHead");
+            bool current=!sha.empty() && reviewed==sha;
+            if(open && !reviewed.empty() && !current)
+                add("PR 已更新，请重新查看变更",reviewed.substr(0,10)+" → "+sha.substr(0,10),diff);
             add("变更文件 · "+std::to_string(response.value("changed_files",0)),
-                field(response.at("head"),"ref")+" → "+field(response.at("base"),"ref")+" · "+sha.substr(0,10),link("diff"));
+                field(response.at("head"),"ref")+" → "+field(response.at("base"),"ref")+" · "+sha.substr(0,10),diff);
             add("审查记录",repo,link("reviews"));
             if(!sha.empty())add("检查与工作流","当前提交 · "+sha.substr(0,10),{{"op","actions"},{"repo",repo},{"sha",sha}});
-            if(open && !merged) {
+            if(open && !merged && !current && reviewed.empty())
+                add("查看变更后可审查或合并","打开当前提交的文件差异，再返回此页",diff);
+            if(open && !merged && current) {
                 action("approve","批准 PR","审查意见（可选）",sha);
                 action("changes","请求修改","修改意见",sha);
                 if(!response.value("draft",false))action("merge","合并 PR","",sha);
@@ -220,7 +228,9 @@ Json render(const Json& q, const Json& response) {
     if(op=="comments")action("reply","发表评论","评论内容");
     if(op=="issues" || op=="pulls" || op=="inbox") {
         auto key=op=="inbox"?"all":"closed";
-        auto next=q; next.erase("page"); next[key]=!q.value(key,false);
+        auto next=q; next.erase("page");
+        for(auto prop:{"scroll","cursor","first"})next.erase(prop);
+        next[key]=!q.value(key,false);
         add(op=="inbox"?(q.value(key,false)?"全部通知":"未读通知"):(q.value(key,false)?"已关闭":"进行中"),
             op=="inbox"?"切换未读 / 全部":"切换进行中 / 已关闭",next);
         if(op=="issues" && !repo.empty())add("＋ 新建 Issue",repo,link("compose"));
@@ -291,6 +301,7 @@ Json render(const Json& q, const Json& response) {
     if(list.empty() && !rows.empty())add("暂无内容","可以稍后刷新");
     if (list.size() == 30 && op != "files") {
         auto next = q;
+        for(auto prop:{"scroll","cursor","first"})next.erase(prop);
         next["page"] = q.value("page", 1) + 1;
         add("下一页 →", "", next);
     }

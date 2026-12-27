@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <wincrypt.h>
 #include <shlobj.h>
+#include <algorithm>
 #include <fstream>
 #include <filesystem>
 #include <vector>
@@ -18,16 +19,17 @@ inline fs::path root() {
     CoTaskMemFree(path);
     return result / L"MyGitHub" / L"accounts";
 }
-inline fs::path file(const Json& p) {
+inline std::vector<fs::path> unavailable;
+inline fs::path file(const Json& p,const fs::path& dir=root()) {
     auto id = p.at("id").get<std::string>();
     bool ssh = id.size()==44 && id.starts_with("ssh-") &&
                id.find_first_not_of("0123456789abcdef",4)==std::string::npos;
     if (ssh!=p.contains("sshRepo") || id.empty() || (!ssh && id.find_first_not_of("0123456789")!=std::string::npos))
         throw std::runtime_error("Invalid account");
-    return root() / (id + ".dpapi");
+    return dir / (id + ".dpapi");
 }
-inline void save(const Json& p) {
-    auto dest = file(p);
+inline void save(const Json& p,const fs::path& dir=root()) {
+    auto dest = file(p,dir);
     fs::create_directories(dest.parent_path());
     auto tmp = dest;
     tmp += L".tmp";
@@ -41,15 +43,24 @@ inline void save(const Json& p) {
     stream.write(reinterpret_cast<char*>(out.pbData), out.cbData);
     LocalFree(out.pbData);
     stream.close();
+    if(stream && std::find(unavailable.begin(),unavailable.end(),dest)!=unavailable.end()) {
+        auto preserved=dest;
+        preserved+=L".unreadable."+std::to_wstring(GetTickCount64());
+        fs::copy_file(dest,preserved);
+    }
     if (!stream || !MoveFileExW(tmp.c_str(), dest.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
         throw std::runtime_error("Write failed");
+    std::erase(unavailable,dest);
 }
 
-inline std::vector<Json> load() {
+inline std::vector<Json> load(const fs::path& dir=root()) {
     std::vector<Json> result;
-    if (!fs::exists(root())) return result;
-    for (const auto& e : fs::directory_iterator(root())) {
-        if (e.path().extension() != L".dpapi" || !e.is_regular_file()) continue;
+    unavailable.clear();
+    if (!fs::exists(dir)) return result;
+    for (const auto& e : fs::directory_iterator(dir)) {
+        if (e.path().extension() != L".dpapi") continue;
+        try {
+        if(!e.is_regular_file())continue;
         if (e.file_size()>1024*1024) throw std::runtime_error("Record too large");
         std::ifstream stream(e.path(),std::ios::binary);
         std::string bin((std::istreambuf_iterator<char>(stream)), {});
@@ -59,8 +70,14 @@ inline std::vector<Json> load() {
         Json p = Json::parse(out.pbData, out.pbData + out.cbData, nullptr, false);
         SecureZeroMemory(out.pbData, out.cbData);
         LocalFree(out.pbData);
-        if (p.is_discarded() || file(p) != e.path()) throw std::runtime_error("Account record invalid");
+        if (p.is_discarded() || file(p,dir) != e.path()) throw std::runtime_error("Account record invalid");
+        for(auto key:{"login","mode","host","token","group","note","user","password","sshRepo","sshPass","sshCert","sshKey","client"})
+            if(p.contains(key) && !p.at(key).is_string())throw std::runtime_error("Invalid profile field");
+        if(p.contains("port") && !p.at("port").is_number_integer())throw std::runtime_error("Invalid port");
         result.push_back(std::move(p));
+        } catch(const std::exception&) {
+            unavailable.push_back(e.path());
+        }
     }
     return result;
 }

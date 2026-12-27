@@ -58,9 +58,10 @@ final class Vault {
     boolean remove(String id) { return store.edit().remove(id).commit(); }
 
     // OpenSSL in the native library needs PEM roots. Export public system anchors only.
+    private static boolean exported;
     static synchronized String roots(Context context) throws Exception {
         File target = new File(context.getCacheDir(), "roots.pem");
-        if (target.length() > 0) return target.getPath();
+        if (exported && target.length() > 0) return target.getPath();
         KeyStore roots = KeyStore.getInstance("AndroidCAStore");
         roots.load(null);
         File tmp = File.createTempFile("ca-", ".pem", context.getCacheDir());
@@ -73,6 +74,7 @@ final class Vault {
             }
         }
         if (tmp.length() == 0 || !tmp.renameTo(target)) throw new java.io.IOException();
+        exported=true;
         return target.getPath();
     }
 }

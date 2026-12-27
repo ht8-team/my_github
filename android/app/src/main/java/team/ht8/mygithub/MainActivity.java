@@ -112,6 +112,12 @@ public final class MainActivity extends Activity {
         JSONObject selected = profiles.isEmpty()? null : profiles.get(0);
         for (JSONObject p:profiles) if (p.optString("id").equals(last)) selected = p;
         select(selected);
+        if(saved==null && selected!=null && android.content.Intent.ACTION_SEND.equals(getIntent().getAction())) {
+            String link=getIntent().getStringExtra(android.content.Intent.EXTRA_TEXT);
+            if(link!=null && link.length()<=8192 && link.startsWith("https://github.com/login/oauth/authorize?"))
+                authorize(link.trim());
+            else Toast.makeText(this,"仅支持 GitHub OAuth 授权链接",Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -129,7 +135,7 @@ public final class MainActivity extends Activity {
         if (p!=null) { home(req("repos")); return; }
         status.setText("从这里连接 GitHub");
         list.addView(label("你的代码与协作",25,INK,true));
-        list.addView(label("查看仓库、提交和待处理的请求。账号凭据仅保存在本机。",16,MUTED,false));
+        list.addView(label("通过 OAuth 或访问令牌登录，查看仓库、提交和待处理的请求。凭据仅保存在本机。",16,MUTED,false));
         TextView add=button("＋  添加 GitHub 账号",()->edit(null));
         paint(add,BLUE); add.setTextColor(Color.WHITE); list.addView(add);
     }
@@ -171,7 +177,8 @@ public final class MainActivity extends Activity {
             Toast.makeText(this,"请安装浏览器",Toast.LENGTH_LONG).show();
         }
     }
-    private void authorize() {
+    private void authorize() { authorize(""); }
+    private void authorize(String sharedLink) {
         if(profiles.isEmpty()){choose();return;}
         String[] names=new String[profiles.size()];
         for(int i=0;i<profiles.size();i++)names[i]="@"+profiles.get(i).optString("login");
@@ -180,7 +187,7 @@ public final class MainActivity extends Activity {
             LinearLayout form=box(false);form.setPadding(dp(16),0,dp(16),0);
             form.addView(label("请在 GitHub 页面核对 "+names[index]+"、应用名和权限。浏览器使用自己的登录状态与网络。",15,INK,false));
             form.addView(label("网页 OAuth 请粘贴原始授权链接。使用设备码时留空，在官网输入你本人刚发起的设备码。",14,MUTED,false));
-            EditText link=input(form,"https://github.com/login/oauth/authorize?…","",false);
+            EditText link=input(form,"https://github.com/login/oauth/authorize?…",sharedLink,false);
             TextView hint=label("",13,MUTED,false);form.addView(hint);
             AlertDialog d=new AlertDialog.Builder(this).setTitle("授权其他应用").setView(form)
                 .setPositiveButton("前往 GitHub",null).setNegativeButton("取消",null).show();
@@ -292,12 +299,13 @@ public final class MainActivity extends Activity {
                 candidate.remove("token");
                 oauth(candidate,value->{token.setText(value);d.getButton(-1).performClick();});return;
             }
-            oauthButton.setEnabled(false);
+            for(View field:new View[]{oauthButton,token,mode,host,port,user,pass}) field.setEnabled(false);
             info.setText("正在验证连接…");
             d.getButton(-1).setEnabled(false); d.getButton(-3).setEnabled(false);
             run(candidate,req("check"),r->{
                 if(!d.isShowing()) return;
-                oauthButton.setEnabled(true);d.getButton(-1).setEnabled(true); d.getButton(-3).setEnabled(true);
+                for(View field:new View[]{oauthButton,token,mode,host,port,user,pass}) field.setEnabled(true);
+                d.getButton(-1).setEnabled(true); d.getButton(-3).setEnabled(true);
                 if(!r.optBoolean("ok")){info.setText(r.optString("error"));return;}
                 info.setText("@"+r.optString("login")+"  ·  已连接  "+r.optLong("ms")+" ms");
                 if(which==-3) return;

@@ -1,0 +1,44 @@
+# Features
+
+## 项目目标
+
+在 Windows 与 Android 上使用同一套 C++ 业务逻辑管理多个 GitHub 账号，保留各平台的原生交互。
+
+## 状态说明
+
+implemented 表示已有可运行实现，in progress 表示部分场景待补齐，planned 表示已列入后续范围。
+
+## 当前能力
+
+### 账号、代理和连通性 · implemented
+
+- 账号独立保存、编辑、删除和切换。core/network.cpp 显式配置每次请求的凭据、直连或 HTTP / SOCKS5 代理，验证账号 ID 与连接耗时。
+- windows/vault.hpp 和 android/app 下的 Vault.java 分别使用 DPAPI 和 Keystore。隔离边界为应用内档案。后续完善凭据失效提示和 Windows 密钥库异常恢复。
+
+### OAuth 与其他应用授权 · implemented
+
+- core/oauth.cpp、core/network.cpp 和两端登录窗口支持 Device Flow、等待与减速轮询。无内置 Client ID，凭据过期后需重新登录。
+- 第三方授权支持选择账号和官方网页确认，设备码由用户在 GitHub 输入。系统浏览器独立于本机账号会话。后续以自有 OAuth App 进行真机授权回归。
+
+### 仓库与协作 · in progress
+
+- core/views.cpp 生成两端列表和导航，支持仓库、收藏、搜索、文件校验、提交、通知、Issues、PR、Actions 和 Release 查询。可确认身份后新建 Issue。
+- 默认分支预览限制为 512 KiB。后续补充分支切换、评论、审查和附件管理。
+
+## 后续功能
+
+- planned · 在 core 和两端界面增加 PR 审查、Actions 工作流执行与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
+- planned · 通过 libgit2 增加本地 clone、提交和推送。先验证不同平台的文件权限和 Git 传输代理一致性。
+- planned · 统一正式签名、版本升级、深色主题及键盘导航。正式签名需要独立受控的发布环境。
+
+## 技术原则
+
+优先使用系统控件与成熟依赖。网络和凭据不依赖全局登录账号。会话不写日志。浏览器授权必须由用户核对最终身份。两端源码和构建工作流位于同一仓库。
+
+## 交付计划
+
+通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。预览产物与正式发布分开管理。
+
+## 更新记录
+
+- 2026-12-27 完成原生双端预览、账号及代理隔离、Git 文件校验、OAuth、第三方授权跳转与 Issue 创建，建立 CI 回归测试。

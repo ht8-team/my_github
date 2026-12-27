@@ -249,7 +249,7 @@ void refresh(HWND h) {
     auto& p=accounts.at(selected);
     auto q=history.back();
     std::wstring title=nav>=NAV && nav<NAV+5 ? titles[nav-NAV] : L"搜索";
-    if(q.contains("repo")) title=wide(q.at("repo").get<std::string>()+q.value("path","").insert(0,"/"));
+    if(q.contains("repo")) title=wide(q.at("repo").get<std::string>()+"/"+q.value("path",""));
     set(h,HEADING,title);
     set(h,STATUS,L"正在加载…");
     if(jobs.size()>=6){set(h,STATUS,L"请求较多，请稍后刷新");return;}

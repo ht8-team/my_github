@@ -2,4 +2,60 @@
 
 [![Native CI](https://github.com/ht8-team/my_github/actions/workflows/native.yml/badge.svg)](https://github.com/ht8-team/my_github/actions/workflows/native.yml)
 
-共享 C++ 核心的 Windows 和 Android 手机、平板 GitHub 客户端。项目采用 MIT 协议，第三方库沿用各自的许可。构建与测试在 GitHub Actions 运行。
+MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户端。两端共享一套 C++20 核心，通过 libcurl 访问 GitHub REST API，通过 libgit2 计算并核对文件的 Git blob ID。无需安装 Git、GitHub CLI 或自建服务器。
+
+## 安装预览版
+
+打开 [Native CI](https://github.com/ht8-team/my_github/actions/workflows/native.yml?query=branch%3Amain)，选择通过的 main 构建，在 Artifacts 中下载对应压缩包。下载 Actions 产物需要登录 GitHub，文件有保留期限。包内提供 SHA256SUMS 和依赖许可。
+
+| 产物 | 适用平台 | 使用方式 |
+| --- | --- | --- |
+| MyGitHub-x64-windows | Windows 10/11 x64 | 解压后打开 MyGitHub.exe。预览版未做商业代码签名 |
+| MyGitHub-arm64-android | Android 8.0 及以上的 ARM64 手机和平板 | 解压后安装调试 APK。不同 CI 构建的调试签名可能不同，卸载会删除本机账号 |
+
+这是开发预览版。建议先使用权限受限的测试账号。正式签名及稳定升级渠道尚未提供。
+
+## 登录与切换
+
+在 Windows 点击「添加」，在 Android 点击「添加 GitHub 账号」。可先设置代理，再选择登录方式。
+
+- **OAuth 登录**。填写你自己注册或明确受信任的 GitHub OAuth App 的公开 Client ID。注册时在 [Developer settings](https://github.com/settings/developers) 创建 OAuth App 并勾选 Enable Device Flow。此流程不用回调地址接收令牌，注册表单要求填写回调时请使用自己控制的地址。应用内只填 Client ID，切勿输入 Client Secret。获取设备码后点击「打开 GitHub」，核对域名、应用名及账号，在官网输入本次登录显示的设备码并同意授权。返回客户端等待核验。
+- **访问令牌登录**。填写 [个人访问令牌](https://github.com/settings/personal-access-tokens)，点击「测试连接」确认账号和耗时，再保存。按需给选定仓库授予 Contents 读取、Issues 读写、Actions 读取等权限。部分接口对细粒度令牌有限制。
+- **切换和移除**。Windows 使用左上角账号列表，Android 点顶部用户名。进入「设置」可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
+
+OAuth 默认仅申请 `read:user`。勾选扩展权限会申请 `repo` 和 `notifications`，其中 `repo` 包含私有仓库读写权限。需要更细授权时建议选用细粒度 PAT。令牌失效后请重新登录。程序没有内置共享 Client ID 或应用密钥。
+
+## 给其他应用授权
+
+从 Windows「授权其他应用」或 Android 顶部「授权」进入，选择希望使用的账号。
+
+1. **其他应用提供了网页 OAuth 链接**。粘贴原始的 `https://github.com/login/oauth/authorize?…` 链接。Android 也可从系统分享菜单分享纯文本授权链接。程序保留原始回调、state 和 PKCE 等参数，按所选账号设置 login 提示及 prompt=select_account。
+2. **其他应用显示了设备码**。链接留空，前往 [GitHub 设备授权页](https://github.com/login/device)。请在网页切换至目标账号，仅输入自己刚在目标应用中发起的设备码。
+3. 在 GitHub 官方页面检查实际账号、应用和权限，确认后返回发起授权的应用。若发起应用依赖原浏览器会话，请在原浏览器中完成。
+
+此入口不向其他应用提供已保存的令牌。账号提示无法强制切换浏览器身份。网页登录状态、代理和回调由浏览器和发起应用管理，设备码页面尤其需要手动核对账号。客户端不能替代 GitHub Mobile 专属的登录推送或二次验证。
+
+## 使用与限制
+
+- 可查看和搜索仓库、收藏列表、参与的未关闭 Issue 和 PR、未读通知。打开仓库可查看默认分支目录、提交、Actions 运行记录和 Release。Windows 双击列表项或点击「打开」。部分数据需要额外权限。
+- 支持预览 512 KiB 以内的 UTF-8 文本，单次网络响应上限为 8 MiB。Git blob 校验用于确认文件与 API 返回的 ID 一致，不验证提交者身份。
+- 在仓库根目录选择「新建 Issue」，写入前核对账号和仓库。发布遇到网络中断时先到 GitHub 查看结果，避免重复提交。
+- 账号可选直连、HTTP CONNECT 或 SOCKS5，支持代理用户名和密码。主机和端口分开填，IPv6 地址加方括号。代理错误时停止请求。代理认证信息可能以明文传至代理，请只使用可信网络。应用的连接测试通过实际 GitHub 身份请求测量总耗时。
+- Windows 用当前用户的 DPAPI 独立保存账号，Android 用 Keystore 和 AES-GCM 加密各条记录。每次请求单独创建 libcurl 句柄，不共享 Cookie 或连接池。切换账号会丢弃旧界面请求的返回值。已发送的写请求无法由切换撤销。多个账号仍在同一应用和操作系统用户下运行。
+- 暂未支持完整本地 Git 工作树、PR 合并、Actions 触发、发布附件上传和 GitHub Enterprise。详见 [features.md](features.md)。
+
+## 工程与测试
+
+| 路径 | 内容 |
+| --- | --- |
+| core | 共享 C++ 请求、OAuth、Git 校验及展示数据模型 |
+| windows | Win32 原生控件、资源脚本、DPAPI |
+| android | Java 原生 Views、JNI、Android Keystore。窗口宽度达到 720dp 启用双栏 |
+| tests | C++ 回归测试、两种本地 TLS 代理模拟服务、模拟器启动脚本 |
+| .github/workflows/native.yml | 所有编译、测试及产物打包 |
+
+在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Linux 在本地回环模拟网络上验证并发隔离、OAuth 兑换和 Issue 写入。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
+
+参考 [GitHub Mobile 账号管理](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)、[GitHub OAuth 官方协议](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) 和 [OAuth App 注册指引](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)。本项目独立开发，与 GitHub 官方无隶属关系。
+
+本项目原创代码采用 [MIT](LICENSE) 协议。第三方库遵循各自许可证，包括 libgit2 的链接例外。依赖清单见 [vcpkg.json](vcpkg.json)。

@@ -1,0 +1,53 @@
+name: Native CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            triplet: x64-windows-static
+          - os: ubuntu-24.04
+            triplet: arm64-android
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      TRIPLET: ${{ matrix.triplet }}
+      VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/vendor/cache,readwrite"
+      ANDROID_NDK_VERSION: 28.2.13676358
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/vcpkg
+          ref: cc45850c99c93a2e423e923cd99a14096f242258
+          path: vendor/vcpkg
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: vendor/cache
+          key: v1-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json') }}
+      - name: Prepare Android NDK
+        if: runner.os == 'Linux'
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" "ndk;$ANDROID_NDK_VERSION" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Install native dependencies
+        run: |
+          mkdir -p vendor/cache
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cmd.exe //c 'vendor\vcpkg\bootstrap-vcpkg.bat -disableMetrics'
+          else
+            vendor/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          fi
+          vendor/vcpkg/vcpkg install --triplet "$TRIPLET"

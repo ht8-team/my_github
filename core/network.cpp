@@ -2,6 +2,7 @@
 #include <curl/curl.h>
 #include <git2.h>
 #include <chrono>
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 
@@ -55,17 +56,17 @@ void proxy(CURL* c, const Json& p) {
 }
 
 struct Response { Json data; long ms; };
-Response fetch(const Json& p, const std::string& path, const std::string& caFile, const std::string& post) {
+Response fetch(const Json& p, const std::string& path, const std::string& caFile, const std::string& post, bool oauth=false) {
     init();
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> easy(curl_easy_init(), curl_easy_cleanup);
     CURL* c = easy.get();
     if (!c) throw std::runtime_error("网络初始化失败");
     const std::string token = p.value("token", "");
-    if (token.empty() || token.size() > 1024 ||
-        token.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos)
+    if (!oauth && (token.empty() || token.size() > 1024 ||
+        token.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos))
         throw std::runtime_error("请输入有效的 GitHub 访问令牌");
     std::string body;
-    const std::string url = "https://api.github.com" + path;
+    const std::string url = (oauth ? "https://github.com" : "https://api.github.com") + path;
     option(c, CURLOPT_URL, url.c_str());
     option(c, CURLOPT_FOLLOWLOCATION, 0L);
     option(c, CURLOPT_NETRC, static_cast<long>(CURL_NETRC_IGNORED));
@@ -79,12 +80,12 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
     option(c, CURLOPT_WRITEDATA, &body);
     if (!caFile.empty()) option(c, CURLOPT_CAINFO, caFile.c_str());
     proxy(c, p);
-    auto auth = "Authorization: Bearer " + token;
+    auto auth = oauth ? std::string("Accept: application/json") : "Authorization: Bearer " + token;
     std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(
         curl_slist_append(nullptr, auth.c_str()), curl_slist_free_all);
     if (!headers) throw std::bad_alloc();
     if (!post.empty()) {
-        if (!curl_slist_append(headers.get(), "Content-Type: application/json")) throw std::bad_alloc();
+        if (!curl_slist_append(headers.get(), oauth ? "Content-Type: application/x-www-form-urlencoded" : "Content-Type: application/json")) throw std::bad_alloc();
         option(c, CURLOPT_POSTFIELDS, post.c_str());
     }
     option(c, CURLOPT_HTTPHEADER, headers.get());
@@ -121,6 +122,23 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
     try {
         const auto op = q.at("op").get<std::string>();
         const auto id = p.value("id", "");
+        if (op == "authorize") {
+            return {{"ok",true},{"url",authorizationUrl(q.value("link",""),p.value("login",""))}};
+        }
+        if (op == "deviceStart" || op == "devicePoll") {
+            auto client=q.value("client","");
+            checkClient(client);
+            const bool start=op=="deviceStart";
+            std::string form="client_id="+encode(client);
+            if(start) form+="&scope="+encode(q.value("privateRepos",false)
+                ? "read:user repo notifications" : "read:user");
+            else form+="&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code="+
+                encode(q.at("device").get<std::string>());
+            const auto result=fetch(p,start?"/login/device/code":"/login/oauth/access_token",caFile,form,true);
+            auto out=deviceResult(result.data,start,std::clamp(q.value("interval",5),1,900));
+            out["ok"]=true;
+            return out;
+        }
         if (op != "check" && id.empty()) throw std::runtime_error("请先验证账号");
         std::string post;
         if (op == "createIssue") {

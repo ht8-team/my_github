@@ -9,5 +9,8 @@ Json execute(const Json& profile, const Json& request, const std::string& caFile
 std::string blobId(const std::string& contents);
 std::string encode(const std::string& text);
 Json render(const Json& request, const Json& response);
+void checkClient(const std::string& id);
+std::string authorizationUrl(const std::string& link, const std::string& login);
+Json deviceResult(const Json& data, bool start, int interval);
 std::string endpoint(const Json& request);
 }

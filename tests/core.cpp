@@ -36,6 +36,17 @@ int main(int argc, char** argv) {
         a.get();
         return 0;
     }
+    const auto url = authorizationUrl("https://github.com/login/oauth/authorize?client_id=exampleABC&state=a%2Bb&login=old&prompt=none", "alice");
+    require(url=="https://github.com/login/oauth/authorize?client_id=exampleABC&state=a%2Bb&prompt=select_account&login=alice","preserve state and suggest account");
+    require(authorizationUrl("", "bob")=="https://github.com/login/device", "manual device authorization");
+    for(const auto& bad:{"https://github.com.example.org/login/oauth/authorize?client_id=exampleABC",
+                         "https://github.com/login/oauth/authorize?client_id=exampleABC&access_token=x",
+                         "https://github.com/login/oauth/authorize?client_id=exampleABC&client_id=otherABC"}) {
+        require(!execute({{"login","bob"}},{{"op","authorize"},{"link",bad}}).value("ok",true),"reject invalid handoff");
+    }
+    require(deviceResult({{"error","slow_down"}},false,5)["interval"]==10,"backoff");
+    require(deviceResult({{"error","authorization_pending"}},false,7)["interval"]==7,"pending");
+    require(deviceResult({{"access_token","fixture"}},false,5)["token"]=="fixture","approved");
     require(blobId("hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a", "Git blob hash");
     Json q = {{"op","files"},{"repo","alice/repo"},{"path","a/b #1.txt"}};
     require(endpoint(q) == "/repos/alice/repo/contents/a/b%20%231.txt", "path escaping");

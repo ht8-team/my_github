@@ -5,10 +5,19 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 image="system-images;android-34;google_apis;x86_64"
 sudo chmod 666 /dev/kvm
 "$sdk/sdkmanager" "platform-tools" "emulator" "$image"
-echo no | "$sdk/avdmanager" create avd --force -n checks -k "$image" --device pixel_5
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | "$sdk/avdmanager" create avd --force -n checks -k "$image" --device pixel_5 --path "$ANDROID_AVD_HOME/checks.avd"
+test -f "$ANDROID_AVD_HOME/checks.avd/config.ini"
+printf 'avd.ini.encoding=UTF-8\npath=%s/checks.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/checks.ini"
+"$ANDROID_HOME/emulator/emulator" -list-avds | grep -x checks
 "$ANDROID_HOME/emulator/emulator" -avd checks -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader > /tmp/emulator.log 2>&1 &
 trap 'adb emu kill || true; tail -40 /tmp/emulator.log' EXIT
-timeout 180 adb wait-for-device
+pid=$!
+sleep 5
+kill -0 "$pid"
+timeout 120 adb wait-for-device
 timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
 adb shell input keyevent 82
 adb install -t android/app/build/outputs/apk/debug/app-debug.apk

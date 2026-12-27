@@ -78,6 +78,7 @@ public final class MainActivity extends Activity {
         account = button("添加账号",this::choose);
         account.setMaxLines(1); account.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(account,stretch());
+        top.addView(button("授权",this::authorize));
         top.addView(button("设置",()->edit(active)));
         root.addView(top);
         LinearLayout tools = box(true);
@@ -163,11 +164,94 @@ public final class MainActivity extends Activity {
         field.setText(s); parent.addView(field,new LinearLayout.LayoutParams(-1,dp(52)));
         return field;
     }
+    private void browser(String url) {
+        try {
+            startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)));
+        } catch(android.content.ActivityNotFoundException e) {
+            Toast.makeText(this,"请安装浏览器",Toast.LENGTH_LONG).show();
+        }
+    }
+    private void authorize() {
+        if(profiles.isEmpty()){choose();return;}
+        String[] names=new String[profiles.size()];
+        for(int i=0;i<profiles.size();i++)names[i]="@"+profiles.get(i).optString("login");
+        new AlertDialog.Builder(this).setTitle("用哪个账号授权其他应用？").setItems(names,(dialog,index)->{
+            JSONObject p=profiles.get(index);
+            LinearLayout form=box(false);form.setPadding(dp(16),0,dp(16),0);
+            form.addView(label("请在 GitHub 页面核对 "+names[index]+"、应用名和权限。浏览器使用自己的登录状态与网络。",15,INK,false));
+            form.addView(label("网页 OAuth 请粘贴原始授权链接。使用设备码时留空，在官网输入你本人刚发起的设备码。",14,MUTED,false));
+            EditText link=input(form,"https://github.com/login/oauth/authorize?…","",false);
+            TextView hint=label("",13,MUTED,false);form.addView(hint);
+            AlertDialog d=new AlertDialog.Builder(this).setTitle("授权其他应用").setView(form)
+                .setPositiveButton("前往 GitHub",null).setNegativeButton("取消",null).show();
+            d.getButton(-1).setOnClickListener(v->{
+                String raw=link.getText().toString().trim();
+                run(json("login",p.optString("login")),json("op","authorize","link",raw),r->{
+                    if(!d.isShowing())return;
+                    if(!r.optBoolean("ok")){hint.setText(r.optString("error"));return;}
+                    d.dismiss();browser(r.optString("url"));
+                });
+            });
+        }).show();
+    }
+    private void oauth(JSONObject route,Consumer<String> receive) {
+        LinearLayout panel=box(false);panel.setPadding(dp(18),0,dp(18),0);
+        panel.addView(label("仅使用自己注册或信任的 OAuth App，需启用 Device Flow。不要输入 Client Secret。",14,MUTED,false));
+        EditText client=input(panel,"OAuth Client ID",getPreferences(0).getString("client",""),false);
+        CheckBox full=new CheckBox(this);full.setText("额外授予 repo 读写和 notifications 权限");
+        panel.addView(full);
+        TextView code=label("",24,BLUE,true);code.setTextIsSelectable(true);panel.addView(code);
+        TextView info=label("默认仅申请 read:user。请在官网确认应用名称。",14,INK,false);panel.addView(info);
+        ScrollView frame=new ScrollView(this);frame.addView(panel);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("GitHub OAuth 登录").setView(frame)
+            .setPositiveButton("获取设备码",null).setNegativeButton("取消",null).show();
+        class Device implements Runnable {
+            String id,device;long end;int delay;
+            void error(String message) {
+                code.setText("");info.setText(message);client.setEnabled(true);full.setEnabled(true);
+                d.getButton(-1).setText("重新获取");d.getButton(-1).setEnabled(true);device=null;
+            }
+            void start() {
+                if(device!=null){browser("https://github.com/login/device");return;}
+                id=client.getText().toString().trim();
+                client.setEnabled(false);full.setEnabled(false);d.getButton(-1).setEnabled(false);
+                info.setText("正在请求设备码…");
+                runRequest(json("op","deviceStart","client",id,"privateRepos",full.isChecked()),r->{
+                    device=r.optString("device");delay=r.optInt("interval");end=android.os.SystemClock.elapsedRealtime()+r.optLong("expires")*1000;
+                    getPreferences(0).edit().putString("client",id).apply();
+                    code.setText(r.optString("code"));
+                    info.setText("记住上方代码，在 GitHub 输入后返回。请勿转发。");
+                    d.getButton(-1).setText("打开 GitHub");d.getButton(-1).setEnabled(true);
+                    code.postDelayed(this,delay*1000L);
+                });
+            }
+            void runRequest(JSONObject q,Consumer<JSONObject> cb) {
+                MainActivity.this.run(route,q,r->{
+                    if(!d.isShowing())return;
+                    if(!r.optBoolean("ok"))error(r.optString("error"));else cb.accept(r);
+                });
+            }
+            public void run() {
+                if(!d.isShowing() || isDestroyed())return;
+                if(android.os.SystemClock.elapsedRealtime()>=end){error("设备码已过期");return;}
+                runRequest(json("op","devicePoll","client",id,"device",device,"interval",delay),r->{
+                    if(r.optBoolean("pending")){
+                        delay=r.optInt("interval");code.postDelayed(this,delay*1000L);
+                    } else {d.dismiss();receive.accept(r.optString("token"));}
+                });
+            }
+        }
+        Device device=new Device();
+        d.getButton(-1).setOnClickListener(v->device.start());
+        d.setOnDismissListener(v->code.removeCallbacks(device));
+    }
     private void edit(JSONObject old) {
         boolean adding = old==null;
         JSONObject p = adding ? new JSONObject() : old;
         LinearLayout fields = box(false); fields.setPadding(dp(20),0,dp(20),0);
-        fields.addView(label("使用仅含所需读取权限的 GitHub PAT",13,MUTED,false));
+        TextView oauthButton=button("使用 GitHub OAuth 登录",()->{});
+        paint(oauthButton,BLUE);oauthButton.setTextColor(Color.WHITE);fields.addView(oauthButton);
+        fields.addView(label("也可使用 GitHub PAT。可先配置下方代理。",13,MUTED,false));
         EditText token = input(fields,"访问令牌",p.optString("token"),true);
         String[] modes={"direct","http","socks5"};
         Spinner mode=new Spinner(this);
@@ -197,18 +281,23 @@ public final class MainActivity extends Activity {
             }).show()));
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         d.show();
-        for(int which:new int[]{-1,-3}) d.getButton(which).setOnClickListener(v->{
+        for(int which:new int[]{-1,-3,0}) (which==0?oauthButton:d.getButton(which)).setOnClickListener(v->{
             int pos=mode.getSelectedItemPosition(), number=0;
             if(pos!=0) try {number=Integer.parseInt(port.getText().toString());}
             catch(NumberFormatException e){info.setText("请输入代理端口");return;}
             JSONObject candidate=json("token",token.getText().toString().trim(),"mode",modes[pos],"port",number,
                 "host",pos==0?"":host.getText().toString().trim(),"user",pos==0?"":user.getText().toString(),
                 "password",pos==0?"":pass.getText().toString(),"id",p.optString("id"));
+            if(which==0) {
+                candidate.remove("token");
+                oauth(candidate,value->{token.setText(value);d.getButton(-1).performClick();});return;
+            }
+            oauthButton.setEnabled(false);
             info.setText("正在验证连接…");
             d.getButton(-1).setEnabled(false); d.getButton(-3).setEnabled(false);
             run(candidate,req("check"),r->{
                 if(!d.isShowing()) return;
-                d.getButton(-1).setEnabled(true); d.getButton(-3).setEnabled(true);
+                oauthButton.setEnabled(true);d.getButton(-1).setEnabled(true); d.getButton(-3).setEnabled(true);
                 if(!r.optBoolean("ok")){info.setText(r.optString("error"));return;}
                 info.setText("@"+r.optString("login")+"  ·  已连接  "+r.optLong("ms")+" ms");
                 if(which==-3) return;

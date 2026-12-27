@@ -24,3 +24,23 @@ Java_team_ht8_mygithub_MainActivity_call(JNIEnv* env, jclass, jbyteArray profile
                                         reinterpret_cast<const jbyte*>(out.data()));
     return result;
 }
+
+#include "backup.hpp"
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_team_ht8_mygithub_MainActivity_backup(JNIEnv* env,jclass,jbyteArray data,jbyteArray password) {
+    struct Secret {
+        std::string value;
+        ~Secret() {
+            volatile char* p=value.data();
+            for (size_t i=0;i<value.size();++i) p[i]=0;
+        }
+    };
+    try {
+        Secret input{bytes(env,data)}, pass{bytes(env,password)};
+        auto out=mygh::makeBackup(mygh::Json::parse(input.value),pass.value);
+        auto array=env->NewByteArray(static_cast<jsize>(out.size()));
+        if (array) env->SetByteArrayRegion(array,0,static_cast<jsize>(out.size()),
+                                            reinterpret_cast<const jbyte*>(out.data()));
+        return array;
+    } catch (...) { return nullptr; }
+}

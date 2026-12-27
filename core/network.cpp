@@ -1,4 +1,5 @@
 #include "github.hpp"
+#include "ssh.hpp"
 #include <curl/curl.h>
 #include <git2.h>
 #include <chrono>
@@ -108,6 +109,8 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
 }
 } // namespace
 
+void configureProxy(CURL* handle,const Json& p) { proxy(handle,p); }
+
 std::string blobId(const std::string& data) {
     init();
     git_oid oid{};
@@ -122,6 +125,11 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
     try {
         const auto op = q.at("op").get<std::string>();
         const auto id = p.value("id", "");
+        if (p.contains("sshRepo")) {
+            if (op!="check" && op!="repos") throw std::runtime_error("此操作需要使用 GitHub 账号或 Token 登录");
+            init();
+            return sshBranches(p);
+        }
         if (op == "authorize") {
             return {{"ok",true},{"url",authorizationUrl(q.value("link",""),p.value("login",""))}};
         }

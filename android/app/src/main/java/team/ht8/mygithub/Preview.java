@@ -9,6 +9,23 @@ import java.util.regex.*;
 final class Preview {
     private static final Pattern CODE=Pattern.compile("\\b(class|public|private|static|final|int|void|return|if|else|while|for|true|false|null|def|function|const|let|import|include|auto|namespace|struct|enum|val|var|fun)\\b");
     private static final Pattern MARK=Pattern.compile("`([^`\\n]+)`|\\*\\*([^*\\n]+)\\*\\*");
+    static CharSequence runs(org.json.JSONArray parts,int accent) {
+        SpannableStringBuilder out=new SpannableStringBuilder();
+        for(int i=0;i<parts.length();i++) {
+            org.json.JSONArray part=parts.optJSONArray(i);
+            int mask=part.optInt(0),start=out.length();
+            out.append(part.optString(1));
+            int end=out.length();
+            if(start==end)continue;
+            if((mask&3)!=0)out.setSpan(new StyleSpan(mask&3),start,end,33);
+            if((mask&4)!=0)out.setSpan(new TypefaceSpan("monospace"),start,end,33);
+            if((mask&8)!=0)out.setSpan(new StrikethroughSpan(),start,end,33);
+            if((mask&16)!=0)out.setSpan(new RelativeSizeSpan(1.32f),start,end,33);
+            if((mask&32)!=0)out.setSpan(new UnderlineSpan(),start,end,33);
+            if((mask&96)!=0)out.setSpan(new ForegroundColorSpan(accent),start,end,33);
+        }
+        return out;
+    }
     static CharSequence format(String text,String kind,int accent) {
         return format(text,kind,accent,false);
     }

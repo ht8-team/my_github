@@ -26,8 +26,16 @@ final class Vault {
     private final String domain;
     Vault(Context context) {this(context,false);}
     Vault(Context context,boolean routes) {
-        domain=routes?"route:":"";
-        store=context.getSharedPreferences(routes?"routes":"profiles",Context.MODE_PRIVATE);
+        this(context,routes?"routes":"profiles");
+    }
+    Vault(Context context,String name) {
+        domain=switch(name) {
+            case "routes" -> "route:";
+            case "profiles" -> "";
+            case "places" -> "places:";
+            default -> throw new IllegalArgumentException();
+        };
+        store=context.getSharedPreferences(name,Context.MODE_PRIVATE);
     }
 
     private SecretKey key() throws Exception {

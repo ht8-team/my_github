@@ -63,3 +63,23 @@ Java_team_ht8_mygithub_MainActivity_restore(JNIEnv* env,jclass,jbyteArray data,j
         return array;
     } catch(...) {return nullptr;}
 }
+
+#include <unistd.h>
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_team_ht8_mygithub_MainActivity_download(JNIEnv* env,jclass,jbyteArray profile,jbyteArray asset,jbyteArray ca,jint fd) {
+    std::string out=R"({"ok":false,"error":"无法保存附件"})";
+    int copy=dup(fd);
+    if(copy>=0) {
+        if(FILE* file=fdopen(copy,"wb")) {
+            try {
+                out=mygh::download(mygh::Json::parse(bytes(env,profile)),
+                    mygh::Json::parse(bytes(env,asset)),file,bytes(env,ca)).dump();
+            } catch(...) {}
+            if(fclose(file)!=0)out=R"({"ok":false,"error":"无法写入文件"})";
+        } else close(copy);
+    }
+    auto result=env->NewByteArray(static_cast<jsize>(out.size()));
+    if(result)env->SetByteArrayRegion(result,0,static_cast<jsize>(out.size()),
+        reinterpret_cast<const jbyte*>(out.data()));
+    return result;
+}

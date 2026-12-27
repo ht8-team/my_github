@@ -152,6 +152,16 @@ public final class DeviceChecks extends Instrumentation {
             check(add!=null && add.isShown(),"add account");
             if("tablet".equals(shape)) check(add.getWidth()<root.getWidth()/2,"two columns");
             else check(add.getWidth()>root.getWidth()/2,"single column");
+            org.json.JSONArray parts=new org.json.JSONArray("[[17,\"标题\"],[4,\"👋\"]]");
+            check(Preview.runs(parts,0).toString().equals("标题👋"),"Markdown fragments");
+            runOnMainSync(()->{
+                SourceView view=new SourceView(screen,0,0);
+                view.display("a\n👋\na",true);
+                check(view.locate("a",false)==0 && view.locate("a",false)==5 &&
+                    view.locate("a",false)==0,"next and wrap");
+                check(view.locate("3",true)==5 && view.locate("4",true)==-1 &&
+                    view.getText().toString().equals("a\n👋\na"),"source offsets and gutter");
+            });
             checkDirectory(screen);
             check(BackupChecks.exercise(this,(MainActivity)screen)==5,"export dialog");
             LoginChecks.exercise(this,(MainActivity)screen);
@@ -207,6 +217,12 @@ public final class DeviceChecks extends Instrumentation {
             // Dashboard and local tabs must never make a network request.
             vault.save(new JSONObject().put("group","dev").put("note","primary").put("login","fixture-one").put("id","101").put("mode","direct"));
             vault.save(new JSONObject().put("login","fixture-two").put("id","102").put("mode","socks5"));
+            Places places=new Places(target);
+            places.update("101","sample/one",true);
+            places.update("102","sample/two",false);
+            Places restoredPlaces=new Places(target);
+            check(restoredPlaces.list("101","pins").contains("sample/one") &&
+                restoredPlaces.list("102","pins").isEmpty(),"per-profile pinned repositories");
             Activity dashboard=startActivitySync(new Intent(target,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
             View work=dashboard.getWindow().getDecorView();
@@ -225,6 +241,9 @@ public final class DeviceChecks extends Instrumentation {
             runOnMainSync(()->find(restored,"首页").performClick());
             waitForIdleSync();
             check(find(restored,"我的仓库")!=null,"home");
+            boolean one=first.equals("@fixture-one");
+            check((find(restored,"sample/one")!=null)==one && (find(restored,"sample/two")!=null)!=one,"account-specific home");
+            check(places.remove("101") && places.remove("102"),"remove places");
             runOnMainSync(rebuilt::finish);
             waitForIdleSync();
             check(vault.remove("101") && vault.remove("102") && vault.load().isEmpty(),"clean dashboard fixtures");

@@ -20,6 +20,11 @@ public final class MainActivity extends Activity {
     static native byte[] restore(byte[] zip,byte[] password);
     static native byte[] backup(byte[] profiles,byte[] password);
     static native byte[] call(byte[] profile, byte[] request, byte[] roots);
+    static native byte[] download(byte[] profile,byte[] asset,byte[] ca,int fd);
+    private Places places;
+    private HorizontalScrollView ribbon;
+    private LinearLayout actions;
+    private JSONObject pendingAsset,assetOwner;
     private int SURFACE=Color.WHITE,TINT=0xffdceafd,INK=0xff17273b, MUTED=0xff526981, BLUE=0xff1055b7, BG=0xfff3f6fb;
     private final ExecutorService worker = Executors.newFixedThreadPool(3);
     private Workspace workspace;
@@ -45,7 +50,8 @@ public final class MainActivity extends Activity {
         browserSession="";
     }
     private int version;
-    private TextView account, status, detail;
+    private TextView account, status;
+    private SourceView detail;
     private LinearLayout tools;
     private LinearLayout list;
     private ScrollView scroll, preview;
@@ -99,6 +105,7 @@ public final class MainActivity extends Activity {
         wide = getResources().getConfiguration().screenWidthDp >= 720;
         loginConfig=localLogin(req("loginConfig"));
         vault = new Vault(this);
+        try {places=new Places(this);}catch(Exception e){toast("无法加载本机置顶记录");}
         proxies=new ProxyLibrary(this,(route,done)->run(route,req("proxyCheck"),done));
         LinearLayout root = box(false);
         root.setBackgroundColor(BG);
@@ -126,6 +133,9 @@ public final class MainActivity extends Activity {
         status.setMaxLines(2);
         bar.addView(status,stretch()); bar.addView(button("刷新",()->{remember();refresh();}));
         root.addView(bar);
+        ribbon=new HorizontalScrollView(this);actions=box(true);
+        ribbon.addView(actions);ribbon.setVisibility(View.GONE);
+        root.addView(ribbon);
         LinearLayout body = box(true);
         list = box(false); scroll = new ScrollView(this); scroll.addView(list);
         FrameLayout left=new FrameLayout(this);
@@ -133,7 +143,7 @@ public final class MainActivity extends Activity {
         left.addView(scroll);left.addView(filePane);
         body.addView(left,new LinearLayout.LayoutParams(wide?dp(320):-1,-1));
         if (wide) {
-            detail = label("",15,INK,false); detail.setTextIsSelectable(true);
+            detail = new SourceView(this,INK,MUTED);
             preview = new ScrollView(this); preview.addView(detail); paint(preview,SURFACE);
             body.addView(preview,new LinearLayout.LayoutParams(0,-1,1));
         }
@@ -196,7 +206,8 @@ public final class MainActivity extends Activity {
         nav.getChildAt(2).setVisibility(git?View.GONE:View.VISIBLE);
         tools.setVisibility(View.GONE);
         tools.getChildAt(2).setVisibility(git?View.GONE:View.VISIBLE);
-        if (wide) detail.setText("");
+        clearRibbon();
+        if (wide) {detail.display("",false);detail.setTag(null);}
         if (p!=null) { switchTab(workspace.forProfile(p).activeTab); return; }
         status.setText("从这里连接 GitHub");
         list.addView(label("你的代码与协作",25,INK,true));
@@ -207,7 +218,49 @@ public final class MainActivity extends Activity {
         list.addView(button("恢复加密 ZIP",this::importZip));
         list.addView(button("代理管理",()->proxies.show(null)));
     }
-    private static final int PICK_SSH=71, SAVE_ZIP=72, OPEN_ZIP=73;
+    private static final int PICK_SSH=71, SAVE_ZIP=72, OPEN_ZIP=73, SAVE_ASSET=74;
+    private void toast(String text){Toast.makeText(this,text,Toast.LENGTH_LONG).show();}
+    private void pickAsset(JSONObject asset) {
+        String name=asset.optString("name").replaceAll("[^\\p{L}\\p{N}._ -]","_").replaceFirst("^[. ]+","");
+        if(name.isEmpty())name="release.bin";
+        assetOwner=active;pendingAsset=asset;
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,name),SAVE_ASSET);
+        } catch(android.content.ActivityNotFoundException e){
+            assetOwner=pendingAsset=null;toast("系统文件选择器不可用");
+        }
+    }
+    private void saveAsset(JSONObject owner,JSONObject asset,android.net.Uri uri) {
+        toast("正在下载并校验 "+asset.optString("name"));
+        worker.execute(()->{
+            String result;
+            try {
+                File temp=File.createTempFile("asset-",".part",getCacheDir());
+                try(android.os.ParcelFileDescriptor fd=android.os.ParcelFileDescriptor.open(temp,
+                        android.os.ParcelFileDescriptor.MODE_READ_WRITE)) {
+                    // The kernel reclaims the private staging file even after process death.
+                    if(!temp.delete())throw new IOException();
+                    JSONObject reply=new JSONObject(new String(download(owner.toString().getBytes(UTF_8),
+                        asset.toString().getBytes(UTF_8),Vault.roots(this).getBytes(UTF_8),fd.getFd()),UTF_8));
+                    if(!reply.optBoolean("ok"))result=reply.optString("error");
+                    else {
+                        android.system.Os.lseek(fd.getFileDescriptor(),0,android.system.OsConstants.SEEK_SET);
+                        try(InputStream input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                                android.os.ParcelFileDescriptor.dup(fd.getFileDescriptor()));
+                            OutputStream output=getContentResolver().openOutputStream(uri,"wt")) {
+                            byte[] buffer=new byte[65536];
+                            int n;
+                            while((n=input.read(buffer))!=-1)output.write(buffer,0,n);
+                        }
+                        result=reply.optBoolean("verified")?"已保存 · SHA-256 校验通过":"已保存 · 仅校验了文件大小";
+                    }
+                } finally {temp.delete();}
+            } catch(Exception e){result="保存失败，请检查可用空间和写入权限";}
+            String message=result;
+            runOnUiThread(()->{if(!destroyed && owner==active)toast(message);});
+        });
+    }
     private void importZip() {
         try {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
@@ -272,6 +325,16 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
+        if(code==SAVE_ASSET) {
+            JSONObject asset=pendingAsset,owner=assetOwner;
+            pendingAsset=assetOwner=null;
+            if(result==RESULT_OK && data!=null && data.getData()!=null) {
+                if(asset!=null && owner==active && "content".equals(data.getData().getScheme()))
+                    saveAsset(owner,asset,data.getData());
+                else toast("请在原账号中重新选择附件");
+            }
+            return;
+        }
         if(code!=PICK_SSH && code!=SAVE_ZIP && code!=OPEN_ZIP) return;
         Consumer<String> receive=picked; picked=null;
         byte[] zip=archive; archive=null;
@@ -579,7 +642,7 @@ public final class MainActivity extends Activity {
         if(!adding) fields.addView(button("移除本机账号",()->new AlertDialog.Builder(this)
             .setMessage("从本机移除 "+display(p)+"？").setNegativeButton("取消",null)
             .setPositiveButton("移除",(x,i)->{
-                if(!vault.remove(p.optString("id"))) { info.setText("无法删除"); return; }
+                if((places!=null && !places.remove(p.optString("id"))) || !vault.remove(p.optString("id"))) { info.setText("无法删除"); return; }
                 profiles.remove(p); workspace.forget(p); d.dismiss(); select(profiles.isEmpty()?null:profiles.get(0));
             }).show()));
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -677,6 +740,17 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.setMargins(dp(5),0,dp(5),dp(8));list.addView(card,lp);
     }
+    private void placeCards(String group,String title) {
+        if(places==null)return;
+        List<String> names=places.list(active.optString("id"),group);
+        if(names.isEmpty())return;
+        list.addView(label(title,16,MUTED,true));
+        for(String name:names)shortcut(name,"",()->home(json("op","repo","repo",name)));
+    }
+    private void savePlace(String repo,boolean toggle) {
+        try {places.update(active.optString("id"),repo,toggle);}
+        catch(Exception e){toast("未能保存本机仓库记录");}
+    }
     private void dashboard(String op) {
         boolean git=active.has("sshRepo");
         status.setText(AccountPicker.subtitle(active));
@@ -685,9 +759,11 @@ public final class MainActivity extends Activity {
             list.addView(label("我的工作",24,INK,true));
             shortcut(git?"SSH 分支":"我的仓库",git?active.optString("sshRepo"):"文件、提交与工作流",()->home(req("repos")));
             if(!git) {
+                placeCards("pins","置顶仓库");
                 shortcut("Issues","我参与的问题",()->home(req("issues")));
                 shortcut("Pull requests","查看变更并审查",()->home(req("pulls")));
                 shortcut("已加星仓库","",()->home(req("stars")));
+                placeCards("recent","最近访问");
             }
         } else if(op.equals("explore")) {
             list.addView(label("探索",24,INK,true));
@@ -702,7 +778,7 @@ public final class MainActivity extends Activity {
             shortcut("恢复加密 ZIP","选择档案并重新验证身份",this::importZip);
             shortcut("导出加密 ZIP","备份本机全部档案",()->exportZip(profiles,this::saveZip));
         }
-        if(wide)detail.setText("选择左侧的项目继续浏览");
+        if(wide)detail.display("选择左侧的项目继续浏览",false);
     }
     private Runnable draft(EditText editor,JSONObject target,String field) {
         Map<String,String> drafts=workspace.forProfile(active).drafts;
@@ -801,19 +877,93 @@ public final class MainActivity extends Activity {
     private void home(JSONObject q){ if(active==null){choose();return;} remember(); history.push(q); refresh(); }
     private void showPreview(CharSequence text,boolean code){
         if (wide) {
-            detail.setTypeface(code?Typeface.MONOSPACE:Typeface.DEFAULT); detail.setText(text); preview.scrollTo(0,0);
+            detail.display(text,code); preview.scrollTo(0,0);
         } else {
             TextView t=label(text,14,INK,false); t.setTextIsSelectable(true);
             if(code) t.setTypeface(Typeface.MONOSPACE);
             list.addView(t); scroll.scrollTo(0,0);
         }
     }
+    private void clearRibbon() {
+        actions.removeAllViews();ribbon.setVisibility(View.GONE);ribbon.scrollTo(0,0);
+    }
+    private void repositoryTabs(JSONObject q) {
+        String repo=q.optString("repo"),op=q.optString("op");
+        if(repo.isEmpty())return;
+        String[] kinds={"repo","files","issues","pulls","actions","releases","repoTools"};
+        String[] names={"概览","代码","Issues","PR","Actions","版本","仓库操作"};
+        if(!Arrays.asList(kinds).contains(op))return;
+        JSONObject parent=null;
+        for(JSONObject page:history)if("repo".equals(page.optString("op")) && repo.equals(page.optString("repo"))) {
+            parent=page;break;
+        }
+        if(parent==null)return;
+        JSONObject overview=parent;
+        ribbon.setVisibility(View.VISIBLE);
+        for(int i=0;i<kinds.length;i++) {
+            String kind=kinds[i];
+            TextView tab=button(names[i],()->{
+                if(history.peek()!=q || kind.equals(op))return;
+                remember();
+                while(history.peek()!=overview)history.pop();
+                if(!kind.equals("repo"))history.push(json("op",kind,"repo",repo,"ref",overview.optString("ref")));
+                refresh();
+            });
+            actions.addView(tab);
+            if(kind.equals(op)) {
+                paint(tab,TINT);tab.setSelected(true);
+                ribbon.post(()->{if(q==history.peek())ribbon.scrollTo(Math.max(0,tab.getLeft()-dp(72)),0);});
+            } else tab.setTextColor(MUTED);
+        }
+    }
+    private void openReader(JSONObject content,JSONObject page) {
+        String raw=content.optString("text");
+        JSONArray parts=content.optJSONArray("runs");
+        boolean markdown=parts!=null && parts.length()>0;
+        boolean source=!markdown || page.optBoolean("source");
+        SourceView view=wide?detail:new SourceView(this,INK,MUTED);
+        if(!wide)list.addView(view);
+        view.setTag(null);
+        ScrollView container=wide?preview:scroll;
+        view.display(source?Preview.format(raw,page.optString("op"),BLUE):Preview.runs(parts,BLUE),source);
+        clearRibbon();ribbon.setVisibility(View.VISIBLE);
+        if(markdown)actions.addView(button(source?"预览":"源码",()->{
+            try {page.put("source",!source).put("readingY",0);}catch(JSONException ignored){}
+            if(!wide)list.removeView(view);
+            openReader(content,page);container.scrollTo(0,0);
+        }));
+        actions.addView(button("查找",()->locate(view,container,false)));
+        if(source)actions.addView(button("跳行",()->locate(view,container,true)));
+        actions.addView(button("复制原文",()->{
+            android.content.ClipboardManager clip=getSystemService(android.content.ClipboardManager.class);
+            try {
+                clip.setPrimaryClip(android.content.ClipData.newPlainText("MyGitHub",raw));
+                toast("已复制原文");
+            } catch(RuntimeException e){toast("内容过长，请选择部分文字复制");}
+        }));
+    }
+    private void locate(SourceView view,ScrollView container,boolean line) {
+        EditText term=new EditText(this);term.setSingleLine();
+        if(line)term.setInputType(InputType.TYPE_CLASS_NUMBER);
+        else if(view.getTag() instanceof String previous)term.setText(previous);
+        term.selectAll();
+        new AlertDialog.Builder(this).setTitle(line?"跳转到行":"查找文字 · 再次查找可定位下一处")
+            .setView(term).setNegativeButton("取消",null).setPositiveButton(line?"跳转":"查找下一个",(d,i)->{
+                String needle=term.getText().toString();
+                if(!line)view.setTag(needle);
+                int offset=view.locate(needle,line);
+                if(offset<0){toast(line?"行号超出范围":"未找到匹配文字");return;}
+                Layout layout=view.getLayout();
+                if(layout!=null)container.smoothScrollTo(0,Math.max(0,
+                    layout.getLineTop(layout.getLineForOffset(offset))-container.getHeight()/4));
+            }).show();
+    }
     private void refresh() {
         if (active==null || history.isEmpty()) return;
         JSONObject q=history.peek();
         int generation=++version;
         String op=q.optString("op");
-        document=null;
+        document=null;clearRibbon();
         boolean keepDirectory=wide && Workspace.sameDirectory(displayedList,q) && history.contains(displayedList);
         if(!keepDirectory){filePane.clear();scroll.setVisibility(View.VISIBLE);}
         tools.setVisibility(history.size()>1?View.VISIBLE:View.GONE);
@@ -825,7 +975,10 @@ public final class MainActivity extends Activity {
         if(!keepDirectory) {
             list.removeAllViews();displayedList=null;
         }
-        if (wide) detail.setText("选择条目查看详情");
+        if (wide) detail.display("选择条目查看详情",false);
+        if(op.equals("repo") && places!=null)try {
+            q.put("pinned",places.list(active.optString("id"),"pins").stream().anyMatch(q.optString("repo")::equalsIgnoreCase));
+        } catch(JSONException ignored) {}
         run(active,q,r->{
             if(generation!=version || history.peek()!=q)return;
             if(!r.optBoolean("ok")) {
@@ -857,13 +1010,18 @@ public final class MainActivity extends Activity {
                     list.addView(button("返回上一级",this::back));
                 }
                 document=q;
-                showPreview(Preview.format(r.optString("text"),md?"md":op,BLUE),!md);
+                openReader(r,q);
                 ScrollView reader=wide?preview:scroll;
                 reader.post(()->{if(document==q && generation==version)reader.scrollTo(0,q.optInt("readingY"));});
                 return;
             }
             list.removeAllViews(); displayedList=q;scroll.scrollTo(0,0);
             JSONArray items=r.optJSONArray("rows");
+            if(op.equals("repo")) {
+                savePlace(q.optString("repo"),false);
+                try {q.put("ref",r.optString("ref"));}catch(JSONException ignored){}
+            }
+            repositoryTabs(q);
             if(op.equals("files")) {
                 scroll.setVisibility(View.GONE);
                 filePane.show(q,items,next->{
@@ -892,6 +1050,10 @@ public final class MainActivity extends Activity {
                 card.addView(title);card.addView(sub); card.setFocusable(true);
                 card.setOnClickListener(v->{
                     JSONObject next=item.optJSONObject("next");
+                    if(next!=null && "pin".equals(next.optString("op"))) {
+                        savePlace(q.optString("repo"),true);remember();refresh();return;
+                    }
+                    if(next!=null && "asset".equals(next.optString("op"))) {pickAsset(next);return;}
                     if(next!=null && "mutate".equals(next.optString("op"))) {mutate(next);return;}
                     if(next!=null && "compose".equals(next.optString("op"))) {compose(next);return;}
                     if (next!=null){
@@ -916,6 +1078,12 @@ public final class MainActivity extends Activity {
                 });
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(dp(5),0,dp(5),dp(8));
                 list.addView(card,lp);
+            }
+            JSONObject readme=r.optJSONObject("readme");
+            if(readme!=null) {
+                JSONArray runs=readme.optJSONArray("runs");
+                if(!wide)list.addView(label("README",18,INK,true));
+                showPreview(runs==null || runs.length()==0?readme.optString("text"):Preview.runs(runs,BLUE),false);
             }
             scroll.post(()->{if(q==history.peek())scroll.scrollTo(0,q.optInt("scroll"));});
         });

@@ -162,6 +162,23 @@ public final class DeviceChecks extends Instrumentation {
                 check(view.locate("3",true)==5 && view.locate("4",true)==-1 &&
                     view.getText().toString().equals("a\n👋\na"),"source offsets and gutter");
             });
+            JSONObject edit=new JSONObject().put("repo","a/b").put("action","editFile").put("path","src/a.txt")
+                .put("ref","main").put("input","文件内容").put("sha","fixture");
+            check(!Workspace.draftKey(edit,"body").equals(Workspace.draftKey(new JSONObject(edit.toString()).put("ref","other"),"body")),"branch-specific drafts");
+            JSONObject line=new JSONObject().put("action","inline").put("line",3);
+            check(!Workspace.draftKey(line,"body").equals(Workspace.draftKey(new JSONObject(line.toString()).put("line",4),"body")),"line-specific drafts");
+            runOnMainSync(()->{
+                java.util.Map<String,String> drafts=new java.util.HashMap<>();
+                OperationForm form=new OperationForm(screen,edit,"old\r\n",drafts);
+                check(((EditText)form.getChildAt(1)).getText().toString().equals("old\n"),"file editor initial content");
+                ((EditText)form.getChildAt(0)).setText("test");
+                ((EditText)form.getChildAt(1)).setText("  行\n");
+                OperationForm restoredForm=new OperationForm(screen,edit,"old\r\n",drafts);
+                JSONObject q=restoredForm.request("101");
+                check(q.optString("body").equals("  行\n") && q.optString("confirmedId").equals("101") &&
+                    q.optString("sha").equals("fixture"),"file draft whitespace and identity");
+                restoredForm.clear();check(drafts.isEmpty(),"clear submitted draft");
+            });
             checkDirectory(screen);
             check(BackupChecks.exercise(this,(MainActivity)screen)==5,"export dialog");
             LoginChecks.exercise(this,(MainActivity)screen);

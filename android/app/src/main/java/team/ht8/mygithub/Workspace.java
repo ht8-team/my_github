@@ -20,8 +20,10 @@ final class Workspace {
     }
     void forget(JSONObject p) { accounts.remove(p.optString("id")); }
     static String draftKey(JSONObject target,String field) {
-        return target.optString("repo")+"#"+target.optString("number")+"/"+
-                target.optString("action","compose")+"/"+target.optString("sha")+"/"+field;
+        org.json.JSONArray key=new org.json.JSONArray();
+        for(String k:new String[]{"repo","number","action","sha","path","ref","side","line"})
+            key.put(target.optString(k));
+        return key.put(field).toString();
     }
     static boolean sameDirectory(JSONObject shown,JSONObject file) {
         if(shown==null || !"files".equals(shown.optString("op")) ||

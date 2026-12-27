@@ -733,7 +733,9 @@ public final class MainActivity extends Activity {
     }
     private void shortcut(String title,String hint,Runnable open) {
         LinearLayout card=box(false);paint(card,SURFACE);
-        card.addView(label(title+"   ›",16,INK,true));
+        TextView name=label(title+"   ›",16,INK,true);
+        if(title.contains("/"))IdentityIcon.attach(name,title,true);
+        card.addView(name);
         if(!hint.isEmpty())card.addView(label(hint,13,MUTED,false));
         card.setMinimumHeight(dp(48));card.setGravity(Gravity.CENTER_VERTICAL);
         card.setFocusable(true);card.setOnClickListener(v->open.run());
@@ -770,7 +772,8 @@ public final class MainActivity extends Activity {
             shortcut("搜索 GitHub","按仓库名称或关键词查找",this::search);
             shortcut("已加星仓库","",()->home(req("stars")));
         } else {
-            list.addView(label(display(active),24,INK,true));
+            TextView identity=label(display(active),24,INK,true);
+            IdentityIcon.attach(identity,active.optString("login"),false);list.addView(identity);
             shortcut("切换或添加账号",profiles.size()+" 个本机档案",this::choose);
             shortcut("账号设置","备注、分组、凭据与连接测试",()->edit(active));
             shortcut("代理管理","配置并单独测试 HTTP 和 SOCKS5",()->proxies.show(null));
@@ -795,43 +798,45 @@ public final class MainActivity extends Activity {
         });
         return ()->drafts.remove(key);
     }
-    private void mutate(JSONObject next) {
+    private void mutate(JSONObject next) {mutate(next,"");}
+    private void mutate(JSONObject next,String original) {
         JSONObject owner=active;
         String prompt=next.optString("input"),verb=next.optString("label");
         String who=display(owner)+"  →  "+next.optString("target");
         LinearLayout panel=box(false);
         panel.setPadding(dp(12),dp(8),dp(12),0);
         panel.addView(label(who,15,BLUE,true));
-        EditText body=new EditText(this);
-        if(!prompt.isEmpty()){
-            body.setHint(prompt);body.setMinLines(2);body.setSaveEnabled(false);panel.addView(body);
-        }
-        Runnable clear=draft(body,next,"body");
+        OperationForm form=new OperationForm(this,next,original,workspace.forProfile(owner).drafts);
+        panel.addView(form);
         TextView message=label(prompt.isEmpty()?"":"草稿将在本次使用期间保留",14,MUTED,false);panel.addView(message);
         ScrollView frame=new ScrollView(this);frame.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(verb).setView(frame)
             .setNegativeButton("取消",null).setPositiveButton("继续",null).show();
         dialog.getButton(-1).setOnClickListener(v->{
-            String text=body.getText().toString().trim();
-            if(!prompt.isEmpty() && text.isEmpty() && !"approve".equals(next.optString("action"))) {
-                message.setText("请填写"+prompt);return;
-            }
-            new AlertDialog.Builder(this).setTitle("确认"+verb+"？").setMessage(who+"\n"+text)
+            JSONObject q;
+            try {q=form.request(owner.optString("id"));}
+            catch(IllegalArgumentException e){message.setText(e.getMessage());return;}
+            new AlertDialog.Builder(this).setTitle("确认"+verb+"？").setMessage(who+form.summary(q))
                 .setNegativeButton("取消",null).setPositiveButton("确认",(d,i)->{
                     if(active!=owner || !dialog.isShowing())return;
-                    JSONObject q=json("op","mutate","action",next.optString("action"),"repo",next.optString("repo"),
-                        "number",next.optString("number"),"sha",next.optString("sha"),"confirmedId",owner.optString("id"),"body",text);
                     message.setText("正在核对账号并提交…");
                     dialog.setCancelable(false);dialog.getButton(-1).setEnabled(false);dialog.getButton(-2).setEnabled(false);
-                    body.setEnabled(false);
+                    form.busy(true);
                     run(owner,q,r->{
+                        if(owner!=active || !dialog.isShowing())return;
                         if(!r.optBoolean("ok")){
                             dialog.setCancelable(true);dialog.getButton(-1).setEnabled(true);dialog.getButton(-2).setEnabled(true);
-                            body.setEnabled(true);message.setText(r.optString("error")+"。如连接中断，请先核对结果。");return;
+                            if(r.has("completed")) {
+                                dialog.dismiss();toast(r.optString("error"));refresh();return;
+                            }
+                            form.busy(false);message.setText(r.optString("error")+"。如连接中断，请先核对结果。");return;
                         }
-                        clear.run();dialog.dismiss();Toast.makeText(this,"已提交 · "+verb,Toast.LENGTH_SHORT).show();
+                        form.clear();dialog.dismiss();
+                        String commit=r.optString("commit");
+                        toast(commit.isEmpty()?"已提交 · "+verb:"已提交 · "+commit.substring(0,Math.min(commit.length(),10)));
+                        remember();
                         if("read".equals(next.optString("action")))history.peek().remove("thread");
-                        if("cancel".equals(next.optString("action")) || "rerun".equals(next.optString("action")))back();
+                        if("cancel".equals(next.optString("action")) || "rerun".equals(next.optString("action")) || "dispatch".equals(next.optString("action")))back();
                         else refresh();
                     });
                 }).show();
@@ -933,6 +938,8 @@ public final class MainActivity extends Activity {
             if(!wide)list.removeView(view);
             openReader(content,page);container.scrollTo(0,0);
         }));
+        JSONObject edit=content.optJSONObject("edit");
+        if(edit!=null)actions.addView(button("编辑",()->mutate(edit,raw)));
         actions.addView(button("查找",()->locate(view,container,false)));
         if(source)actions.addView(button("跳行",()->locate(view,container,true)));
         actions.addView(button("复制原文",()->{
@@ -1044,9 +1051,22 @@ public final class MainActivity extends Activity {
                 LinearLayout card=box(false); paint(card, SURFACE);
                 TextView title=label(item.optString("title")+(item.optJSONObject("next")==null?"":"   ›"),16, item.optJSONObject("next")==null?INK:BLUE,true);title.setMaxLines(2);
                 TextView sub=label(item.optString("detail"),13,MUTED,false);sub.setMaxLines(2);
+                if(item.optJSONObject("next")!=null && "repo".equals(item.optJSONObject("next").optString("op")))
+                    IdentityIcon.attach(title,item.optJSONObject("next").optString("repo"),true);
+                if(op.equals("diff")) {
+                    sub.setText(Preview.format(item.optString("detail"),"diff",BLUE,SURFACE!=Color.WHITE));
+                    sub.setTypeface(Typeface.MONOSPACE);sub.setMaxLines(6);
+                }
                 if(!wide && (op.equals("issue") || op.equals("pull")) && i==(q.has("thread")?1:0)) {
                     title.setMaxLines(5);sub.setMaxLines(10);
                     sub.setText(Preview.format(item.optString("detail"),"md",BLUE));
+                }
+                if(op.equals("patch") && item.optJSONObject("next")!=null && item.optJSONObject("next").has("line")) {
+                    JSONObject line=item.optJSONObject("next");
+                    title.setText(item.optString("title").split("   ",2)[0]);title.setTextSize(13);
+                    sub.setTypeface(Typeface.MONOSPACE);
+                    sub.setText(Preview.format(line.optString("context"),"diff",BLUE,SURFACE!=Color.WHITE));
+                    sub.setMaxLines(6);sub.setTextSize(15);
                 }
                 card.addView(title);card.addView(sub); card.setFocusable(true);
                 card.setOnClickListener(v->{

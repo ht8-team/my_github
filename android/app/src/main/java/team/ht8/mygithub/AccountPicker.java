@@ -52,6 +52,7 @@ final class AccountPicker {
                 JSONObject p=getItem(i);
                 TextView title=row.findViewById(android.R.id.text1),sub=row.findViewById(android.R.id.text2);
                 title.setText(identity(p)+(p==current?"   ·   当前账号":""));
+                IdentityIcon.attach(title,p.optString("login"),false);
                 sub.setText(subtitle(p));return row;
             }
         };

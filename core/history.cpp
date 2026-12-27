@@ -77,7 +77,7 @@ Json undoCommit(git_repository* repo,git_commit* tip,git_index* index,const Json
         // Undo never performs a checkout. A failed index update leaves the old
         // snapshot staged, so the worktree and staged file data remain intact.
         auto rc=git_index_read(index,1);
-        if(rc<0 || oid(git_index_checksum(index))!=version.at("index") ||
+        if(rc<0 || oid(git_index_checksum(index))!=version.value("index","") ||
            (tree.ptr?git_index_read_tree(index,tree):git_index_clear(index))<0 || git_index_write(index)<0)
             result["warning"]="已撤销提交，但暂存区没有重置，请核对文件后再提交";
     }

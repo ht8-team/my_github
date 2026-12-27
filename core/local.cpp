@@ -374,7 +374,7 @@ Json run(const std::string& folder,const Json& q) {
             }
         } else {
             check(git_branch_lookup(target.out(),repo,name.c_str(),GIT_BRANCH_LOCAL),"本地分支不存在");
-            if(q.contains("expectedTip") && q.at("expectedTip")!=oid(git_reference_target(target)))
+            if(q.contains("expectedTip") && q.value("expectedTip","")!=oid(git_reference_target(target)))
                 throw std::runtime_error("目标分支已更新，请刷新后再试");
             check(git_commit_lookup(dest.out(),repo,git_reference_target(target)));
             if(git_branch_is_checked_out(target)!=0)throw std::runtime_error("该分支已在工作区打开");

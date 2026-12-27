@@ -24,6 +24,10 @@ int main(int argc, char** argv) {
             auto r = execute(p, {{"op", "check"}}, argv[3]);
             if (!r.at("ok").get<bool>()) std::cerr << r.dump() << '\n';
             require(r.value("login", "") == "user" + std::to_string(index), "identity");
+            Json draft = {{"op","createIssue"},{"repo","example/testing"},{"title","Fixture"},{"body","UI test"}};
+            require(!execute(p,draft,argv[3]).at("ok").get<bool>(), "missing confirmation");
+            draft["confirmedId"] = p["id"];
+            require(execute(p,draft,argv[3]).value("url","") == "fixture", "mock issue submission");
             p["id"] = "999";
             require(!execute(p, {{"op","check"}}, argv[3]).at("ok").get<bool>(), "mismatched id");
         };

@@ -179,12 +179,51 @@ void selectAccount(HWND h,int i) {
     set(h,QUERY,L"");
     home(h,NAV,{{"op","repos"}});
 }
+INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG) {
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        e=reinterpret_cast<Editor*>(l);
+        set(h,INFO,wide("@"+accounts[selected].value("login","")+"   →   "+e->data.value("repo","")));
+        send(h,SUBJECT_INPUT,EM_SETCUEBANNER,TRUE,(LPARAM)L"标题");
+        send(h,BODY_INPUT,EM_SETCUEBANNER,TRUE,(LPARAM)L"问题描述");
+        return TRUE;
+    }
+    if(!e)return FALSE;
+    if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL) {
+        if(!e->task.valid()) EndDialog(h,IDCANCEL);
+        return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==IDOK && !e->task.valid()) {
+        auto& q=e->data;
+        q["title"]=readField(h,SUBJECT_INPUT);q["body"]=readField(h,BODY_INPUT);
+        q["op"]="createIssue";q["confirmedId"]=accounts[selected].at("id");
+        auto confirm=wide("确认使用 @"+accounts[selected].value("login","")+" 在 "+q.value("repo","")+" 发布？");
+        if(MessageBoxW(h,confirm.c_str(),L"发布 Issue",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        for(int id:{IDOK,IDCANCEL,SUBJECT_INPUT,BODY_INPUT})enabled(h,id,false);
+        e->task=request(accounts[selected],q);SetTimer(h,3,100,nullptr);
+        return TRUE;
+    }
+    if(msg==WM_TIMER && e->task.valid() && e->task.wait_for(0s)==std::future_status::ready) {
+        auto r=e->task.get();KillTimer(h,3);
+        if(r.value("ok",false)) {detail(GetParent(h),r.value("url",""));EndDialog(h,IDOK);}
+        else {
+            for(int id:{IDOK,IDCANCEL,SUBJECT_INPUT,BODY_INPUT})enabled(h,id,true);
+            MessageBoxW(h,wide(r.value("error","")+"。若网络中断，请先确认是否已发布。").c_str(),L"MyGitHub",MB_ICONWARNING);
+        }
+        return TRUE;
+    }
+    return FALSE;
+}
 void selectItem(HWND h,bool open) {
     auto i=send(h,ITEMS,LB_GETCURSEL);
     if(i<0 || (size_t)i>=rows.size())return;
     auto& row=rows.at(static_cast<size_t>(i));
     if(open && !row.at("next").is_null()) {
-        history.push_back(row.at("next"));refresh(h);
+        if(row.at("next").value("op","")=="compose") {
+            Editor e;e.data=row.at("next");
+            DialogBoxParamW(app,MAKEINTRESOURCEW(COMPOSE),h,composeProc,(LPARAM)&e);
+        } else {history.push_back(row.at("next"));refresh(h);}
     } else detail(h,row.value("title","")+"\n\n"+row.value("detail","")+
         (row.at("next").is_null()?"":"\n\n双击或选择「打开」继续浏览"));
 }

@@ -43,9 +43,14 @@ class Proxy(socketserver.BaseRequestHandler):
             s.sendall(b"\x05\x00\x00\x01\x7f\x00\x00\x01\x01\xbb")
         with context.wrap_socket(s, server_side=True) as tls:
             request = headers(tls)
-            assert request[0].startswith(b"GET /user ")
+            if request[0].startswith(b"POST /repos/example/testing/issues "):
+                length = next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
+                assert json.loads(exact(tls,length)) == {"title":"Fixture","body":"UI test"}
+                body = b'{"html_url":"fixture"}'
+            else:
+                assert request[0].startswith(b"GET /user ")
+                body = json.dumps(dict(id=i, login=f"user{i}")).encode()
             assert f"Authorization: Bearer test{i}".encode() in request
-            body = json.dumps(dict(id=i, login=f"user{i}")).encode()
             tls.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
                         + str(len(body)).encode() + b"\r\n\r\n" + body)
             self.server.count += 1
@@ -65,4 +70,4 @@ with tempfile.TemporaryDirectory() as tmp:
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.shutdown()
-        assert server.count == 2
+        assert server.count == 3

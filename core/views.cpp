@@ -68,6 +68,7 @@ std::string endpoint(const Json& q) {
         throw std::runtime_error("仓库名称无效");
     const auto base = "/repos" + path(repo);
     if (op == "files") return base + "/contents" + path(q.value("path", ""));
+    if (op == "createIssue") return base + "/issues";
     if (op == "actions") return base + "/actions/runs?" + pages;
     if (op == "releases") return base + "/releases?" + pages;
     if (op == "commits") return base + "/commits?" + pages;
@@ -91,6 +92,7 @@ Json render(const Json& q, const Json& response) {
         return {{"text", text}, {"rows", rows}, {"verified", true}};
     }
     if (op == "files" && q.value("path", "").empty()) {
+        add("＋ 新建 Issue", q.at("repo"), {{"op", "compose"}, {"repo", q.at("repo")}});
         for (auto pair : {std::pair{"提交历史", "commits"}, {"Actions", "actions"}, {"发布版本", "releases"}})
             add(pair.first, q.at("repo"), {{"op", pair.second}, {"repo", q.at("repo")}});
     }

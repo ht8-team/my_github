@@ -55,7 +55,7 @@ void proxy(CURL* c, const Json& p) {
 }
 
 struct Response { Json data; long ms; };
-Response fetch(const Json& p, const std::string& path, const std::string& caFile) {
+Response fetch(const Json& p, const std::string& path, const std::string& caFile, const std::string& post) {
     init();
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> easy(curl_easy_init(), curl_easy_cleanup);
     CURL* c = easy.get();
@@ -83,6 +83,10 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
     std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(
         curl_slist_append(nullptr, auth.c_str()), curl_slist_free_all);
     if (!headers) throw std::bad_alloc();
+    if (!post.empty()) {
+        if (!curl_slist_append(headers.get(), "Content-Type: application/json")) throw std::bad_alloc();
+        option(c, CURLOPT_POSTFIELDS, post.c_str());
+    }
     option(c, CURLOPT_HTTPHEADER, headers.get());
     const auto start = std::chrono::steady_clock::now();
     const CURLcode rc = curl_easy_perform(c);
@@ -118,12 +122,22 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
         const auto op = q.at("op").get<std::string>();
         const auto id = p.value("id", "");
         if (op != "check" && id.empty()) throw std::runtime_error("请先验证账号");
-        const auto res = fetch(p, endpoint(q), caFile);
+        std::string post;
+        if (op == "createIssue") {
+            if (q.value("confirmedId", "") != id) throw std::runtime_error("请确认发布账号");
+            const auto title = q.value("title", ""), body = q.value("body", "");
+            if (title.find_first_not_of(" \t\r\n") == std::string::npos || title.size() > 1024 || body.size() > 64000)
+                throw std::runtime_error("请检查标题和正文长度");
+            post = Json{{"title", title}, {"body", body}}.dump();
+        }
+        const auto res = fetch(p, endpoint(q), caFile, post);
         Json out;
         if (op == "check") {
             const auto actual = std::to_string(res.data.at("id").get<uint64_t>());
             if (!id.empty() && id != actual) throw std::runtime_error("身份不符，请作为新账号添加");
             out = {{"login", res.data.at("login").get<std::string>()}, {"id", actual}};
+        } else if (op == "createIssue") {
+            out = {{"url", res.data.at("html_url")}};
         } else out = render(q, res.data);
         out["ms"] = res.ms;
         out["ok"] = true;

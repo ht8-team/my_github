@@ -223,6 +223,36 @@ public final class MainActivity extends Activity {
             });
         });
     }
+    private void compose(JSONObject next) {
+        LinearLayout panel=box(false);panel.setPadding(dp(18),dp(10),dp(18),dp(10));
+        String who="@"+active.optString("login")+"  →  "+next.optString("repo");
+        panel.addView(label(who,15,BLUE,true));
+        EditText title=input(panel,"标题","",false);
+        EditText body=new EditText(this);body.setHint("问题描述");body.setMinLines(4);body.setGravity(Gravity.TOP);
+        body.setSaveEnabled(false);panel.addView(body);
+        TextView result=label("",13,MUTED,false);panel.addView(result);
+        ScrollView frame=new ScrollView(this);frame.addView(panel);
+        AlertDialog editor=new AlertDialog.Builder(this).setTitle("新建 Issue").setView(frame)
+            .setPositiveButton("发布 Issue",null).setNegativeButton("取消",null).show();
+        editor.getButton(-1).setOnClickListener(v->new AlertDialog.Builder(this).setTitle("确认发布？")
+            .setMessage(who+"\n"+title.getText()).setNegativeButton("取消",null).setPositiveButton("发布",(d,i)->{
+                JSONObject q=json("op","createIssue","repo",next.optString("repo"),"confirmedId",active.optString("id"),
+                                  "title",title.getText().toString(),"body",body.getText().toString());
+                editor.setCancelable(false);editor.getButton(-1).setEnabled(false);editor.getButton(-2).setEnabled(false);
+                title.setEnabled(false);body.setEnabled(false);result.setText("正在提交…");
+                run(active,q,r->{
+                    if(r.optBoolean("ok")) {
+                        editor.dismiss();
+                        new AlertDialog.Builder(this).setTitle("Issue 已发布").setMessage(r.optString("url"))
+                            .setPositiveButton("关闭",null).show();
+                    } else {
+                        editor.setCancelable(true);editor.getButton(-1).setEnabled(true);editor.getButton(-2).setEnabled(true);
+                        title.setEnabled(true);body.setEnabled(true);
+                        result.setText(r.optString("error")+"。若网络中断，请先确认是否已发布。");
+                    }
+                });
+            }).show());
+    }
     private void search(){
         EditText term=new EditText(this); term.setSingleLine(); term.setHint("仓库名称或关键词");
         new AlertDialog.Builder(this).setTitle("搜索 GitHub").setView(term).setPositiveButton("搜索",(d,i)->{
@@ -261,6 +291,7 @@ public final class MainActivity extends Activity {
                 card.addView(title);card.addView(sub); card.setFocusable(true);
                 card.setOnClickListener(v->{
                     JSONObject next=item.optJSONObject("next");
+                    if(next!=null && "compose".equals(next.optString("op"))) {compose(next);return;}
                     if (next!=null){
                         if(wide && q!=history.peek() && history.size()>1) history.pop();
                         history.push(next);refresh();

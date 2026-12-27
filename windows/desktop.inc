@@ -279,6 +279,46 @@ struct Desktop {
         InvalidateRect(GetDlgItem(h,PICK_ALL),nullptr,FALSE);
         controls(h);
     }
+    // Prefetch independently of file previews. A navigation invalidates the
+    // result even when two repositories happen to have identical branch tips.
+    Json nextPage;
+    unsigned pageGeneration=0;
+    std::future<Json> older;
+    void loadOlder(HWND h,bool manual) {
+        if(!localMode || !localLog || busy() || older.valid() || !nextPage.is_object())return;
+        if(!manual) {
+            RECT client{};GetClientRect(GetDlgItem(h,ITEMS),&client);
+            auto first=send(h,ITEMS,LB_GETTOPINDEX),height=send(h,ITEMS,LB_GETITEMHEIGHT);
+            if(first<0 || height<=0 || size_t(first+client.bottom/height+6)<rows.size())return;
+        }
+        auto q=Json{{"op","history"},{"compare",localView.compare},{"page",nextPage}};
+        pageGeneration=generation;
+        older=std::async(std::launch::async,[folder=path,request=std::move(q)]{
+            return mygh::local(folder,request);
+        });
+        set(h,LOG_MORE,L"正在加载…");enabled(h,LOG_MORE,false);
+    }
+    void pollOlder(HWND h) {
+        if(!older.valid() || older.wait_for(0s)!=std::future_status::ready)return;
+        auto result=older.get();
+        set(h,LOG_MORE,L"加载更早的提交");enabled(h,LOG_MORE,true);
+        if(!localMode || !localLog || generation!=pageGeneration || busy())return;
+        if(!result.value("ok",false)) {
+            set(h,STATUS,wide(result.value("error","无法加载更早的提交")));
+            nextPage=nullptr;localView.more=false;arrange(h);return;
+        }
+        send(h,ITEMS,WM_SETREDRAW,FALSE);
+        for(auto& item:result.at("rows")) {
+            rows.push_back(std::move(item));
+            send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(rows.back().value("title","")).c_str());
+        }
+        send(h,ITEMS,WM_SETREDRAW,TRUE);
+        InvalidateRect(GetDlgItem(h,ITEMS),nullptr,TRUE);
+        nextPage=std::move(result.at("page"));
+        localView.more=nextPage.is_object();
+        if(localView.compare.empty())set(h,STATUS,L"已加载 "+std::to_wstring(rows.size())+L" 次提交    ·    "+wide(path));
+        if(!localView.more)arrange(h);
+    }
     bool previewQueued=false;
     std::future<Json> task;
     bool busy() const {return task.valid() && operation!="diff";}
@@ -334,6 +374,7 @@ struct Desktop {
         set(h,HEADING,wide(q.value("title","")));
         set(h,LOCAL_STAGE,q.value("staged",false)?L"取消暂存":L"暂存文件");
         if(localLog) {
+            if(!fileIndex)set(h,LOG_MESSAGE,L"");
             q["fileIndex"]=fileIndex;
             localView.meta=wide(q.value("author",""))+L"  ·  "+relativeTime(q)+L"  ·  "+wide(q.value("sha","").substr(0,8));
         }
@@ -344,6 +385,10 @@ struct Desktop {
         if(!localMode)remember(h);
         patchView.load(h,"");
         localMode=true;localLog=log;localView.stash=false;
+        nextPage=result.value("page",Json(nullptr));
+        localView.more=nextPage.is_object();
+        localView.expanded=false;
+        set(h,LOG_MESSAGE,L"");
         reset(h);
         fileIndex=0;
         localView.files=Json::array();localView.meta.clear();
@@ -395,6 +440,7 @@ struct Desktop {
     }
     size_t changeCount=0;
     void poll(HWND h) {
+        pollOlder(h);
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto result=task.get();
         if(operation=="discardPreview"){controls(h);return;}
@@ -408,6 +454,14 @@ struct Desktop {
             }
             if(previewQueued){previewQueued=false;preview(h);return;}
             if(localLog) {
+                auto message=commitText(result.value("message",""));
+                if(result.value("truncatedMessage",false))message+=L"\r\n… 提交说明已截断";
+                if(size_t(cursor)<rows.size()) {
+                    const auto& row=rows.at(cursor);
+                    message=wide(row.value("author",""))+L"  <"+wide(result.value("email",""))+
+                        L">    ·    "+wide(row.value("sha",""))+L"\r\n\r\n"+message;
+                }
+                if(text(h,LOG_MESSAGE)!=message)set(h,LOG_MESSAGE,message);
                 auto files=result.value("files",Json::array());
                 if(files!=localView.files) {
                     send(h,LOG_FILES,LB_RESETCONTENT);localView.files=std::move(files);
@@ -545,6 +599,9 @@ struct Desktop {
             set(h,STATUS,L"已复制提交 ID");return true;
         }
         if(id==ITEMS || id==LOG_FILES){
+            if(id==ITEMS && localLog && notification==LBN_DBLCLK && !rows.empty()) {
+                localView.expanded=!localView.expanded;arrange(h);return true;
+            }
             if(notification==LBN_SELCHANGE && !busy()) {
                 fileIndex=id==LOG_FILES?std::max(0,int(send(h,LOG_FILES,LB_GETCURSEL))):0;
                 if(localView.stash) {

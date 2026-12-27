@@ -50,6 +50,20 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         git_oid id{};
         check(git_oid_fromstr(&id,q.at("sha").get_ref<const std::string&>().c_str()));
         check(git_commit_lookup(commit.out(),repo,&id));
+        if(q.contains("fileIndex")) {
+            auto raw=git_commit_message_raw(commit);
+            auto author=git_commit_author(commit);
+            std::string_view message=raw?raw:"";
+            constexpr size_t limit=256*1024;
+            auto length=message.size();
+            if(length>limit) {
+                length=limit;
+                while(length && (static_cast<unsigned char>(message[length])&0xc0)==0x80)--length;
+            }
+            metadata["message"]=std::string(message.substr(0,length));
+            metadata["truncatedMessage"]=length<message.size();
+            metadata["email"]=author->email;
+        }
         if(git_commit_parentcount(commit)) {
             check(git_commit_parent(parent.out(),commit,0));
             check(git_commit_tree(previous.out(),parent));
@@ -306,19 +320,36 @@ Json run(const std::string& folder,const Json& q) {
     if(op=="history") {
         auto rows=Json::array();
         size_t ahead=0,behind=0;
+        Json next=nullptr;
+        const auto compare=q.value("compare","");
+        const auto page=q.value("page",Json::object());
+        const bool append=q.contains("page");
+        if(append && (unborn || page.at("head")!=sha || page.at("branch")!=branch || page.at("compare")!=compare))
+            throw std::runtime_error("历史记录已变化，请按 F5 刷新");
         if(!unborn) {
             Handle<git_revwalk,git_revwalk_free> walk;
             check(git_revwalk_new(walk.out(),repo));
             check(git_revwalk_push(walk,git_commit_id(tip)));
-            auto compare=q.value("compare","");
+            std::string compareHead;
             if(!compare.empty()) {
                 Ref target;
                 check(git_branch_lookup(target.out(),repo,compare.c_str(),GIT_BRANCH_LOCAL),"比较分支不存在");
                 auto other=git_reference_target(target);
-                check(git_graph_ahead_behind(&ahead,&behind,repo,git_commit_id(tip),other));
+                compareHead=oid(other);
+                if(!append)check(git_graph_ahead_behind(&ahead,&behind,repo,git_commit_id(tip),other));
                 check(git_revwalk_hide(walk,other));
             }
             git_oid id{};
+            // A merge can leave several walk frontiers. Rebuild the same walk
+            // and verify its boundary instead of following only the last parent.
+            const size_t offset=append?page.at("offset").get<size_t>():0;
+            if(append) {
+                if(!offset || offset%100 || page.at("compareHead")!=compareHead)
+                    throw std::runtime_error("比较分支或分页位置已变化，请按 F5 刷新");
+                for(size_t i=0;i<offset;++i)
+                    check(git_revwalk_next(&id,walk),"无法继续加载历史记录，请刷新");
+                if(page.at("after")!=oid(&id))throw std::runtime_error("提交顺序已变化，请按 F5 刷新");
+            }
             while(rows.size()<100) {
                 auto rc=git_revwalk_next(&id,walk);
                 if(rc==GIT_ITEROVER)break;
@@ -330,8 +361,17 @@ Json run(const std::string& folder,const Json& q) {
                     {"sha",oid(&id)},{"author",git_commit_author(commit)->name},{"parents",git_commit_parentcount(commit)},
                     {"time",git_commit_time(commit)},{"next",nullptr}});
             }
+            if(rows.size()==100) {
+                auto rc=git_revwalk_next(&id,walk);
+                if(rc!=GIT_ITEROVER) {
+                    check(rc);
+                    next={{"head",sha},{"branch",branch},{"compare",compare},{"compareHead",compareHead},
+                          {"offset",offset+rows.size()},{"after",rows.back().at("sha")}};
+                }
+            }
         }
-        return {{"version",version},{"rows",rows},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
+        if(append)return {{"rows",std::move(rows)},{"page",std::move(next)}};
+        return {{"version",version},{"rows",std::move(rows)},{"page",std::move(next)},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
             {"origin",originState(repo,branch,sha)}};
     }
     git_status_options opts=GIT_STATUS_OPTIONS_INIT;

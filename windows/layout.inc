@@ -30,7 +30,11 @@ void arrange(HWND h) {
     bool undo=changes && localView.undo.is_object();
     int composeBottom=bottom-(undo?u(47):0);
     hide(LOG_UNDO);hide(LOG_AMEND);
-    hide(LOG_ACTIONS);
+    fileDivider={};
+    if(!localMode || !localLog || rows.empty()) {
+        hide(LOG_ACTIONS);hide(LOG_EXPAND);hide(LOG_MESSAGE);
+    }
+    if(!localMode || !localLog || !localView.more)hide(LOG_MORE);
     for(int id:{STASH_VIEW,STASH_RESTORE,STASH_DROP,STASH_PREV,STASH_NEXT})hide(id);
 
     for(int id:{BRAND,EDIT_ACCOUNT,EXPORT_ZIP,AUTHORIZE})hide(id);
@@ -118,13 +122,22 @@ void arrange(HWND h) {
             hide(PICK_ALL);
             place(LOG_COMPARE,u(6),top+u(5),split-u(12),u(26));
             sideTop=top+u(37);
-            place(HEADING,split+u(12),bar+u(5),width-split-u(217),u(22));
-            place(LOG_COPY,width-u(199),bar+u(5),u(90),u(25));
-            place(LOG_ACTIONS,width-u(103),bar+u(5),u(92),u(25));
-            patchTop=bar+u(64);
-            localView.filesWidth=std::min(u(250),(width-split)*38/100);
+            if(localView.more)place(LOG_MORE,u(6),bottom-u(32),split-u(12),u(26));
+            place(HEADING,split+u(12),bar+u(5),width-split-u(299),u(22));
+            if(!rows.empty()) {
+                set(h,LOG_EXPAND,localView.expanded?L"收起说明":L"展开说明");
+                place(LOG_EXPAND,width-u(280),bar+u(5),u(75),u(25));
+                place(LOG_COPY,width-u(199),bar+u(5),u(90),u(25));
+                place(LOG_ACTIONS,width-u(103),bar+u(5),u(92),u(25));
+                if(localView.expanded)place(LOG_MESSAGE,split+u(12),bar+u(37),width-split-u(24),u(97));
+                else hide(LOG_MESSAGE);
+            } else hide(LOG_COPY);
+            patchTop=bar+u(localView.historyUnits());
+            localView.filesWidth=std::clamp(u(localView.preferredFilesWidth),u(145),std::max(u(145),width-split-u(320)));
             place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
-            patchLeft+=localView.filesWidth+u(1);
+            patchLeft+=localView.filesWidth;
+            fileDivider={patchLeft,patchTop,patchLeft+u(4),bottom};
+            patchLeft=fileDivider.right;
             patchTop+=u(29);
         } else {
             place(PICK_ALL,0,top,split,u(29));
@@ -163,7 +176,7 @@ void arrange(HWND h) {
     else {
         if(!reading) {
             divider={split,localMode?bar:top,split+u(localMode?2:6),bottom};
-            place(ITEMS,0,sideTop,split,composeBottom-sideTop-(changes?u(hasStash?199:163):0));
+            place(ITEMS,0,sideTop,split,composeBottom-sideTop-(changes?u(hasStash?199:163):localMode && localView.more?u(37):0));
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);

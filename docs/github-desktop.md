@@ -11,7 +11,7 @@
 | [带更改切换](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stash-changes) 与 [搁置预览](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stashing) | [切换窗口](../windows/stash.inc)、[搁置记录](../core/stash.cpp) | 允许每个分支保留多条应用创建的记录，分别查看暂存、工作区和未跟踪文件。 |
 | [合并来源与状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/merge-choose-branch-dialog.tsx) | [选择器](../windows/picker.inc)、[冲突编辑器](../windows/merge.inc)、[合并核心](../core/merge.cpp) | 后台预检提交和冲突，支持快进、双亲或压缩合并。在写入真实索引前解决冲突。 |
 | [变更与提交](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes) | [工作区](../windows/desktop.inc)、[按行差异](../windows/patch.inc) | 勾选文件后从 HEAD 构造提交树，保留未选中的暂存内容。可在确认框填写本次身份，暂不执行钩子和 GPG 签名。 |
-| [历史](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history) | git_revwalk、git_diff_tree_to_tree、原生列表和文本着色 | 从 HEAD 读取最近 100 次提交，合并提交与第一父提交比较。 |
+| [历史](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history) | git_revwalk、git_diff_tree_to_tree、原生列表和文本着色 | 每批加载 100 次提交，支持展开说明和拖动文件栏。合并提交与第一父提交比较。 |
 | [修改最近提交](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx)与撤销 | [提交核心](../core/history.cpp)、[原生交互](../windows/desktop.inc) | 修改保留原作者与父提交。改写前锁定分支并复核标签与远程跟踪引用。签名、带 mergetag 或显式编码、说明超过 60000 字节的提交不提供修改入口。 |
 | 拣选与还原 | [历史菜单](../windows/history.inc)、[合并核心](../core/merge.cpp)、[回归](../tests/history.cpp) | 单次处理一个提交，支持选择合并基准和拣选后留在当前分支。 |
 | GitHub 服务 | [网络层](../core/network.cpp)、[业务视图](../core/views.cpp) | 保留多账号、代理、Issues、PR、Actions 和在线文件编辑。在线账号不会自动成为本地提交身份。 |
@@ -25,6 +25,8 @@
 | Git 写入语义 | [变更页](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes) | 勾选只改变本次提交范围。临时仓库验证排除已暂存文件、部分暂存、选中删除和新增文件，原生窗口验证勾选、切换和草稿隔离。 |
 
 [Windows Actions](../.github/workflows/native.yml) 用 MSVC dumpbin 检查 EXE 的直接 DLL 导入，要求 USER32、GDI32、GDI+，并排查 Electron、WebView2、Qt、CLR 和动态 VC 运行库。检查范围限于直接导入。构建工具和自动化测试脚本不随客户端分发。
+
+对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
 
 ## 数据和写入边界
 

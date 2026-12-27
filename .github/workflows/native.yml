@@ -145,6 +145,13 @@ jobs:
             echo 'void testPinnedOrder();' > tests/workspace.cpp
           )
           git clone --local sample-desktop clean-desktop
+          git init -b main long-history
+          for i in {1..205}; do
+            title="Revision $i"
+            printf 'commit refs/heads/main\ncommitter Lin Chen <fixture@example.invalid> %d +0000\ndata %d\n%s\n\n' "$((1700000000+i))" "${#title}" "$title"
+          done | git -C long-history fast-import --quiet
+          git -C long-history branch base HEAD~200
+          test "$(git -C long-history rev-list --count HEAD)" = 205
           for theme in light dark; do
             (
               git init -b main "history-$theme"
@@ -193,7 +200,7 @@ jobs:
             test -z "$(git -C "merge-$theme" status --porcelain)"
           done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: runner.os == 'Windows'
+        if: always() && runner.os == 'Windows' && hashFiles('screenshots/*.png') != ''
         with:
           name: Windows-UI
           path: screenshots/*.png

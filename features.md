@@ -10,7 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### Windows 提交历史操作 · implemented
+### v0.10 Windows 历史浏览 · implemented
+
+- core/local.cpp、windows/desktop.inc 支持按 100 条继续读取历史与分支比较。独立后台任务校验分页位置和界面代次，避免混入其他分支或账号的结果。说明区按需展示原始提交信息和完整 ID，文件栏可拖动。tests/windows_screens.inc 使用 205 条提交检查分页、过期结果与原生控件。深分页仍需重新遍历前缀。
+
+### v0.10 Windows 提交历史操作 · implemented
 
 - core/history.cpp 保护已打标签和能从远程跟踪引用到达的提交，撤销时保留工作区及已有暂存版本。core/merge.cpp 通过内存索引预览拣选与还原，复用三方冲突处理。tests/history.cpp 使用临时仓库检查身份、目标分支、首次提交和部分暂存。windows/desktop.inc、history.inc 通过历史菜单与最近提交栏接入。修改最近提交保留原作者、全部父提交和未选中的暂存内容，支持只修改说明。已签名提交不提供修改入口。
 
@@ -99,6 +103,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 补齐历史分页、展开提交说明与文件栏调节，加入 205 条提交的 Windows 窗口场景。
 
 - 2026-12-28 接入历史提交菜单、撤销栏和修改最近提交。增加原生确认、取消、恢复草稿和部分暂存回归。
 

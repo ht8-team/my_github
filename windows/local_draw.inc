@@ -72,12 +72,13 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
     glyph(dc,BRAND,u(8),u(5),u(18),white);
     int split=divider.left;
     if(localLog) {
-        int bottom=bar+u(64),x=split+u(2)+localView.filesWidth;
+        int bottom=bar+u(localView.historyUnits()),x=fileDivider.right;
         fill(dc,{split+1,bar+u(29),r.right,bar+u(30)},surface);
         fill(dc,{0,bar+u(29),split,bar+u(66)},canvas);
         fill(dc,{split+1,bottom-1,r.right,bottom},border());
-        fill(dc,{x,bottom,x+1,ft},border());
-        label(dc,{split+u(12),bar+u(29),r.right-u(12),bottom-u(5)},localView.meta,compactFont,muted);
+        fill(dc,fileDivider,canvas);
+        fill(dc,{fileDivider.left,bottom,fileDivider.left+1,ft},border());
+        label(dc,{split+u(12),bottom-u(34),r.right-u(12),bottom-u(5)},localView.meta,compactFont,muted);
         fill(dc,{x+1,bottom,r.right,bottom+u(29)},canvas);
         auto i=send(h,LOG_FILES,LB_GETCURSEL);
         if(i>=0 && size_t(i)<localView.files.size())

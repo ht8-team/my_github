@@ -16,6 +16,7 @@ void fonts(HWND h) {
         send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
         send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELONG(px(h,5),px(h,5)));
     }
+    send(h,LOG_MESSAGE,WM_SETFONT,(WPARAM)compactFont,TRUE);
     send(h,PATCH_VIEW,LB_SETITEMHEIGHT,0,px(h,19));
     send(h,LOG_FILES,LB_SETITEMHEIGHT,0,px(h,29));
     send(h,ITEMS,LB_SETITEMHEIGHT,0,px(h,56));

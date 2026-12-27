@@ -672,8 +672,8 @@ int overviewIndex() {
     return -1;
 }
 int splitPercent=32,splitStart=0,splitWidth=1;
-RECT divider{};
-bool dragging=false;
+RECT divider{},fileDivider{};
+bool dragging=false,draggingFiles=false;
 void syncToolbar(HWND h) {
     if(localMode || selected<0 || history.empty())return;
     const auto& page=history.back();
@@ -685,7 +685,9 @@ void syncToolbar(HWND h) {
 }
 struct LocalView {
     HWND lastEdit=nullptr;
-    int side=250,filesWidth=250,selection=0;
+    int side=250,filesWidth=250,preferredFilesWidth=250,selection=0;
+    bool expanded=false,more=false;
+    int historyUnits() const {return expanded?169:64;}
     Json files=Json::array(),stashes=Json::array(),undo;
     bool stash=false;
     std::string compare,amendSha;
@@ -768,6 +770,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(command){PostMessageW(h,WM_COMMAND,command,0);return 0;}
     }
     auto result=DefSubclassProc(item,msg,w,l);
+    if(id==ITEMS && localMode && localLog && (msg==WM_MOUSEWHEEL || msg==WM_VSCROLL || msg==WM_KEYDOWN))
+        desktop.loadOlder(h,false);
     if(id==LOCAL_BODY && (msg==WM_PAINT || msg==WM_PRINTCLIENT) && !GetWindowTextLengthW(item) && GetFocus()!=item) {
         auto dc=msg==WM_PAINT?GetDC(item):(HDC)w;
         RECT rect{};GetClientRect(item,&rect);
@@ -784,9 +788,9 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
 BOOL CALLBACK installKeys(HWND item,LPARAM) {
     SetWindowSubclass(item,keyProc,1,0);return TRUE;
 }
-bool overDivider(HWND h) {
+bool overDivider(HWND h,const RECT& area=divider) {
     POINT pt{};GetCursorPos(&pt);ScreenToClient(h,&pt);
-    return PtInRect(&divider,pt);
+    return PtInRect(&area,pt);
 }
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
@@ -833,15 +837,18 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     }
     case WM_SETCURSOR:
-        if((HWND)w==h && overDivider(h)){SetCursor(LoadCursorW(nullptr,IDC_SIZEWE));return TRUE;}
+        if((HWND)w==h && (overDivider(h) || overDivider(h,fileDivider))){SetCursor(LoadCursorW(nullptr,IDC_SIZEWE));return TRUE;}
         return FALSE;
     case WM_LBUTTONDOWN:
-        if(overDivider(h)){dragging=true;SetCapture(h);return TRUE;}
+        if(overDivider(h) || overDivider(h,fileDivider)) {
+            draggingFiles=overDivider(h,fileDivider);dragging=true;SetCapture(h);return TRUE;
+        }
         return FALSE;
     case WM_MOUSEMOVE:
         if(dragging) {
             int position=static_cast<short>(LOWORD(l));
-            if(localMode)localView.side=MulDiv(position,96,GetDpiForWindow(h));
+            if(draggingFiles)localView.preferredFilesWidth=std::max(145,MulDiv(position-divider.right,96,GetDpiForWindow(h)));
+            else if(localMode)localView.side=MulDiv(position,96,GetDpiForWindow(h));
             else splitPercent=std::clamp(100*(position-splitStart)/splitWidth,24,72);
             arrange(h);return TRUE;
         }
@@ -912,6 +919,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
+        if(localMode && localLog && id==LOG_MORE){desktop.loadOlder(h,true);return TRUE;}
+        if(localMode && localLog && id==LOG_EXPAND) {
+            localView.expanded=!localView.expanded;arrange(h);return TRUE;
+        }
         if(localMode && ((id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_AMEND)) {
             if(id==LOG_ACTIONS)showCommitMenu(h,0,true);
             else desktop.historyAction(h,id);

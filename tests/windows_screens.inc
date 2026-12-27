@@ -339,14 +339,25 @@ int captureWindows(bool night) {
     if(text(h,LOCAL_SUMMARY)!=L"保留普通草稿" || text(h,LOCAL_BODY)!=L"原来的说明" ||
        !localView.amendSha.empty() || desktop.version!=beforeEdit)return 108;
     send(h,LOG_AMEND,BM_CLICK);
-    set(h,LOCAL_BODY,L"保留置顶仓库的原有顺序。\r\n按最近更新时间排列其余仓库。");
-    if(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) || !snapshot(h,L"amend") ||
-       !runHistory(LOG_AMEND,true) || desktop.version!=beforeEdit || localView.amendSha.empty())return 109;
+    // WM_SETTEXT skips EN_CHANGE for multiline edits. Exercise the same edit
+    // notifications as typing or pasting in the production control.
+    send(h,LOCAL_BODY,EM_SETSEL,0,-1);
+    send(h,LOCAL_BODY,EM_REPLACESEL,TRUE,(LPARAM)L"保留置顶仓库的原有顺序。\r\n按最近更新时间排列其余仓库。");
+    if(!snapshot(h,L"amend") || !desktop.messageChanged(h))return 112;
+    if(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)))return 113;
+    if(!runHistory(LOG_AMEND,true) || desktop.version!=beforeEdit || localView.amendSha.empty())return 109;
     if(!runHistory(LOG_AMEND) || desktop.version==beforeEdit || !rows.empty() ||
        text(h,LOCAL_SUMMARY)!=L"保留普通草稿" || text(h,LOCAL_BODY)!=L"原来的说明" ||
        !localView.amendSha.empty() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)))return 110;
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || rows.size()!=2)return 111;
+    send(h,LOG_EXPAND,BM_CLICK);
+    auto body=text(h,LOG_MESSAGE);
+    if(!IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)) || body.find(L"按最近更新时间排列其余仓库。")==std::wstring::npos ||
+       body.find(wide(desktop.version.value("head","")))==std::wstring::npos ||
+       !snapshot(h,L"commit-detail"))return 114;
+    send(h,LOG_EXPAND,BM_CLICK);
+    if(IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)))return 115;
     auto sourceHead=desktop.version.at("head");
     if(!runHistory(LOG_PICK,true) || desktop.version.at("head")!=sourceHead || !localLog)return 102;
     if(!runHistory(LOG_PICK) || desktop.version.at("branch")!="release/preview" || !rows.empty() ||
@@ -357,8 +368,34 @@ int captureWindows(bool night) {
     if(!runHistory(LOG_UNDO) || desktop.version.at("head")!=picked || desktop.staged || rows.size()!=1 ||
        !text(h,LOCAL_SUMMARY).starts_with(L"Revert") || text(h,LOCAL_BODY).find(L"This reverts commit")==std::wstring::npos ||
        !snapshot(h,L"undone"))return 105;
+    desktop.open(h,"long-history");
+    if(!settle() || localLog || !rows.empty())return 116;
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit() || rows.size()!=100 || !IsWindowVisible(GetDlgItem(h,LOG_MORE)) ||
+       rows.front().at("title")!="Revision 205" || rows.back().at("title")!="Revision 106")return 117;
+    auto waitOlder=[&] {
+        for(int i=0;i<500 && desktop.older.valid();++i){Sleep(10);desktop.poll(h);}
+        return !desktop.older.valid();
+    };
+    auto invalidPage=desktop.nextPage;
+    invalidPage["after"]="stale";
+    if(mygh::local(desktop.path,{{"op","history"},{"page",invalidPage}}).value("ok",false))return 118;
+    send(h,ITEMS,LB_SETTOPINDEX,93);
+    send(h,ITEMS,WM_VSCROLL,SB_LINEDOWN);
+    if(!waitOlder() || rows.size()!=200 || rows.at(100).at("title")!="Revision 105" ||
+       send(h,ITEMS,LB_GETCURSEL)!=0 || !localView.more)return 119;
+    send(h,LOG_MORE,BM_CLICK);
+    if(!waitOlder() || rows.size()!=205 || rows.back().at("title")!="Revision 1" ||
+       IsWindowVisible(GetDlgItem(h,LOG_MORE)))return 120;
+    localView.compare="base";send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit() || rows.size()!=100 || !localView.more)return 121;
+    send(h,LOG_MORE,BM_CLICK);
+    if(!waitOlder() || rows.size()!=200 || localView.more || rows.back().at("title")!="Revision 6")return 122;
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit())return 123;
+    send(h,LOG_MORE,BM_CLICK);
     selectAccount(h,1);
-    if(localMode || !recentPaths.empty())return 50;
+    if(!waitOlder() || localMode || !recentPaths.empty() || rows.size()>=100)return 50;
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);
     return 0;

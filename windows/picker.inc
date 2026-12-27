@@ -2,7 +2,7 @@ struct Picker {
     int anchor;
     std::vector<std::wstring> entries;
     int current=-1,choice=-1;
-    bool hasRemote=false,merge=false,squash=false;
+    bool hasRemote=false,merge=false,squash=false,deleting=false;
     void filter(HWND h) {
         auto term=text(h,QUERY);
         send(h,PICKER_LIST,LB_RESETCONTENT);
@@ -16,6 +16,7 @@ struct Picker {
         if(size)send(h,PICKER_LIST,LB_SETCURSEL,0);
         set(h,INFO,size?((anchor==REPOSITORY || anchor==RECENT_LOCAL)?L"最近打开的仓库":hasRemote?L"本地分支与 origin 跟踪分支":L"本地分支"):L"没有匹配项");
         if(size && merge)set(h,INFO,squash?L"选择要压缩合并的来源":L"选择要合并到当前分支的来源");
+        if(size && deleting)set(h,INFO,L"选择要删除的分支，仅允许删除已合入的分支");
         enabled(h,IDOK,size>0);
     }
 };
@@ -50,13 +51,15 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         MONITORINFO monitor{sizeof monitor};
         GetMonitorInfoW(MonitorFromRect(&at,MONITOR_DEFAULTTONEAREST),&monitor);
         int y=std::min(at.bottom,monitor.rcWork.bottom-(r.bottom-r.top));
-        SetWindowPos(h,nullptr,at.left,std::max<int>(monitor.rcWork.top,y),0,0,SWP_NOSIZE|SWP_NOZORDER);
+        auto x=std::clamp(at.left,monitor.rcWork.left,std::max(monitor.rcWork.left,monitor.rcWork.right-(r.right-r.left)));
+        SetWindowPos(h,nullptr,x,std::max<int>(monitor.rcWork.top,y),0,0,SWP_NOSIZE|SWP_NOZORDER);
         bool repo=(state->anchor==REPOSITORY || state->anchor==RECENT_LOCAL),compare=state->anchor==LOG_COMPARE;
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(repo?L"筛选仓库":L"筛选分支"));
         send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,px(h,repo?44:29));
         set(h,PICKER_ADD,repo?L"添加本地仓库…":compare?L"结束比较":L"新建分支…");
         set(h,IDOK,repo?L"打开":compare?L"比较":L"切换");
         if(state->merge){set(h,PICKER_ADD,L"取消");set(h,IDOK,L"预览合并");}
+        if(state->deleting){set(h,PICKER_ADD,L"取消");set(h,IDOK,L"核对删除…");}
         for(int id:{QUERY,PICKER_LIST})SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
         state->filter(h);return TRUE;
     }
@@ -96,10 +99,34 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     return FALSE;
 }
-void createBranch(HWND h) {
-    std::string name;
-    if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&name)==IDOK)
-        desktop.start(h,{{"op","createBranch"},{"version",desktop.version},{"target",name}});
+void createBranch(HWND h,bool rename=false) {
+    auto current=desktop.version.value("branch","");
+    if(!desktop.branchTips.contains(current)){set(h,STATUS,L"请先在本地分支上完成首次提交");return;}
+    if(rename && !localView.stashes.empty()){set(h,STATUS,L"请先处理当前分支的搁置记录，再进行重命名");return;}
+    BranchForm form{rename,current};
+    if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&form)==IDOK)
+        desktop.start(h,{{"op",rename?"renameBranch":"createBranch"},{"version",desktop.version},{"target",form.name},{"confirmed",true}});
+}
+void chooseBranchToDelete(HWND h) {
+    Picker picker{BRANCH_PICK};
+    picker.deleting=true;
+    std::vector<std::string> names;
+    auto current=desktop.version.value("branch","");
+    for(const auto& branch:desktop.branches) {
+        auto name=branch.get<std::string>();
+        if(name==current || name=="main" || name=="master" || name==desktop.defaultBranch ||
+           !desktop.branchTips.contains(name))continue;
+        names.push_back(name);picker.entries.push_back(wide(name));
+    }
+    if(names.empty()){set(h,STATUS,L"没有其他可删除的本地分支");return;}
+    if(DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker)!=IDOK ||
+       picker.choice<0 || size_t(picker.choice)>=names.size())return;
+    auto& target=names.at(picker.choice);
+    auto tip=desktop.branchTips.at(target).get<std::string>();
+    auto message=L"删除本地分支 "+wide(target)+L"？\n\n分支提交    "+wide(tip)+
+        L"\n当前分支    "+wide(current)+L"\n\n仅在当前分支已包含全部提交时删除。远程分支不受影响。此操作无法在应用中撤销。";
+    if(MessageBoxW(h,message.c_str(),L"确认删除本地分支",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)==IDYES)
+        desktop.start(h,{{"op","deleteBranch"},{"version",desktop.version},{"target",target},{"targetHead",tip},{"confirmed",true}});
 }
 void pickLocal(HWND h,int id) {
     Picker picker{id};

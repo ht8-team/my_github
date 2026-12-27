@@ -8,6 +8,7 @@
 #include <map>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 
 namespace mygh {
 namespace {
@@ -164,8 +165,18 @@ bool selectionTree(git_oid& id,git_repository* repo,git_tree* base,git_index* in
     check(git_index_write_tree_to(&id,tree,repo));
     return update;
 }
+void ensureGit(){static Git runtime;}
+std::string defaultBranch(git_repository* repo) {
+    Ref ref;
+    int rc=git_reference_lookup(ref.out(),repo,"refs/remotes/origin/HEAD");
+    if(rc==GIT_ENOTFOUND)return {};
+    check(rc,"无法判断 origin 默认分支");
+    auto to=git_reference_symbolic_target(ref);
+    const std::string prefix="refs/remotes/origin/";
+    return to && std::string_view(to).starts_with(prefix)?std::string(to+prefix.size()):"";
+}
 Json run(const std::string& folder,const Json& q) {
-    static Git runtime;
+    ensureGit();
     Handle<git_repository,git_repository_free> repo;
     if(q.value("op","")=="init") {
         git_repository_init_options options=GIT_REPOSITORY_INIT_OPTIONS_INIT;
@@ -205,7 +216,9 @@ Json run(const std::string& folder,const Json& q) {
         result["text"]=patch(repo,base,index,q,result);
         return result;
     }
-    bool write=op=="merge" || op=="mergePreview" || op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="commit" || op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
+    bool write=op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
+        op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="commit" ||
+        op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
     if(write) {
         if(q.at("version")!=version)throw std::runtime_error("当前分支或暂存区已改变，请刷新后重试");
         if(detached || git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
@@ -216,12 +229,34 @@ Json run(const std::string& folder,const Json& q) {
         patch(repo,base,index,q,meta);
         return Json::object();
     }
-    if(op=="createBranch") {
-        if(unborn)throw std::runtime_error("首次提交后才能创建分支");
+    if(op=="deleteBranch") {
         auto name=q.at("target").get<std::string>();
-        if(name.empty() || name.front()=='-' || name=="HEAD" || name.find('\0')!=std::string::npos)
-            throw std::runtime_error("分支名称无效");
+        if(unborn || !q.value("confirmed",false) || !validBranchName(name) || name==branch ||
+           name=="main" || name=="master" || name==defaultBranch(repo))
+            throw std::runtime_error("请确认要删除的本地分支，当前分支与默认分支受保护");
+        Ref target;
+        check(git_branch_lookup(target.out(),repo,name.c_str(),GIT_BRANCH_LOCAL),"本地分支已不存在");
+        auto id=git_reference_target(target);
+        if(!id || oid(id)!=q.value("targetHead","") || git_branch_is_checked_out(target)!=0)
+            throw std::runtime_error("该分支已更新或在其他工作区打开，请刷新后再试");
+        if(!branchStashes(repo,name).empty())throw std::runtime_error("请先切换到该分支处理搁置记录");
+        if(!git_oid_equal(git_commit_id(tip),id) && git_graph_descendant_of(repo,git_commit_id(tip),id)!=1)
+            throw std::runtime_error("当前分支尚未包含该分支的全部提交，已取消删除");
+        check(git_branch_delete(target),"无法删除本地分支，请刷新后检查仓库");
+        return {{"deleted",name}};
+    }
+    if(op=="createBranch" || op=="renameBranch") {
+        if(unborn)throw std::runtime_error("请先完成首次提交");
+        auto name=q.at("target").get<std::string>();
+        if(!validBranchName(name))throw std::runtime_error("分支名称无效");
         Ref created;
+        if(op=="renameBranch") {
+            if(!q.value("confirmed",false) || name==branch)throw std::runtime_error("请确认新的本地分支名称");
+            if(!branchStashes(repo,branch).empty() || !branchStashes(repo,name).empty())
+                throw std::runtime_error("旧名称或新名称下还存在搁置记录，请先处理这些记录");
+            check(git_branch_move(created.out(),head,name.c_str(),0),"重命名失败，请刷新检查分支名和仓库权限");
+            return {{"renamed",name}};
+        }
         check(git_branch_create(created.out(),repo,name.c_str(),tip,0),"请检查分支名是否有效或已存在");
         check(git_repository_set_head(repo,git_reference_name(created)),"已创建分支，但切换失败，请刷新");
         return Json::object();
@@ -390,7 +425,7 @@ Json run(const std::string& folder,const Json& q) {
         }
     }
     if(write)throw std::runtime_error("文件状态已改变，请刷新");
-    auto branches=Json::array(),remoteBranches=Json::array(),trackingNames=Json::array();
+    auto branches=Json::array(),remoteBranches=Json::array(),trackingNames=Json::array(),tips=Json::object();
     std::set<std::string> localNames;
     Handle<git_branch_iterator,git_branch_iterator_free> iter;
     check(git_branch_iterator_new(iter.out(),repo,GIT_BRANCH_LOCAL));
@@ -401,6 +436,7 @@ Json run(const std::string& folder,const Json& q) {
         if(rc==GIT_ITEROVER)break;
         check(rc);
         branches.push_back(git_reference_shorthand(item));
+        if(auto id=git_reference_target(item))tips[git_reference_shorthand(item)]=oid(id);
         localNames.emplace(git_reference_shorthand(item));
     }
     Handle<git_branch_iterator,git_branch_iterator_free> tracking;
@@ -421,6 +457,8 @@ Json run(const std::string& folder,const Json& q) {
     Handle<git_signature,git_signature_free> signature;
     Json result={{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
     result["stashes"]=branchStashes(repo,branch);
+    result["branchTips"]=std::move(tips);
+    result["defaultBranch"]=defaultBranch(repo);
     result["trackingNames"]=std::move(trackingNames);
     result["remoteBranches"]=std::move(remoteBranches);
     result["origin"]=originState(repo,branch,sha);
@@ -430,6 +468,12 @@ Json run(const std::string& folder,const Json& q) {
     }
     return result;
 }
+}
+bool validBranchName(const std::string& name) {
+    ensureGit();
+    int valid=0;
+    return !name.empty() && name.front()!='-' && name!="HEAD" && name.find('\0')==std::string::npos &&
+        git_branch_name_is_valid(&valid,name.c_str())==0 && valid;
 }
 Json local(const std::string& folder,const Json& request) {
     try {

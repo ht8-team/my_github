@@ -10,9 +10,14 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### Windows 分支搁置与切换 · in progress
+### v0.9 Windows 分支管理 · in progress
 
-- 对照 GitHub Desktop 的切换分支窗口、搁置预览及快捷键。core/stash.cpp 使用 libgit2 在仓库内保留分支搁置记录，校验所选对象后再恢复或丢弃。待接入 Win32 工作区并验证暂存、未跟踪文件及多分支切换。
+- core/local.cpp、windows/desktop.inc 和 picker.inc 增加当前分支重命名、已合并分支删除和实时名称检查。使用 libgit2 保留提交和索引，删除前核对分支提交、可达性、搁置和工作区占用。只操作本地分支。待验证 Windows 重命名后的草稿、远程引用与提交关系。
+
+### v0.9 Windows 搁置、切换和合并 · implemented
+
+- core/stash.cpp、windows/stash.inc 和 desktop.inc 可在切换时携带本地更改或留在原分支。按分支浏览多条记录和每个文件的差异，恢复前预检暂存、工作区和同名文件，丢弃需再次确认。tests/stash.cpp 覆盖多条记录、过期对象、脏工作区和分支前进。
+- core/merge.cpp、windows/merge.inc 支持预览本地或 origin 跟踪分支、快进、双亲和压缩合并。Rich Edit 处理可编辑的三方文本，逐文件选择版本，最终确认后写入。tests/merge.cpp 与 tests/windows_screens.inc 覆盖二进制、删除、签名限制和原生窗口取消、编辑、确认。尚不接管其他工具已写入的冲突索引。
 
 ### v0.8 Windows Git 同步与分块暂存 · implemented
 
@@ -78,7 +83,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ## 后续功能
 
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
-- planned · 增加冲突解决、stash、变基、按行暂存和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
+- planned · 增加外部冲突接管、变基、拣选提交、按行暂存和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
@@ -90,6 +95,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 完成 Win32 搁置和分支合并，加入临时仓库原生窗口回归。继续对齐分支重命名和删除。
 
 - 2026-12-28 增加分支搁置和携带更改切换分支的开发记录。
 - 2026-12-28 接入按账号选择代理的 Git HTTPS 传输，完成 Windows 仓库同步、跟踪分支检出和文本分块暂存。

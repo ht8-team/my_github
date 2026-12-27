@@ -100,6 +100,8 @@ struct Desktop {
         else start(h,{{"op",localLog?"history":"changes"},{"compare",localView.compare}});
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
+    Json branchTips=Json::object();
+    std::string defaultBranch;
     int staged=0,cursor=0,deferred=0,fileIndex=0;
     Json pendingCheckout,pendingMerge,trackingNames=Json::array();
     size_t stashPosition=0;
@@ -256,6 +258,7 @@ struct Desktop {
             trackingNames=result.at("trackingNames");
             remoteBranches=result.at("remoteBranches");
             branches=result.at("branches");staged=result.value("staged",0);
+            branchTips=result.at("branchTips");defaultBranch=result.value("defaultBranch","");
             author=result.value("author","");email=result.value("email","");
         }
         rows=result.at("rows");
@@ -325,7 +328,8 @@ struct Desktop {
         if(!result.value("ok",false)) {
             revealStash=false;
             if(operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
-               operation=="stashPreview" || operation=="checkout" || operation=="merge") {
+               operation=="stashPreview" || operation=="checkout" || operation=="merge" ||
+               operation=="renameBranch" || operation=="deleteBranch") {
                 notice=wide(result.value("error","操作失败"));
                 start(h,{{"op","changes"}});return;
             }
@@ -360,6 +364,16 @@ struct Desktop {
             if(opened)saveRecent(h);
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {
+            if(operation=="renameBranch") {
+                messages.erase(draftKey);
+                draftKey.second=result.at("renamed").get<std::string>();
+                notice=L"已重命名为 "+wide(draftKey.second)+L"    ·    远程分支保持不变";
+                localView.compare.clear();
+            }
+            if(operation=="deleteBranch") {
+                notice=L"已删除本地分支 "+wide(result.value("deleted",""))+L"    ·    远程分支保持不变";
+                localView.compare.clear();
+            }
             if(operation=="merge") {
                 localView.compare.clear();cursor=0;
                 notice=result.value("mode","")=="current"?L"已是最新":L"合并完成    ·    "+wide(result.value("commit","").substr(0,8));
@@ -442,17 +456,45 @@ std::wstring menuText(std::wstring name) {
     for(size_t n=0;(n=name.find(L'&',n))!=std::wstring::npos;n+=2)name.insert(n,1,L'&');
     return name;
 }
+struct BranchForm {
+    bool rename=false;
+    std::string current,name;
+    void validate(HWND h) {
+        name=readField(h,NEW_BRANCH);
+        const wchar_t* error=nullptr;
+        if(name.empty())error=L"请填写分支名称。";
+        else if(!mygh::validBranchName(name))error=L"名称无效。请检查空格、连续的点或斜杠等字符。";
+        else if(rename && name==current)error=L"请输入新的本地分支名称。";
+        else if(desktop.branchTips.contains(name))error=L"已有同名本地分支，请换一个名称。";
+        else if(rename) {
+            auto it=desktop.messages.find({desktop.draftKey.first,name});
+            if(it!=desktop.messages.end() && (!it->second.title.empty() || !it->second.body.empty()))
+                error=L"该名称下已有提交草稿，请选择其他名称。";
+        }
+        enabled(h,IDOK,!error);
+        set(h,INFO,error?error:rename?L"仅修改本地名称。保留文件、提交和现有上游设置，远程分支不会重命名。":
+            L"基于当前提交创建并切换。本地更改将保留在工作区中。");
+    }
+};
 INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto form=reinterpret_cast<BranchForm*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
-        styleDialog(h);
+        styleDialog(h);form=reinterpret_cast<BranchForm*>(l);
         SetWindowLongPtrW(h,DWLP_USER,l);
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        set(h,HEADING,(form->rename?L"重命名  ":L"从分支创建  ")+wide(form->current));
+        if(form->rename) {
+            SetWindowTextW(h,L"重命名本地分支");set(h,IDOK,L"重命名");
+            set(h,NEW_BRANCH,wide(form->current));
+        }
         send(h,NEW_BRANCH,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 feature/navigation");
+        form->validate(h);
         return TRUE;
     }
-    if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
-        auto name=readField(h,NEW_BRANCH);
-        if(name.empty()){SetFocus(GetDlgItem(h,NEW_BRANCH));return TRUE;}
-        *reinterpret_cast<std::string*>(GetWindowLongPtrW(h,DWLP_USER))=name;
+    if(msg==WM_COMMAND && form && LOWORD(w)==NEW_BRANCH && HIWORD(w)==EN_CHANGE){form->validate(h);return TRUE;}
+    if(msg==WM_COMMAND && form && LOWORD(w)==IDOK) {
+        form->validate(h);
+        if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
         EndDialog(h,IDOK);return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
@@ -538,7 +580,10 @@ void mainMenu(HWND h,int id) {
             add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),!localLog && !localView.stash && !rows.empty());
             add(LOCAL_COMMIT,L"提交所选文件…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
         case MENU_BRANCH:
-            add(NEW_BRANCH,L"新建分支…",!desktop.branches.empty());
+            add(NEW_BRANCH,L"新建分支…\tCtrl+Shift+N",!desktop.branches.empty());
+            add(BRANCH_RENAME,L"重命名当前分支…\tCtrl+Shift+R",!desktop.branches.empty());
+            add(BRANCH_DELETE,L"删除已合并的本地分支…\tCtrl+Shift+D",desktop.branches.size()>1);
+            separator();
             add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
             add(LOG_COMPARE,L"选择比较分支…\tCtrl+Shift+B",!desktop.branches.empty());
             separator();

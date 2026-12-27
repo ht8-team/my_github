@@ -75,6 +75,8 @@ int main() {
        changes().at("version").at("head").get<std::string>()!=feature)return 2;
     action("checkout",{{"target","main"}});
     commit("current version");
+    call({{"op","deleteBranch"},{"version",changes().at("version")},{"target","feature"},
+        {"targetHead",feature},{"confirmed",true}},false);
     auto plan=preview("feature");
     if(plan.at("mode")!="merge" || plan.at("conflicts").size()!=1 || content()!="current version" ||
        !changes().at("rows").empty())return 3;

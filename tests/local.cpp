@@ -122,5 +122,30 @@ int main() {
     if(preview(true).at("text").get<std::string>()!=cached || preview(false).at("text").get<std::string>().find("+new top")==std::string::npos)return 28;
     call(hunk(0,true));
     if(changes().at("staged")!=0 || preview(false).value("hunks",0)!=2)return 29;
+    auto previous=changes();
+    Json rename={{"op","renameBranch"},{"target","feature/renamed"},{"version",previous.at("version")}};
+    if(local(path,rename).at("ok"))return 30;
+    rename["confirmed"]=true;
+    for(auto invalid:{"","HEAD","-bad","bad..name","bad name","main"}) {
+        rename["target"]=invalid;
+        if(local(path,rename).at("ok") || changes().at("version")!=previous.at("version"))return 31;
+    }
+    rename["target"]="feature/renamed";
+    call(rename);
+    auto renamed=changes();
+    if(renamed.at("version").at("branch")!="feature/renamed" || renamed.at("branchTips").contains("feature/new") ||
+       previous.at("version").at("head")!=renamed.at("version").at("head") || renamed.at("rows")!=previous.at("rows"))return 32;
+    Json remove={{"op","deleteBranch"},{"version",renamed.at("version")},{"target","topic"},{"targetHead",first}};
+    if(local(path,remove).at("ok"))return 33;
+    remove["confirmed"]=true;
+    remove["targetHead"]=renamed.at("version").at("head");
+    if(local(path,remove).at("ok"))return 34;
+    for(auto protectedName:{"main","feature/renamed"}) {
+        remove["target"]=protectedName;remove["targetHead"]=renamed.at("branchTips").at(protectedName);
+        if(local(path,remove).at("ok"))return 35;
+    }
+    remove["target"]="topic";remove["targetHead"]=first;
+    call(remove);
+    if(changes().at("branchTips").contains("topic") || changes().at("rows")!=previous.at("rows"))return 36;
     std::cout<<"Local workflow passed\n";
 }

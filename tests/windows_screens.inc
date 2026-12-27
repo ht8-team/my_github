@@ -236,6 +236,24 @@ int captureWindows(bool night) {
         if(cancel && (line!="current" || desktop.version.at("head")!=oldHead))return 81;
         if(!cancel && (line!="已合并两侧内容" || desktop.version.at("head")==oldHead || desktop.syncAction()!=GIT_PUSH))return 82;
     }
+    BranchForm form{true,"main"};
+    auto rename=CreateDialogParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&form);
+    if(!rename || text(rename,NEW_BRANCH)!=L"main" || IsWindowEnabled(GetDlgItem(rename,IDOK)))return 83;
+    for(auto invalid:{L"incoming",L"bad..branch",L"bad name"}) {
+        set(rename,NEW_BRANCH,invalid);
+        if(IsWindowEnabled(GetDlgItem(rename,IDOK)))return 84;
+    }
+    set(rename,NEW_BRANCH,L"feature/summary");
+    if(!IsWindowEnabled(GetDlgItem(rename,IDOK)) || !snapshot(rename,L"rename"))return 85;
+    DestroyWindow(rename);
+    auto mergedHead=desktop.version.at("head");
+    set(h,LOCAL_SUMMARY,L"保留提交草稿");
+    desktop.start(h,{{"op","renameBranch"},{"target",form.name},{"version",desktop.version},{"confirmed",true}});
+    if(!settle() || desktop.version.at("branch")!="feature/summary" || desktop.version.at("head")!=mergedHead ||
+       text(h,LOCAL_SUMMARY)!=L"保留提交草稿" || desktop.branchTips.contains("main"))return 86;
+    desktop.start(h,{{"op","deleteBranch"},{"target","incoming"},{"targetHead",desktop.branchTips.at("incoming")},
+        {"version",desktop.version},{"confirmed",true}});
+    if(!settle() || desktop.branchTips.contains("incoming") || desktop.version.at("head")!=mergedHead)return 87;
     selectAccount(h,1);
     if(localMode || !recentPaths.empty())return 50;
     DestroyWindow(h);

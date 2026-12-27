@@ -731,6 +731,9 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
         if(ctrl && shift && w=='O'){PostMessageW(h,WM_COMMAND,GIT_CLONE,0);return 0;}
         if(localMode) {
+            if(ctrl && shift && (w=='R' || w=='D')){
+                PostMessageW(h,WM_COMMAND,w=='R'?BRANCH_RENAME:BRANCH_DELETE,0);return 0;
+            }
             if(ctrl && (w=='P' || (shift && (w=='F' || w=='L')))) {
                 PostMessageW(h,WM_COMMAND,w=='P'?GIT_PUSH:w=='F'?GIT_FETCH:GIT_PULL,0);return 0;
             }
@@ -906,6 +909,12 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
+        if(localMode && (id==BRANCH_RENAME || id==BRANCH_DELETE)) {
+            if(desktop.task.valid()){if(desktop.operation=="diff")desktop.deferred=id;}
+            else if(id==BRANCH_RENAME)createBranch(h,true);
+            else chooseBranchToDelete(h);
+            return TRUE;
+        }
         if(localMode && id==RELOAD && l && HIWORD(w)==BN_CLICKED)id=desktop.syncAction();
         if(localMode && (id==BRANCH_MERGE || id==BRANCH_SQUASH || id==MERGE_ORIGIN)){
             if(desktop.operation=="diff" && desktop.task.valid())desktop.deferred=id;

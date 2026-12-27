@@ -57,6 +57,8 @@ int main() {
     auto list=changes().at("stashes");
     if(list.size()!=1 || list.at(0).at("index")!=1)return 3;
     auto saved=list.at(0).at("sha");
+    action("renameBranch",{{"target","topic/renamed"},{"confirmed",true}},false);
+    if(changes().at("version").at("branch")!="topic/one")return 14;
     action("restoreStash",{{"stash",other}},false);
     action("dropStash",{{"stash",other},{"confirmed",true}},false);
     action("dropStash",{{"stash",saved}},false);

@@ -4,4 +4,5 @@
 namespace mygh {
 // UTF-8 worktree paths. No network, Git executable or account credentials.
 Json local(const std::string& folder, const Json& request);
+bool validBranchName(const std::string& name);
 }

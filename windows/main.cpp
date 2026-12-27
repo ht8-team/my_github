@@ -72,7 +72,10 @@ bool browser(HWND h,const std::string& url) {
 std::string display(const Json& p) { return (p.contains("sshRepo")?"":"@")+p.value("login",""); }
 
 INT_PTR CALLBACK zipProc(HWND h,UINT msg,WPARAM w,LPARAM) {
-    if(msg==WM_INITDIALOG) return TRUE;
+    if(msg==WM_INITDIALOG) {
+        for(int id:{PASS_INPUT,ZIP_AGAIN}) send(h,id,EM_SETLIMITTEXT,0);
+        return TRUE;
+    }
     if(msg!=WM_COMMAND) return FALSE;
     if(LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     if(LOWORD(w)!=IDOK) return FALSE;
@@ -82,9 +85,11 @@ INT_PTR CALLBACK zipProc(HWND h,UINT msg,WPARAM w,LPARAM) {
     };
     try {
         Secret pw{readField(h,PASS_INPUT)},again{readField(h,ZIP_AGAIN)};
-        if(GetWindowTextLengthW(GetDlgItem(h,PASS_INPUT))<12 || pw.value!=again.value ||
-           pw.value.find_first_not_of(" \t")==std::string::npos) {
-            set(h,INFO,L"请输入相同的密码，至少 12 位");return TRUE;
+        if(pw.value.find_first_not_of(" \t")==std::string::npos) {
+            set(h,INFO,L"请输入备份密码");return TRUE;
+        }
+        if(pw.value!=again.value) {
+            set(h,INFO,L"两次输入的密码不一致");return TRUE;
         }
         auto bytes=mygh::makeBackup(accounts,pw.value);
         set(h,PASS_INPUT,L"");set(h,ZIP_AGAIN,L"");

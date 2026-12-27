@@ -4,9 +4,8 @@
 #include <stdexcept>
 
 void check(bool ok) { if(!ok) throw std::runtime_error("backup roundtrip"); }
-int main() {
+void roundTrip(const std::string& pw) {
     using namespace mygh;
-    const std::string pw="only-for-test-例子-4321";
     const Json data=Json::array({{{"id","123"},{"token","mock-personal-token"}},
         {{"id","456"},{"password","mock-proxy-password"},{"sshKey","synthetic-test"}}});
     bool rejected=false;
@@ -15,8 +14,9 @@ int main() {
     const auto bytes=makeBackup(data,pw);
     check(bytes!=makeBackup(data,pw));
     std::string raw(bytes.begin(),bytes.end());
-    for (const char* secret:{"mock-personal-token","mock-proxy-password","synthetic-test",pw.c_str()})
+    for (const char* secret:{"mock-personal-token","mock-proxy-password","synthetic-test"})
         check(raw.find(secret)==std::string::npos);
+    if(pw.size()>=12) check(raw.find(pw)==std::string::npos);
     auto src=zip_source_buffer_create(bytes.data(),bytes.size(),0,nullptr);
     check(src!=nullptr);
     auto z=zip_open_from_source(src,ZIP_RDONLY,nullptr);
@@ -35,5 +35,12 @@ int main() {
     check(read("wrong").empty());
     check(Json::parse(read(pw.c_str())).at("profiles")==data);
     zip_discard(z);
+}
+
+int main() {
+    roundTrip("7");
+    roundTrip("短");
+    roundTrip("only-for-test-例子-4321");
+    roundTrip(std::string(8192,'x'));
     std::cout<<"AES ZIP roundtrip passed\n";
 }

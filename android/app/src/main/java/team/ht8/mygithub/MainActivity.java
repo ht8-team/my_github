@@ -190,11 +190,13 @@ public final class MainActivity extends Activity {
         } else status.setText("操作中断，请重新选择文件");
     }
 
-    private void exportZip() {
+    AlertDialog exportZip(List<JSONObject> records, Consumer<byte[]> save) {
         LinearLayout panel=box(false);panel.setPadding(dp(16),0,dp(16),0);
-        panel.addView(label("将导出全部 "+profiles.size()+" 个档案，包含令牌、代理密码、SSH 私钥、口令和证书。请使用独立长密码，仅保存到可信位置。",14,INK,false));
-        EditText pass=input(panel,"本次备份密码（至少 12 位）","",true);
+        panel.addView(label("将导出全部 "+records.size()+" 个档案，包含令牌、代理密码、SSH 私钥、口令和证书。请使用独立长密码，仅保存到可信位置。",14,INK,false));
+        EditText pass=input(panel,"本次备份密码","",true);
         EditText again=input(panel,"再次输入密码","",true);
+        // Single-line Android fields may add an implicit length filter.
+        pass.setFilters(new InputFilter[0]);again.setFilters(new InputFilter[0]);
         TextView warning=label("密码不会保存，遗失无法找回。",13,MUTED,false);panel.addView(warning);
         ScrollView frame=new ScrollView(this);frame.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("导出加密 ZIP").setView(frame)
@@ -203,12 +205,14 @@ public final class MainActivity extends Activity {
         dialog.show();
         dialog.getButton(-1).setFilterTouchesWhenObscured(true);
         dialog.getButton(-1).setOnClickListener(v->{
-            if(pass.length()<12 || pass.getText().toString().trim().isEmpty() ||
-                !TextUtils.equals(pass.getText(),again.getText())) {
-                warning.setText("请输入相同的密码，至少 12 位");return;
+            if(pass.getText().toString().trim().isEmpty()) {
+                warning.setText("请输入备份密码");return;
+            }
+            if(!TextUtils.equals(pass.getText(),again.getText())) {
+                warning.setText("两次输入的密码不一致");return;
             }
             byte[] pw=pass.getText().toString().getBytes(UTF_8);
-            byte[] input=new JSONArray(profiles).toString().getBytes(UTF_8);
+            byte[] input=new JSONArray(records).toString().getBytes(UTF_8);
             pass.setText("");again.setText("");dialog.getButton(-1).setEnabled(false);
             warning.setText("正在加密…");
             worker.execute(()->{
@@ -219,17 +223,22 @@ public final class MainActivity extends Activity {
                     if(isDestroyed() || !dialog.isShowing())return;
                     dialog.dismiss();
                     if(encrypted==null){status.setText("无法加密备份");return;}
-                    archive=encrypted;
-                    try {
-                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                            .putExtra(Intent.EXTRA_TITLE,"MyGitHub-backup.zip"),SAVE_ZIP);
-                    } catch(android.content.ActivityNotFoundException e) {
-                        archive=null;status.setText("系统文件选择器不可用");
-                    }
+                    save.accept(encrypted);
                 });
             });
         });
+        return dialog;
+    }
+
+    private void saveZip(byte[] encrypted) {
+        archive=encrypted;
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
+                .putExtra(Intent.EXTRA_TITLE,"MyGitHub-backup.zip"),SAVE_ZIP);
+        } catch(android.content.ActivityNotFoundException e) {
+            archive=null;status.setText("系统文件选择器不可用");
+        }
     }
 
     private static String display(JSONObject p) { return (p.has("sshRepo")?"":"@")+p.optString("login"); }
@@ -239,7 +248,7 @@ public final class MainActivity extends Activity {
         for (JSONObject p:profiles) names.add(display(p)+"    ·    "+p.optString("mode"));
         names.add("＋ 添加账号"); names.add("导出全部档案 · 加密 ZIP");
         new AlertDialog.Builder(this).setTitle("选择账号").setItems(names.toArray(new String[0]),(d,i)->{
-            if (i==profiles.size()) edit(null); else if(i>profiles.size()) exportZip(); else select(profiles.get(i));
+            if (i==profiles.size()) edit(null); else if(i>profiles.size()) exportZip(profiles,this::saveZip); else select(profiles.get(i));
         }).show();
     }
 

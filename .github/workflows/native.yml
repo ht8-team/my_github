@@ -121,6 +121,20 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/MyGitHub-arm64-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify dist/*.apk
+      - name: Build isolated ARM64 backup UI checks
+        if: matrix.abi == 'arm64-v8a'
+        run: |
+          gradle -p android -PisolatedBackupChecks :app:assembleDebug :app:assembleDebugAndroidTest
+          mkdir -p device-checks
+          cp android/app/build/outputs/apk/debug/app-debug.apk device-checks/checks.apk
+          cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk device-checks/checks-test.apk
+          for apk in device-checks/*.apk; do "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"; done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: matrix.abi == 'arm64-v8a'
+        with:
+          name: backup-checks-arm64
+          path: device-checks
+          if-no-files-found: error
       - name: Test phone, tablet, JNI and Keystore on an Android emulator
         if: matrix.abi == 'x86_64'
         run: |

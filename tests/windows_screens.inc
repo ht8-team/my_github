@@ -83,7 +83,9 @@ int captureWindows(bool night) {
     desktop.origin["ahead"]=1;
     if(desktop.syncAction()!=GIT_PUSH)return 57;
     desktop.origin["behind"]=1;
-    if(desktop.syncAction()!=GIT_PULL)return 58;
+    if(desktop.syncAction()!=MERGE_ORIGIN)return 58;
+    desktop.origin["ahead"]=0;
+    if(desktop.syncAction()!=GIT_PULL)return 71;
     desktop.origin.erase("ahead");desktop.origin.erase("behind");
     send(h,ITEMS,LB_SETCURSEL,1);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
@@ -123,10 +125,24 @@ int captureWindows(bool night) {
     Json choose={{"version",desktop.version},{"target","feature/pins"}};
     auto switching=CreateDialogParamW(app,MAKEINTRESOURCEW(SWITCH_DIALOG),h,switchProc,(LPARAM)&choose);
     if(!switching || IsDlgButtonChecked(switching,SWITCH_LEAVE)!=BST_CHECKED ||
-       text(switching,SWITCH_TO).find(L"feature/pins")==std::wstring::npos || !snapshot(switching,L"switch"))return 64;
+       text(switching,SWITCH_BRING).find(L"feature/pins")==std::wstring::npos || !snapshot(switching,L"switch"))return 64;
     send(switching,SWITCH_BRING,BM_CLICK);
     if(IsDlgButtonChecked(switching,SWITCH_BRING)!=BST_CHECKED)return 65;
     DestroyWindow(switching);
+    Json conflict={{"path","src/workspace.cpp"},{"ours",true},{"theirs",true},
+        {"caption","冲突 1 / 1    ·    当前 main    ·    来源 feature/pins"},
+        {"content","void Workspace::refresh() {\n<<<<<<< CURRENT\n    loadRecent();\n||||||| BASE\n    clear();\n=======\n    loadPinned();\n>>>>>>> INCOMING\n    updateView();\n}\n"}};
+    auto edit=CreateDialogParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&conflict);
+    if(!edit || !IsWindowEnabled(GetDlgItem(edit,IDOK)) || !snapshot(edit,L"conflict"))return 72;
+    send(edit,IDOK,BM_CLICK);
+    if(conflict.contains("answer") || text(edit,INFO).find(L"还有冲突标记")==std::wstring::npos)return 73;
+    DestroyWindow(edit);
+    Json merge={{"version",desktop.version},{"target","feature/pins"},{"targetHead","ac92cd8044"},
+        {"commits",3},{"mode","merge"},{"answers",{{"src/workspace.cpp","edit"}}},
+        {"author","Lin Chen"},{"email","fixture@example.invalid"}};
+    auto confirmMergeWindow=CreateDialogParamW(app,MAKEINTRESOURCEW(MERGE_DIALOG),h,mergeProc,(LPARAM)&merge);
+    if(!confirmMergeWindow || text(confirmMergeWindow,SUBJECT_INPUT).empty() || !snapshot(confirmMergeWindow,L"merge"))return 74;
+    DestroyWindow(confirmMergeWindow);
     auto settle=[&] {
         for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
         return !desktop.task.valid();

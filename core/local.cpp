@@ -390,7 +390,7 @@ Json run(const std::string& folder,const Json& q) {
         }
     }
     if(write)throw std::runtime_error("文件状态已改变，请刷新");
-    auto branches=Json::array(),remoteBranches=Json::array();
+    auto branches=Json::array(),remoteBranches=Json::array(),trackingNames=Json::array();
     std::set<std::string> localNames;
     Handle<git_branch_iterator,git_branch_iterator_free> iter;
     check(git_branch_iterator_new(iter.out(),repo,GIT_BRANCH_LOCAL));
@@ -413,6 +413,7 @@ Json run(const std::string& folder,const Json& q) {
         check(rc);
         std::string name=git_reference_shorthand(item);
         if(!name.starts_with("origin/") || !git_reference_target(item) || name=="origin/HEAD")continue;
+        trackingNames.push_back(name);
         name.erase(0,7);
         if(!localNames.contains(name))
             remoteBranches.push_back({{"name",name},{"tip",oid(git_reference_target(item))}});
@@ -420,6 +421,7 @@ Json run(const std::string& folder,const Json& q) {
     Handle<git_signature,git_signature_free> signature;
     Json result={{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
     result["stashes"]=branchStashes(repo,branch);
+    result["trackingNames"]=std::move(trackingNames);
     result["remoteBranches"]=std::move(remoteBranches);
     result["origin"]=originState(repo,branch,sha);
     if(git_signature_default(signature.out(),repo)==0) {

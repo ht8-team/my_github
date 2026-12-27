@@ -1,5 +1,6 @@
 #include "sync.inc"
 #include "stash.inc"
+#include "merge.inc"
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -45,6 +46,7 @@ struct Desktop {
     std::wstring notice;
     int syncAction() const {
         if(!origin.contains("repo"))return RELOAD;
+        if(origin.value("behind",0) && origin.value("ahead",0))return MERGE_ORIGIN;
         if(origin.value("behind",0))return GIT_PULL;
         if(origin.value("ahead",0) || origin.value("publish",false))return GIT_PUSH;
         return GIT_FETCH;
@@ -54,6 +56,7 @@ struct Desktop {
         auto ahead=origin.value("ahead",0),behind=origin.value("behind",0);
         localView.syncTitle=action==RELOAD?L"本地 Git    ·    F5":wide(origin.value("repo",""));
         auto value=action==GIT_FETCH?std::wstring(L"抓取 origin"):action==GIT_PUSH?L"推送 origin":action==GIT_PULL?L"拉取 origin":L"刷新工作区";
+        if(action==MERGE_ORIGIN)value=L"预览合并 origin";
         if(action==GIT_PUSH && origin.value("publish",false))value=L"发布分支";
         if(behind)value+=L"    ↓ "+std::to_wstring(behind);
         if(ahead)value+=L"    ↑ "+std::to_wstring(ahead);
@@ -98,7 +101,7 @@ struct Desktop {
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
     int staged=0,cursor=0,deferred=0,fileIndex=0;
-    Json pendingCheckout;
+    Json pendingCheckout,pendingMerge,trackingNames=Json::array();
     size_t stashPosition=0;
     void showStash(HWND h,size_t pos,int file=0) {
         if(task.valid() || pos>=localView.stashes.size())return;
@@ -211,6 +214,7 @@ struct Desktop {
     void start(HWND h,Json request) {
         operation=request.at("op").get<std::string>();
         if(operation=="checkout")pendingCheckout=request;
+        if(operation=="mergePreview")pendingMerge=request;
         if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
             L"正在恢复搁置记录…":L"正在读取本地仓库…");
         task=std::async(std::launch::async,[folder=pendingPath.empty()?path:pendingPath,q=std::move(request)]{
@@ -249,6 +253,7 @@ struct Desktop {
         if(!log) {
             localView.stashes=result.at("stashes");
             set(h,STASH_VIEW,L"已搁置的更改    "+std::to_wstring(localView.stashes.size()));
+            trackingNames=result.at("trackingNames");
             remoteBranches=result.at("remoteBranches");
             branches=result.at("branches");staged=result.value("staged",0);
             author=result.value("author","");email=result.value("email","");
@@ -320,7 +325,7 @@ struct Desktop {
         if(!result.value("ok",false)) {
             revealStash=false;
             if(operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
-               operation=="stashPreview" || operation=="checkout") {
+               operation=="stashPreview" || operation=="checkout" || operation=="merge") {
                 notice=wide(result.value("error","操作失败"));
                 start(h,{{"op","changes"}});return;
             }
@@ -335,6 +340,13 @@ struct Desktop {
             controls(h);if(!localMode)syncToolbar(h);
             return;
         }
+        if(operation=="mergePreview") {
+            if(result.value("mode","")=="current")set(h,STATUS,L"当前分支已经包含所有来源提交");
+            else if(confirmMerge(h,pendingMerge,result)) {
+                start(h,std::move(pendingMerge));return;
+            } else set(h,STATUS,L"已取消合并，工作区没有改动");
+            pendingMerge=nullptr;controls(h);return;
+        }
         if(operation=="stashPreview"){displayStash(h,result);return;}
         if(operation=="changes" || operation=="history") {
             bool opened=!pendingPath.empty();
@@ -348,6 +360,10 @@ struct Desktop {
             if(opened)saveRecent(h);
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {
+            if(operation=="merge") {
+                localView.compare.clear();cursor=0;
+                notice=result.value("mode","")=="current"?L"已是最新":L"合并完成    ·    "+wide(result.value("commit","").substr(0,8));
+            }
             if(operation=="stash")notice=L"已搁置全部更改，按 Ctrl+H 查看";
             if(operation=="restoreStash")notice=wide(result.value("warning","已恢复工作区和暂存区"));
             if(operation=="dropStash")notice=L"已丢弃所选搁置记录";
@@ -524,7 +540,10 @@ void mainMenu(HWND h,int id) {
         case MENU_BRANCH:
             add(NEW_BRANCH,L"新建分支…",!desktop.branches.empty());
             add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
-            add(LOG_COMPARE,L"选择比较分支…",!desktop.branches.empty());
+            add(LOG_COMPARE,L"选择比较分支…\tCtrl+Shift+B",!desktop.branches.empty());
+            separator();
+            add(BRANCH_MERGE,L"合并到当前分支…\tCtrl+Shift+M",!desktop.branches.empty());
+            add(BRANCH_SQUASH,L"压缩合并到当前分支…\tCtrl+Shift+H",!desktop.branches.empty());
             separator();add(STASH_SAVE,L"搁置全部更改…\tCtrl+Shift+S",desktop.changeCount && !desktop.version.value("head","").empty());break;
         case MENU_HELP:
             add(MENU_HELP,L"使用说明");add(BRAND,L"关于 MyGitHub");break;

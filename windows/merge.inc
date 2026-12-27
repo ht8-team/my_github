@@ -1,0 +1,131 @@
+std::wstring conflictText(HWND h) {
+    GETTEXTLENGTHEX len{GTL_NUMCHARS|GTL_PRECISE,1200};
+    auto n=send(h,CONFLICT_EDITOR,EM_GETTEXTLENGTHEX,(WPARAM)&len);
+    if(n<0 || n>2*1024*1024)return {};
+    std::wstring value(size_t(n)+1,L'\0');
+    GETTEXTEX get{DWORD(value.size()*sizeof(wchar_t)),GT_DEFAULT,1200,nullptr,nullptr};
+    auto read=send(h,CONFLICT_EDITOR,EM_GETTEXTEX,(WPARAM)&get,(LPARAM)value.data());
+    if(read<0)return {};
+    value.resize(size_t(read));
+    return value;
+}
+void displayConflict(HWND h,const Json& file) {
+    auto edit=GetDlgItem(h,CONFLICT_EDITOR);
+    auto content=normalize(file.value("content","此文件无法显示三方文本。请选择保留哪一侧的完整文件。"));
+    send(h,CONFLICT_EDITOR,EM_EXLIMITTEXT,0,1024*1024);
+    send(h,CONFLICT_EDITOR,EM_SETBKGNDCOLOR,0,surface);
+    send(h,CONFLICT_EDITOR,WM_SETFONT,(WPARAM)mono,TRUE);
+    PlainTextStream input{reinterpret_cast<const BYTE*>(content.data()),content.size()*sizeof(wchar_t)};
+    EDITSTREAM stream{reinterpret_cast<DWORD_PTR>(&input),0,PlainTextStream::read};
+    SendMessageW(edit,EM_STREAMIN,SF_TEXT|SF_UNICODE,(LPARAM)&stream);
+    bool writable=file.contains("content") && !stream.dwError && conflictText(h)==content;
+    CHARFORMAT2W fmt{};
+    fmt.cbSize=sizeof fmt;fmt.dwMask=CFM_COLOR;fmt.crTextColor=ink;
+    SendMessageW(edit,EM_SETCHARFORMAT,SCF_ALL,(LPARAM)&fmt);
+    size_t first=0,markers=0;
+    for(size_t pos=0;pos<content.size() && markers<256;) {
+        auto end=content.find(L'\r',pos);
+        if(end==std::wstring::npos)end=content.size();
+        auto line=std::wstring_view(content).substr(pos,end-pos);
+        if(line.starts_with(L"<<<<<<<") || line.starts_with(L"|||||||") || line.starts_with(L"=======") || line.starts_with(L">>>>>>>")) {
+            if(!markers++)first=pos;
+            CHARRANGE where{LONG(pos),LONG(end)};
+            SendMessageW(edit,EM_EXSETSEL,0,(LPARAM)&where);
+            fmt.dwMask=CFM_COLOR|CFM_BOLD;fmt.dwEffects=CFE_BOLD;
+            fmt.crTextColor=line.front()==L'<'?accent:line.front()==L'>'?(dark?RGB(86,211,100):RGB(26,127,55)):muted;
+            SendMessageW(edit,EM_SETCHARFORMAT,SCF_SELECTION,(LPARAM)&fmt);
+        }
+        pos=end+1;
+    }
+    SendMessageW(edit,EM_SETSEL,first,first);SendMessageW(edit,EM_SCROLLCARET,0,0);
+    SendMessageW(edit,EM_EMPTYUNDOBUFFER,0,0);SendMessageW(edit,EM_SETREADONLY,!writable,0);
+    enabled(h,IDOK,writable);
+    set(h,INFO,writable?L"编辑三方文本并移除所有冲突标记，或直接采用一侧的完整文件。选择只在最终确认后写入。":
+        L"请选择一侧的完整版本。取消将放弃此次合并，不改动工作区。");
+}
+INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto item=reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG) {
+        item=reinterpret_cast<Json*>(l);SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        set(h,HEADING,wide(item->value("path","")));
+        set(h,ROUTE_TITLE,wide(item->value("caption","")));
+        if(!item->value("ours",false))set(h,CHOOSE_OURS,L"当前侧已删除");
+        if(!item->value("theirs",false))set(h,CHOOSE_THEIRS,L"来源侧已删除");
+        displayConflict(h,*item);
+        return TRUE;
+    }
+    if(msg!=WM_COMMAND || !item)return FALSE;
+    int id=LOWORD(w);
+    if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if(id==CHOOSE_OURS || id==CHOOSE_THEIRS) {
+        (*item)["answer"]={{"choice",id==CHOOSE_OURS?"ours":"theirs"}};
+        EndDialog(h,IDOK);return TRUE;
+    }
+    if(id!=IDOK || !IsWindowEnabled(GetDlgItem(h,IDOK)))return FALSE;
+    auto value=conflictText(h);
+    for(auto marker:{L"<<<<<<<",L"|||||||",L"=======",L">>>>>>>"}) {
+        auto pos=value.starts_with(marker)?0:value.find(std::wstring(L"\r")+marker);
+        if(pos==std::wstring::npos)continue;
+        set(h,INFO,L"还有冲突标记。请保留需要的内容，删除标记行后再继续。");
+        SetFocus(GetDlgItem(h,CONFLICT_EDITOR));
+        send(h,CONFLICT_EDITOR,EM_SETSEL,pos,pos+8);send(h,CONFLICT_EDITOR,EM_SCROLLCARET);return TRUE;
+    }
+    std::replace(value.begin(),value.end(),L'\r',L'\n');
+    const auto& original=item->at("content").get_ref<const std::string&>();
+    if(original.find("\r\n")!=std::string::npos) {
+        std::wstring crlf;
+        for(auto c:value){if(c==L'\n')crlf+=L'\r';crlf+=c;}
+        value=std::move(crlf);
+    }
+    int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),int(value.size()),nullptr,0,nullptr,nullptr);
+    if((!n && !value.empty()) || n>1024*1024){set(h,INFO,L"编辑结果无法保存为 1 MiB 以内的 UTF-8 文本");return TRUE;}
+    std::string data(n,'\0');
+    if(n)WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),int(value.size()),data.data(),n,nullptr,nullptr);
+    (*item)["answer"]={{"choice","edit"},{"content",std::move(data)}};
+    EndDialog(h,IDOK);return TRUE;
+}
+INT_PTR CALLBACK mergeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto q=reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG) {
+        q=reinterpret_cast<Json*>(l);SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
+        bool ff=q->value("mode","")=="fastForward",squash=q->value("squash",false);
+        auto from=wide(q->value("target","")),to=wide(q->at("version").value("branch",""));
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        set(h,HEADING,from+L"   →   "+to);
+        set(h,ROUTE_TITLE,std::to_wstring(q->value("commits",0))+L" 个提交    ·    "+
+            wide(q->value("targetHead","").substr(0,8))+L"    ·    已处理 "+std::to_wstring(q->at("answers").size())+L" 个冲突");
+        set(h,MERGE_NOTE,ff?L"可快进到来源版本，无需创建新的提交。":squash?L"将来源更改合并成一个新提交。":L"将保留双方的提交历史，并创建双亲合并提交。");
+        set(h,IDOK,ff?L"快进合并":squash?L"压缩合并":L"确认合并");
+        for(int id:{SUBJECT_INPUT,AUTHOR_NAME,AUTHOR_EMAIL})enabled(h,id,!ff);
+        if(ff)set(h,INFO,L"仅更新当前本地分支与工作区，不会推送。");
+        else {
+            set(h,SUBJECT_INPUT,(squash?L"Squash ":L"Merge ")+from+L" into "+to);
+            set(h,AUTHOR_NAME,wide(q->value("author","")));set(h,AUTHOR_EMAIL,wide(q->value("email","")));
+        }
+        return TRUE;
+    }
+    if(msg!=WM_COMMAND || !q)return FALSE;
+    if(LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if(LOWORD(w)!=IDOK)return FALSE;
+    if(q->value("mode","")!="fastForward") {
+        if(text(h,SUBJECT_INPUT).empty() || text(h,AUTHOR_NAME).empty() || text(h,AUTHOR_EMAIL).find(L'@')==std::wstring::npos) {
+            set(h,INFO,L"请先填写提交说明、姓名和有效邮箱。");return TRUE;
+        }
+        (*q)["message"]=readField(h,SUBJECT_INPUT);(*q)["author"]=readField(h,AUTHOR_NAME);(*q)["email"]=readField(h,AUTHOR_EMAIL);
+    }
+    (*q)["confirmed"]=true;(*q)["op"]="merge";EndDialog(h,IDOK);return TRUE;
+}
+bool confirmMerge(HWND h,Json& request,Json& plan) {
+    request["mode"]=plan.at("mode");request["targetHead"]=plan.at("targetHead");
+    request["commits"]=plan.at("commits");request["answers"]=Json::object();
+    auto& conflicts=plan.at("conflicts");
+    size_t position=0;
+    for(auto& item:conflicts) {
+        item["caption"]="冲突 "+std::to_string(++position)+" / "+std::to_string(conflicts.size())+
+            "    ·    当前 "+request.at("version").value("branch","")+"    ·    来源 "+request.value("target","");
+        if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&item)!=IDOK)return false;
+        request["answers"][item.at("path").get<std::string>()]=std::move(item.at("answer"));
+    }
+    return DialogBoxParamW(app,MAKEINTRESOURCEW(MERGE_DIALOG),h,mergeProc,(LPARAM)&request)==IDOK;
+}

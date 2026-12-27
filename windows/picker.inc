@@ -2,7 +2,7 @@ struct Picker {
     int anchor;
     std::vector<std::wstring> entries;
     int current=-1,choice=-1;
-    bool hasRemote=false;
+    bool hasRemote=false,merge=false,squash=false;
     void filter(HWND h) {
         auto term=text(h,QUERY);
         send(h,PICKER_LIST,LB_RESETCONTENT);
@@ -15,6 +15,7 @@ struct Picker {
         }
         if(size)send(h,PICKER_LIST,LB_SETCURSEL,0);
         set(h,INFO,size?((anchor==REPOSITORY || anchor==RECENT_LOCAL)?L"最近打开的仓库":hasRemote?L"本地分支与 origin 跟踪分支":L"本地分支"):L"没有匹配项");
+        if(size && merge)set(h,INFO,squash?L"选择要压缩合并的来源":L"选择要合并到当前分支的来源");
         enabled(h,IDOK,size>0);
     }
 };
@@ -55,6 +56,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,px(h,repo?44:29));
         set(h,PICKER_ADD,repo?L"添加本地仓库…":compare?L"结束比较":L"新建分支…");
         set(h,IDOK,repo?L"打开":compare?L"比较":L"切换");
+        if(state->merge){set(h,PICKER_ADD,L"取消");set(h,IDOK,L"预览合并");}
         for(int id:{QUERY,PICKER_LIST})SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
         state->filter(h);return TRUE;
     }
@@ -130,4 +132,33 @@ void pickLocal(HWND h,int id) {
         desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",item.at("name")},{"remoteTip",item.at("tip")}});
     } else if(picker.choice!=picker.current)
         desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",desktop.branches.at(picker.choice)}});
+}
+void chooseMerge(HWND h,int id) {
+    if(desktop.task.valid() || !localMode)return;
+    bool squash=id==BRANCH_SQUASH;
+    auto current=desktop.version.value("branch","");
+    std::string target="origin/"+current;
+    bool remote=id==MERGE_ORIGIN;
+    if(!remote) {
+        Picker picker{BRANCH_PICK};
+        picker.merge=true;picker.squash=squash;
+        std::vector<std::string> names;
+        for(const auto& local:desktop.branches) {
+            auto name=local.get<std::string>();
+            if(name==current)continue;
+            names.push_back(name);picker.entries.push_back(wide(name));
+        }
+        size_t localCount=names.size();
+        for(const auto& other:desktop.trackingNames) {
+            auto name=other.get<std::string>();
+            names.push_back(name);picker.entries.push_back(wide(name)+L"   ·   远程");
+        }
+        if(names.empty()){set(h,STATUS,L"暂无可合并的分支，请先抓取或创建分支");return;}
+        picker.hasRemote=localCount!=names.size();
+        if(DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker)!=IDOK ||
+           picker.choice<0 || size_t(picker.choice)>=names.size())return;
+        target=names.at(picker.choice);remote=size_t(picker.choice)>=localCount;
+    }
+    desktop.start(h,{{"op","mergePreview"},{"target",target},{"remote",remote},{"squash",squash},
+        {"version",desktop.version},{"author",desktop.author},{"email",desktop.email}});
 }

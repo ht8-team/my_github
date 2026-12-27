@@ -14,7 +14,8 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     auto type=GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK;
     auto state=SendMessageW(item,BM_GETSTATE,0,0);
     bool active=IsWindowEnabled(item);
-    bool check=type==BS_AUTOCHECKBOX;
+    bool radio=type==BS_AUTORADIOBUTTON;
+    bool check=type==BS_AUTOCHECKBOX || radio;
     bool primary=type==BS_DEFPUSHBUTTON || (check && (state&BST_CHECKED));
     bool focus=GetFocus()==item;
     int unit=MulDiv(15,GetDpiForWindow(item),96);
@@ -25,8 +26,15 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     auto pen=CreatePen(PS_SOLID,1,primary?accent:muted);
     auto originalBrush=SelectObject(dc,brush),originalPen=SelectObject(dc,pen);
     FillRect(dc,&r,paper);
-    RoundRect(dc,box.left,box.top,box.right,box.bottom,unit/2,unit/2);
-    if(check && (state&BST_CHECKED)) {
+    if(radio)Ellipse(dc,box.left,box.top,box.right,box.bottom);
+    else RoundRect(dc,box.left,box.top,box.right,box.bottom,unit/2,unit/2);
+    if(radio && (state&BST_CHECKED)) {
+        auto dot=CreateSolidBrush(surface);
+        auto previous=SelectObject(dc,dot);
+        InflateRect(&box,-unit/4,-unit/4);
+        Ellipse(dc,box.left,box.top,box.right,box.bottom);
+        SelectObject(dc,previous);DeleteObject(dot);
+    } else if(check && (state&BST_CHECKED)) {
         auto tick=CreatePen(PS_SOLID,2,active?RGB(255,255,255):muted);
         SelectObject(dc,tick);MoveToEx(dc,unit/4,box.top+unit/2,nullptr);
         LineTo(dc,unit*2/5,box.top+unit*3/4);LineTo(dc,unit*4/5,box.top+unit/4);
@@ -37,7 +45,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     if(check)r.left=unit*3/2;
     auto old=SelectObject(dc,(HFONT)SendMessageW(item,WM_GETFONT,0,0));
     SetBkMode(dc,TRANSPARENT);SetTextColor(dc,!active?muted:primary && !check?RGB(255,255,255):ink);
-    DrawTextW(dc,caption.c_str(),-1,&r,DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX|(check?DT_LEFT:DT_CENTER));
+    DrawTextW(dc,caption.c_str(),-1,&r,DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX|(check?DT_LEFT:DT_CENTER));
     SelectObject(dc,old);
     if(focus && !(SendMessageW(item,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)){
         InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);
@@ -64,7 +72,7 @@ void styleDialog(HWND h) {
         GetClassNameW(item,type,40);
         if(_wcsicmp(type,L"Button")==0) {
             auto style=GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK;
-            if(style==BS_PUSHBUTTON || style==BS_DEFPUSHBUTTON || style==BS_AUTOCHECKBOX)
+            if(style==BS_PUSHBUTTON || style==BS_DEFPUSHBUTTON || style==BS_AUTOCHECKBOX || style==BS_AUTORADIOBUTTON)
                 SetWindowSubclass(item,dialogButton,1,0);
         }
     }

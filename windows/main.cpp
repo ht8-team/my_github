@@ -116,7 +116,7 @@ void updateMode(HWND h,const Json& p) {
     bool ssh=IsDlgButtonChecked(h,SSH_MODE)==BST_CHECKED;
     for(int id:{SSH_HINT,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE})
         ShowWindow(GetDlgItem(h,id),ssh?SW_SHOW:SW_HIDE);
-    for(int id:{WEB_HINT,OAUTH_LOGIN,TOKEN_INPUT,DEVICE_LOGIN,WEB_SCOPE})ShowWindow(GetDlgItem(h,id),ssh?SW_HIDE:SW_SHOW);
+    for(int id:{WEB_HINT,OAUTH_LOGIN,TOKEN_INPUT,DEVICE_LOGIN,WEB_SCOPE,NOTICE_SCOPE})ShowWindow(GetDlgItem(h,id),ssh?SW_HIDE:SW_SHOW);
     set(h,SSH_KEY,p.value("sshKey","").empty()?L"选择私钥":L"更换私钥");
     set(h,SSH_CERT,p.value("sshCert","").empty()?L"选择证书（可选）":L"更换证书");
     set(h,INFO,ssh?L"保存前会连接 GitHub 读取分支。更换仓库或密钥请新建档案。":L"保存前会验证账号身份。凭据由 Windows DPAPI 保护。");
@@ -169,7 +169,7 @@ INT_PTR CALLBACK authorizeProc(HWND h,UINT msg,WPARAM w,LPARAM) {
 struct DeviceFlow {
     Json route;
     std::string client, device, token, session, url;
-    bool web=false,full=false,automatic=false;
+    bool web=false,full=false,notices=false,automatic=false;
     ~DeviceFlow() { if(!session.empty())mygh::cancelBrowserLogin(session); }
     std::future<Json> task;
     ULONGLONG end=0,next=0;
@@ -181,7 +181,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetWindowLongPtrW(h,DWLP_USER,l);
         auto& flow=*reinterpret_cast<DeviceFlow*>(l);
         if(flow.web) {
-            auto start=mygh::execute(flow.route,{{"op","browserStart"},{"privateRepos",flow.full}});
+            auto start=mygh::execute(flow.route,{{"op","browserStart"},{"privateRepos",flow.full},{"notifications",flow.notices}});
             if(!start.value("ok",false)) {
                 set(h,INFO,wide(start.value("error","")));enabled(h,IDOK,false);return TRUE;
             }
@@ -192,6 +192,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             SetTimer(h,5,450,nullptr);return TRUE;
         }
         CheckDlgButton(h,FULL_SCOPE,flow.full?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,NOTICE_SCOPE,flow.notices?BST_CHECKED:BST_UNCHECKED);
         send(h,VERIFY_CODE,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,OAUTH_FIELD,EM_SETCUEBANNER,TRUE,(LPARAM)L"OAuth Client ID");
         set(h,OAUTH_FIELD,wide(flow.client));
@@ -238,7 +239,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         f.client=readField(h,OAUTH_FIELD);
         enabled(h,IDOK,false);enabled(h,OAUTH_FIELD,false);enabled(h,FULL_SCOPE,false);
         set(h,INFO,L"正在请求设备码…");
-        f.task=request(f.route,{{"op","deviceStart"},{"client",f.client},{"privateRepos",IsDlgButtonChecked(h,FULL_SCOPE)==BST_CHECKED}});
+        f.task=request(f.route,{{"op","deviceStart"},{"client",f.client},{"privateRepos",IsDlgButtonChecked(h,FULL_SCOPE)==BST_CHECKED},{"notifications",IsDlgButtonChecked(h,NOTICE_SCOPE)==BST_CHECKED}});
         SetTimer(h,5,150,nullptr);return TRUE;
     }
     if(msg!=WM_TIMER)return FALSE;
@@ -273,7 +274,7 @@ struct Editor {
 void enableFields(HWND h, bool ready) {
     bool proxy = send(h,PROXY_MODE,CB_GETCURSEL)>0;
     for (int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT}) enabled(h,id,ready&&proxy);
-    for (int id:{IDOK,TEST_BUTTON,OAUTH_LOGIN,DEVICE_LOGIN,WEB_SCOPE,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_MODE,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE}) enabled(h,id,ready);
+    for (int id:{IDOK,TEST_BUTTON,OAUTH_LOGIN,DEVICE_LOGIN,WEB_SCOPE,NOTICE_SCOPE,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_MODE,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE}) enabled(h,id,ready);
 }
 INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
@@ -342,6 +343,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 DeviceFlow flow;
                 flow.automatic=LOWORD(w)==OAUTH_LOGIN;
                 flow.full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
+                flow.notices=IsDlgButtonChecked(h,NOTICE_SCOPE)==BST_CHECKED;
                 flow.web=flow.automatic && !mygh::exchangeOrigin().empty();
                 flow.client=mygh::defaultClient();
                 if(flow.client.empty())flow.client=p.value("client","");
@@ -378,6 +380,50 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return FALSE;
 }
 
+struct Import {
+    std::string bytes;
+    std::vector<Json> available;
+    Json selectedProfile;
+};
+INT_PTR CALLBACK restoreProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_INITDIALOG) {
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        send(h,PASS_INPUT,EM_SETLIMITTEXT,0);
+        enabled(h,ACCOUNTS,false);
+        return TRUE;
+    }
+    if(msg!=WM_COMMAND)return FALSE;
+    if(LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if(LOWORD(w)!=IDOK)return FALSE;
+    auto& state=*reinterpret_cast<Import*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(!state.available.empty()) {
+        auto index=send(h,ACCOUNTS,CB_GETCURSEL);
+        if(index>=0 && static_cast<size_t>(index)<state.available.size()) {
+            state.selectedProfile=state.available.at(static_cast<size_t>(index));
+            EndDialog(h,IDOK);
+        }
+        return TRUE;
+    }
+    auto pw=readField(h,PASS_INPUT);
+    set(h,PASS_INPUT,L"");
+    try {
+        auto profiles=mygh::readBackup(state.bytes,pw);
+        SecureZeroMemory(pw.data(),pw.size());
+        for(auto& p:profiles) {
+            if(std::any_of(accounts.begin(),accounts.end(),[&](auto& a){return a.at("id")==p.at("id");}))continue;
+            auto name=wide(display(p)+" · "+p.value("mode","direct"));
+            send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)name.c_str());
+            state.available.push_back(std::move(p));
+        }
+        if(state.available.empty()){set(h,INFO,L"所有档案均已存在");return TRUE;}
+        enabled(h,PASS_INPUT,false);enabled(h,ACCOUNTS,true);
+        send(h,ACCOUNTS,CB_SETCURSEL,0);set(h,IDOK,L"核对档案");set(h,INFO,L"已跳过本机已有的账号");
+    } catch(...) {
+        SecureZeroMemory(pw.data(),pw.size());
+        set(h,INFO,L"密码错误或备份无效");
+    }
+    return TRUE;
+}
 void reset(HWND h) {
     ++generation;
     send(h,ITEMS,LB_RESETCONTENT);
@@ -403,7 +449,9 @@ void refresh(HWND h) {
     auto q=history.back();
     std::wstring title=nav>=NAV && nav<NAV+5 ? titles[nav-NAV] : L"搜索";
     if(p.contains("sshRepo")) title=wide(display(p)+" · 分支");
-    if(q.contains("repo")) title=wide(q.at("repo").get<std::string>()+"/"+q.value("path",""));
+    if(q.contains("repo")) title=wide(q.at("repo").get<std::string>()+
+        (q.contains("number")?"  #"+q.value("number",""):"")+(q.contains("ref")?"  ·  "+q.value("ref",""):"")+
+        (q.contains("path")?" / "+q.value("path",""):""));
     set(h,HEADING,title);
     set(h,STATUS,L"正在加载…");
     if(jobs.size()>=6){set(h,STATUS,L"请求较多，请稍后刷新");return;}
@@ -427,7 +475,22 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         SetWindowLongPtrW(h,DWLP_USER,l);
         e=reinterpret_cast<Editor*>(l);
-        set(h,INFO,wide("@"+accounts[selected].value("login","")+"   →   "+e->data.value("repo","")));
+        set(h,INFO,wide("@"+accounts[selected].value("login","")+"   →   "+e->data.value("target",e->data.value("repo",""))));
+        if(e->data.value("op","")=="mutate") {
+            auto caption=wide(e->data.value("label",""));
+            auto hint=wide(e->data.value("input",""));
+            SetWindowTextW(h,caption.c_str());
+            set(h,IDOK,L"继续");
+            ShowWindow(GetDlgItem(h,SUBJECT_INPUT),SW_HIDE);
+            if(hint.empty()) {
+                ShowWindow(GetDlgItem(h,BODY_INPUT),SW_HIDE);
+                set(h,INFO,text(h,INFO)+L"\r\n"+caption+L" · 继续后请核对账号及目标");
+            } else {
+                set(h,INFO,text(h,INFO)+L"\r\n"+hint);
+                SetFocus(GetDlgItem(h,BODY_INPUT));return FALSE;
+            }
+            return TRUE;
+        }
         send(h,SUBJECT_INPUT,EM_SETCUEBANNER,TRUE,(LPARAM)L"标题");
         send(h,BODY_INPUT,EM_SETCUEBANNER,TRUE,(LPARAM)L"问题描述");
         return TRUE;
@@ -440,9 +503,11 @@ INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_COMMAND && LOWORD(w)==IDOK && !e->task.valid()) {
         auto& q=e->data;
         q["title"]=readField(h,SUBJECT_INPUT);q["body"]=readField(h,BODY_INPUT);
-        q["op"]="createIssue";q["confirmedId"]=accounts[selected].at("id");
-        auto confirm=wide("确认使用 @"+accounts[selected].value("login","")+" 在 "+q.value("repo","")+" 发布？");
-        if(MessageBoxW(h,confirm.c_str(),L"发布 Issue",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        if(q.value("op","")!="mutate")q["op"]="createIssue";
+        q["confirmedId"]=accounts[selected].at("id");
+        auto confirm=wide("@"+accounts[selected].value("login","")+"  →  "+q.value("target",q.value("repo",""))+
+            "\n确认"+q.value("label","发布 Issue")+"？\n"+q.value("title","")+"\n"+q.value("body","").substr(0,500));
+        if(MessageBoxW(h,confirm.c_str(),L"核对操作",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return TRUE;
         for(int id:{IDOK,IDCANCEL,SUBJECT_INPUT,BODY_INPUT})enabled(h,id,false);
         e->task=request(accounts[selected],q);SetTimer(h,3,100,nullptr);
         return TRUE;
@@ -463,10 +528,20 @@ void selectItem(HWND h,bool open) {
     if(i<0 || (size_t)i>=rows.size())return;
     auto& row=rows.at(static_cast<size_t>(i));
     if(open && !row.at("next").is_null()) {
-        if(row.at("next").value("op","")=="compose") {
+        auto op=row.at("next").value("op","");
+        if(op=="compose" || op=="mutate") {
             Editor e;e.data=row.at("next");
-            DialogBoxParamW(app,MAKEINTRESOURCEW(COMPOSE),h,composeProc,(LPARAM)&e);
-        } else {history.push_back(row.at("next"));refresh(h);}
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMPOSE),h,composeProc,(LPARAM)&e)==IDOK && op=="mutate") {
+                auto action=e.data.value("action","");
+                if(action=="read")history.back().erase("thread");
+                if((action=="cancel" || action=="rerun") && history.size()>1)history.pop_back();
+                refresh(h);
+            }
+        } else {
+            if((op=="issues" || op=="pulls" || op=="inbox") && op==history.back().value("op","") && !row.at("next").contains("page"))
+                history.pop_back();
+            history.push_back(row.at("next"));refresh(h);
+        }
     } else detail(h,row.value("title","")+"\n\n"+row.value("detail","")+
         (row.at("next").is_null()?"":"\n\n双击或选择「打开」继续浏览"));
 }
@@ -475,7 +550,7 @@ void show(HWND h,const Json& r) {
     auto& p=accounts.at(selected);
     auto status=wide(display(p)+"   ·   "+p.value("mode","direct")+"   ·   "+std::to_string(r.value("ms",0))+" ms");
     if(r.contains("text")) {
-        detail(h,r.value("text",""),true); set(h,STATUS,status+L"   ·   Git 校验通过");return;
+        detail(h,r.value("text",""),true); set(h,STATUS,status+(r.value("verified",false)?L"   ·   Git 校验通过":L"   ·   任务日志"));return;
     }
     rows=r.at("rows");
     for(const auto& row:rows) send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
@@ -495,7 +570,7 @@ void arrange(HWND h) {
     for (int i=0;i<3;++i)place(buttons[i],x+usable-b-i*(b+5),anchor.top,b,anchor.bottom-anchor.top);
     place(QUERY,x+b+8,anchor.top,usable-4*b-24,anchor.bottom-anchor.top);
     int split=usable*42/100;
-    if(!history.empty() && history.back().contains("path") && rows.empty() && GetWindowTextLengthW(GetDlgItem(h,DETAIL))>0)
+    if(!history.empty() && (history.back().contains("path") || history.back().value("op","")=="log" || history.back().value("op","")=="readme") && rows.empty() && GetWindowTextLengthW(GetDlgItem(h,DETAIL))>0)
         split=0;
     place(ITEMS,x,y,split,height);
     place(DETAIL,x+split+margin/2,y,usable-split-margin/2,height);
@@ -562,6 +637,27 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_COMMAND: {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
+        if(id==IMPORT_ZIP) {
+            wchar_t file[MAX_PATH]{};
+            OPENFILENAMEW dialog{sizeof dialog};
+            dialog.hwndOwner=h;dialog.lpstrFile=file;dialog.nMaxFile=MAX_PATH;
+            dialog.lpstrFilter=L"ZIP (*.zip)\0*.zip\0";
+            dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
+            if(!GetOpenFileNameW(&dialog))return TRUE;
+            Import state;
+            std::ifstream input(std::filesystem::path(file),std::ios::binary|std::ios::ate);
+            auto n=static_cast<std::streamoff>(input.tellg());
+            if(n<=0 || n>64*1024*1024){set(h,STATUS,L"备份不可读或超过 64 MiB");return TRUE;}
+            state.bytes.resize(static_cast<size_t>(n));
+            if(!input.seekg(0).read(state.bytes.data(),n)){set(h,STATUS,L"读取备份失败");return TRUE;}
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(RESTORE_DIALOG),h,restoreProc,(LPARAM)&state)==IDOK) {
+                Editor e;e.data=std::move(state.selectedProfile);
+                if(DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&e)==IDOK) {
+                    accounts.push_back(e.data);selectAccount(h,static_cast<int>(accounts.size())-1);
+                }
+            }
+            return TRUE;
+        }
         if(id==EXPORT_ZIP && !accounts.empty()){
             if(DialogBoxW(app,MAKEINTRESOURCEW(ZIP_DIALOG),h,zipProc)==IDOK)set(h,STATUS,L"已保存加密 ZIP，请妥善保管密码");
             return TRUE;

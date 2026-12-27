@@ -1,0 +1,61 @@
+package team.ht8.mygithub;
+
+import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.style.*;
+import java.util.regex.*;
+
+// Offline formatting only. Never load HTML or remote images from a repository.
+final class Preview {
+    private static final Pattern CODE=Pattern.compile("\\b(class|public|private|static|final|int|void|return|if|else|while|for|true|false|null|def|function|const|let|import|include|auto|namespace|struct|enum|val|var|fun)\\b");
+    private static final Pattern MARK=Pattern.compile("`([^`\\n]+)`|\\*\\*([^*\\n]+)\\*\\*");
+    static CharSequence format(String text,String kind,int accent) {
+        if(text.length()>128*1024 || kind.equals("log"))return text;
+        SpannableStringBuilder out=new SpannableStringBuilder();
+        boolean fenced=false, first=true;
+        int spans=0;
+        for(String line:text.split("\n",-1)) {
+            if(!first)out.append('\n');
+            first=false;
+            int start=out.length();
+            if(spans>3000) {out.append(line);continue;}
+            if(kind.equals("md")) {
+                if(line.startsWith("~~~") || line.startsWith("```")) {fenced=!fenced;continue;}
+                if(fenced) {
+                    out.append(line);
+                    if(!line.isEmpty())out.setSpan(new TypefaceSpan("monospace"),start,out.length(),33);
+                    spans++;continue;
+                }
+                int h=0;
+                while(h<line.length() && h<6 && line.charAt(h)=='#')h++;
+                if(h>0 && line.length()>h+1 && line.charAt(h)==' ') {
+                    out.append(line.substring(h+1));
+                    out.setSpan(new RelativeSizeSpan(h==1?1.45f:1.2f),start,out.length(),33);
+                    out.setSpan(new StyleSpan(Typeface.BOLD),start,out.length(),33);spans+=2;continue;
+                }
+                if(line.startsWith("- ") || line.startsWith("* "))line="• "+line.substring(2);
+                Matcher m=MARK.matcher(line);int pos=0;
+                while(spans<3000 && m.find()) {
+                    out.append(line,pos,m.start());int p=out.length();
+                    boolean code=m.group(1)!=null;
+                    out.append(m.group(code?1:2));
+                    out.setSpan(code?new TypefaceSpan("monospace"):new StyleSpan(Typeface.BOLD),p,out.length(),33);
+                    spans++;pos=m.end();
+                }
+                out.append(line,pos,line.length());
+            } else {
+                out.append(line);
+                if(kind.equals("diff")) {
+                    int c=line.startsWith("+")?0xff28985b:line.startsWith("-")?0xffdc5555:line.startsWith("@@")?accent:0;
+                    if(c!=0){out.setSpan(new ForegroundColorSpan(c),start,out.length(),33);spans++;}
+                } else {
+                    Matcher m=CODE.matcher(line);
+                    while(spans<3000 && m.find()) {
+                        out.setSpan(new ForegroundColorSpan(accent),start+m.start(),start+m.end(),33);spans++;
+                    }
+                }
+            }
+        }
+        return out;
+    }
+}

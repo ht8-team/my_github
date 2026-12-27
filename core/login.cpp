@@ -133,7 +133,7 @@ Json parse(const std::string& request,const Pending& flow) {
 }
 }
 
-Json beginBrowserLogin(bool full) {
+Json beginBrowserLogin(bool full,bool notices) {
     if(exchangeOrigin().empty())throw std::runtime_error("此版本未配置网页登录服务，请使用设备码登录");
     checkClient(defaultClient());
     std::lock_guard lock(guard);
@@ -158,7 +158,7 @@ Json beginBrowserLogin(bool full) {
     SHA256(reinterpret_cast<const unsigned char*>(flow->verifier.data()),flow->verifier.size(),digest);
     auto url="https://github.com/login/oauth/authorize?client_id="+encode(defaultClient())+
         "&redirect_uri="+encode("http://"+flow->authority+"/callback")+
-        "&scope="+encode(full?"read:user repo notifications":"read:user")+
+        "&scope="+encode(full?"read:user repo notifications":notices?"read:user notifications":"read:user")+
         "&prompt=select_account&state="+flow->state+"&code_challenge_method=S256&code_challenge="+base64url(digest);
     Json out={{"ok",true},{"session",flow->id},{"url",url}};
     active=std::move(flow);

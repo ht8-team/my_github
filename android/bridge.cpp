@@ -44,3 +44,22 @@ Java_team_ht8_mygithub_MainActivity_backup(JNIEnv* env,jclass,jbyteArray data,jb
         return array;
     } catch (...) { return nullptr; }
 }
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_team_ht8_mygithub_MainActivity_restore(JNIEnv* env,jclass,jbyteArray data,jbyteArray password) {
+    struct Secret {
+        std::string value;
+        ~Secret() {
+            volatile char* p=value.data();
+            for(size_t i=0;i<value.size();++i)p[i]=0;
+        }
+    };
+    try {
+        Secret pw{bytes(env,password)};
+        Secret out{mygh::readBackup(bytes(env,data),pw.value).dump()};
+        auto array=env->NewByteArray(static_cast<jsize>(out.value.size()));
+        if(array)env->SetByteArrayRegion(array,0,static_cast<jsize>(out.value.size()),
+            reinterpret_cast<const jbyte*>(out.value.data()));
+        return array;
+    } catch(...) {return nullptr;}
+}

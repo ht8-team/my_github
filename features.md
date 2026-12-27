@@ -24,17 +24,21 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### SSH 仓库与加密导出 · implemented
 
 - 两端默认以 GitHub 官网作为账号密码入口，继续支持 PAT。SSH 是独立的只读 Git 仓库档案，支持手选私钥、解锁口令和 OpenSSH 用户证书。core/ssh.cpp 使用账号代理连接固定 GitHub 主机，核对 Ed25519 主机指纹，读取分支及提交 ID。SSH 档案不参与 API 或网页授权。
-- core/backup.cpp 通过 libzip 在内存中生成 AES-256 ZIP。两端在用户确认本次密码后，通过系统文件选择器导出本应用保存的所有档案。敏感数据包括令牌、代理密码、私钥和口令。无固定密码，不采集 GitHub 网页密码。可使用 7-Zip 解压，应用内恢复尚未实现。
+- core/backup.cpp 通过 libzip 在内存中生成 AES-256 ZIP。两端在用户确认本次密码后，通过系统文件选择器导出本应用保存的所有档案。敏感数据包括令牌、代理密码、私钥和口令。无固定密码，不采集 GitHub 网页密码。两端可选择自有 ZIP 中的单个档案，跳过重复账号，保存前重新核验身份。
 - tests/backup.cpp 和 tests/ssh_server.py 验证模拟档案备份、错误密码、回环 SSH 服务和两类代理。实际 GitHub 组织签发证书的联调仍待验证。
 
 ### 仓库与协作 · in progress
 
 - core/views.cpp 生成两端列表和导航，支持仓库、收藏、搜索、文件校验、提交、通知、Issues、PR、Actions 和 Release 查询。可确认身份后新建 Issue。
-- 共享核心支持分支切换、README 与文件预览（512 KiB）、通知跳转、回复、状态、追加标签与负责人、PR 变更及审查、合并和 Actions 任务与日志。写操作会复核当前 GitHub 身份。两端入口正在接入。
+- 共享核心支持分支切换、README 与文件预览（512 KiB）、通知跳转、回复、状态、追加标签与负责人、PR 变更及审查、合并和 Actions 任务与日志。写操作会复核当前 GitHub 身份。两端均已接入，真实写入仍待用户在测试仓库验收。
+
+### 移动端导航 · implemented
+
+- Android 原生四栏导航、账号独立历史、浅色与深色外观、平板双栏、离线 Markdown 基础排版与代码、差异着色。导航记录只在当前 Activity 存活期间有效。
 
 ## 后续功能
 
-- planned · 在 core 和两端界面增加 PR 审查、Actions 工作流执行与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
+- planned · 增加 PR 行内评论、手动派发 Actions 工作流与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
 - planned · 通过 libgit2 增加本地 clone、提交和推送。先验证不同平台的文件权限和 Git 传输代理一致性。
 - planned · 统一正式签名、版本升级、深色主题及键盘导航。正式签名需要独立受控的发布环境。
 
@@ -47,6 +51,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。预览产物与正式发布分开管理。
 
 ## 更新记录
+
+- 2026-12-27 增加双端协作入口、单独申请通知权限、加密备份恢复和 Android 工作台。
 
 - 2026-12-27 根据官方移动端对照表扩展协作接口，新增双代理下的身份复核、空响应与 PR 版本变化测试。
 

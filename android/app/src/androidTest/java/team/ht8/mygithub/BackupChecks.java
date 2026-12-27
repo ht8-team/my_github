@@ -31,7 +31,7 @@ public final class BackupChecks extends Instrumentation {
         return false;
     }
     static int exercise(Instrumentation runner,MainActivity activity) throws Exception {
-        List<JSONObject> records=Collections.singletonList(new JSONObject().put("id","12").put("token","fixture-only"));
+        List<JSONObject> records=Collections.singletonList(new JSONObject().put("id","12").put("login","sample").put("token","fixture-only"));
         String longPass=new String(new char[8192]).replace('\0','x');
         String[][] cases={{"","","请输入备份密码"},{"a","b","两次输入的密码不一致"},
                           {"7","7",""},{"短","短",""},{longPass,longPass,""}};
@@ -62,6 +62,10 @@ public final class BackupChecks extends Instrumentation {
                 byte[] zip=saved.poll(10,TimeUnit.SECONDS);
                 if(zip==null || zip.length<32 || zip[0]!='P' || zip[1]!='K' || (zip[6]&1)==0 ||
                    new String(zip,UTF_8).contains("fixture-only")) throw new AssertionError("encrypted archive");
+                byte[] plain=MainActivity.restore(zip,test[0].getBytes(UTF_8));
+                if(plain==null || !new String(plain,UTF_8).contains("fixture-only") ||
+                    MainActivity.restore(zip,"incorrect".getBytes(UTF_8))!=null)throw new AssertionError("ZIP recovery");
+                Arrays.fill(plain,(byte)0);
             } else if(!saved.isEmpty()) throw new AssertionError("unexpected export");
             ++passed;
         }
@@ -81,7 +85,7 @@ public final class BackupChecks extends Instrumentation {
                 "{\"op\":\"loginConfig\"}".getBytes(UTF_8),new byte[0]),UTF_8));
             if(config.optString("client").isEmpty()) {
                 LoginChecks.exercise(this,screen);
-                result.putString("checks","first-run setup cancelled without saving");
+                // LoginChecks verifies that cancellation leaves the vault empty.
                 ++passed;
             }
             runOnMainSync(screen::finish);

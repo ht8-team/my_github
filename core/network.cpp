@@ -157,7 +157,7 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
         if(op=="loginConfig")return {{"ok",true},{"client",defaultClient()},{"origin",exchangeOrigin()}};
         if(op=="browserStart") {
             init();
-            return beginBrowserLogin(q.value("privateRepos",false));
+            return beginBrowserLogin(q.value("privateRepos",false),q.value("notifications",false));
         }
         if(op=="browserCancel") {
             cancelBrowserLogin(q.value("session",""));
@@ -180,7 +180,7 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             const bool start=op=="deviceStart";
             std::string form="client_id="+encode(client);
             if(start) form+="&scope="+encode(q.value("privateRepos",false)
-                ? "read:user repo notifications" : "read:user");
+                ? "read:user repo notifications" : q.value("notifications",false)?"read:user notifications":"read:user");
             else form+="&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code="+
                 encode(q.at("device").get<std::string>());
             const auto result=fetch(p,start?"/login/device/code":"/login/oauth/access_token",caFile,form,true);

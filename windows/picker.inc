@@ -99,14 +99,14 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         bool repo=(state->anchor==REPOSITORY || state->anchor==RECENT_LOCAL),compare=state->anchor==LOG_COMPARE;
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(repo?L"筛选仓库":L"筛选分支"));
         send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,px(h,repo?44:29));
-        set(h,PICKER_ADD,repo?L"添加本地仓库…":compare?L"结束比较":L"新建分支…");
-        set(h,IDOK,repo?L"打开":compare?L"比较":L"切换");
         if(state->merge) {
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
             set(h,HEADING,(state->squash?L"压缩合并到  ":L"合并到  ")+wide(desktop.version.value("branch","")));
-            SetTimer(h,1,50,nullptr);
+            if(!SetTimer(h,1,50,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
+        } else {
+            set(h,PICKER_ADD,state->deleting?L"取消":repo?L"添加本地仓库…":compare?L"结束比较":L"新建分支…");
+            set(h,IDOK,state->deleting?L"核对删除…":repo?L"打开":compare?L"比较":L"切换");
         }
-        if(state->deleting){set(h,PICKER_ADD,L"取消");set(h,IDOK,L"核对删除…");}
         for(int id:{QUERY,PICKER_LIST})SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
         state->filter(h);return TRUE;
     }

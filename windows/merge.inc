@@ -104,8 +104,10 @@ INT_PTR CALLBACK mergeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto from=wide(q->value("target","")),to=wide(q->at("version").value("branch",""));
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,HEADING,from+L"   →   "+to);
-        set(h,ROUTE_TITLE,std::to_wstring(q->value("commits",0))+L" 个提交    ·    "+
-            wide(q->value("targetHead","").substr(0,8))+L"    ·    已处理 "+std::to_wstring(q->at("answers").size())+L" 个冲突");
+        auto resolved=q->at("answers").size();
+        auto detail=std::to_wstring(q->value("commits",0))+L" 个提交    ·    "+wide(q->value("targetHead","").substr(0,8));
+        if(resolved)detail+=L"    ·    已处理 "+std::to_wstring(resolved)+L" 个冲突";
+        set(h,ROUTE_TITLE,detail);
         set(h,MERGE_NOTE,ff?L"可快进到来源版本，无需创建新的提交。":squash?L"将来源更改合并成一个新提交。":L"将保留双方的提交历史，并创建双亲合并提交。");
         set(h,IDOK,ff?L"快进合并":squash?L"压缩合并":L"确认合并");
         if(ff)set(h,INFO,L"仅更新当前本地分支与工作区，不会推送。");

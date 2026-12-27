@@ -19,6 +19,8 @@ struct MergeDriver {
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
         if(driver.step<0 && GetDlgItem(dlg,PICKER_LIST)) {
+            if(text(dlg,IDCANCEL)!=L"取消" || GetDlgItem(dlg,PICKER_ADD))std::exit(92);
+            if(driver.step==-4){driver.step=3;send(dlg,IDCANCEL,BM_CLICK);return;}
             if(driver.step==-3 && IsWindowEnabled(GetDlgItem(dlg,IDOK))) {
                 if(text(dlg,INFO).find(L"1 个文件冲突")==std::wstring::npos || !snapshot(dlg,L"merge-source"))std::exit(88);
                 set(dlg,QUERY,L"stable");
@@ -189,7 +191,8 @@ int captureWindows(bool night) {
     DestroyWindow(confirmMergeWindow);
     merge["mode"]="fastForward";merge["answers"]=Json::object();
     auto fast=CreateDialogParamW(app,MAKEINTRESOURCEW(MERGE_FAST_DIALOG),h,mergeProc,(LPARAM)&merge);
-    if(!fast || GetDlgItem(fast,SUBJECT_INPUT) || text(fast,IDOK)!=L"快进合并" || !snapshot(fast,L"fast-forward"))return 91;
+    if(!fast || GetDlgItem(fast,SUBJECT_INPUT) || text(fast,IDOK)!=L"快进合并" ||
+       text(fast,ROUTE_TITLE).find(L"冲突")!=std::wstring::npos || !snapshot(fast,L"fast-forward"))return 91;
     DestroyWindow(fast);
     auto settle=[&] {
         for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
@@ -239,6 +242,11 @@ int captureWindows(bool night) {
     desktop.open(h,folder);
     if(!settle() || !rows.empty() || desktop.syncAction()!=MERGE_ORIGIN)return 77;
     auto oldHead=desktop.version.at("head");
+    MergeDriver dismiss{-4,true,GetTickCount64()+10000};
+    if(!SetPropW(h,L"MergeDriver",&dismiss) || !SetTimer(h,88,40,MergeDriver::tick))return 93;
+    SendMessageW(h,WM_COMMAND,BRANCH_SQUASH,0);
+    KillTimer(h,88);RemovePropW(h,L"MergeDriver");
+    if(!settle() || dismiss.step!=3 || desktop.version.at("head")!=oldHead || !rows.empty())return 94;
     for(bool cancel:{true,false}) {
         MergeDriver driver{cancel?-3:0,cancel,GetTickCount64()+10000};
         if(!SetPropW(h,L"MergeDriver",&driver) || !SetTimer(h,88,40,MergeDriver::tick))return 78;

@@ -3,6 +3,7 @@
 #include "login.hpp"
 #include <curl/curl.h>
 #include <git2.h>
+#include <openssl/evp.h>
 #include <chrono>
 #include <algorithm>
 #include <memory>
@@ -58,10 +59,28 @@ void proxy(CURL* c, const Json& p) {
 }
 
 struct Response { Json data; long ms; };
-enum class Target { Api, Device, Exchange, Log, Storage, Probe };
+enum class Target { Api, Device, Exchange, Log, Storage, Probe, State, Asset, AssetStorage };
+
+struct AssetWriter {
+    FILE* file;
+    uint64_t expected, written=0;
+    CURL* connection=nullptr;
+    std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> hash{EVP_MD_CTX_new(),EVP_MD_CTX_free};
+    static size_t write(char* data,size_t size,size_t count,void* context) {
+        auto& self=*static_cast<AssetWriter*>(context);
+        const auto n=size*count;
+        long status=0;
+        curl_easy_getinfo(self.connection,CURLINFO_RESPONSE_CODE,&status);
+        if(status!=200)return n; // Redirects and error documents never enter the file.
+        if(n>self.expected-self.written || fwrite(data,1,n,self.file)!=n ||
+           !EVP_DigestUpdate(self.hash.get(),data,n))return 0;
+        self.written+=n;
+        return n;
+    }
+};
 Response fetch(const Json& p, const std::string& path, const std::string& caFile, const std::string& post, Target target=Target::Api,
-               std::string method="") {
-    const bool authenticated=target==Target::Api || target==Target::Log;
+               std::string method="",AssetWriter* writer=nullptr) {
+    const bool authenticated=target==Target::Api || target==Target::Log || target==Target::State || target==Target::Asset;
     init();
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> easy(curl_easy_init(), curl_easy_cleanup);
     CURL* c = easy.get();
@@ -71,7 +90,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
         token.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos))
         throw std::runtime_error("请输入有效的 GitHub 访问令牌");
     std::string body;
-    const std::string url = target==Target::Storage ? path : (target==Target::Exchange ? exchangeOrigin() : target==Target::Device ? "https://github.com" : "https://api.github.com") + path;
+    const std::string url = (target==Target::Storage || target==Target::AssetStorage) ? path : (target==Target::Exchange ? exchangeOrigin() : target==Target::Device ? "https://github.com" : "https://api.github.com") + path;
     option(c, CURLOPT_URL, url.c_str());
     option(c, CURLOPT_FOLLOWLOCATION, 0L);
     option(c, CURLOPT_NETRC, static_cast<long>(CURL_NETRC_IGNORED));
@@ -79,16 +98,23 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
     option(c, CURLOPT_SSL_VERIFYHOST, 2L);
     option(c, CURLOPT_NOSIGNAL, 1L);
     option(c, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
-    option(c, CURLOPT_TIMEOUT_MS, 25000L);
-    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.3");
-    option(c, CURLOPT_WRITEFUNCTION, &writeBody);
-    option(c, CURLOPT_WRITEDATA, &body);
+    option(c, CURLOPT_TIMEOUT_MS, writer?1800000L:25000L);
+    if(writer) {
+        option(c,CURLOPT_LOW_SPEED_LIMIT,1L);
+        option(c,CURLOPT_LOW_SPEED_TIME,30L);
+    }
+    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.4");
+    if(writer)writer->connection=c;
+    option(c,CURLOPT_WRITEFUNCTION,writer?&AssetWriter::write:&writeBody);
+    option(c,CURLOPT_WRITEDATA,writer?static_cast<void*>(writer):static_cast<void*>(&body));
     if (!caFile.empty()) option(c, CURLOPT_CAINFO, caFile.c_str());
     proxy(c, p);
-    auto auth = !authenticated ? std::string("Accept: application/json") : "Authorization: Bearer " + token;
+    auto auth = !authenticated ? std::string(writer?"Accept: application/octet-stream":"Accept: application/json") : "Authorization: Bearer " + token;
     std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(
         curl_slist_append(nullptr, auth.c_str()), curl_slist_free_all);
     if (!headers) throw std::bad_alloc();
+    if(target==Target::Asset && !curl_slist_append(headers.get(),"Accept: application/octet-stream"))throw std::bad_alloc();
+    if(method=="PUT" && post.empty() && !curl_slist_append(headers.get(),"Content-Length: 0"))throw std::bad_alloc();
     if (!post.empty()) {
         if (!curl_slist_append(headers.get(), target==Target::Device ? "Content-Type: application/x-www-form-urlencoded" : "Content-Type: application/json")) throw std::bad_alloc();
         option(c, CURLOPT_POSTFIELDS, post.c_str());
@@ -109,8 +135,20 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
     if(rc==CURLE_PROXY)throw std::runtime_error("代理握手失败，请检查代理类型及认证信息");
     if (rc == CURLE_OPERATION_TIMEDOUT) throw std::runtime_error("连接超时");
     if (rc == CURLE_PEER_FAILED_VERIFICATION) throw std::runtime_error("TLS 证书验证失败");
-    if (rc == CURLE_WRITE_ERROR) throw std::runtime_error("响应过大，无法预览");
+    if (rc == CURLE_WRITE_ERROR) throw std::runtime_error(writer?"附件大小异常或文件写入失败":"响应过大，无法预览");
     if (rc != CURLE_OK) throw std::runtime_error(std::string("连接失败 · ") + curl_easy_strerror(rc));
+    if(target==Target::State && status==404)return {nullptr,ms};
+    if(target==Target::Asset && status==302) {
+        char* raw=nullptr;
+        curl_easy_getinfo(c,CURLINFO_REDIRECT_URL,&raw);
+        std::string location=raw?raw:"";
+        if(!location.starts_with("https://release-assets.githubusercontent.com/") &&
+           !location.starts_with("https://objects.githubusercontent.com/"))
+            throw std::runtime_error("不支持此附件存储地址");
+        auto result=fetch(p,location,caFile,"",Target::AssetStorage,"",writer);
+        result.ms+=ms;
+        return result;
+    }
     if(target==Target::Log && status==302) {
         char* raw=nullptr;
         curl_easy_getinfo(c,CURLINFO_REDIRECT_URL,&raw);
@@ -133,6 +171,10 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
     if (status == 401) throw std::runtime_error("令牌无效或已过期 (401)");
     if (status == 403) throw std::runtime_error("权限不足或请求受限 (" + std::to_string(status) + ")");
     if (status < 200 || status >= 300) throw std::runtime_error("GitHub HTTP " + std::to_string(status));
+    if(writer) {
+        if(status!=200)throw std::runtime_error("附件响应不完整");
+        return {nullptr,ms};
+    }
     if(target==Target::Log || target==Target::Storage) {
         if(body.find('\0')!=std::string::npos)throw std::runtime_error("日志不是文本");
         return {Json::parse(Json(body).dump(-1,' ',false,Json::error_handler_t::replace)),ms};
@@ -151,6 +193,29 @@ std::string blobId(const std::string& data) {
     char id[41]{};
     git_oid_tostr(id, sizeof id, &oid);
     return id;
+}
+
+Json download(const Json& p,const Json& asset,FILE* destination,const std::string& caFile) {
+    try {
+        if(!destination || p.value("id","").empty() || asset.value("op","")!="asset" ||
+           !asset.at("size").is_number_integer() || asset.at("size").get<int64_t>()<0)
+            throw std::runtime_error("请重新选择附件和保存位置");
+        AssetWriter sink{destination,asset.at("size").get<uint64_t>()};
+        if(!sink.hash || !EVP_DigestInit_ex(sink.hash.get(),EVP_sha256(),nullptr))
+            throw std::runtime_error("无法初始化文件校验");
+        fetch(p,endpoint(asset),caFile,"",Target::Asset,"",&sink);
+        unsigned char hash[EVP_MAX_MD_SIZE];
+        unsigned int n=0;
+        if(sink.written!=sink.expected || fflush(destination)!=0 ||
+           !EVP_DigestFinal_ex(sink.hash.get(),hash,&n))throw std::runtime_error("附件不完整或写入失败");
+        std::string actual="sha256:";
+        constexpr char hex[]="0123456789abcdef";
+        for(unsigned i=0;i<n;++i){actual+=hex[hash[i]>>4];actual+=hex[hash[i]&15];}
+        auto digest=asset.value("digest","");
+        if(!digest.empty() && actual!=digest)throw std::runtime_error("附件摘要校验失败");
+        return {{"ok",true},{"digest",actual},{"verified",!digest.empty()}};
+    } catch(const Json::exception&) {return {{"ok",false},{"error","附件信息无效"}};}
+      catch(const std::exception& e) {return {{"ok",false},{"error",e.what()}};}
 }
 
 Json execute(const Json& p, const Json& q, const std::string& caFile) {
@@ -204,6 +269,27 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             return out;
         }
         if (op != "check" && id.empty()) throw std::runtime_error("请先验证账号");
+        if(op=="asset")throw std::runtime_error("请先选择保存位置");
+        if(op=="repoTools") {
+            Json state=Json::object();
+            long ms=0;
+            for(auto kind:{"starState","watchState"}) {
+                auto query=q;
+                query["op"]=kind;
+                try {
+                    auto result=fetch(p,endpoint(query),caFile,"",Target::State);
+                    ms+=result.ms;
+                    if(query["op"]=="starState")state["starred"]=!result.data.is_null();
+                    else state["watching"]=!result.data.is_null() && result.data.value("subscribed",false);
+                } catch(const std::runtime_error&) {
+                    if(state.empty() && query["op"]=="watchState")throw;
+                }
+            }
+            auto out=render(q,state);
+            out["ok"]=true;
+            out["ms"]=ms;
+            return out;
+        }
         if(op=="mutate" || op=="createIssue") {
             if(q.value("confirmedId","")!=id)throw std::runtime_error("请重新确认操作账号");
             const auto user=fetch(p,"/user",caFile,"");
@@ -276,7 +362,16 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
         } else if (op == "createIssue") {
             out = {{"url", res.data.at("html_url")}};
         } else out = render(q, res.data);
-        out["ms"] = res.ms;
+        long extra=0;
+        if(op=="repo") {
+            Json readme={{"op","readme"},{"repo",q.at("repo")},{"ref",out.at("ref")}};
+            try {
+                auto doc=fetch(p,endpoint(readme),caFile,"");
+                extra=doc.ms;
+                out["readme"]=render(readme,doc.data);
+            } catch(const std::exception&) { /* Optional preview. The explicit README row allows retry. */ }
+        }
+        out["ms"] = res.ms+extra;
         out["ok"] = true;
         return out;
     } catch (const Json::exception&) {

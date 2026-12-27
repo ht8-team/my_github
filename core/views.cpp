@@ -76,7 +76,16 @@ std::string names(const Json& item,const char* key,const char* attr) {
 }
 }
 WriteRequest mutation(const Json& q) {
-    auto action=field(q,"action"), id=number(q);
+    auto action=field(q,"action");
+    if(action=="star" || action=="unstar" || action=="watch" || action=="unwatch" || action=="fork") {
+        auto repo=field(q,"repo");
+        auto base=repoPath(repo);
+        if(action=="star" || action=="unstar")return {action=="star"?"PUT":"DELETE","/user/starred"+path(repo),nullptr};
+        if(action=="watch")return {"PUT",base+"/subscription",{{"subscribed",true},{"ignored",false}}};
+        if(action=="unwatch")return {"DELETE",base+"/subscription",nullptr};
+        return {"POST",base+"/forks",Json::object()};
+    }
+    auto id=number(q);
     if(action=="read")return {"PATCH","/notifications/threads/"+id,nullptr};
     auto base=repoPath(field(q,"repo"));
     auto issue=base+"/issues/"+id, pull=base+"/pulls/"+id, run=base+"/actions/runs/"+id;
@@ -123,6 +132,10 @@ std::string endpoint(const Json& q) {
     if(base.empty()) throw std::runtime_error("请选择仓库");
     auto ref=encode(field(q,"ref"));
     if(op=="repo")return base;
+    if(op=="starState")return "/user/starred"+path(repo);
+    if(op=="watchState")return base+"/subscription";
+    if(op=="release")return base+"/releases/"+number(q);
+    if(op=="asset")return base+"/releases/assets/"+number(q);
     if(op=="branches")return base+"/branches?"+pages;
     if(op=="readme" || op=="files")return base+(op=="readme"?"/readme":"/contents"+path(field(q,"path")))+
         (ref.empty()?"":"?ref="+ref);
@@ -157,7 +170,11 @@ Json render(const Json& q, const Json& response) {
         if (bytes.find('\0') != std::string::npos) throw std::runtime_error("无法预览二进制文件");
         Json text = bytes;
         (void)text.dump();
-        return {{"text", text}, {"rows", rows}, {"verified", true}};
+        Json result={{"text",text},{"rows",rows},{"verified",true}};
+        auto file=field(q,"path");
+        if(op=="readme" || file.ends_with(".md") || file.ends_with(".MD") || file.ends_with(".markdown"))
+            result["runs"]=markdown(bytes);
+        return result;
     }
     auto repo=field(q,"repo"), id=field(q,"number"), ref=field(q,"ref");
     auto link=[&](std::string op)->Json {
@@ -168,7 +185,7 @@ Json render(const Json& q, const Json& response) {
     auto action=[&](std::string code,std::string title,std::string prompt="",std::string sha="") {
         auto next=link("mutate");
         next.update({{"action",code},{"label",title},{"input",prompt},{"sha",sha}});
-        auto target=repo+" #"+id;
+        auto target=id.empty()?repo:repo+" #"+id;
         if(op=="jobs")target+=" · "+field(q,"branch")+" · "+field(q,"head").substr(0,10);
         if(code=="read") {
             next["number"]=q.at("thread");
@@ -179,6 +196,31 @@ Json render(const Json& q, const Json& response) {
         add(title,target,next);
     };
     if(q.contains("thread")) action("read","标为已读");
+    if(op=="repoTools") {
+        if(response.contains("starred")) {
+            bool star=response.at("starred").get<bool>();
+            action(star?"unstar":"star",star?"取消加星":"加星 · Star");
+        } else add("无法查询 Star 状态","请检查令牌的 Stars 权限");
+        if(response.contains("watching")) {
+            bool watch=response.at("watching").get<bool>();
+            action(watch?"unwatch":"watch",watch?"取消订阅":"订阅全部活动 · Watch");
+        } else add("无法查询订阅状态","请检查令牌的 Watching 权限");
+        action("fork","Fork 到我的个人账号");
+        return {{"rows",rows}};
+    }
+    if(op=="release") {
+        add(field(response,"tag_name"),field(response,"published_at")+"\n\n"+field(response,"body"));
+        for(const auto& asset:response.at("assets")) {
+            if(field(asset,"state")!="uploaded")continue;
+            auto size=asset.at("size").get<uint64_t>();
+            auto digest=field(asset,"digest");
+            add(field(asset,"name"),std::to_string(size)+" B · "+(digest.empty()?"仅校验大小":"含文件摘要"),
+                {{"op","asset"},{"repo",repo},{"number",std::to_string(asset.at("id").get<uint64_t>())},
+                 {"size",size},{"name",asset.at("name")},{"digest",digest}});
+        }
+        if(rows.size()==1)add("此版本没有上传附件","");
+        return {{"rows",rows}};
+    }
     if(op=="repo") {
         if(ref.empty())ref=field(response,"default_branch");
         add(repo,field(response,"description")+"\n★ "+std::to_string(response.value("stargazers_count",0))+
@@ -190,7 +232,9 @@ Json render(const Json& q, const Json& response) {
         }
         for(auto [label,kind]:{std::pair{"Issues","issues"},{"Pull requests","pulls"},{"＋ 新建 Issue","compose"},
                               {"Actions","actions"},{"发布版本","releases"}})add(label,repo,link(kind));
-        return {{"rows",rows}};
+        add("Star、Watch 和 Fork",repo,link("repoTools"));
+        add(q.value("pinned",false)?"取消本机置顶":"置顶到首页",repo,link("pin"));
+        return {{"rows",rows},{"ref",ref}};
     }
     if(op=="issue" || op=="pull") {
         const bool open=field(response,"state")=="open";
@@ -296,7 +340,10 @@ Json render(const Json& q, const Json& response) {
                 steps+="\n"+field(step,"conclusion",field(step,"status"))+" · "+field(step,"name");
             add(name+" · "+status,steps.empty()?"等待步骤":steps.substr(1));
             if(field(item,"status")=="completed")add("查看日志",name,{{"op","log"},{"repo",repo},{"number",std::to_string(item.at("id").get<uint64_t>())}});
-        } else add(field(item, "tag_name"), field(item, "published_at") + "\n\n" + field(item, "body"));
+        } else if(op=="releases") {
+            add(field(item,"tag_name"),field(item,"published_at")+" · "+std::to_string(item.at("assets").size())+" 个附件",
+                {{"op","release"},{"repo",repo},{"number",std::to_string(item.at("id").get<uint64_t>())}});
+        }
     }
     if(list.empty() && !rows.empty())add("暂无内容","可以稍后刷新");
     if (list.size() == 30 && op != "files") {

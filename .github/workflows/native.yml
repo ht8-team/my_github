@@ -100,7 +100,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           mkdir -p dist
-          cp LICENSE build/Release/MyGitHub.exe dist/
+          cp LICENSE build/MD4C-LICENSE.md build/Release/MyGitHub.exe dist/
           (cd dist && sha256sum MyGitHub.exe > SHA256SUMS)
           cd vcpkg_installed/$TRIPLET
           find share -name copyright -exec cp --parents '{}' ../../dist/ \;
@@ -180,7 +180,7 @@ jobs:
       - name: Collect Android package and notices
         if: runner.os == 'Linux'
         run: |
-          cp LICENSE dist/
+          cp LICENSE build/MD4C-LICENSE.md dist/
           (cd dist && sha256sum *.apk > SHA256SUMS)
           cd vcpkg_installed/$TRIPLET
           find share -name copyright -exec cp --parents '{}' ../../dist/ \;

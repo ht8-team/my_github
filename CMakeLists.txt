@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(MyGitHub VERSION 0.3.0 LANGUAGES CXX)
+project(MyGitHub VERSION 0.4.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -30,9 +30,17 @@ else()
   pkg_check_modules(SSH REQUIRED IMPORTED_TARGET libssh)
   set(GIT_TARGET PkgConfig::GIT PkgConfig::ZIP PkgConfig::SSH)
 endif()
-add_library(mygh STATIC core/network.cpp core/views.cpp core/oauth.cpp core/login.cpp core/backup.cpp core/ssh.cpp)
+# Compile only the MD4C parser. No HTML renderer, tools or upstream tests.
+include(FetchContent)
+FetchContent_Declare(md4c
+  URL https://codeload.github.com/mity/md4c/tar.gz/refs/tags/release-0.5.2
+  URL_HASH SHA256=55d0111d48fb11883aaee91465e642b8b640775a4d6993c2d0e7a8092758ef21
+  SOURCE_SUBDIR parser-only)
+FetchContent_MakeAvailable(md4c)
+configure_file(${md4c_SOURCE_DIR}/LICENSE.md ${CMAKE_BINARY_DIR}/MD4C-LICENSE.md COPYONLY)
+add_library(mygh STATIC ${md4c_SOURCE_DIR}/src/md4c.c core/markdown.cpp core/network.cpp core/views.cpp core/oauth.cpp core/login.cpp core/backup.cpp core/ssh.cpp)
 set_target_properties(mygh PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_include_directories(mygh PUBLIC core)
+target_include_directories(mygh PUBLIC core PRIVATE ${md4c_SOURCE_DIR}/src)
 target_compile_definitions(mygh PRIVATE MYGH_CLIENT_ID="${MYGH_CLIENT_ID}" MYGH_EXCHANGE_ORIGIN="${MYGH_EXCHANGE_ORIGIN}")
 if(WIN32)
   target_link_libraries(mygh PUBLIC ws2_32)

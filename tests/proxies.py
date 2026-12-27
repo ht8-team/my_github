@@ -47,10 +47,29 @@ class Proxy(socketserver.BaseRequestHandler):
             s.sendall(b"\x05\x00\x00\x01\x7f\x00\x00\x01\x01\xbb")
         with context.wrap_socket(s, server_side=True) as tls:
             request = headers(tls)
-            assert target in (b"github.com", b"api.github.com", b"login.example.test", b"fixture.blob.core.windows.net")
+            assert target in (b"github.com", b"api.github.com", b"login.example.test", b"fixture.blob.core.windows.net", b"release-assets.githubusercontent.com")
             status=b"200 OK"
             extra=b""
-            if target==b"fixture.blob.core.windows.net":
+            if target==b"release-assets.githubusercontent.com":
+                assert not any(line.lower().startswith(b"authorization:") for line in request)
+                assert request[0].startswith(b"GET /fixture?sig=example ")
+                body=b"a\x00b"
+            elif request[0].startswith(b"GET /repos/example/testing/releases/assets/"):
+                assert b"Accept: application/octet-stream" in request
+                if b"/assets/1 " in request[0]:
+                    body=b"abc"
+                else:
+                    host=b"release-assets.githubusercontent.com" if b"/assets/2 " in request[0] else b"untrusted.example"
+                    status=b"302 Found"
+                    extra=b"Location: https://"+host+b"/fixture?sig=example\r\n"
+                    body=b"ignored"
+            elif request[0].startswith(b"GET /user/starred/example/testing "):
+                status,body=b"204 No Content",b""
+            elif request[0].startswith(b"GET /repos/example/testing/subscription "):
+                status,body=b"404 Not Found",b"{}"
+            elif request[0].startswith(b"DELETE /user/starred/example/testing "):
+                status,body=b"204 No Content",b""
+            elif target==b"fixture.blob.core.windows.net":
                 assert not any(line.lower().startswith(b"authorization:") for line in request)
                 assert request[0].startswith(b"GET /fixture?sig=example ")
                 body=b"test log line"
@@ -114,7 +133,7 @@ class Proxy(socketserver.BaseRequestHandler):
 with tempfile.TemporaryDirectory() as tmp:
     crt, key = tmp+"/test.crt", tmp+"/test.key"
     subprocess.run(["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1",
-                    "-subj", "/CN=api.github.com", "-addext", "subjectAltName=DNS:api.github.com,DNS:github.com,DNS:login.example.test,DNS:fixture.blob.core.windows.net",
+                    "-subj", "/CN=api.github.com", "-addext", "subjectAltName=DNS:api.github.com,DNS:github.com,DNS:login.example.test,DNS:fixture.blob.core.windows.net,DNS:release-assets.githubusercontent.com",
                     "-keyout", key, "-out", crt], check=True, stderr=subprocess.DEVNULL)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(crt, key)
@@ -126,5 +145,5 @@ with tempfile.TemporaryDirectory() as tmp:
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.shutdown()
-        assert server.count == 21 + server.exchanges
+        assert server.count == 31 + server.exchanges
         if os.environ.get("MYGH_EXCHANGE_ORIGIN"): assert server.exchanges == (1 if server.account==1 else 0)

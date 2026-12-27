@@ -112,6 +112,37 @@ int main(int argc, char** argv) {
             logs["number"]="9";
             auto refused=execute(p,logs,argv[3]);
             require(!refused.value("ok",true) && refused.dump().find("sig=")==std::string::npos,"reject unknown storage");
+            auto tools=execute(p,{{"op","repoTools"},{"repo","example/testing"}},argv[3]);
+            auto star=tools.at("rows")[0].at("next");
+            require(star.at("action")=="unstar" && tools.at("rows")[1]["next"]["action"]=="watch","repo states");
+            star["confirmedId"]=p.at("id");
+            require(execute(p,star,argv[3]).value("ok",false),"confirmed unstar");
+            Json asset={{"op","asset"},{"repo","example/testing"},{"number","1"},{"size",3},
+                {"digest","sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}};
+            auto save=[&](bool success) {
+                auto file=std::tmpfile();
+                require(file!=nullptr,"temporary file");
+                auto result=download(p,asset,file,argv[3]);
+                require(result.at("ok")==success && result.dump().find("sig=")==std::string::npos,"attachment verification");
+                if(success) {
+                    rewind(file);
+                    char data[3];
+                    require(fread(data,1,3,file)==3 && std::string(data,3)==
+                        (asset["number"]=="1"?std::string("abc"):std::string("a\0b",3)),"exact attachment bytes");
+                }
+                fclose(file);
+            };
+            save(true);
+            asset["digest"]="sha256:bad";
+            save(false);
+            asset["digest"]="";
+            asset["number"]="2";
+            save(true);
+            asset["number"]="3";
+            save(false);
+            asset["number"]="1";
+            asset["size"]=2;
+            save(false);
             p["id"] = "999";
             require(!execute(p, {{"op","check"}}, argv[3]).at("ok").get<bool>(), "mismatched id");
         };
@@ -121,6 +152,16 @@ int main(int argc, char** argv) {
         if(!execute(Json::object(),{{"op","loginConfig"}}).value("origin","").empty())browserTest(std::stoi(argv[1]),argv[3]);
         return 0;
     }
+    auto md=markdown("# 标题\n\n- [x] **完成**\n\n`code` ![alt](https://example.test/image)\n");
+    require(!md.empty() && md[0][0]==17 && md.dump().find("☑")!=std::string::npos &&
+        md.dump().find("example.test")==std::string::npos,"native Markdown");
+    require(markdown(std::string(524289,'a')).empty(),"large Markdown fallback");
+    auto release=render({{"op","release"},{"repo","a/b"}},Json::parse(
+        R"({"assets":[{"state":"uploaded","name":"demo","size":3,"id":23,"digest":null},{"state":"open"}]})"));
+    require(release["rows"].size()==2 && endpoint(release["rows"][1]["next"])=="/repos/a/b/releases/assets/23","release attachment");
+    require(mutation({{"repo","a/b"},{"action","star"}}).path=="/user/starred/a/b","star endpoint");
+    require(mutation({{"repo","a/b"},{"action","watch"}}).body.at("subscribed")==true,"watch body");
+    require(mutation({{"repo","a/b"},{"action","fork"}}).path=="/repos/a/b/forks","fork endpoint");
     const auto url = authorizationUrl("https://github.com/login/oauth/authorize?client_id=exampleABC&state=a%2Bb&login=old&prompt=none", "alice");
     require(url=="https://github.com/login/oauth/authorize?client_id=exampleABC&state=a%2Bb&prompt=select_account&login=alice","preserve state and suggest account");
     require(authorizationUrl("", "bob")=="https://github.com/login/device", "manual device authorization");

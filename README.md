@@ -72,6 +72,30 @@ Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「
 - **下载附件**　打开「发布版本」，选择版本，再选择上传的附件和保存位置。下载沿用当前账号的代理，跳转到受支持的 GitHub 存储域名时不携带账号令牌。应用检查附件长度，GitHub 提供 SHA-256 时还会比对摘要。校验无法证明软件本身可信，应用不会自动运行附件。
 - **保存位置**　Windows 请选择新文件名。Android 需要足够的应用缓存空间暂存附件，校验通过后才写入系统文件选择器指定的目标。若下载失败，文档提供方可能留下空文件。
 
+## 协作与在线编辑
+
+以下操作使用当前账号的令牌和代理。确认窗口显示账号及目标，发送前会再向 GitHub 核对账号 ID。账号头像使用在本机绘制的首字母，仓库用书本图标标识。
+
+### 评论 PR 里的某一行
+
+进入 PR 的「变更文件」，选择有文本补丁的文件。Android 可先阅读完整补丁，再选「逐行评论」。Windows 先单击文件查看补丁，再双击进入行列表。选择新增、删除或上下文行，填写评论并核对文件、行号和提交。评论将立即发布。已有评论可在 PR 的「行内评论」查看。
+
+客户端每页展示 60 行，删除行使用旧文件行号，新增和上下文行使用新文件行号。若 PR 的最新提交发生变化，请重新打开变更。二进制文件和 GitHub 未提供的补丁无法逐行评论。
+
+### 提交文本文件
+
+1. 在仓库概览确认分支。选择「＋ 新建文件」并输入相对路径，或从「代码」打开文件并选择「编辑」。
+2. 输入提交说明和正文。可编辑不超过 512 KiB、带统一 LF 或 CRLF 换行的 UTF-8 文件。混合换行文件仅可阅读。
+3. 核对账号、仓库、分支和文件路径。**确认后会直接提交到所选分支**。修改时带上原文件的 Git blob ID。遇到冲突先复制草稿，再刷新并核对新版本。受保护分支可能拒绝提交。
+
+### 手动运行 Actions
+
+从仓库「Actions」进入「手动运行工作流」，选择已启用的工作流，核对分支或标签。无参数时可留空，有参数时填写 JSON 对象，例如 `{"environment":"staging","dry_run":true}`。参数名和类型以工作流定义为准，请勿填写密码或令牌。只有配置了 `workflow_dispatch` 的工作流可以手动运行，GitHub 的工作流列表也会返回不支持手动运行的项目。
+
+### 筛选和批量处理通知
+
+「消息」支持组合切换未读或全部通知、所有来源或仅自己参与的通知。在列表末尾选择「标记本页 … 条为已读」，确认后只处理当前页列出的未读会话。遇到错误会停止并显示已确认的数量，已成功的操作不会回滚。
+
 ## 使用与限制
 
 - Android 从首页进入我的仓库、Issues、Pull requests 和已加星仓库。底部可切换消息、探索和我的。Windows 双击列表项或点「打开」。运行期间按账号记住当前位置，切换后重新请求数据。Android 跟随系统外观，Windows 在启动时读取系统配色并应用到主窗口。
@@ -82,7 +106,7 @@ Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「
 - 在仓库概览或仓库 Issues 中选择「新建 Issue」。所有写入均需确认目标和账号，提交前复核登录身份，审查和合并还会检查 PR 最新提交。发布遇到网络中断时先到 GitHub 查看结果，避免重复提交。
 - 账号可选直连、HTTP CONNECT 或 SOCKS5，支持代理用户名和密码。主机和端口分开填，IPv6 地址加方括号。代理错误时停止请求。代理认证信息可能以明文传至代理，请只使用可信网络。应用的连接测试通过实际 GitHub 身份请求测量总耗时。
 - Windows 用当前用户的 DPAPI 独立保存账号，Android 用 Keystore 和 AES-GCM 加密各条记录。每次请求单独创建 libcurl 句柄，不共享 Cookie 或连接池。切换账号会丢弃旧界面请求的返回值。已发送的写请求无法由切换撤销。多个账号仍在同一应用和操作系统用户下运行。
-- 暂未支持完整本地 Git 工作树、PR 行内评论、手动派发新工作流、发布附件上传和 GitHub Enterprise。详见 [features.md](features.md)。
+- 暂未支持完整本地 Git 工作树、PR 行内评论回复、自动生成工作流参数表单、发布附件上传和 GitHub Enterprise。详见 [features.md](features.md)。
 
 ## Android 构建和升级
 
@@ -99,7 +123,7 @@ Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「
 | tests | C++ 回归测试、两种本地 TLS 代理模拟服务、模拟器启动脚本 |
 | .github/workflows/native.yml | 所有编译、测试及产物打包 |
 
-在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台和原生阅读器，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Linux 在本地回环模拟网络上验证并发隔离、OAuth 兑换、模拟仓库写入、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
+在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台和原生阅读器，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Linux 在本地回环模拟网络上验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
 
 参考 [GitHub Mobile 账号管理](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)、[GitHub OAuth 官方协议](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) 和 [OAuth App 注册指引](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)。本项目独立开发，与 GitHub 官方无隶属关系。
 

@@ -1054,7 +1054,10 @@ public final class MainActivity extends Activity {
                 if(item.optJSONObject("next")!=null && "repo".equals(item.optJSONObject("next").optString("op")))
                     IdentityIcon.attach(title,item.optJSONObject("next").optString("repo"),true);
                 if(op.equals("diff")) {
-                    sub.setText(Preview.format(item.optString("detail"),"diff",BLUE,SURFACE!=Color.WHITE));
+                    String patch=item.optString("detail");
+                    int limit=Math.min(2048,patch.length());
+                    if(limit>0 && Character.isHighSurrogate(patch.charAt(limit-1)))limit--;
+                    sub.setText(Preview.format(patch.substring(0,limit),"diff",BLUE,SURFACE!=Color.WHITE));
                     sub.setTypeface(Typeface.MONOSPACE);sub.setMaxLines(6);
                 }
                 if(!wide && (op.equals("issue") || op.equals("pull")) && i==(q.has("thread")?1:0)) {
@@ -1071,6 +1074,16 @@ public final class MainActivity extends Activity {
                 card.addView(title);card.addView(sub); card.setFocusable(true);
                 card.setOnClickListener(v->{
                     JSONObject next=item.optJSONObject("next");
+                    if(next!=null && "patch".equals(next.optString("op")) && op.equals("diff")) {
+                        ScrollView panel=new ScrollView(this);
+                        TextView patch=label(Preview.format(item.optString("detail"),"diff",BLUE,SURFACE!=Color.WHITE),14,INK,false);
+                        patch.setTextIsSelectable(true);patch.setTypeface(Typeface.MONOSPACE);panel.addView(patch);
+                        new AlertDialog.Builder(this).setTitle(next.optString("path")).setView(panel)
+                            .setNegativeButton("关闭",null).setPositiveButton("逐行评论",(dialog,index)->{
+                                if(history.peek()==q && displayedList==q)home(next);
+                            }).show();
+                        return;
+                    }
                     if(next!=null && "pin".equals(next.optString("op"))) {
                         savePlace(q.optString("repo"),true);remember();refresh();return;
                     }

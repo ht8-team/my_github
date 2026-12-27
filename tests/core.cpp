@@ -232,16 +232,41 @@ int main(int argc, char** argv) {
     require(patchLines.size()==4 && patchLines[0]["next"]["line"]==9 && patchLines[1]["next"]["line"]==5 &&
         patchLines[1]["next"]["side"]=="LEFT" && patchLines[2]["next"]["line"]==10 &&
         patchLines[3]["next"]["line"]==20,"unified diff coordinates");
+    std::string longPatch="@@ -0,0 +1,61 @@\n";
+    for(int i=0;i<61;++i)longPatch+="+value\n";
+    auto files=Json::array({Json{{"filename","demo"},{"patch",longPatch}}});
+    auto first=reviewLines(lineRequest,files).at("rows");
+    auto second=reviewLines(first.back().at("next"),files).at("rows");
+    require(first.size()==61 && first[59]["next"]["line"]==60 && second.size()==1 &&
+        second[0]["next"]["line"]==61,"patch page boundary retains blob line");
     auto bad=[](Json request) {
         try {mutation(request);return false;}catch(const std::runtime_error&){return true;}
     };
     require(bad({{"action","createFile"},{"repo","a/b"},{"ref","main"},{"title","ok"},{"path","../file"}}),"reject path traversal");
     require(bad({{"action","editFile"},{"repo","a/b"},{"ref","main"},{"title","ok"},{"path","file"}}),"edit needs original SHA");
     require(bad({{"action","dispatch"},{"repo","a/b"},{"number","8"},{"title","main"},{"body","[]"}}),"workflow inputs must be an object");
+    Json fileRequest={{"op","files"},{"path","test.txt"},{"repo","a/b"},{"ref","topic"}};
+    auto preview=render(fileRequest,{{"encoding","base64"},{"size",3},{"content","eA0K"},{"sha",blobId("x\r\n")}});
+    auto changeFile=preview.at("edit");
+    changeFile.update({{"body","x\n"},{"title","message"}});
+    require(bad(changeFile),"reject unchanged CRLF text");
+    changeFile["body"]="y\n";
+    auto writeFile=mutation(changeFile);
+    require(writeFile.body["content"]=="eQ0K" && writeFile.body["sha"]==blobId("x\r\n") &&
+        writeFile.body["branch"]=="topic","preserve CRLF and optimistic edit precondition");
+    require(!render(fileRequest,{{"encoding","base64"},{"size",5},{"content","eA0KeQo="},
+        {"sha",blobId("x\r\ny\n")}}).contains("edit"),"mixed line endings are read-only");
+    auto workflowItems=render({{"op","workflows"},{"repo","a/b"},{"ref","test"}},
+        Json::parse(R"({"workflows":[{"name":"run","state":"active","id":13},{"state":"disabled_manually"}]})")).at("rows");
+    require(workflowItems[0]["next"]["ref"]=="test" && workflowItems[1]["next"].is_null(),"workflow dispatch choices");
     require(endpoint({{"op","inbox"},{"participating",true}})=="/notifications?participating=true&per_page=30&page=1","participation filter");
     auto notification=Json::parse(R"([{"id":"7","repository":{"full_name":"a/b"},"subject":{"url":"https://api.github.com/repos/a/b/pulls/9"}}])");
     auto inbox=render({{"op","inbox"}},notification).at("rows");
     require(inbox[1]["next"]["participating"]==true && inbox[3]["next"]["threads"]==Json::array({"7"}),"bulk read targets");
+    auto onlyRead=notification;
+    onlyRead[0]["unread"]=false;
+    auto readRows=render({{"op","inbox"},{"all",true}},onlyRead).at("rows");
+    require(readRows.size()==3 && !readRows[2]["next"].contains("thread"),"never batch already-read threads");
     auto target=inbox[2]["next"];
     require(endpoint(target)=="/repos/a/b/pulls/9","inbox PR target");
     auto issue=render(target,Json::parse(R"({"head":{"sha":"a"},"base":{},"state":"open"})"));

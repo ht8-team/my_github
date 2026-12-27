@@ -86,6 +86,7 @@ int main(int argc, char** argv) {
             auto r = execute(p, {{"op", "check"}}, argv[3]);
             if (!r.at("ok").get<bool>()) std::cerr << r.dump() << '\n';
             require(r.value("login", "") == "user" + std::to_string(index), "identity");
+            require(execute(p,{{"op","proxyCheck"}},argv[3]).value("ok",false),"anonymous GitHub API proxy check");
             auto started = execute(p,{{"op","deviceStart"},{"client","localfixture"}},argv[3]);
             require(started.value("code","")=="TEST-CODE", "OAuth device code");
             auto grant = execute(p,{{"op","devicePoll"},{"client","localfixture"},{"device",started.at("device")}},argv[3]);
@@ -105,7 +106,7 @@ int main(int argc, char** argv) {
             Json diff={{"op","diff"},{"repo","example/testing"},{"number","8"},{"sha",std::string(40,'b')}};
             require(!execute(p,diff,argv[3]).value("ok",true),"reject stale diff");
             diff["sha"]=std::string(40,'a');
-            require(execute(p,diff,argv[3]).value("viewedHead","")==diff["sha"],"bind viewed diff to head");
+            require(execute(p,diff,argv[3]).value("viewedHead","")==diff.at("sha").get<std::string>(),"bind viewed diff to head");
             Json logs={{"op","log"},{"repo","example/testing"},{"number","8"}};
             require(execute(p,logs,argv[3]).value("text","")=="test log line","anonymous log redirect");
             logs["number"]="9";

@@ -80,6 +80,16 @@ public final class DeviceChecks extends Instrumentation {
             check(screen.getResources().getConfiguration().screenWidthDp>=720 == "tablet".equals(shape),"width");
             int night=screen.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
             check((night==android.content.res.Configuration.UI_MODE_NIGHT_YES)=="tablet".equals(shape),"night mode");
+            JSONObject metadata=new JSONObject().put("login","example").put("note","Work phone").put("group","开发");
+            check(AccountPicker.matches(metadata,"PHONE","开发") && !AccountPicker.matches(metadata,"example","其他"),"group and note filters");
+            Workspace local=new Workspace();
+            JSONObject a=new JSONObject().put("id","11"),b=new JSONObject().put("id","12");
+            local.forProfile(a).drafts.put("key","draft");
+            check(local.forProfile(b).drafts.isEmpty(),"draft isolation");
+            local.forget(a);check(local.forProfile(a).drafts.isEmpty(),"forget drafts");
+            JSONObject folder=new JSONObject().put("op","files").put("repo","a/b").put("ref","main");
+            JSONObject file=new JSONObject(folder.toString()).put("path","file");
+            check(Workspace.sameDirectory(folder,file) && !Workspace.sameDirectory(folder,file.put("ref","other")),"tablet directory identity");
             View root=screen.getWindow().getDecorView();
             check(find(root,"恢复加密 ZIP")!=null,"restore entry");
             check(Preview.format("# Title\n- **item**","md",0).toString().equals("Title\n• item"),"markdown");
@@ -104,6 +114,9 @@ public final class DeviceChecks extends Instrumentation {
             JSONObject reply=new JSONObject(new String(invalid,UTF_8));
             check(!reply.getBoolean("ok") && reply.getString("error").contains("令牌"),"JNI validation");
             Vault vault=new Vault(target);
+            Vault routes=new Vault(target,true);
+            routes.save(new JSONObject().put("id","123").put("mode","http").put("name","demo"));
+            check(vault.load().isEmpty() && routes.load().size()==1 && routes.remove("123"),"separate proxy library");
             JSONObject fake=new JSONObject().put("id","123").put("token","fixture-only");
             fake.put("sshKey","fixture-key").put("sshCert","fixture-certificate").put("sshPass","fixture-pass");
             byte[] payload=("["+fake+"]").getBytes(UTF_8);
@@ -137,7 +150,7 @@ public final class DeviceChecks extends Instrumentation {
             });
             waitForIdleSync();
             // Dashboard and local tabs must never make a network request.
-            vault.save(new JSONObject().put("login","fixture-one").put("id","101").put("mode","direct"));
+            vault.save(new JSONObject().put("group","dev").put("note","primary").put("login","fixture-one").put("id","101").put("mode","direct"));
             vault.save(new JSONObject().put("login","fixture-two").put("id","102").put("mode","socks5"));
             Activity dashboard=startActivitySync(new Intent(target,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();

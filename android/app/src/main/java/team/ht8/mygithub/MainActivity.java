@@ -30,6 +30,7 @@ public final class MainActivity extends Activity {
     private ArrayDeque<JSONObject> history = new ArrayDeque<>();
     private final ArrayList<JSONObject> profiles = new ArrayList<>();
     private Vault vault;
+    private ProxyLibrary proxies;
     private JSONObject active;
     private String browserSession="";
     private JSONObject loginConfig;
@@ -96,6 +97,7 @@ public final class MainActivity extends Activity {
         wide = getResources().getConfiguration().screenWidthDp >= 720;
         loginConfig=localLogin(req("loginConfig"));
         vault = new Vault(this);
+        proxies=new ProxyLibrary(this,(route,done)->run(route,req("proxyCheck"),done));
         LinearLayout root = box(false);
         root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,i)-> {
@@ -106,6 +108,7 @@ public final class MainActivity extends Activity {
         LinearLayout top = box(true);
         top.addView(label("MyGitHub",20,INK,true));
         account = button("添加账号",this::choose);
+        account.setContentDescription("切换或添加账号");
         account.setMaxLines(1); account.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(account,stretch());
         top.addView(button("授权",this::authorize));
@@ -180,6 +183,7 @@ public final class MainActivity extends Activity {
         remember(); ++version; displayedList=null;active=p; history=new ArrayDeque<>(); list.removeAllViews();
         getPreferences(0).edit().putString("last",p==null?"":p.optString("id")).apply();
         account.setText(p==null?"＋ 添加账号":display(p)+"  ▾");
+        account.setContentDescription(p==null?"添加账号":display(p)+"，切换账号");
         boolean git=p!=null && p.has("sshRepo");
         nav.setVisibility(p==null?View.GONE:View.VISIBLE);
         nav.getChildAt(1).setVisibility(git?View.GONE:View.VISIBLE);
@@ -195,6 +199,7 @@ public final class MainActivity extends Activity {
         paint(signIn,0xff1055b7);signIn.setTextColor(Color.WHITE);list.addView(signIn);
         list.addView(button("添加 GitHub 账号 · Token、SSH 或代理",()->edit(null)));
         list.addView(button("恢复加密 ZIP",this::importZip));
+        list.addView(button("代理管理",()->proxies.show(null)));
     }
     private static final int PICK_SSH=71, SAVE_ZIP=72, OPEN_ZIP=73;
     private void importZip() {
@@ -342,15 +347,10 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private static String display(JSONObject p) { return (p.has("sshRepo")?"":"@")+p.optString("login"); }
+    private static String display(JSONObject p) {return AccountPicker.identity(p);}
     private void choose() {
-        if (profiles.isEmpty()) { edit(null); return; }
-        ArrayList<String> names = new ArrayList<>();
-        for (JSONObject p:profiles) names.add(display(p)+"    ·    "+p.optString("mode"));
-        names.add("＋ 添加账号"); names.add("导出全部档案 · 加密 ZIP");
-        new AlertDialog.Builder(this).setTitle("选择账号").setItems(names.toArray(new String[0]),(d,i)->{
-            if (i==profiles.size()) edit(null); else if(i>profiles.size()) exportZip(profiles,this::saveZip); else select(profiles.get(i));
-        }).show();
+        if(profiles.isEmpty()){edit(null);return;}
+        AccountPicker.show(this,profiles,active,this::select,this::edit,()->edit(null),()->proxies.show(null));
     }
 
     private void run(JSONObject profile, JSONObject query, Consumer<JSONObject> done) {
@@ -501,6 +501,11 @@ public final class MainActivity extends Activity {
         d.setOnDismissListener(v->code.removeCallbacks(device));
         if(auto && !configured.isEmpty())device.start();
     }
+    private static boolean unchangedConnection(JSONObject a,JSONObject b) {
+        for(String key:new String[]{"id","token","mode","host","port","user","password","sshRepo","sshKey","sshCert","sshPass"})
+            if(!a.optString(key).equals(b.optString(key)))return false;
+        return true;
+    }
     private void edit(JSONObject old) {edit(old,false);}
     private void edit(JSONObject old,boolean quickLogin) {edit(old,quickLogin,null);}
     private void edit(JSONObject old,boolean quickLogin,JSONObject restored) {
@@ -552,6 +557,14 @@ public final class MainActivity extends Activity {
             public void onItemSelected(AdapterView<?> v, View view,int i,long id){proxy.setVisibility(i==0?View.GONE:View.VISIBLE);}
             public void onNothingSelected(AdapterView<?> v){}
         });
+        TextView library=button("从代理库选择",()->proxies.show(route->{
+            mode.setSelection("http".equals(route.optString("mode"))?1:2);
+            host.setText(route.optString("host"));port.setText(route.optString("port"));
+            user.setText(route.optString("user"));pass.setText(route.optString("password"));
+        }));
+        fields.addView(library);
+        EditText group=input(fields,"分组（可选）",p.optString("group"),false);
+        EditText note=input(fields,"账号备注（可选）",p.optString("note"),false);
         TextView info=label("保存前会验证 GitHub 身份",13,MUTED,false); fields.addView(info);
         ScrollView frame=new ScrollView(this); frame.addView(fields);
         AlertDialog d=new AlertDialog.Builder(this).setTitle(restored!=null?"恢复 · "+display(p):adding?"添加账号":display(p))
@@ -566,20 +579,32 @@ public final class MainActivity extends Activity {
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         d.show();
         d.setOnDismissListener(x->picked=null);
-        View[] controls={ssh,repo,key,cert,clear,phrase,oauthButton,deviceButton,extra,inbox,token,mode,host,port,user,pass};
+        View[] controls={ssh,repo,key,cert,clear,phrase,oauthButton,deviceButton,extra,inbox,token,mode,host,port,user,pass,library,group,note};
         for(int which:new int[]{-1,-3,0,1}) (which==0?oauthButton:which==1?deviceButton:d.getButton(which)).setOnClickListener(v->{
             int pos=mode.getSelectedItemPosition(), number=0;
             if(pos!=0) try {number=Integer.parseInt(port.getText().toString());}
             catch(NumberFormatException e){info.setText("请输入代理端口");return;}
             JSONObject candidate=json("token",token.getText().toString().trim(),"mode",modes[pos],"port",number,
                 "host",pos==0?"":host.getText().toString().trim(),"user",pos==0?"":user.getText().toString(),
-                "password",pos==0?"":pass.getText().toString(),"id",p.optString("id"));
+                "password",pos==0?"":pass.getText().toString(),"id",p.optString("id"),
+                "group",group.getText().toString().trim(),"note",note.getText().toString().trim());
             if(ssh.isChecked()) {
                 candidate.remove("token");
                 try {
                     candidate.put("sshRepo",repo.getText().toString().trim()).put("sshKey",files[0])
                         .put("sshCert",files[1]).put("sshPass",phrase.getText().toString());
                 } catch(JSONException e) {info.setText("档案格式错误");return;}
+            }
+            if(which==-1 && !adding && unchangedConnection(p,candidate)) {
+                try {
+                    JSONObject updated=new JSONObject(old.toString()).put("note",candidate.optString("note"))
+                        .put("group",candidate.optString("group"));
+                    vault.save(updated);
+                    profiles.set(profiles.indexOf(old),updated);
+                    d.dismiss();
+                    if(old==active)select(updated);
+                } catch(Exception e){info.setText("无法保存备注和分组");}
+                return;
             }
             if(which>=0) {
                 candidate.remove("token");
@@ -637,14 +662,14 @@ public final class MainActivity extends Activity {
         LinearLayout card=box(false);paint(card,SURFACE);
         card.addView(label(title+"   ›",16,INK,true));
         if(!hint.isEmpty())card.addView(label(hint,13,MUTED,false));
+        card.setMinimumHeight(dp(48));card.setGravity(Gravity.CENTER_VERTICAL);
         card.setFocusable(true);card.setOnClickListener(v->open.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.setMargins(dp(5),0,dp(5),dp(8));list.addView(card,lp);
     }
     private void dashboard(String op) {
         boolean git=active.has("sshRepo");
-        String route=active.optString("mode","direct");
-        status.setText(display(active)+"   ·   "+("direct".equals(route)?"直连":route.toUpperCase(Locale.ROOT)));
+        status.setText(AccountPicker.subtitle(active));
         list.removeAllViews();
         if(op.equals("home")) {
             list.addView(label("我的工作",24,INK,true));
@@ -661,7 +686,8 @@ public final class MainActivity extends Activity {
         } else {
             list.addView(label(display(active),24,INK,true));
             shortcut("切换或添加账号",profiles.size()+" 个本机档案",this::choose);
-            shortcut("连接设置","编辑凭据、切换代理或测试连通性",()->edit(active));
+            shortcut("账号设置","备注、分组、凭据与连接测试",()->edit(active));
+            shortcut("代理管理","配置并单独测试 HTTP 和 SOCKS5",()->proxies.show(null));
             if(!git)shortcut("授权其他应用","在 GitHub 官网确认账号和权限",this::authorize);
             shortcut("恢复加密 ZIP","选择档案并重新验证身份",this::importZip);
             shortcut("导出加密 ZIP","备份本机全部档案",()->exportZip(profiles,this::saveZip));

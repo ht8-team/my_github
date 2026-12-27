@@ -1,0 +1,100 @@
+#include "local.hpp"
+#include "git_handles.hpp"
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+using namespace mygh;
+using namespace mygh::gitdetail;
+namespace fs=std::filesystem;
+int main() {
+    auto folder=fs::temp_directory_path()/("mygh-merge-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(folder);
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup(){std::error_code ec;fs::remove_all(path,ec);}
+    } cleanup{folder};
+    auto path=folder.string();
+    auto call=[&](Json request,bool success=true) {
+        auto result=local(path,request);
+        if(result.value("ok",false)!=success) {
+            std::cerr<<request.dump()<<" returned "<<result.dump()<<std::endl;
+            throw std::runtime_error("unexpected merge response");
+        }
+        return result;
+    };
+    auto changes=[&]{return call({{"op","changes"}});};
+    auto action=[&](const char* op,Json args) {
+        args["op"]=op;args["version"]=changes().at("version");return call(args);
+    };
+    call({{"op","init"}});
+    Handle<git_repository,git_repository_free> repo;
+    check(git_repository_open(repo.out(),path.c_str()));
+    Handle<git_config,git_config_free> config;
+    check(git_repository_config(config.out(),repo));
+    check(git_config_set_bool(config,"commit.gpgsign",0));
+    Json author={{"author","Fixture"},{"email","merge@example.invalid"},{"message","merge preview"}};
+    auto commit=[&](std::string text) {
+        std::ofstream(folder/"file.txt")<<text<<"\n";
+        action("stage",{{"path","file.txt"}});
+        return action("commit",author).at("commit").get<std::string>();
+    };
+    auto preview=[&](std::string branch,bool squash=false) {
+        return action("mergePreview",{{"target",branch},{"squash",squash}});
+    };
+    auto merge=[&](std::string branch,const Json& plan) {
+        Json q=author;
+        q.update({{"op","merge"},{"target",branch},{"version",changes().at("version")},{"confirmed",true},
+            {"targetHead",plan.at("targetHead")},{"squash",plan.at("mode")=="squash"}});
+        return q;
+    };
+    auto content=[&] {
+        std::ifstream input(folder/"file.txt");std::string line;std::getline(input,line);return line;
+    };
+    auto parents=[&]{
+        auto id=changes().at("version").value("head","");
+        git_oid oid{};check(git_oid_fromstr(&oid,id.c_str()));
+        Commit head;check(git_commit_lookup(head.out(),repo,&oid));
+        return git_commit_parentcount(head);
+    };
+    auto base=commit("base");
+    action("createBranch",{{"target","feature"}});
+    auto feature=commit("feature version");
+    action("checkout",{{"target","main"}});
+    auto ff=preview("feature");
+    if(ff.at("mode")!="fastForward" || content()!="base" || changes().at("version").at("head").get<std::string>()!=base)return 1;
+    auto stale=merge("feature",ff);stale["targetHead"]=base;
+    call(stale,false);
+    auto unconfirmed=merge("feature",ff);unconfirmed["confirmed"]=false;call(unconfirmed,false);
+    auto decision=merge("feature",ff);
+    std::ofstream(folder/"untracked.txt")<<"keep";
+    call(decision,false);fs::remove(folder/"untracked.txt");
+    action("createBranch",{{"target","fast"}});
+    call(merge("feature",ff));
+    if(content()!="feature version" || preview("feature").at("mode")!="current" ||
+       changes().at("version").at("head").get<std::string>()!=feature)return 2;
+    action("checkout",{{"target","main"}});
+    commit("current version");
+    auto plan=preview("feature");
+    if(plan.at("mode")!="merge" || plan.at("conflicts").size()!=1 || content()!="current version" ||
+       !changes().at("rows").empty())return 3;
+    auto raw=plan.at("conflicts").at(0).value("content","");
+    if(raw.find("<<<<<<<")==std::string::npos || raw.find("|||||||")==std::string::npos || raw.find("base")==std::string::npos)return 4;
+    auto q=merge("feature",plan);
+    call(q,false);
+    q["answers"]["file.txt"]={{"choice","edit"},{"content",raw}};
+    call(q,false);
+    if(!changes().at("rows").empty() || content()!="current version")return 5;
+    q["answers"]["file.txt"]["content"]="reviewed text\n";
+    call(q);
+    if(content()!="reviewed text" || parents()!=2 || !changes().at("rows").empty())return 6;
+    action("checkout",{{"target","feature"}});
+    commit("third version");
+    action("checkout",{{"target","main"}});
+    auto squash=preview("feature",true);
+    q=merge("feature",squash);
+    q["answers"]["file.txt"]={{"choice","theirs"}};
+    call(q);
+    if(content()!="third version" || parents()!=1 || !changes().at("rows").empty())return 7;
+    std::cout<<"Preview, stale targets, fast-forward, diff3, manual conflict and squash passed\n";
+}

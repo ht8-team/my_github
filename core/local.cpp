@@ -2,6 +2,7 @@
 #include "git_http.hpp"
 #include "local.hpp"
 #include "stash.hpp"
+#include "merge.hpp"
 #include <git2.h>
 #include <memory>
 #include <map>
@@ -204,7 +205,7 @@ Json run(const std::string& folder,const Json& q) {
         result["text"]=patch(repo,base,index,q,result);
         return result;
     }
-    bool write=op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="commit" || op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
+    bool write=op=="merge" || op=="mergePreview" || op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="commit" || op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
     if(write) {
         if(q.at("version")!=version)throw std::runtime_error("当前分支或暂存区已改变，请刷新后重试");
         if(detached || git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
@@ -293,6 +294,10 @@ Json run(const std::string& folder,const Json& q) {
     Handle<git_status_list,git_status_list_free> list;
     check(git_status_list_new(list.out(),repo,&opts));
     auto count=git_status_list_entrycount(list);
+    if(op=="mergePreview" || op=="merge") {
+        if(count || unborn)throw std::runtime_error("请先完成首次提交，并提交或搁置本地更改后再合并");
+        return branchMerge(repo,tip,version,q);
+    }
     if(op=="restoreStash" || op=="dropStash") {
         if(op=="restoreStash" && (count || unborn))throw std::runtime_error("请先提交或搁置当前变更，再恢复搁置记录");
         return consumeStash(repo,branch,q,op=="restoreStash");

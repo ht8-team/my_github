@@ -10,9 +10,9 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.9 Windows 分支管理 · in progress
+### v0.9 Windows 分支管理 · implemented
 
-- core/local.cpp、windows/desktop.inc 和 picker.inc 增加当前分支重命名、已合并分支删除和实时名称检查。使用 libgit2 保留提交和索引，删除前核对分支提交、可达性、搁置和工作区占用。只操作本地分支。待验证 Windows 重命名后的草稿、远程引用与提交关系。
+- core/local.cpp、windows/desktop.inc 和 picker.inc 增加当前分支重命名、已合并分支删除和实时名称检查。使用 libgit2 保留提交和索引，删除前核对分支提交、可达性、搁置和工作区占用。只操作本地分支。Windows Actions 验证重命名后的草稿、远程引用与提交关系。
 
 ### v0.9 Windows 搁置、切换和合并 · implemented
 
@@ -95,6 +95,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 完成分支管理回归，合并来源选择器增加后台提交数、冲突提示和过期结果过滤。快进确认使用独立的精简窗口。
 
 - 2026-12-28 完成 Win32 搁置和分支合并，加入临时仓库原生窗口回归。继续对齐分支重命名和删除。
 

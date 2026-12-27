@@ -7,6 +7,9 @@
 | [工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx) | [布局](../windows/layout.inc)、[绘制](../windows/theme.inc)、[菜单](../windows/desktop.inc) | 仓库、分支、抓取、拉取、推送与账号。F5 单独刷新本地状态。 |
 | Git 同步 | [原生对话框](../windows/sync.inc)、[Git 操作](../core/remote.cpp)、[HTTPS 传输](../core/git_http.cpp) | 支持 GitHub HTTPS、origin 同名分支、快进拉取和非强制推送。暂不支持自定义远程、SSH 传输和自动合并。 |
 | [状态与索引](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git) | [本地接口](../core/local.cpp) | 通过 libgit2 直接读取 Git 数据。同一文件的已暂存和未暂存差异分开显示，普通文本修改可按块暂存和撤回。 |
+| [分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts) | [筛选与管理](../windows/picker.inc)、[分支操作](../core/local.cpp) | 新建、切换、重命名当前分支。仅允许删除已合入的其他本地分支，不提供强制或远程删除。 |
+| [带更改切换](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stash-changes) 与 [搁置预览](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stashing) | [切换窗口](../windows/stash.inc)、[搁置记录](../core/stash.cpp) | 允许每个分支保留多条应用创建的记录，分别查看暂存、工作区和未跟踪文件。 |
+| [合并来源与状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/merge-choose-branch-dialog.tsx) | [选择器](../windows/picker.inc)、[冲突编辑器](../windows/merge.inc)、[合并核心](../core/merge.cpp) | 后台预检提交和冲突，支持快进、双亲或压缩合并。在写入真实索引前解决冲突。 |
 | [变更与提交](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes) | [工作区](../windows/desktop.inc)、[按行差异](../windows/patch.inc) | 勾选文件后从 HEAD 构造提交树，保留未选中的暂存内容。可在确认框填写本次身份，暂不执行钩子和 GPG 签名。 |
 | [历史](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history) | git_revwalk、git_diff_tree_to_tree、原生列表和文本着色 | 从 HEAD 读取最近 100 次提交，合并提交与第一父提交比较。 |
 | GitHub 服务 | [网络层](../core/network.cpp)、[业务视图](../core/views.cpp) | 保留多账号、代理、Issues、PR、Actions 和在线文件编辑。在线账号不会自动成为本地提交身份。 |
@@ -26,7 +29,14 @@
 - 在本机选择已有工作区的根目录，或确认在普通文件夹中初始化 main 分支。最近 10 个路径按账号通过 DPAPI 在本机保存，可在文件菜单清空。提交说明草稿按账号、仓库、分支在进程内保存。Windows 同一系统用户可从不同在线账号访问同一工作区。Git 索引和文件由该工作区共享。
 - 仓库操作在后台串行执行。预览期间连续选择多个文件会合并请求。预览最多显示约 256 KiB，超过 2 MiB 的文件按二进制处理。大于一万项的变更列表会提示缩小范围。
 - 写入前核对当前分支、HEAD 和索引校验值。暂存采用操作时磁盘上的文件内容。取消暂存只更新索引，不改工作区文件。检测到冲突、分离 HEAD 或未完成的操作时拒绝写入。
-- 分支切换要求工作区干净，使用安全检出。提交默认采用本机 Git 身份，已配置强制签名的仓库会拒绝提交。需要钩子、LFS 过滤器或签名的工作流，请用原有 Git 工具完成写入。
+- 分支切换使用安全检出。可以携带未提交的更改，或将它们搁置在原分支。提交默认采用本机 Git 身份，已配置强制签名的仓库会拒绝创建提交。需要钩子、LFS 过滤器或签名的工作流，请用原有 Git 工具完成写入。
+
+## 分支、搁置与合并
+
+- 重命名会保留当前提交、工作区、现有上游配置和窗口内的提交草稿。同步仍遵循 origin 同名分支规则。重命名和删除都会检查分支搁置记录。删除前复核所选提交必须是当前提交或其祖先，保护当前分支、main、master、已知的 origin 默认分支及其他工作区正在使用的分支。
+- 搁置保存在仓库的 `refs/stash`。只展示有当前分支 MyGitHub 标记的记录。没有配置 Git 姓名和邮箱时，仅为搁置使用 `MyGitHub <local@mygithub.invalid>`，不修改 Git 配置。恢复与丢弃按对象 ID 定位，恢复会预检两层内容和未跟踪路径。写入遇到磁盘或权限错误时，请先检查工作区再重试。
+- 合并选择器在选中分支后显示新提交数及冲突文件数，筛选切换后忽略过期结果。预览不会自动抓取。确认时再次检查分支、来源提交、工作区和索引。选择完整文件会保留该侧原始内容，选择删除会从合并结果中移除对应路径。
+- 普通文本三方编辑要求每侧不超过 256 KiB，合成预览不超过 512 KiB，编辑结果不超过 1 MiB。二进制、非 UTF-8、过大的文件和修改与删除冲突可选择一侧。子模块冲突或涉及不同路径的复杂重命名请交给其他 Git 工具处理。已由外部程序进入冲突或变基状态的工作区保持只读。
 
 ## 远程操作与差异块
 
@@ -37,10 +47,12 @@
 
 ## 验证与剩余范围
 
-文档中的截图由 [Windows Actions 任务](https://github.com/ht8-team/my_github/actions/runs/52150934229) 在临时仓库和虚构账号下生成。
+截图使用临时仓库与虚构账号，来自 [工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
+
+[搁置回归](../tests/stash.cpp)覆盖跨分支记录、暂存状态、分支前进后的恢复和忽略文件碰撞。[合并回归](../tests/merge.cpp)覆盖快进、三方文本、二进制、删除、签名要求和压缩合并。Windows 使用真实 Rich Edit 和模态对话框处理临时仓库的分叉，先取消，再提交中文内容，通过 Git 独立核对两个父提交和干净的工作区。
 
 [临时仓库测试](../tests/local.cpp)覆盖首次提交、删改、部分暂存、过期快照、历史与分支切换。[截图测试](../tests/windows_screens.inc)在 Actions 创建真实窗口，用临时 Git 仓库和虚构账号检查两种外观。运行期间不会打开用户的账号库。
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补冲突解决、stash、rebase、cherry-pick、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。
+后续优先补外部冲突接管、rebase、cherry-pick、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

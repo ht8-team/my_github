@@ -156,6 +156,7 @@ jobs:
               echo base > file.txt
               git add file.txt
               git commit -m base
+              git update-ref refs/remotes/origin/stable HEAD
               git switch -c incoming
               echo incoming > file.txt
               git commit -am incoming

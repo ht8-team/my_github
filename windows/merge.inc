@@ -108,7 +108,6 @@ INT_PTR CALLBACK mergeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             wide(q->value("targetHead","").substr(0,8))+L"    ·    已处理 "+std::to_wstring(q->at("answers").size())+L" 个冲突");
         set(h,MERGE_NOTE,ff?L"可快进到来源版本，无需创建新的提交。":squash?L"将来源更改合并成一个新提交。":L"将保留双方的提交历史，并创建双亲合并提交。");
         set(h,IDOK,ff?L"快进合并":squash?L"压缩合并":L"确认合并");
-        for(int id:{SUBJECT_INPUT,AUTHOR_NAME,AUTHOR_EMAIL})enabled(h,id,!ff);
         if(ff)set(h,INFO,L"仅更新当前本地分支与工作区，不会推送。");
         else {
             set(h,SUBJECT_INPUT,(squash?L"Squash ":L"Merge ")+from+L" into "+to);
@@ -138,5 +137,6 @@ bool confirmMerge(HWND h,Json& request,Json& plan) {
         if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&item)!=IDOK)return false;
         request["answers"][item.at("path").get<std::string>()]=std::move(item.at("answer"));
     }
-    return DialogBoxParamW(app,MAKEINTRESOURCEW(MERGE_DIALOG),h,mergeProc,(LPARAM)&request)==IDOK;
+    int dialog=plan.at("mode")=="fastForward"?MERGE_FAST_DIALOG:MERGE_DIALOG;
+    return DialogBoxParamW(app,MAKEINTRESOURCEW(dialog),h,mergeProc,(LPARAM)&request)==IDOK;
 }

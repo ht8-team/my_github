@@ -3,6 +3,7 @@
 
 #include <iostream>
 #include <cstdlib>
+bool snapshot(HWND window,const wchar_t* name);
 
 // Drive the modal production dialogs while DialogBox runs its own message loop.
 // Bound the wait even if Windows fails to focus one of the expected controls.
@@ -17,7 +18,19 @@ struct MergeDriver {
         if(GetTickCount64()>driver.deadline)std::exit(75);
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
-        if(driver.step==0 && GetDlgItem(dlg,CONFLICT_EDITOR)) {
+        if(driver.step<0 && GetDlgItem(dlg,PICKER_LIST)) {
+            if(driver.step==-3 && IsWindowEnabled(GetDlgItem(dlg,IDOK))) {
+                if(text(dlg,INFO).find(L"1 个文件冲突")==std::wstring::npos || !snapshot(dlg,L"merge-source"))std::exit(88);
+                set(dlg,QUERY,L"stable");
+                if(IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(89);
+                ++driver.step;
+            } else if(driver.step==-2 && text(dlg,INFO).find(L"已包含")!=std::wstring::npos) {
+                if(IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(90);
+                set(dlg,QUERY,L"incoming");++driver.step;
+            } else if(driver.step==-1 && IsWindowEnabled(GetDlgItem(dlg,IDOK))) {
+                ++driver.step;send(dlg,IDOK,BM_CLICK);
+            }
+        } else if(driver.step==0 && GetDlgItem(dlg,CONFLICT_EDITOR)) {
             std::wstring source;
             CHARRANGE selection{};
             send(dlg,CONFLICT_EDITOR,EM_EXGETSEL,0,(LPARAM)&selection);
@@ -174,6 +187,10 @@ int captureWindows(bool night) {
     auto confirmMergeWindow=CreateDialogParamW(app,MAKEINTRESOURCEW(MERGE_DIALOG),h,mergeProc,(LPARAM)&merge);
     if(!confirmMergeWindow || text(confirmMergeWindow,SUBJECT_INPUT).empty() || !snapshot(confirmMergeWindow,L"merge"))return 74;
     DestroyWindow(confirmMergeWindow);
+    merge["mode"]="fastForward";merge["answers"]=Json::object();
+    auto fast=CreateDialogParamW(app,MAKEINTRESOURCEW(MERGE_FAST_DIALOG),h,mergeProc,(LPARAM)&merge);
+    if(!fast || GetDlgItem(fast,SUBJECT_INPUT) || text(fast,IDOK)!=L"快进合并" || !snapshot(fast,L"fast-forward"))return 91;
+    DestroyWindow(fast);
     auto settle=[&] {
         for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
         return !desktop.task.valid();
@@ -223,9 +240,10 @@ int captureWindows(bool night) {
     if(!settle() || !rows.empty() || desktop.syncAction()!=MERGE_ORIGIN)return 77;
     auto oldHead=desktop.version.at("head");
     for(bool cancel:{true,false}) {
-        MergeDriver driver{0,cancel,GetTickCount64()+10000};
+        MergeDriver driver{cancel?-3:0,cancel,GetTickCount64()+10000};
         if(!SetPropW(h,L"MergeDriver",&driver) || !SetTimer(h,88,40,MergeDriver::tick))return 78;
-        send(h,RELOAD,BM_CLICK);
+        if(cancel)SendMessageW(h,WM_COMMAND,BRANCH_MERGE,0);
+        else send(h,RELOAD,BM_CLICK);
         bool done=settle();
         KillTimer(h,88);RemovePropW(h,L"MergeDriver");
         if(!done || driver.step!=2 || !rows.empty())return 79;

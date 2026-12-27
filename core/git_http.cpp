@@ -101,7 +101,7 @@ struct Stream : git_smart_subtransport_stream {
         if(!http.caFile.empty())set(CURLOPT_CAINFO,http.caFile.c_str());
         set(CURLOPT_NOSIGNAL,1L);set(CURLOPT_CONNECTTIMEOUT,12L);
         set(CURLOPT_LOW_SPEED_LIMIT,1L);set(CURLOPT_LOW_SPEED_TIME,45L);
-        set(CURLOPT_TIMEOUT,3600L);set(CURLOPT_USERAGENT,"git/MyGitHub-0.8");
+        set(CURLOPT_TIMEOUT,3600L);set(CURLOPT_USERAGENT,"git/MyGitHub-0.9");
         set(CURLOPT_NOPROGRESS,0L);set(CURLOPT_XFERINFOFUNCTION,&progress);
         set(CURLOPT_XFERINFODATA,&http.progress);
         auto token=http.profile.value("token","");

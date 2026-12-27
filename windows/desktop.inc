@@ -295,6 +295,7 @@ struct Desktop {
     void poll(HWND h) {
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto result=task.get();
+        if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
             if(!localMode)return;
             if(deferred) {

@@ -1,5 +1,6 @@
 #include "github.hpp"
 #include <algorithm>
+#include <openssl/evp.h>
 #include <stdexcept>
 
 namespace mygh {
@@ -77,6 +78,36 @@ std::string names(const Json& item,const char* key,const char* attr) {
 }
 WriteRequest mutation(const Json& q) {
     auto action=field(q,"action");
+    if(action=="createFile" || action=="editFile") {
+        auto file=field(q,"path"),branch=field(q,"ref"),message=field(q,"title"),content=field(q,"body");
+        if(file.empty() || file.size()>4096 || file.back()=='/' || file.find_first_of("\\\r\n")!=std::string::npos ||
+           file.find('\0')!=std::string::npos)throw std::runtime_error("请填写仓库内的相对文件路径");
+        if(branch.empty() || message.find_first_not_of(" \t\r\n")==std::string::npos || message.size()>1024)
+            throw std::runtime_error("请选择分支并填写提交说明");
+        if(content.size()>512*1024 || content.find('\0')!=std::string::npos)
+            throw std::runtime_error("只支持 512 KiB 以内的 UTF-8 文本");
+        std::string bytes;
+        for(size_t i=0;i<content.size();++i) {
+            if(content[i]=='\r' && i+1<content.size() && content[i+1]=='\n')continue;
+            if(content[i]=='\n' && q.value("crlf",false))bytes+='\r';
+            bytes+=content[i];
+        }
+        if(bytes.size()>512*1024)throw std::runtime_error("文件超过 512 KiB");
+        std::string encoded(4*((bytes.size()+2)/3)+1,'\0');
+        auto count=EVP_EncodeBlock(reinterpret_cast<unsigned char*>(encoded.data()),
+            reinterpret_cast<const unsigned char*>(bytes.data()),static_cast<int>(bytes.size()));
+        if(count<0)throw std::runtime_error("文件编码失败");
+        encoded.resize(count);
+        Json payload={{"message",message},{"branch",branch},{"content",encoded}};
+        if(action=="editFile") {
+            auto sha=field(q,"sha");
+            if(sha.size()!=40 || sha.find_first_not_of("0123456789abcdef")!=std::string::npos)
+                throw std::runtime_error("缺少原始文件版本，请重新打开文件");
+            if(sha==blobId(bytes))throw std::runtime_error("文件内容没有变化");
+            payload["sha"]=sha;
+        }
+        return {"PUT",repoPath(field(q,"repo"))+"/contents"+path(file),payload};
+    }
     if(action=="star" || action=="unstar" || action=="watch" || action=="unwatch" || action=="fork") {
         auto repo=field(q,"repo");
         auto base=repoPath(repo);
@@ -91,6 +122,28 @@ WriteRequest mutation(const Json& q) {
     auto issue=base+"/issues/"+id, pull=base+"/pulls/"+id, run=base+"/actions/runs/"+id;
     auto body=field(q,"body");
     if(body.size()>64000)throw std::runtime_error("内容过长");
+    if(action=="dispatch") {
+        auto branch=field(q,"title");
+        if(branch.empty() || branch.size()>1024 || branch.find_first_of(" \r\n\t")!=std::string::npos)
+            throw std::runtime_error("请输入要运行的分支或标签");
+        Json payload={{"ref",branch}};
+        if(body.find_first_not_of(" \r\n\t")!=std::string::npos) {
+            auto inputs=Json::parse(body,nullptr,false);
+            if(!inputs.is_object())throw std::runtime_error("参数应为 JSON 对象，或留空");
+            for(const auto& v:inputs)
+                if(!v.is_string() && !v.is_boolean() && !v.is_number())throw std::runtime_error("参数值只支持文字、数值或布尔值");
+            payload["inputs"]=inputs;
+        }
+        return {"POST",base+"/actions/workflows/"+id+"/dispatches",payload};
+    }
+    if(action=="inline") {
+        auto sha=field(q,"sha"),side=field(q,"side"),file=field(q,"path");
+        int line=q.value("line",0);
+        if(file.empty() || line<1 || (side!="LEFT" && side!="RIGHT") || sha.size()!=40 ||
+           sha.find_first_not_of("0123456789abcdef")!=std::string::npos ||
+           body.find_first_not_of(" \r\n\t")==std::string::npos)throw std::runtime_error("请检查差异行和评论");
+        return {"POST",pull+"/comments",{{"body",body},{"commit_id",sha},{"path",file},{"line",line},{"side",side}}};
+    }
     if(action=="close" || action=="reopen")
         return {"PATCH",issue,{{"state",action=="close"?"closed":"open"}}};
     if(action=="cancel" || action=="rerun")return {"POST",run+"/"+action,nullptr};
@@ -120,7 +173,8 @@ std::string endpoint(const Json& q) {
     if (op == "check") return "/user";
     if (op == "repos") return "/user/repos?sort=updated&" + pages;
     if (op == "stars") return "/user/starred?" + pages;
-    if (op == "inbox") return std::string("/notifications?")+(q.value("all",false)?"all=true&":"")+pages;
+    if (op == "inbox") return std::string("/notifications?")+(q.value("all",false)?"all=true&":"")+
+        (q.value("participating",false)?"participating=true&":"")+pages;
     if (op == "search") return "/search/repositories?q=" + encode(q.at("query").get<std::string>()) + "&" + pages;
     const auto repo=field(q,"repo");
     const auto base=q.contains("repo")?repoPath(repo):std::string{};
@@ -136,6 +190,8 @@ std::string endpoint(const Json& q) {
     if(op=="watchState")return base+"/subscription";
     if(op=="release")return base+"/releases/"+number(q);
     if(op=="asset")return base+"/releases/assets/"+number(q);
+    if(op=="workflows")return base+"/actions/workflows?"+pages;
+    if(op=="inlineComments")return base+"/pulls/"+number(q)+"/comments?"+pages;
     if(op=="branches")return base+"/branches?"+pages;
     if(op=="readme" || op=="files")return base+(op=="readme"?"/readme":"/contents"+path(field(q,"path")))+
         (ref.empty()?"":"?ref="+ref);
@@ -150,7 +206,7 @@ std::string endpoint(const Json& q) {
     if(op=="issue")return base+"/issues/"+number(q);
     if(op=="pull")return base+"/pulls/"+number(q);
     if(op=="comments")return base+"/issues/"+number(q)+"/comments?"+pages;
-    if(op=="diff" || op=="reviews")return base+"/pulls/"+number(q)+(op=="diff"?"/files?":"/reviews?")+pages;
+    if(op=="diff" || op=="patch" || op=="reviews")return base+"/pulls/"+number(q)+(op=="reviews"?"/reviews?":"/files?")+pages;
     if(op=="jobs")return base+"/actions/runs/"+number(q)+"/jobs?"+pages;
     if(op=="log")return base+"/actions/jobs/"+number(q)+"/logs";
     throw std::runtime_error("未知操作");
@@ -158,6 +214,7 @@ std::string endpoint(const Json& q) {
 
 Json render(const Json& q, const Json& response) {
     const auto op = q.at("op").get<std::string>();
+    if(op=="patch")return reviewLines(q,response);
     Json rows = Json::array();
     auto add = [&](std::string title, std::string detail, Json next = nullptr) {
         rows.push_back({{"title", title}, {"detail", detail}, {"next", next}});
@@ -174,12 +231,23 @@ Json render(const Json& q, const Json& response) {
         auto file=field(q,"path");
         if(op=="readme" || file.ends_with(".md") || file.ends_with(".MD") || file.ends_with(".markdown"))
             result["runs"]=markdown(bytes);
+        if(op=="files" && !file.empty() && !field(q,"ref").empty() && field(response,"type","file")=="file" &&
+           !response.contains("submodule_git_url") && field(response,"path",file)==file) {
+            const auto cr=std::count(bytes.begin(),bytes.end(),'\r'),lf=std::count(bytes.begin(),bytes.end(),'\n');
+            bool normal=cr==0 || cr==lf;
+            if(cr)for(size_t i=0;i<bytes.size();++i)
+                if(bytes[i]=='\r' && (i+1==bytes.size() || bytes[i+1]!='\n'))normal=false;
+            if(normal)result["edit"]={{"op","mutate"},{"action","editFile"},{"label","提交文件修改"},
+                {"repo",q.at("repo")},{"ref",q.at("ref")},{"path",file},{"sha",response.at("sha")},
+                {"crlf",cr!=0},{"input","文件内容"},{"target",field(q,"repo")+" · "+field(q,"ref")+"\n"+file}};
+        }
         return result;
     }
     auto repo=field(q,"repo"), id=field(q,"number"), ref=field(q,"ref");
     auto link=[&](std::string op)->Json {
         Json next={{"op",op},{"repo",repo}};
         if(!id.empty()) next["number"]=id;
+        if(op=="repo" && (next["op"]=="actions" || next["op"]=="files"))next["ref"]=ref;
         return next;
     };
     auto action=[&](std::string code,std::string title,std::string prompt="",std::string sha="") {
@@ -232,6 +300,8 @@ Json render(const Json& q, const Json& response) {
         }
         for(auto [label,kind]:{std::pair{"Issues","issues"},{"Pull requests","pulls"},{"＋ 新建 Issue","compose"},
                               {"Actions","actions"},{"发布版本","releases"}})add(label,repo,link(kind));
+        if(!ref.empty())add("＋ 新建文件",ref,{{"op","mutate"},{"action","createFile"},{"label","新建文件"},
+            {"repo",repo},{"ref",ref},{"input","文件内容"},{"target",repo+" · "+ref}});
         add("Star、Watch 和 Fork",repo,link("repoTools"));
         add(q.value("pinned",false)?"取消本机置顶":"置顶到首页",repo,link("pin"));
         return {{"rows",rows},{"ref",ref},{"preview",{{"op","readme"},{"repo",repo},{"ref",ref}}}};
@@ -254,6 +324,7 @@ Json render(const Json& q, const Json& response) {
                 add("PR 已更新，请重新查看变更",reviewed.substr(0,10)+" → "+sha.substr(0,10),diff);
             add("变更文件 · "+std::to_string(response.value("changed_files",0)),
                 field(response.at("head"),"ref")+" → "+field(response.at("base"),"ref")+" · "+sha.substr(0,10),diff);
+            add("行内评论 · "+std::to_string(response.value("review_comments",0)),repo,link("inlineComments"));
             add("审查记录",repo,link("reviews"));
             if(!sha.empty())add("检查与工作流","当前提交 · "+sha.substr(0,10),{{"op","actions"},{"repo",repo},{"sha",sha}});
             if(open && !merged && !current && reviewed.empty())
@@ -284,9 +355,12 @@ Json render(const Json& q, const Json& response) {
         if(field(q,"status")=="completed")action("rerun","重新运行工作流");
         else action("cancel","取消运行");
     }
-    const auto& list = op=="jobs"?response.at("jobs"):op == "actions" ? response.at("workflow_runs") :
+    if(op=="actions" && !q.contains("sha"))
+        add("手动运行工作流",ref.empty()?"选择工作流和分支":ref,{{"op","workflows"},{"repo",repo},{"ref",ref}});
+    const auto& list = op=="workflows"?response.at("workflows"):op=="jobs"?response.at("jobs"):op == "actions" ? response.at("workflow_runs") :
         (op == "issues" || op == "pulls" || op == "search") ? response.at("items") : response;
     if (!list.is_array()) throw std::runtime_error("列表格式无效");
+    Json unread=Json::array();
     for (const auto& item : list) {
         if (op == "repos" || op == "stars" || op == "search") {
             auto name = field(item, "full_name");
@@ -313,7 +387,10 @@ Json render(const Json& q, const Json& response) {
                     next["number"]=num;
                 }
             }
-            if(item.value("unread",true))next["thread"]=item.at("id");
+            if(item.value("unread",true)) {
+                next["thread"]=item.at("id");
+                unread.push_back(item.at("id"));
+            }
             add(field(subject,"title"),name+"  ·  "+field(item,"reason"),next);
         } else if (op == "issues" || op == "pulls") {
             auto url=field(item,"repository_url");
@@ -324,9 +401,23 @@ Json render(const Json& q, const Json& response) {
                 {{"op",op=="issues"?"issue":"pull"},{"repo",name},{"number",num}});
         } else if(op=="comments" || op=="reviews") {
             add(author(item)+"  "+field(item,"state")+"  "+field(item,"created_at",field(item,"submitted_at")),field(item,"body"));
+        } else if(op=="inlineComments") {
+            auto line=item.value("line",Json(nullptr));
+            add(field(item,"path")+" · "+(line.is_number()?line.dump():"旧版本")+" · "+author(item),
+                field(item,"body")+"\n\n"+field(item,"diff_hunk"));
+        } else if(op=="workflows") {
+            auto name=field(item,"name"),file=field(item,"path");
+            Json next=nullptr;
+            if(field(item,"state")=="active")next={{"op","mutate"},{"action","dispatch"},{"label","运行工作流"},
+                {"target",repo+" · "+name+"\n"+file},{"repo",repo},{"ref",ref},
+                {"number",std::to_string(item.at("id").get<uint64_t>())},{"input","可选参数 · JSON 对象"}};
+            add(name,(next.is_null()?"已停用 · ":"需要支持 workflow_dispatch · ")+file,next);
         } else if(op=="diff") {
+            Json next=nullptr;
+            if(!field(item,"patch").empty())next={{"op","patch"},{"path",item.at("filename")},{"repo",repo},
+                {"number",id},{"sha",q.at("sha")},{"page",q.value("page",1)}};
             add(field(item,"filename")+"  +"+std::to_string(item.value("additions",0))+"  −"+std::to_string(item.value("deletions",0)),
-                field(item,"patch","GitHub 未提供此文件的文本差异"));
+                field(item,"patch","GitHub 未提供此文件的文本差异"),next);
         } else if (op == "commits") {
             add(field(item, "sha").substr(0, 8) + "  " + field(item.at("commit"), "message"),
                 field(item.at("commit").at("author"), "name") + "  ·  " + field(item.at("commit").at("author"), "date"));
@@ -344,6 +435,17 @@ Json render(const Json& q, const Json& response) {
             add(field(item,"tag_name"),field(item,"published_at")+" · "+std::to_string(item.at("assets").size())+" 个附件",
                 {{"op","release"},{"repo",repo},{"number",std::to_string(item.at("id").get<uint64_t>())}});
         }
+    }
+    if(op=="inbox") {
+        if(!unread.empty()) {
+            auto title="标记本页 "+std::to_string(unread.size())+" 条为已读";
+            add(title,"仅处理本页未读通知",{{"op","mutate"},{"action","readPage"},{"threads",unread},
+                {"label",title},{"target",q.value("participating",false)?"本页我参与的未读通知":"本页未读通知"}});
+        }
+        auto filter=q;
+        for(auto key:{"page","cursor","first","scroll"})filter.erase(key);
+        filter["participating"]=!q.value("participating",false);
+        rows.insert(rows.begin()+1,Json{{"title",q.value("participating",false)?"我参与的通知":"所有来源"},{"detail","切换参与筛选"},{"next",filter}});
     }
     if(list.empty() && !rows.empty())add("暂无内容","可以稍后刷新");
     if (list.size() == 30 && op != "files") {

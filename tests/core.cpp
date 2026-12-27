@@ -107,6 +107,25 @@ int main(int argc, char** argv) {
             require(!execute(p,diff,argv[3]).value("ok",true),"reject stale diff");
             diff["sha"]=std::string(40,'a');
             require(execute(p,diff,argv[3]).value("viewedHead","")==diff.at("sha").get<std::string>(),"bind viewed diff to head");
+            auto patch=diff;
+            patch.update({{"op","patch"},{"path","one.cpp"}});
+            auto lines=execute(p,patch,argv[3]);
+            auto note=lines.at("rows").at(1).at("next");
+            note.update({{"confirmedId",p.at("id")},{"body","review"}});
+            require(execute(p,note,argv[3]).value("ok",false),"post inline note");
+            note["sha"]=std::string(40,'b');
+            require(!execute(p,note,argv[3]).value("ok",true),"reject stale inline note");
+            Json job={{"op","mutate"},{"repo","example/testing"},{"action","dispatch"},{"number","8"},
+                {"title","dev/test"},{"body",R"({"mode":"test"})"},{"confirmedId",p.at("id")}};
+            require(execute(p,job,argv[3]).value("ok",false),"workflow dispatch");
+            Json edit={{"op","mutate"},{"repo","example/testing"},{"action","createFile"},{"path","a b.txt"},
+                {"ref","dev/test"},{"title","fixture"},{"body","  hi\r\n"},{"confirmedId",p.at("id")}};
+            require(execute(p,edit,argv[3]).value("commit","")==std::string(40,'b'),"create preserves whitespace");
+            edit.update({{"action","editFile"},{"sha",std::string(40,'a')}});
+            require(execute(p,edit,argv[3]).value("error","").find("409")!=std::string::npos,"edit conflict");
+            Json batch={{"op","mutate"},{"action","readPage"},{"confirmedId",p.at("id")},{"threads",Json::array({"17","18","19","20"})}};
+            auto partial=execute(p,batch,argv[3]);
+            require(!partial.value("ok",true) && partial.at("completed")==2,"stop at first unread failure");
             Json logs={{"op","log"},{"repo","example/testing"},{"number","8"}};
             require(execute(p,logs,argv[3]).value("text","")=="test log line","anonymous log redirect");
             logs["number"]="9";
@@ -207,13 +226,28 @@ int main(int argc, char** argv) {
         return false;
     };
     require(!canMerge("") && !canMerge("old") && canMerge("abc"),"must view current PR changes");
+    Json lineRequest={{"op","patch"},{"repo","a/b"},{"number","31"},{"sha",std::string(40,'a')},{"path","demo"}};
+    auto patchLines=reviewLines(lineRequest,Json::parse(
+        R"([{"filename":"demo","patch":"@@ -4,2 +9,2 @@ method\n same\n-deleted\n+added\n\\ No newline at end of file\n@@ -14,0 +20 @@\n+new"}])")).at("rows");
+    require(patchLines.size()==4 && patchLines[0]["next"]["line"]==9 && patchLines[1]["next"]["line"]==5 &&
+        patchLines[1]["next"]["side"]=="LEFT" && patchLines[2]["next"]["line"]==10 &&
+        patchLines[3]["next"]["line"]==20,"unified diff coordinates");
+    auto bad=[](Json request) {
+        try {mutation(request);return false;}catch(const std::runtime_error&){return true;}
+    };
+    require(bad({{"action","createFile"},{"repo","a/b"},{"ref","main"},{"title","ok"},{"path","../file"}}),"reject path traversal");
+    require(bad({{"action","editFile"},{"repo","a/b"},{"ref","main"},{"title","ok"},{"path","file"}}),"edit needs original SHA");
+    require(bad({{"action","dispatch"},{"repo","a/b"},{"number","8"},{"title","main"},{"body","[]"}}),"workflow inputs must be an object");
+    require(endpoint({{"op","inbox"},{"participating",true}})=="/notifications?participating=true&per_page=30&page=1","participation filter");
     auto notification=Json::parse(R"([{"id":"7","repository":{"full_name":"a/b"},"subject":{"url":"https://api.github.com/repos/a/b/pulls/9"}}])");
-    auto target=render({{"op","inbox"}},notification)["rows"][1]["next"];
+    auto inbox=render({{"op","inbox"}},notification).at("rows");
+    require(inbox[1]["next"]["participating"]==true && inbox[3]["next"]["threads"]==Json::array({"7"}),"bulk read targets");
+    auto target=inbox[2]["next"];
     require(endpoint(target)=="/repos/a/b/pulls/9","inbox PR target");
     auto issue=render(target,Json::parse(R"({"head":{"sha":"a"},"base":{},"state":"open"})"));
     require(mutation(issue["rows"][0]["next"]).path=="/notifications/threads/7","read thread");
     notification[0]["subject"]["url"]="https://example.test/repos/a/b/pulls/9";
-    require(render({{"op","inbox"}},notification)["rows"][1]["next"]["op"]=="repo","external URL ignored");
+    require(render({{"op","inbox"}},notification)["rows"][2]["next"]["op"]=="repo","external URL ignored");
     Json change={{"op","mutate"},{"action","reply"},{"repo","a/b"},{"number","9"},{"body","hello"}};
     require(mutation(change).path=="/repos/a/b/issues/9/comments","PR conversation");
     change["action"]="assign";

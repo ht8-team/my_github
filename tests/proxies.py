@@ -107,11 +107,32 @@ class Proxy(socketserver.BaseRequestHandler):
                 host=b"fixture.blob.core.windows.net" if b"/jobs/8/logs " in request[0] else b"untrusted.example"
                 extra=b"Location: https://"+host+b"/fixture?sig=example\r\n"
                 body=b""
-            elif request[0].startswith(b"PATCH /notifications/threads/17 "):
+            elif request[0].startswith(b"PATCH /notifications/threads/19 "):
+                status,body=b"403 Forbidden",b"{}"
+            elif request[0].startswith((b"PATCH /notifications/threads/17 ",b"PATCH /notifications/threads/18 ")):
                 status=b"205 Reset Content"
                 body=b""
             elif request[0].startswith(b"GET /repos/example/testing/pulls/8/files?"):
-                body=b'[{"filename":"one.cpp","patch":"+test"}]'
+                body=b'[{"filename":"one.cpp","patch":"@@ -1 +1 @@\\n-old\\n+test"}]'
+            elif request[0].startswith((b"POST /repos/example/testing/pulls/8/comments ",
+                                        b"POST /repos/example/testing/actions/workflows/8/dispatches ",
+                                        b"PUT /repos/example/testing/contents/a%20b.txt ")):
+                length=next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
+                data=json.loads(exact(tls,length))
+                if b"/comments " in request[0]:
+                    assert data==dict(path="one.cpp",side="RIGHT",line=1,commit_id="a"*40,body="review")
+                    body=b'{"id":123}'
+                elif b"/dispatches " in request[0]:
+                    assert data==dict(ref="dev/test",inputs=dict(mode="test"))
+                    status,body=b"204 No Content",b""
+                else:
+                    assert data["message"]=="fixture" and data["branch"]=="dev/test"
+                    assert base64.b64decode(data["content"])==b"  hi\n"
+                    if "sha" in data:
+                        assert data["sha"]=="a"*40
+                        status,body=b"409 Conflict",b"{}"
+                    else:
+                        body=json.dumps(dict(commit=dict(sha="b"*40))).encode()
             elif request[0].startswith(b"GET /repos/example/testing/pulls/8 "):
                 body=json.dumps({"state":"open","head":{"sha":"a"*40}}).encode()
             elif request[0].startswith(b"PUT /repos/example/testing/pulls/8/merge "):
@@ -145,5 +166,5 @@ with tempfile.TemporaryDirectory() as tmp:
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.shutdown()
-        assert server.count == 31 + server.exchanges
+        assert server.count == 49 + server.exchanges
         if os.environ.get("MYGH_EXCHANGE_ORIGIN"): assert server.exchanges == (1 if server.account==1 else 0)

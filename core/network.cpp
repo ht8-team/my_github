@@ -111,7 +111,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
         option(c,CURLOPT_LOW_SPEED_LIMIT,1L);
         option(c,CURLOPT_LOW_SPEED_TIME,30L);
     }
-    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.4");
+    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.5");
     if(writer)writer->connection=c;
     option(c,CURLOPT_WRITEFUNCTION,writer?&AssetWriter::write:&writeBody);
     option(c,CURLOPT_WRITEDATA,writer?static_cast<void*>(writer):static_cast<void*>(&body));
@@ -306,9 +306,28 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
                 throw std::runtime_error("账号身份变化，已取消操作");
         }
         if(op=="mutate") {
-            const auto write=mutation(q);
             const auto action=q.at("action").get<std::string>();
-            if(action=="approve" || action=="changes" || action=="merge") {
+            if(action=="readPage") {
+                const auto& threads=q.at("threads");
+                if(!threads.is_array() || threads.empty() || threads.size()>30)
+                    throw std::runtime_error("请刷新通知列表");
+                std::vector<std::string> paths;
+                for(const auto& thread:threads) {
+                    auto path=mutation({{"action","read"},{"number",thread}}).path;
+                    if(std::find(paths.begin(),paths.end(),path)==paths.end())paths.push_back(path);
+                }
+                size_t done=0;
+                for(const auto& path:paths) {
+                    try {fetch(p,path,caFile,"",Target::Api,"PATCH");++done;}
+                    catch(const std::runtime_error& e) {
+                        return {{"ok",false},{"completed",done},{"error","已确认 "+std::to_string(done)+"/"+
+                            std::to_string(paths.size())+" 条。请刷新后再试 · "+e.what()}};
+                    }
+                }
+                return {{"ok",true},{"completed",done}};
+            }
+            const auto write=mutation(q);
+            if(action=="approve" || action=="changes" || action=="merge" || action=="inline") {
                 auto latest=q;
                 latest["op"]="pull";
                 auto pr=fetch(p,endpoint(latest),caFile,"").data;
@@ -318,6 +337,11 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             auto result=fetch(p,write.path,caFile,write.body.is_null()?"":write.body.dump(),Target::Api,write.method);
             if(action=="merge" && !result.data.value("merged",false))
                 throw std::runtime_error("未完成合并，请检查仓库规则");
+            if(action=="editFile" || action=="createFile") {
+                if(!result.data.contains("commit") || !result.data.at("commit").contains("sha"))
+                    throw std::runtime_error("无法核对提交结果，请先刷新仓库");
+                return {{"ok",true},{"commit",result.data.at("commit").at("sha")},{"ms",result.ms}};
+            }
             return {{"ok",true},{"ms",result.ms}};
         }
         std::string post;
@@ -328,7 +352,7 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
                 throw std::runtime_error("请检查标题和正文长度");
             post = Json{{"title", title}, {"body", body}}.dump();
         }
-        if(op=="diff") {
+        if(op=="diff" || op=="patch") {
             auto pull=q;
             pull["op"]="pull";
             auto sha=q.at("sha").get<std::string>();
@@ -342,7 +366,7 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             auto files=fetch(p,endpoint(q),caFile,"");
             elapsed+=checkHead();
             auto out=render(q,files.data);
-            if(!files.data.empty())out["viewedHead"]=sha;
+            if(op=="diff" && !files.data.empty())out["viewedHead"]=sha;
             out["ms"]=elapsed+files.ms;
             out["ok"]=true;
             return out;

@@ -12,6 +12,7 @@ Json markdown(const std::string& source);
 Json download(const Json& profile,const Json& asset,FILE* destination,const std::string& caFile={},const std::atomic_bool* cancel=nullptr);
 std::string blobId(const std::string& contents);
 std::string encode(const std::string& text);
+Json reviewLines(const Json& request,const Json& files);
 Json render(const Json& request, const Json& response);
 void checkClient(const std::string& id);
 std::string authorizationUrl(const std::string& link, const std::string& login);

@@ -73,5 +73,26 @@ int main() {
     if(changes().at("version").at("branch")!="feature/new" || fs::exists(folder/"a[1].txt"))return 16;
     create["version"]=changes().at("version");
     if(local(path,create).at("ok"))return 17;
+    auto select=[&](const char* file,bool staged) {return Json{{"path",file},{"staged",staged}};};
+    auto submit=[&](Json files){
+        return call({{"op","commit"},{"files",files},{"message","Subset"},{"version",changes().at("version")}});
+    };
+    std::ofstream(folder/"excluded.txt")<<"keep staged\n";
+    call({{"op","stage"},{"path","excluded.txt"},{"version",changes().at("version")}});
+    std::ofstream(folder/"chosen.txt")<<"included\n";
+    auto subset=submit(Json::array({select("chosen.txt",false),select("a[1].txt",false)}));
+    auto after=changes();
+    if(after.at("rows").size()!=1 || after.at("staged")!=1 || after.at("rows").at(0).at("path")!="excluded.txt")return 19;
+    auto diff=call({{"op","diff"},{"sha",subset.at("commit")},{"fileIndex",1}});
+    if(diff.at("files").size()!=2 || diff.at("added")!=1 || diff.at("text").get<std::string>().find("included")==std::string::npos)return 20;
+    auto comparison=call({{"op","history"},{"compare","topic"}});
+    if(comparison.at("ahead")!=1 || comparison.at("behind")!=0 || comparison.at("rows").size()!=1)return 21;
+    std::ofstream(folder/"excluded.txt")<<"unstaged version\n";
+    auto invalid=local(path,{{"op","commit"},{"message","unsafe"},{"version",changes().at("version")},
+        {"files",Json::array({select("excluded.txt",false)})}});
+    if(invalid.at("ok") || changes().at("version")!=after.at("version"))return 22;
+    auto partial=submit(Json::array({select("excluded.txt",true)}));
+    if(changes().at("rows").size()!=1 || changes().at("staged")!=0 ||
+       call({{"op","diff"},{"sha",partial.at("commit")}}).at("text").get<std::string>().find("keep staged")==std::string::npos)return 23;
     std::cout<<"Local workflow passed\n";
 }

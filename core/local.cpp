@@ -1,6 +1,7 @@
 #include "local.hpp"
 #include <git2.h>
 #include <memory>
+#include <map>
 #include <stdexcept>
 
 namespace mygh {
@@ -39,7 +40,15 @@ struct Patch {
         } catch(...){return -1;}
     }
 };
-std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q) {
+const char* changeKind(git_delta_t status) {
+    switch(status) {
+        case GIT_DELTA_ADDED:case GIT_DELTA_UNTRACKED:return "新增";
+        case GIT_DELTA_DELETED:return "删除";
+        case GIT_DELTA_CONFLICTED:return "冲突";
+        default:return "修改";
+    }
+}
+std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata) {
     git_diff_options options=GIT_DIFF_OPTIONS_INIT;
     options.max_size=2*1024*1024;
     Handle<git_diff,git_diff_free> diff;
@@ -66,11 +75,71 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         else check(git_diff_index_to_workdir(diff.out(),repo,index,&options));
     }
     Patch result;
-    if(git_diff_print(diff,GIT_DIFF_FORMAT_PATCH,Patch::append,&result)<0) {
+    int rc=0;
+    if(q.contains("sha") && q.contains("fileIndex")) {
+        auto count=git_diff_num_deltas(diff);
+        auto files=Json::array();
+        for(size_t i=0;i<count;++i) {
+            auto delta=git_diff_get_delta(diff,i);
+            files.push_back({{"title",delta->new_file.path},{"kind",changeKind(delta->status)}});
+        }
+        metadata["files"]=std::move(files);
+        if(!count)return "此提交没有文件变更";
+        auto i=q.at("fileIndex").get<size_t>();
+        if(i>=count)throw std::runtime_error("文件不存在");
+        Handle<git_patch,git_patch_free> item;
+        check(git_patch_from_diff(item.out(),diff,i));
+        if(!item.ptr)return "二进制文件，无法预览";
+        size_t added=0,removed=0;
+        check(git_patch_line_stats(nullptr,&added,&removed,item));
+        metadata["added"]=added;metadata["removed"]=removed;
+        rc=git_patch_print(item,Patch::append,&result);
+    } else rc=git_diff_print(diff,GIT_DIFF_FORMAT_PATCH,Patch::append,&result);
+    if(rc<0) {
         if(result.text.empty())return "文件过大或无法预览";
         result.text+="\n… 差异预览已截断";
     }
     return result.text.empty()?"没有可显示的差异":result.text;
+}
+// The checkboxes describe a prospective tree. Start at HEAD, then copy only
+// selected entries. Excluded index entries and partially staged blobs survive.
+bool selectionTree(git_oid& id,git_repository* repo,git_tree* base,git_index* index,const Json& files) {
+    Handle<git_index,git_index_free> tree;
+    check(git_index_new(tree.out()));
+    if(base)check(git_index_read_tree(tree,base));
+    std::map<std::string,bool> wanted;
+    for(const auto& file:files) {
+        auto path=file.at("path").get<std::string>();
+        if(!wanted.emplace(path,file.at("staged").get<bool>()).second)
+            throw std::runtime_error("同一文件只能选择一个版本");
+    }
+    if(wanted.empty())throw std::runtime_error("请勾选要提交的文件");
+    git_status_options options=GIT_STATUS_OPTIONS_INIT;
+    options.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED|GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
+    Handle<git_status_list,git_status_list_free> list;
+    check(git_status_list_new(list.out(),repo,&options));
+    bool update=false;
+    for(size_t i=0;i<git_status_list_entrycount(list);++i) {
+        auto entry=git_status_byindex(list,i);
+        auto delta=entry->head_to_index?entry->head_to_index:entry->index_to_workdir;
+        if(!delta)continue;
+        auto found=wanted.find(delta->new_file.path);
+        if(found==wanted.end())continue;
+        const auto& path=found->first;
+        if(found->second!=(entry->head_to_index!=nullptr))
+            throw std::runtime_error("文件状态已变化，或有部分已暂存。请刷新并核对暂存版本");
+        if(!found->second) {
+            if(delta->status==GIT_DELTA_DELETED)check(git_index_remove_bypath(index,path.c_str()));
+            else check(git_index_add_bypath(index,path.c_str()),"无法读取选中的文件");
+            update=true;
+        }
+        if(auto item=git_index_get_bypath(index,path.c_str(),0))check(git_index_add(tree,item));
+        else check(git_index_remove_bypath(tree,path.c_str()));
+        wanted.erase(found);
+    }
+    if(!wanted.empty())throw std::runtime_error("所选变更已失效，请刷新再提交");
+    check(git_index_write_tree_to(&id,tree,repo));
+    return update;
 }
 Json run(const std::string& folder,const Json& q) {
     static Git runtime;
@@ -107,7 +176,11 @@ Json run(const std::string& folder,const Json& q) {
     }
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
-    if(op=="diff")return {{"text",patch(repo,base,index,q)}};
+    if(op=="diff") {
+        Json result=Json::object();
+        result["text"]=patch(repo,base,index,q,result);
+        return result;
+    }
     bool write=op=="commit" || op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
     if(write) {
         if(q.at("version")!=version)throw std::runtime_error("当前分支或暂存区已改变，请刷新后重试");
@@ -141,7 +214,9 @@ Json run(const std::string& folder,const Json& q) {
         if(git_config_get_bool(&sign,config,"commit.gpgsign")==0 && sign)
             throw std::runtime_error("仓库要求签名，请使用支持签名的 Git 工具提交");
         git_oid id{},newId{};
-        check(git_index_write_tree(&id,index));
+        bool update=false;
+        if(q.contains("files"))update=selectionTree(id,repo,base,index,q.at("files"));
+        else check(git_index_write_tree(&id,index));
         Tree next;
         check(git_tree_lookup(next.out(),repo,&id));
         if(unborn?git_tree_entrycount(next)==0:git_oid_equal(&id,git_tree_id(base)))
@@ -150,14 +225,26 @@ Json run(const std::string& folder,const Json& q) {
         auto ref="refs/heads/"+branch;
         check(git_commit_create(&newId,repo,ref.c_str(),author,author,nullptr,message.c_str(),next,
             unborn?0:1,unborn?nullptr:&parent),"提交失败，请核对分支和写权限");
-        return {{"commit",oid(&newId)}};
+        Json result={{"commit",oid(&newId)}};
+        if(update && git_index_write(index)<0)
+            result["warning"]="提交已创建，但索引写入失败，请检查工作区后再继续";
+        return result;
     }
     if(op=="history") {
         auto rows=Json::array();
+        size_t ahead=0,behind=0;
         if(!unborn) {
             Handle<git_revwalk,git_revwalk_free> walk;
             check(git_revwalk_new(walk.out(),repo));
             check(git_revwalk_push(walk,git_commit_id(tip)));
+            auto compare=q.value("compare","");
+            if(!compare.empty()) {
+                Ref target;
+                check(git_branch_lookup(target.out(),repo,compare.c_str(),GIT_BRANCH_LOCAL),"比较分支不存在");
+                auto other=git_reference_target(target);
+                check(git_graph_ahead_behind(&ahead,&behind,repo,git_commit_id(tip),other));
+                check(git_revwalk_hide(walk,other));
+            }
             git_oid id{};
             while(rows.size()<100) {
                 auto rc=git_revwalk_next(&id,walk);
@@ -167,10 +254,11 @@ Json run(const std::string& folder,const Json& q) {
                 check(git_commit_lookup(commit.out(),repo,&id));
                 auto summary=git_commit_summary(commit);
                 rows.push_back({{"title",summary?summary:""},{"detail",std::string(git_commit_author(commit)->name)+"   ·   "+oid(&id).substr(0,8)},
-                    {"sha",oid(&id)},{"next",nullptr}});
+                    {"sha",oid(&id)},{"author",git_commit_author(commit)->name},
+                    {"time",git_commit_time(commit)},{"next",nullptr}});
             }
         }
-        return {{"version",version},{"rows",rows}};
+        return {{"version",version},{"rows",rows},{"ahead",ahead},{"behind",behind}};
     }
     git_status_options opts=GIT_STATUS_OPTIONS_INIT;
     opts.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED|GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
@@ -218,10 +306,10 @@ Json run(const std::string& folder,const Json& q) {
                 check(git_index_write(index),"无法写入暂存区");
                 return Json::object();
             }
-            auto kind=delta->status==GIT_DELTA_DELETED?"删除":delta->status==GIT_DELTA_ADDED ||
-                delta->status==GIT_DELTA_UNTRACKED?"新增":delta->status==GIT_DELTA_CONFLICTED?"冲突":"修改";
+            auto kind=changeKind(delta->status);
             if(cached)++staged;
-            rows.push_back({{"title",path},{"path",path},{"staged",cached},{"next",nullptr},
+            rows.push_back({{"title",path},{"path",path},{"staged",cached},{"kind",kind},
+                {"partial",bool(entry->head_to_index && entry->index_to_workdir)},{"next",nullptr},
                 {"detail",std::string(cached?"已暂存":"未暂存")+"   ·   "+kind}});
         }
     }

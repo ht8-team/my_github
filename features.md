@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### GitHub Desktop 交互对齐 · in progress
+
+- 逐项复查本地变更、提交和历史。core/local.cpp 新增按选择构造提交树、保留未勾选的暂存项、分支比较、历史按文件预览。tests/local.cpp 验证部分暂存、删除、新文件与选定提交。下一步在 Win32 接入文件勾选和三栏历史。
+
 ### v0.6 Win32 本地 Git 工作区 · implemented
 
 - 参照 GitHub Desktop 的工作流，core/local.cpp 通过 libgit2 初始化或打开本地仓库、查看按文件划分的差异和最近 100 次提交、暂存与取消暂存、提交暂存区、切换干净工作区的本地分支。tests/local.cpp 使用临时仓库覆盖首次提交、部分暂存、过期快照和分支切换。

@@ -1,0 +1,26 @@
+#include "github.hpp"
+#include <jni.h>
+
+namespace {
+std::string bytes(JNIEnv* env, jbyteArray src) {
+    std::string data(env->GetArrayLength(src), '\0');
+    env->GetByteArrayRegion(src, 0, static_cast<jsize>(data.size()), reinterpret_cast<jbyte*>(data.data()));
+    return data;
+}
+}
+// UTF-8 byte arrays avoid modified UTF-8 corruption for supplementary characters.
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_team_ht8_mygithub_MainActivity_call(JNIEnv* env, jclass, jbyteArray profile,
+                                         jbyteArray request, jbyteArray ca) {
+    std::string out;
+    try {
+        out = mygh::execute(mygh::Json::parse(bytes(env, profile)),
+                            mygh::Json::parse(bytes(env, request)), bytes(env, ca)).dump();
+    } catch (...) {
+        out = R"({"ok":false,"error":"无效的请求数据"})";
+    }
+    auto result = env->NewByteArray(static_cast<jsize>(out.size()));
+    if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(out.size()),
+                                        reinterpret_cast<const jbyte*>(out.data()));
+    return result;
+}

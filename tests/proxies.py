@@ -1,0 +1,68 @@
+"""Two isolated loopback proxy fixtures. No live tokens or external services."""
+import json
+import os
+import socketserver
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+
+def exact(sock, n):
+    data = b""
+    while len(data) < n:
+        chunk = sock.recv(n-len(data))
+        assert chunk
+        data += chunk
+    return data
+
+def headers(sock):
+    buf = b""
+    while not buf.endswith(b"\r\n\r\n"):
+        buf += exact(sock, 1)
+        assert len(buf) < 16384
+    return buf.split(b"\r\n")
+
+class Proxy(socketserver.BaseRequestHandler):
+    def handle(self):
+        s = self.request
+        s.settimeout(8)
+        i = self.server.account
+        if i == 1:
+            connect = headers(s)
+            assert connect[0].startswith(b"CONNECT api.github.com:443 ")
+            assert not any(b"Bearer" in line for line in connect)
+            s.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+        else:
+            assert exact(s, 1) == b"\x05"
+            assert 0 in exact(s, exact(s, 1)[0])
+            s.sendall(b"\x05\x00")
+            assert exact(s, 4) == b"\x05\x01\x00\x03"
+            assert exact(s, exact(s, 1)[0]) == b"api.github.com"
+            assert exact(s, 2) == b"\x01\xbb"
+            s.sendall(b"\x05\x00\x00\x01\x7f\x00\x00\x01\x01\xbb")
+        with context.wrap_socket(s, server_side=True) as tls:
+            request = headers(tls)
+            assert request[0].startswith(b"GET /user ")
+            assert f"Authorization: Bearer test{i}".encode() in request
+            body = json.dumps(dict(id=i, login=f"user{i}")).encode()
+            tls.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
+                        + str(len(body)).encode() + b"\r\n\r\n" + body)
+            self.server.count += 1
+
+with tempfile.TemporaryDirectory() as tmp:
+    crt, key = tmp+"/test.crt", tmp+"/test.key"
+    subprocess.run(["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1",
+                    "-subj", "/CN=api.github.com", "-addext", "subjectAltName=DNS:api.github.com",
+                    "-keyout", key, "-out", crt], check=True, stderr=subprocess.DEVNULL)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(crt, key)
+    servers = [socketserver.TCPServer(("127.0.0.1", 0), Proxy) for _ in range(2)]
+    for i, server in enumerate(servers, 1):
+        server.account, server.count = i, 0
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    subprocess.run([sys.argv[1], *(str(s.server_address[1]) for s in servers), crt],
+                   env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
+    for server in servers:
+        server.shutdown()
+        assert server.count == 2

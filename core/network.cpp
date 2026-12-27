@@ -1,0 +1,137 @@
+#include "github.hpp"
+#include <curl/curl.h>
+#include <git2.h>
+#include <chrono>
+#include <memory>
+#include <stdexcept>
+
+namespace mygh {
+namespace {
+struct Runtime {
+    Runtime() {
+        if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK || git_libgit2_init() < 0)
+            throw std::runtime_error("无法初始化网络组件");
+    }
+    ~Runtime() { git_libgit2_shutdown(); curl_global_cleanup(); }
+};
+void init() { static Runtime runtime; }
+
+size_t writeBody(char* data, size_t size, size_t count, void* context) {
+    auto& body = *static_cast<std::string*>(context);
+    const auto n = size * count;
+    if (n > 8 * 1024 * 1024 - body.size()) return 0;
+    try { body.append(data, n); return n; } catch (...) { return 0; }
+}
+
+template<class T> void option(CURL* c, CURLoption key, T arg) {
+    if (curl_easy_setopt(c, key, arg) != CURLE_OK)
+        throw std::runtime_error("无法应用连接设置");
+}
+
+void proxy(CURL* c, const Json& p) {
+    const auto mode = p.value("mode", "direct");
+    if (mode == "direct") {
+        option(c, CURLOPT_PROXY, "");
+        return;
+    }
+    if (mode != "http" && mode != "socks5") throw std::runtime_error("代理类型无效");
+    const auto host = p.value("host", "");
+    const auto port = p.value("port", 0);
+    if (host.empty() || host.size() > 253 ||
+        host.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:[]") != std::string::npos ||
+        (host.find(':') != std::string::npos && !(host.front() == '[' && host.back() == ']')) ||
+        port < 1 || port > 65535) throw std::runtime_error("请检查代理主机和端口，IPv6 地址需使用方括号");
+    const auto address = (mode == "http" ? "http://" : "socks5h://") + host + ":" + std::to_string(port);
+    option(c, CURLOPT_NOPROXY, "");
+    option(c, CURLOPT_PROXY, address.c_str());
+    const auto user = p.value("user", "");
+    const auto password = p.value("password", "");
+    if (!password.empty() && user.empty()) throw std::runtime_error("请输入代理用户名");
+    if (!user.empty()) {
+        option(c, CURLOPT_PROXYUSERNAME, user.c_str());
+        option(c, CURLOPT_PROXYPASSWORD, password.c_str());
+        if (mode == "http") option(c, CURLOPT_PROXYAUTH, static_cast<long>(CURLAUTH_ANY));
+    }
+}
+
+struct Response { Json data; long ms; };
+Response fetch(const Json& p, const std::string& path, const std::string& caFile) {
+    init();
+    std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> easy(curl_easy_init(), curl_easy_cleanup);
+    CURL* c = easy.get();
+    if (!c) throw std::runtime_error("网络初始化失败");
+    const std::string token = p.value("token", "");
+    if (token.empty() || token.size() > 1024 ||
+        token.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos)
+        throw std::runtime_error("请输入有效的 GitHub 访问令牌");
+    std::string body;
+    const std::string url = "https://api.github.com" + path;
+    option(c, CURLOPT_URL, url.c_str());
+    option(c, CURLOPT_FOLLOWLOCATION, 0L);
+    option(c, CURLOPT_NETRC, static_cast<long>(CURL_NETRC_IGNORED));
+    option(c, CURLOPT_SSL_VERIFYPEER, 1L);
+    option(c, CURLOPT_SSL_VERIFYHOST, 2L);
+    option(c, CURLOPT_NOSIGNAL, 1L);
+    option(c, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
+    option(c, CURLOPT_TIMEOUT_MS, 25000L);
+    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.1");
+    option(c, CURLOPT_WRITEFUNCTION, &writeBody);
+    option(c, CURLOPT_WRITEDATA, &body);
+    if (!caFile.empty()) option(c, CURLOPT_CAINFO, caFile.c_str());
+    proxy(c, p);
+    auto auth = "Authorization: Bearer " + token;
+    std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(
+        curl_slist_append(nullptr, auth.c_str()), curl_slist_free_all);
+    if (!headers) throw std::bad_alloc();
+    option(c, CURLOPT_HTTPHEADER, headers.get());
+    const auto start = std::chrono::steady_clock::now();
+    const CURLcode rc = curl_easy_perform(c);
+    const long ms = static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - start).count());
+    long status = 0, connect = 0;
+    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+    curl_easy_getinfo(c, CURLINFO_HTTP_CONNECTCODE, &connect);
+    if (connect == 407) throw std::runtime_error("HTTP 代理认证失败 (407)");
+    if (rc == CURLE_OPERATION_TIMEDOUT) throw std::runtime_error("连接超时");
+    if (rc == CURLE_PEER_FAILED_VERIFICATION) throw std::runtime_error("TLS 证书验证失败");
+    if (rc == CURLE_WRITE_ERROR) throw std::runtime_error("响应过大，无法预览");
+    if (rc != CURLE_OK) throw std::runtime_error(std::string("连接失败 · ") + curl_easy_strerror(rc));
+    if (status == 401) throw std::runtime_error("令牌无效或已过期 (401)");
+    if (status == 403 || status == 429) throw std::runtime_error("权限不足或请求受限 (" + std::to_string(status) + ")");
+    if (status < 200 || status >= 300) throw std::runtime_error("GitHub HTTP " + std::to_string(status));
+    return {Json::parse(body), ms};
+}
+} // namespace
+
+std::string blobId(const std::string& data) {
+    init();
+    git_oid oid{};
+    if (git_odb_hash(&oid, data.data(), data.size(), GIT_OBJECT_BLOB) != 0)
+        throw std::runtime_error("Git 对象计算失败");
+    char id[41]{};
+    git_oid_tostr(id, sizeof id, &oid);
+    return id;
+}
+
+Json execute(const Json& p, const Json& q, const std::string& caFile) {
+    try {
+        const auto op = q.at("op").get<std::string>();
+        const auto id = p.value("id", "");
+        if (op != "check" && id.empty()) throw std::runtime_error("请先验证账号");
+        const auto res = fetch(p, endpoint(q), caFile);
+        Json out;
+        if (op == "check") {
+            const auto actual = std::to_string(res.data.at("id").get<uint64_t>());
+            if (!id.empty() && id != actual) throw std::runtime_error("身份不符，请作为新账号添加");
+            out = {{"login", res.data.at("login").get<std::string>()}, {"id", actual}};
+        } else out = render(q, res.data);
+        out["ms"] = res.ms;
+        out["ok"] = true;
+        return out;
+    } catch (const Json::exception&) {
+        return {{"ok", false}, {"error", "无法解析请求或 GitHub 响应"}};
+    } catch (const std::exception& e) {
+        return {{"ok", false}, {"error", e.what()}};
+    }
+}
+} // namespace mygh

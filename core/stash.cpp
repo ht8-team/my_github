@@ -28,6 +28,44 @@ void parentTree(Tree& tree,git_commit* stash,unsigned n) {
     check(git_commit_parent(parent.out(),stash,n),"搁置记录缺少对应的版本");
     check(git_commit_tree(tree.out(),parent));
 }
+// libgit2 may check out untracked files and a conflicted index before
+// stash_apply returns. Check both saved layers against the clean HEAD first.
+void checkRestore(git_repository* repo,const std::string& sha,const Json& version) {
+    git_oid id{};
+    check(git_oid_fromstr(&id,sha.c_str()));
+    Commit saved,head;
+    check(git_commit_lookup(saved.out(),repo,&id));
+    Ref ref;
+    check(git_repository_head(ref.out(),repo));
+    if(version.at("branch")!=git_reference_shorthand(ref) || version.at("head")!=oid(git_reference_target(ref)))
+        throw std::runtime_error("当前分支已变化，请刷新后再试");
+    check(git_commit_lookup(head.out(),repo,git_reference_target(ref)));
+    Tree base,current,staged,work;
+    check(git_commit_tree(current.out(),head));
+    parentTree(base,saved,0);
+    if(!git_oid_equal(git_tree_id(base),git_tree_id(current))) {
+        parentTree(staged,saved,1);
+        check(git_commit_tree(work.out(),saved));
+        for(auto layer:{staged.ptr,work.ptr}) {
+            Handle<git_index,git_index_free> preview;
+            check(git_merge_trees(preview.out(),repo,base,current,layer,nullptr),"无法预检搁置记录");
+            if(git_index_has_conflicts(preview))
+                throw std::runtime_error("搁置内容与当前提交冲突，未写入文件。请先查看搁置差异");
+        }
+    }
+    if(git_commit_parentcount(saved)>2) {
+        Tree extra;
+        parentTree(extra,saved,2);
+        Handle<git_diff,git_diff_free> files;
+        check(git_diff_tree_to_tree(files.out(),repo,nullptr,extra,nullptr));
+        for(size_t i=0;i<git_diff_num_deltas(files);++i) {
+            auto path=git_diff_get_delta(files,i)->new_file.path;
+            unsigned status=0;
+            if(git_status_file(&status,repo,path)!=GIT_ENOTFOUND)
+                throw std::runtime_error(std::string("无法安全恢复同名文件，已保留搁置记录：")+path);
+        }
+    }
+}
 void removeEntry(git_transaction* tx,git_repository* repo,size_t pos,const std::string& expected) {
     // The reference stays locked from the ID check through application and removal.
     Reflog log;
@@ -109,6 +147,10 @@ Json consumeStash(git_repository* repo,const std::string& branch,const Json& q,b
     auto entry=selected(repo,branch,q);
     auto pos=entry.at("index").get<size_t>();
     if(restore) {
+        check(git_transaction_lock_ref(tx,"HEAD"),"无法锁定 HEAD，请稍后重试");
+        auto ref="refs/heads/"+branch;
+        check(git_transaction_lock_ref(tx,ref.c_str()),"当前分支正在被其他程序使用");
+        checkRestore(repo,entry.at("sha").get_ref<const std::string&>(),q.at("version"));
         git_stash_apply_options opts=GIT_STASH_APPLY_OPTIONS_INIT;
         opts.flags=GIT_STASH_APPLY_REINSTATE_INDEX;
         opts.checkout_options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;

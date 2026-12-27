@@ -2,6 +2,37 @@
 // with vault loading disabled and no access to the runner desktop bitmap.
 
 #include <iostream>
+#include <cstdlib>
+
+// Drive the modal production dialogs while DialogBox runs its own message loop.
+// Bound the wait even if Windows fails to focus one of the expected controls.
+struct MergeDriver {
+    int step=0;
+    bool cancel=false;
+    ULONGLONG deadline=0;
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto state=reinterpret_cast<MergeDriver*>(GetPropW(owner,L"MergeDriver"));
+        if(!state)return;
+        auto& driver=*state;
+        if(GetTickCount64()>driver.deadline)std::exit(75);
+        auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
+        if(driver.step==0 && GetDlgItem(dlg,CONFLICT_EDITOR)) {
+            std::wstring source;
+            CHARRANGE selection{};
+            send(dlg,CONFLICT_EDITOR,EM_EXGETSEL,0,(LPARAM)&selection);
+            if(!conflictText(dlg,source) || source.find(L"current")==std::wstring::npos ||
+               source.find(L"incoming")==std::wstring::npos || selection.cpMin!=selection.cpMax)std::exit(76);
+            send(dlg,CONFLICT_EDITOR,EM_SETSEL,0,-1);
+            send(dlg,CONFLICT_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)L"已合并两侧内容\r");
+            ++driver.step;
+            send(dlg,IDOK,BM_CLICK);
+        } else if(driver.step==1 && GetDlgItem(dlg,MERGE_NOTE)) {
+            ++driver.step;
+            send(dlg,driver.cancel?IDCANCEL:IDOK,BM_CLICK);
+        }
+    }
+};
 
 bool snapshot(HWND window,const wchar_t* name) {
     ShowWindow(window,SW_SHOWNOACTIVATE);
@@ -187,6 +218,24 @@ int captureWindows(bool night) {
        !text(h,LOCAL_SUMMARY).empty() || !snapshot(h,L"clean"))return 48;
     desktop.open(h,"sample-desktop");
     if(!waitForGit() || text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序" || recentPaths.size()!=2)return 49;
+    const std::string folder=night?"merge-dark":"merge-light";
+    desktop.open(h,folder);
+    if(!settle() || !rows.empty() || desktop.syncAction()!=MERGE_ORIGIN)return 77;
+    auto oldHead=desktop.version.at("head");
+    for(bool cancel:{true,false}) {
+        MergeDriver driver{0,cancel,GetTickCount64()+10000};
+        if(!SetPropW(h,L"MergeDriver",&driver) || !SetTimer(h,88,40,MergeDriver::tick))return 78;
+        send(h,RELOAD,BM_CLICK);
+        bool done=settle();
+        KillTimer(h,88);RemovePropW(h,L"MergeDriver");
+        if(!done || driver.step!=2 || !rows.empty())return 79;
+        auto actual=mygh::local(folder,{{"op","changes"}});
+        if(!actual.value("ok",false) || actual.at("version")!=desktop.version || !actual.at("rows").empty())return 80;
+        std::ifstream file(folder+"/file.txt");
+        std::string line;std::getline(file,line);
+        if(cancel && (line!="current" || desktop.version.at("head")!=oldHead))return 81;
+        if(!cancel && (line!="已合并两侧内容" || desktop.version.at("head")==oldHead || desktop.syncAction()!=GIT_PUSH))return 82;
+    }
     selectAccount(h,1);
     if(localMode || !recentPaths.empty())return 50;
     DestroyWindow(h);

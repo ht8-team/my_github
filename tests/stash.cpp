@@ -87,5 +87,26 @@ int main() {
     write("tracked.txt","keep this");
     action("checkout",{{"target","main"},{"strategy","bring"}},false);
     if(read("tracked.txt")!="keep this" || changes().at("version").at("branch")!="topic/one")return 10;
+    write("draft.txt","unsaved");
+    auto conflict=action("stash").at("stash");
+    write("tracked.txt","diverged");action("stage",{{"path","tracked.txt"}});
+    action("commit",{{"message","change same line"}});
+    auto before=changes();
+    auto stopped=action("restoreStash",{{"stash",conflict}},false);
+    if(stopped.value("error","").find("未写入")==std::string::npos || changes().at("version")!=before.at("version") ||
+       !changes().at("rows").empty() || fs::exists(folder/"draft.txt") || read("tracked.txt")!="diverged" ||
+       changes().at("stashes")!=before.at("stashes"))return 11;
+    write("tracked.txt","staged content");action("stage",{{"path","tracked.txt"}});
+    write("tracked.txt","unstaged content");write("new.txt","from stash");
+    auto compatible=action("stash").at("stash");
+    write(".gitignore","ignored.txt\nnew.txt");action("stage",{{"path",".gitignore"}});
+    action("commit",{{"message","ignore new file"}});
+    write("new.txt","ignored copy");
+    action("restoreStash",{{"stash",compatible}},false);
+    if(read("new.txt")!="ignored copy" || read("tracked.txt")!="diverged" || changes().at("stashes").size()!=2)return 12;
+    fs::remove(folder/"new.txt");
+    action("restoreStash",{{"stash",compatible}});
+    if(read("new.txt")!="from stash" || read("tracked.txt")!="unstaged content" ||
+       changes().at("staged")!=1 || changes().at("stashes").size()!=1)return 13;
     std::cout<<"Branch stash, restore, stale ID and carry passed\n";
 }

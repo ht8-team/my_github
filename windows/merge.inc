@@ -1,13 +1,14 @@
-std::wstring conflictText(HWND h) {
+bool conflictText(HWND h,std::wstring& value) {
+    if(!GetDlgItem(h,CONFLICT_EDITOR))return false;
     GETTEXTLENGTHEX len{GTL_NUMCHARS|GTL_PRECISE,1200};
     auto n=send(h,CONFLICT_EDITOR,EM_GETTEXTLENGTHEX,(WPARAM)&len);
-    if(n<0 || n>2*1024*1024)return {};
-    std::wstring value(size_t(n)+1,L'\0');
+    if(n<0 || n>2*1024*1024)return false;
+    value.resize(size_t(n)+1);
     GETTEXTEX get{DWORD(value.size()*sizeof(wchar_t)),GT_DEFAULT,1200,nullptr,nullptr};
     auto read=send(h,CONFLICT_EDITOR,EM_GETTEXTEX,(WPARAM)&get,(LPARAM)value.data());
-    if(read<0)return {};
+    if(read!=n)return false;
     value.resize(size_t(read));
-    return value;
+    return true;
 }
 void displayConflict(HWND h,const Json& file) {
     auto edit=GetDlgItem(h,CONFLICT_EDITOR);
@@ -15,10 +16,13 @@ void displayConflict(HWND h,const Json& file) {
     send(h,CONFLICT_EDITOR,EM_EXLIMITTEXT,0,1024*1024);
     send(h,CONFLICT_EDITOR,EM_SETBKGNDCOLOR,0,surface);
     send(h,CONFLICT_EDITOR,WM_SETFONT,(WPARAM)mono,TRUE);
+    auto inset=px(h,10);
+    SendMessageW(edit,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(inset,inset));
     PlainTextStream input{reinterpret_cast<const BYTE*>(content.data()),content.size()*sizeof(wchar_t)};
     EDITSTREAM stream{reinterpret_cast<DWORD_PTR>(&input),0,PlainTextStream::read};
     SendMessageW(edit,EM_STREAMIN,SF_TEXT|SF_UNICODE,(LPARAM)&stream);
-    bool writable=file.contains("content") && !stream.dwError && conflictText(h)==content;
+    std::wstring loaded;
+    bool writable=file.contains("content") && !stream.dwError && !input.remaining && conflictText(h,loaded) && loaded==content;
     CHARFORMAT2W fmt{};
     fmt.cbSize=sizeof fmt;fmt.dwMask=CFM_COLOR;fmt.crTextColor=ink;
     SendMessageW(edit,EM_SETCHARFORMAT,SCF_ALL,(LPARAM)&fmt);
@@ -31,8 +35,9 @@ void displayConflict(HWND h,const Json& file) {
             if(!markers++)first=pos;
             CHARRANGE where{LONG(pos),LONG(end)};
             SendMessageW(edit,EM_EXSETSEL,0,(LPARAM)&where);
-            fmt.dwMask=CFM_COLOR|CFM_BOLD;fmt.dwEffects=CFE_BOLD;
+            fmt.dwMask=CFM_COLOR|CFM_BOLD|CFM_BACKCOLOR;fmt.dwEffects=CFE_BOLD;
             fmt.crTextColor=line.front()==L'<'?accent:line.front()==L'>'?(dark?RGB(86,211,100):RGB(26,127,55)):muted;
+            fmt.crBackColor=line.front()==L'<'?highlight:line.front()==L'>'?(dark?RGB(20,56,39):RGB(218,251,225)):canvas;
             SendMessageW(edit,EM_SETCHARFORMAT,SCF_SELECTION,(LPARAM)&fmt);
         }
         pos=end+1;
@@ -52,8 +57,11 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,ROUTE_TITLE,wide(item->value("caption","")));
         if(!item->value("ours",false))set(h,CHOOSE_OURS,L"当前侧已删除");
         if(!item->value("theirs",false))set(h,CHOOSE_THEIRS,L"来源侧已删除");
+        // Keep the caret at the first conflict. The dialog manager would
+        // otherwise select the whole file when assigning initial focus.
+        SetFocus(GetDlgItem(h,CONFLICT_EDITOR));
         displayConflict(h,*item);
-        return TRUE;
+        return FALSE;
     }
     if(msg!=WM_COMMAND || !item)return FALSE;
     int id=LOWORD(w);
@@ -63,7 +71,10 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         EndDialog(h,IDOK);return TRUE;
     }
     if(id!=IDOK || !IsWindowEnabled(GetDlgItem(h,IDOK)))return FALSE;
-    auto value=conflictText(h);
+    std::wstring value;
+    if(!conflictText(h,value)) {
+        set(h,INFO,L"无法完整读取编辑结果，请重试或取消合并。");return TRUE;
+    }
     for(auto marker:{L"<<<<<<<",L"|||||||",L"=======",L">>>>>>>"}) {
         auto pos=value.starts_with(marker)?0:value.find(std::wstring(L"\r")+marker);
         if(pos==std::wstring::npos)continue;

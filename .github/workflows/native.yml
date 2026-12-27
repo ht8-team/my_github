@@ -145,8 +145,30 @@ jobs:
             echo 'void testPinnedOrder();' > tests/workspace.cpp
           )
           git clone --local sample-desktop clean-desktop
-          build/Release/windows_reader_tests.exe --light
-          build/Release/windows_reader_tests.exe --dark
+          for theme in light dark; do
+            (
+              git init -b main "merge-$theme"
+              cd "merge-$theme"
+              git remote add origin https://github.com/octo-lab/desktop.git
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              echo base > file.txt
+              git add file.txt
+              git commit -m base
+              git switch -c incoming
+              echo incoming > file.txt
+              git commit -am incoming
+              git update-ref refs/remotes/origin/main HEAD
+              git switch main
+              echo current > file.txt
+              git commit -am current
+            )
+            build/Release/windows_reader_tests.exe "--$theme"
+            test "$(git -C "merge-$theme" rev-list --parents -1 HEAD | wc -w)" -eq 3
+            test "$(git -C "merge-$theme" rev-parse HEAD^2)" = "$(git -C "merge-$theme" rev-parse incoming)"
+            test -z "$(git -C "merge-$theme" status --porcelain)"
+          done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: runner.os == 'Windows'
         with:

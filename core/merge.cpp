@@ -57,8 +57,9 @@ struct Conflict {
                     throw std::runtime_error("合并结果仍包含冲突标记，请处理后再试");
             check(git_blob_create_from_buffer(&entry.id,repo,text.data(),text.size()),"无法保存合并后的文本");
         }
+        bool keep=source!=nullptr;
         check(git_index_conflict_remove(index,path.c_str()));
-        if(source)check(git_index_add(index,&entry),"无法更新临时合并索引");
+        if(keep)check(git_index_add(index,&entry),"无法更新临时合并索引");
     }
 };
 Json handleConflicts(git_repository* repo,git_index* index,const Json& q,bool apply) {
@@ -119,6 +120,7 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
     if(!src)throw std::runtime_error("无法读取合并来源");
     auto dst=git_commit_id(tip);
     if(apply && q.value("targetHead","")!=oid(src))throw std::runtime_error("来源分支已更新，请重新预览");
+    if(apply && !q.value("confirmed",false))throw std::runtime_error("请确认合并目标");
     size_t ahead=0,behind=0;
     check(git_graph_ahead_behind(&ahead,&behind,repo,dst,src));
     if(!behind)return {{"mode","current"}};
@@ -136,7 +138,6 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
         result["conflicts"]=handleConflicts(repo,combined,q,apply);
     }
     if(!apply)return result;
-    if(!q.value("confirmed",false))throw std::runtime_error("请确认合并目标");
     git_oid id=*src;
     if(!ff) {
         Handle<git_config,git_config_free> config;

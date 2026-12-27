@@ -1,4 +1,7 @@
 #include "github.hpp"
+#include <curl/curl.h>
+#include <thread>
+#include <chrono>
 #include <cstdlib>
 #include <future>
 #include <iostream>
@@ -6,6 +9,62 @@
 using namespace mygh;
 void require(bool ok, const char* msg) {
     if (!ok) { std::cerr << msg << '\n'; std::exit(1); }
+}
+void browserTest(int port,const char* ca) {
+    Json p={{"mode","http"},{"host","127.0.0.1"},{"port",port},{"token","never-forward"}};
+    auto begin=[&] {
+        auto start=execute(p,{{"op","browserStart"}});
+        require(start.value("ok",false),"browser start");
+        return start;
+    };
+    auto flow=begin();
+    auto callback=[&](std::string suffix,long status) {
+        std::string url=flow.at("url");
+        require(url.starts_with("https://github.com/login/oauth/authorize?client_id=localfixture&"),"GitHub only");
+        require(url.find("code_challenge_method=S256")!=std::string::npos,"PKCE required");
+        auto query=[&](std::string key) {
+            auto pos=url.find("&"+key+"=");
+            require(pos!=std::string::npos,"query parameter");
+            pos+=key.size()+2;
+            return url.substr(pos,url.find('&',pos)-pos);
+        };
+        auto redirect=query("redirect_uri");
+        char* decoded=curl_easy_unescape(nullptr,redirect.c_str(),0,nullptr);
+        std::string local(decoded);curl_free(decoded);
+        require(local.starts_with("http://127.0.0.1:") && local.ends_with("/callback"),"loopback only");
+        auto path=local+"?state="+query("state")+suffix;
+        auto client=std::async(std::launch::async,[path] {
+            auto c=curl_easy_init();
+            curl_easy_setopt(c,CURLOPT_URL,path.c_str());
+            curl_easy_setopt(c,CURLOPT_PROXY,"");
+            curl_easy_setopt(c,CURLOPT_TIMEOUT,5L);
+            curl_easy_setopt(c,CURLOPT_WRITEFUNCTION,+[](char*,size_t a,size_t b,void*)->size_t{return a*b;});
+            auto rc=curl_easy_perform(c);
+            long http=0;
+            curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&http);
+            curl_easy_cleanup(c);
+            return rc==CURLE_OK?http:0L;
+        });
+        Json result;
+        for(int i=0;i<200;i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            result=execute(p,{{"op","browserPoll"},{"session",flow.at("session")}},ca);
+            if(!result.value("pending",false) || client.wait_for(std::chrono::milliseconds(0))==std::future_status::ready)break;
+        }
+        require(client.get()==status,"loopback status");
+        return result;
+    };
+    require(callback("wrong&code=fake",400).value("pending",false),"ignore wrong state");
+    require(callback("&code=fake&code=fake",400).value("pending",false),"reject duplicate");
+    auto granted=callback("&code=fake",200);
+    require(granted.value("token","")=="mock-browser","exchange");
+    auto poll=[&]{return execute(p,{{"op","browserPoll"},{"session",flow["session"]}},ca);};
+    require(!poll().value("ok",true),"single use");
+    flow=begin();
+    require(!callback("&error=access_denied",200).value("ok",true),"denied");
+    flow=begin();
+    execute(p,{{"op","browserCancel"},{"session",flow["session"]}});
+    require(!poll().value("ok",true),"cancelled");
 }
 int main(int argc, char** argv) {
     if (argc == 2 && std::string(argv[1]) == "--readme") {
@@ -38,6 +97,7 @@ int main(int argc, char** argv) {
         auto a = std::async(std::launch::async, probe, 1);
         probe(2);
         a.get();
+        if(!execute(Json::object(),{{"op","loginConfig"}}).value("origin","").empty())browserTest(std::stoi(argv[1]),argv[3]);
         return 0;
     }
     const auto url = authorizationUrl("https://github.com/login/oauth/authorize?client_id=exampleABC&state=a%2Bb&login=old&prompt=none", "alice");

@@ -1,5 +1,6 @@
 #include "github.hpp"
 #include "ssh.hpp"
+#include "login.hpp"
 #include <curl/curl.h>
 #include <git2.h>
 #include <chrono>
@@ -57,7 +58,7 @@ void proxy(CURL* c, const Json& p) {
 }
 
 struct Response { Json data; long ms; };
-Response fetch(const Json& p, const std::string& path, const std::string& caFile, const std::string& post, bool oauth=false) {
+Response fetch(const Json& p, const std::string& path, const std::string& caFile, const std::string& post, bool oauth=false,bool exchange=false) {
     init();
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> easy(curl_easy_init(), curl_easy_cleanup);
     CURL* c = easy.get();
@@ -67,7 +68,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
         token.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos))
         throw std::runtime_error("请输入有效的 GitHub 访问令牌");
     std::string body;
-    const std::string url = (oauth ? "https://github.com" : "https://api.github.com") + path;
+    const std::string url = (exchange ? exchangeOrigin() : oauth ? "https://github.com" : "https://api.github.com") + path;
     option(c, CURLOPT_URL, url.c_str());
     option(c, CURLOPT_FOLLOWLOCATION, 0L);
     option(c, CURLOPT_NETRC, static_cast<long>(CURL_NETRC_IGNORED));
@@ -86,7 +87,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
         curl_slist_append(nullptr, auth.c_str()), curl_slist_free_all);
     if (!headers) throw std::bad_alloc();
     if (!post.empty()) {
-        if (!curl_slist_append(headers.get(), oauth ? "Content-Type: application/x-www-form-urlencoded" : "Content-Type: application/json")) throw std::bad_alloc();
+        if (!curl_slist_append(headers.get(), oauth && !exchange ? "Content-Type: application/x-www-form-urlencoded" : "Content-Type: application/json")) throw std::bad_alloc();
         option(c, CURLOPT_POSTFIELDS, post.c_str());
     }
     option(c, CURLOPT_HTTPHEADER, headers.get());
@@ -129,6 +130,23 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             if (op!="check" && op!="repos") throw std::runtime_error("此操作需要使用 GitHub 账号或 Token 登录");
             init();
             return sshBranches(p);
+        }
+        if(op=="loginConfig")return {{"ok",true},{"client",defaultClient()},{"origin",exchangeOrigin()}};
+        if(op=="browserStart") {
+            init();
+            return beginBrowserLogin(q.value("privateRepos",false));
+        }
+        if(op=="browserCancel") {
+            cancelBrowserLogin(q.value("session",""));
+            return {{"ok",true}};
+        }
+        if(op=="browserPoll") {
+            auto form=readCallback(q.value("session",""));
+            if(form.value("pending",false))return form;
+            const auto result=fetch(p,"/exchange",caFile,form.dump(),true,true);
+            auto token=result.data.value("access_token","");
+            if(token.empty())throw std::runtime_error("未能完成网页登录，请重试");
+            return {{"ok",true},{"token",token}};
         }
         if (op == "authorize") {
             return {{"ok",true},{"url",authorizationUrl(q.value("link",""),p.value("login",""))}};

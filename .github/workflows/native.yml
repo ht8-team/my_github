@@ -21,6 +21,8 @@ jobs:
     env:
       ABI: ${{ matrix.abi }}
       TRIPLET: ${{ matrix.triplet }}
+      MYGH_CLIENT_ID: ${{ vars.MYGH_CLIENT_ID }}
+      MYGH_EXCHANGE_ORIGIN: ${{ vars.MYGH_EXCHANGE_ORIGIN }}
       VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/vendor/cache,readwrite"
       ANDROID_NDK_VERSION: 28.2.13676358
     defaults:
@@ -159,10 +161,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Test the stateless OAuth exchange with a mock provider
+        run: node --test tests/exchange.test.mjs
       - name: Test Git objects and concurrent authenticated HTTPS over two proxy protocols
+        env:
+          MYGH_CLIENT_ID: localfixture
+          MYGH_EXCHANGE_ORIGIN: https://login.example.test
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libgit2-dev libzip-dev libssh-dev python3-asyncssh libcurl4-openssl-dev nlohmann-json3-dev
+          sudo apt-get install -y libssl-dev libgit2-dev libzip-dev libssh-dev python3-asyncssh libcurl4-openssl-dev nlohmann-json3-dev
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 3
           ctest --test-dir build --output-on-failure

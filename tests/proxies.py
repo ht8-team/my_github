@@ -45,8 +45,18 @@ class Proxy(socketserver.BaseRequestHandler):
             s.sendall(b"\x05\x00\x00\x01\x7f\x00\x00\x01\x01\xbb")
         with context.wrap_socket(s, server_side=True) as tls:
             request = headers(tls)
-            assert target in (b"github.com", b"api.github.com")
-            if target == b"github.com":
+            assert target in (b"github.com", b"api.github.com", b"login.example.test")
+            if target == b"login.example.test":
+                assert request[0].startswith(b"POST /exchange ")
+                assert not any(x.lower().startswith(b"authorization:") for x in request)
+                length = next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
+                payload=json.loads(exact(tls,length))
+                assert set(payload)=={"code","code_verifier","redirect_uri"}
+                assert len(payload["code_verifier"])==43 and payload["code"]=="fake"
+                assert payload["redirect_uri"].startswith("http://127.0.0.1:")
+                self.server.exchanges += 1
+                body=b'{"access_token":"mock-browser"}'
+            elif target == b"github.com":
                 assert not any(line.lower().startswith(b"authorization:") for line in request)
                 length = next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
                 form = parse_qs(exact(tls, length).decode())
@@ -75,16 +85,17 @@ class Proxy(socketserver.BaseRequestHandler):
 with tempfile.TemporaryDirectory() as tmp:
     crt, key = tmp+"/test.crt", tmp+"/test.key"
     subprocess.run(["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1",
-                    "-subj", "/CN=api.github.com", "-addext", "subjectAltName=DNS:api.github.com,DNS:github.com",
+                    "-subj", "/CN=api.github.com", "-addext", "subjectAltName=DNS:api.github.com,DNS:github.com,DNS:login.example.test",
                     "-keyout", key, "-out", crt], check=True, stderr=subprocess.DEVNULL)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(crt, key)
     servers = [socketserver.TCPServer(("127.0.0.1", 0), Proxy) for _ in range(2)]
     for i, server in enumerate(servers, 1):
-        server.account, server.count = i, 0
+        server.account, server.count, server.exchanges = i, 0, 0
         threading.Thread(target=server.serve_forever, daemon=True).start()
     subprocess.run([sys.argv[1], *(str(s.server_address[1]) for s in servers), crt],
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.shutdown()
-        assert server.count == 5
+        assert server.count == 5 + server.exchanges
+        if os.environ.get("MYGH_EXCHANGE_ORIGIN"): assert server.exchanges == (1 if server.account==1 else 0)

@@ -1,6 +1,7 @@
 #include "vault.hpp"
 #include "ui.h"
 #include "backup.hpp"
+#include "login.hpp"
 #include <commdlg.h>
 #include <commctrl.h>
 #include <shellapi.h>
@@ -115,7 +116,7 @@ void updateMode(HWND h,const Json& p) {
     bool ssh=IsDlgButtonChecked(h,SSH_MODE)==BST_CHECKED;
     for(int id:{SSH_HINT,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE})
         ShowWindow(GetDlgItem(h,id),ssh?SW_SHOW:SW_HIDE);
-    for(int id:{WEB_HINT,OAUTH_LOGIN,TOKEN_INPUT})ShowWindow(GetDlgItem(h,id),ssh?SW_HIDE:SW_SHOW);
+    for(int id:{WEB_HINT,OAUTH_LOGIN,TOKEN_INPUT,DEVICE_LOGIN,WEB_SCOPE})ShowWindow(GetDlgItem(h,id),ssh?SW_HIDE:SW_SHOW);
     set(h,SSH_KEY,p.value("sshKey","").empty()?L"选择私钥":L"更换私钥");
     set(h,SSH_CERT,p.value("sshCert","").empty()?L"选择证书（可选）":L"更换证书");
     set(h,INFO,ssh?L"保存前会连接 GitHub 读取分支。更换仓库或密钥请新建档案。":L"保存前会验证账号身份。凭据由 Windows DPAPI 保护。");
@@ -167,7 +168,9 @@ INT_PTR CALLBACK authorizeProc(HWND h,UINT msg,WPARAM w,LPARAM) {
 }
 struct DeviceFlow {
     Json route;
-    std::string client, device, token;
+    std::string client, device, token, session, url;
+    bool web=false,full=false,automatic=false;
+    ~DeviceFlow() { if(!session.empty())mygh::cancelBrowserLogin(session); }
     std::future<Json> task;
     ULONGLONG end=0,next=0;
     int delay=5;
@@ -176,13 +179,51 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto state=reinterpret_cast<DeviceFlow*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG){
         SetWindowLongPtrW(h,DWLP_USER,l);
+        auto& flow=*reinterpret_cast<DeviceFlow*>(l);
+        if(flow.web) {
+            auto start=mygh::execute(flow.route,{{"op","browserStart"},{"privateRepos",flow.full}});
+            if(!start.value("ok",false)) {
+                set(h,INFO,wide(start.value("error","")));enabled(h,IDOK,false);return TRUE;
+            }
+            flow.session=start.at("session").get<std::string>();
+            flow.url=start.at("url").get<std::string>();
+            set(h,INFO,wide("授权服务  "+mygh::exchangeOrigin()));
+            browser(h,flow.url);
+            SetTimer(h,5,450,nullptr);return TRUE;
+        }
+        CheckDlgButton(h,FULL_SCOPE,flow.full?BST_CHECKED:BST_UNCHECKED);
         send(h,VERIFY_CODE,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,OAUTH_FIELD,EM_SETCUEBANNER,TRUE,(LPARAM)L"OAuth Client ID");
-        set(h,OAUTH_FIELD,wide(reinterpret_cast<DeviceFlow*>(l)->route.value("client","")));
+        set(h,OAUTH_FIELD,wide(flow.client));
+        if(flow.automatic && !flow.client.empty())PostMessageW(h,WM_COMMAND,IDOK,0);
+        if(flow.client.empty())set(h,INFO,L"此版本尚未绑定 OAuth App。可先注册应用，或返回使用个人访问令牌。");
         return TRUE;
     }
     if(!state)return FALSE;
     auto& f=*state;
+    if(msg==WM_COMMAND && LOWORD(w)==REGISTER_APP) {
+        browser(h,"https://github.com/settings/applications/new");return TRUE;
+    }
+    if(f.web && msg==WM_COMMAND && LOWORD(w)==IDOK) {
+        browser(h,f.url);return TRUE;
+    }
+    if(f.web && msg==WM_TIMER) {
+        if(!f.task.valid()) {
+            f.task=request(f.route,{{"op","browserPoll"},{"session",f.session}});
+        } else if(f.task.wait_for(0s)==std::future_status::ready) {
+            auto reply=f.task.get();
+            if(reply.value("pending",false))return TRUE;
+            KillTimer(h,5);
+            SetForegroundWindow(h);
+            if(reply.value("ok",false)) {
+                f.token=reply.at("token").get<std::string>();EndDialog(h,IDOK);
+            } else {
+                set(h,INFO,wide(reply.value("error","")+"。请重试或使用设备码登录。"));
+                enabled(h,IDOK,false);
+            }
+        }
+        return TRUE;
+    }
     auto fail=[&](const std::wstring& message) {
         KillTimer(h,5);f.device.clear();set(h,VERIFY_CODE,L"");set(h,INFO,message);
         set(h,IDOK,L"重新获取");enabled(h,IDOK,true);enabled(h,OAUTH_FIELD,true);enabled(h,FULL_SCOPE,true);
@@ -226,13 +267,13 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
 struct Editor {
     Json data;
     std::future<Json> task;
-    bool save=false;
+    bool save=false,quick=false;
     int index=-1;
 };
 void enableFields(HWND h, bool ready) {
     bool proxy = send(h,PROXY_MODE,CB_GETCURSEL)>0;
     for (int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT}) enabled(h,id,ready&&proxy);
-    for (int id:{IDOK,TEST_BUTTON,OAUTH_LOGIN,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_MODE,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE}) enabled(h,id,ready);
+    for (int id:{IDOK,TEST_BUTTON,OAUTH_LOGIN,DEVICE_LOGIN,WEB_SCOPE,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_MODE,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE}) enabled(h,id,ready);
 }
 INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
@@ -257,6 +298,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,PROXY_MODE,CB_SETCURSEL,mode=="http"?1:mode=="socks5"?2:0);
         ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->index<0?SW_HIDE:SW_SHOW);
         enableFields(h,true);
+        if(e->quick) PostMessageW(h,WM_COMMAND,OAUTH_LOGIN,0);
         if(e->index>=0) SetWindowTextW(h,(L"账号设置  ·  "+wide(display(p))).c_str());
         return TRUE;
     }
@@ -278,13 +320,13 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 } catch (...) {set(h,INFO,L"无法删除本机凭据");}
             }
             return TRUE;
-        case IDOK: case TEST_BUTTON: case OAUTH_LOGIN: {
+        case IDOK: case TEST_BUTTON: case DEVICE_LOGIN: case OAUTH_LOGIN: {
             if(e->task.valid()) return TRUE;
             int m=static_cast<int>(send(h,PROXY_MODE,CB_GETCURSEL));
             e->save=LOWORD(w)==IDOK;
             auto& p=e->data;
             if(IsDlgButtonChecked(h,SSH_MODE)==BST_CHECKED){
-                if(LOWORD(w)==OAUTH_LOGIN)return TRUE;
+                if(LOWORD(w)==OAUTH_LOGIN || LOWORD(w)==DEVICE_LOGIN)return TRUE;
                 p.erase("token");p.erase("client");
                 p["sshRepo"]=readField(h,SSH_REPO);p["sshPass"]=readField(h,SSH_PHRASE);
             } else {
@@ -296,10 +338,19 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             p["user"]=m?readField(h,USER_INPUT):"";
             p["password"]=m?readField(h,PASS_INPUT):"";
             p["port"]=m?GetDlgItemInt(h,PORT_INPUT,nullptr,FALSE):0;
-            if(LOWORD(w)==OAUTH_LOGIN) {
+            if(LOWORD(w)==OAUTH_LOGIN || LOWORD(w)==DEVICE_LOGIN) {
                 DeviceFlow flow;
+                flow.automatic=LOWORD(w)==OAUTH_LOGIN;
+                flow.full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
+                flow.web=flow.automatic && !mygh::exchangeOrigin().empty();
+                flow.client=mygh::defaultClient();
+                if(flow.client.empty())flow.client=p.value("client","");
+                if(flow.client.empty())for(const auto& account:accounts) {
+                    flow.client=account.value("client","");
+                    if(!flow.client.empty())break;
+                }
                 flow.route=p;flow.route.erase("token");
-                if(DialogBoxParamW(app,MAKEINTRESOURCEW(DEVICE_DIALOG),h,deviceProc,(LPARAM)&flow)!=IDOK)return TRUE;
+                if(DialogBoxParamW(app,MAKEINTRESOURCEW(flow.web?WEB_DIALOG:DEVICE_DIALOG),h,deviceProc,(LPARAM)&flow)!=IDOK)return TRUE;
                 p["token"]=flow.token;p["client"]=flow.client;
                 set(h,TOKEN_INPUT,wide(flow.token));e->save=true;
             }
@@ -516,9 +567,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(id==AUTHORIZE && selected>=0){DialogBoxW(app,MAKEINTRESOURCEW(AUTHORIZE_DIALOG),h,authorizeProc);return TRUE;}
-        if(id==NEW_ACCOUNT || id==EDIT_ACCOUNT){
+        if(id==NEW_ACCOUNT || id==EDIT_ACCOUNT || id==QUICK_LOGIN){
             Editor e;
-            e.index=id==NEW_ACCOUNT?-1:selected;
+            e.quick=id==QUICK_LOGIN;
+            e.index=id==EDIT_ACCOUNT?selected:-1;
             e.data=e.index<0?Json::object():accounts.at(e.index);
             auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&e);
             if(result==IDOK){

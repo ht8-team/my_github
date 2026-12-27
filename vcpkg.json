@@ -5,6 +5,8 @@
   "dependencies": [
     "curl",
     "libgit2",
+    { "name": "libzip", "default-features": false, "features": ["default-aes"] },
+    { "name": "libssh", "default-features": false },
     "nlohmann-json"
   ]
 }

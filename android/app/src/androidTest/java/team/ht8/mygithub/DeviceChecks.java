@@ -32,16 +32,23 @@ public final class DeviceChecks extends Instrumentation {
     // windows, independent of IME focus and accessibility service timing.
     private void control(String label,boolean click) {
         waitForIdleSync();
+        boolean[] passed={false};
         runOnMainSync(()->{
             for(View window:WindowInspector.getGlobalWindowViews()) {
                 View view=find(window,label);
                 if(view==null || !view.isShown()) continue;
-                check(view.isEnabled() && view.isClickable(),"disabled: "+label);
-                if(click) check(view.performClick(),"cannot click: "+label);
+                if(!view.isEnabled() || !view.isClickable()) return;
+                if(click) {
+                    if(!(view instanceof CheckBox))return;
+                    CheckBox mode=(CheckBox)view;
+                    boolean before=mode.isChecked();
+                    mode.performClick();
+                    passed[0]=mode.isChecked()!=before;
+                } else passed[0]=true;
                 return;
             }
-            throw new AssertionError("Missing dialog control: "+label);
         });
+        check(passed[0],"Missing or inactive dialog control: "+label);
     }
     @Override public void onStart() {
         Bundle output=new Bundle();

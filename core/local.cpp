@@ -3,6 +3,7 @@
 #include "local.hpp"
 #include "stash.hpp"
 #include "merge.hpp"
+#include "history.hpp"
 #include <git2.h>
 #include <memory>
 #include <map>
@@ -216,7 +217,8 @@ Json run(const std::string& folder,const Json& q) {
         result["text"]=patch(repo,base,index,q,result);
         return result;
     }
-    bool write=op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
+    bool write=op=="undo" || op=="replayPreview" || op=="replay" ||
+        op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
     if(write) {
@@ -224,6 +226,7 @@ Json run(const std::string& folder,const Json& q) {
         if(detached || git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
             throw std::runtime_error("分离头、冲突或未完成的 Git 操作期间仅支持查看");
     }
+    if(op=="undo")return undoCommit(repo,tip,index,version,q);
     if(op=="applyHunk") {
         Json meta=Json::object();
         patch(repo,base,index,q,meta);
@@ -318,17 +321,23 @@ Json run(const std::string& folder,const Json& q) {
                 check(git_commit_lookup(commit.out(),repo,&id));
                 auto summary=git_commit_summary(commit);
                 rows.push_back({{"title",summary?summary:""},{"detail",std::string(git_commit_author(commit)->name)+"   ·   "+oid(&id).substr(0,8)},
-                    {"sha",oid(&id)},{"author",git_commit_author(commit)->name},
+                    {"sha",oid(&id)},{"author",git_commit_author(commit)->name},{"parents",git_commit_parentcount(commit)},
                     {"time",git_commit_time(commit)},{"next",nullptr}});
             }
         }
-        return {{"version",version},{"rows",rows},{"ahead",ahead},{"behind",behind},{"origin",originState(repo,branch,sha)}};
+        return {{"version",version},{"rows",rows},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
+            {"origin",originState(repo,branch,sha)}};
     }
     git_status_options opts=GIT_STATUS_OPTIONS_INIT;
     opts.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED|GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
     Handle<git_status_list,git_status_list_free> list;
     check(git_status_list_new(list.out(),repo,&opts));
     auto count=git_status_list_entrycount(list);
+    if(op=="replayPreview" || op=="replay") {
+        if(unborn || (count && (q.value("action","")!="pick" || q.value("switch",true))))
+            throw std::runtime_error("请先完成首次提交，并在切换或还原前提交或搁置当前更改");
+        return replayCommit(repo,tip,version,q);
+    }
     if(op=="mergePreview" || op=="merge") {
         if(count || unborn)throw std::runtime_error("请先完成首次提交，并提交或搁置本地更改后再合并");
         return branchMerge(repo,tip,version,q);
@@ -365,6 +374,8 @@ Json run(const std::string& folder,const Json& q) {
             }
         } else {
             check(git_branch_lookup(target.out(),repo,name.c_str(),GIT_BRANCH_LOCAL),"本地分支不存在");
+            if(q.contains("expectedTip") && q.at("expectedTip")!=oid(git_reference_target(target)))
+                throw std::runtime_error("目标分支已更新，请刷新后再试");
             check(git_commit_lookup(dest.out(),repo,git_reference_target(target)));
             if(git_branch_is_checked_out(target)!=0)throw std::runtime_error("该分支已在工作区打开");
         }
@@ -456,6 +467,7 @@ Json run(const std::string& folder,const Json& q) {
     }
     Handle<git_signature,git_signature_free> signature;
     Json result={{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
+    result["undo"]=undoCandidate(repo,tip,index);
     result["stashes"]=branchStashes(repo,branch);
     result["branchTips"]=std::move(tips);
     result["defaultBranch"]=defaultBranch(repo);

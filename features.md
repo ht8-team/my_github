@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### Windows 提交历史操作 · in progress
+
+- core/history.cpp 保护已打标签和能从远程跟踪引用到达的提交，撤销时保留工作区及已有暂存版本。core/merge.cpp 通过内存索引预览拣选与还原，复用三方冲突处理。tests/history.cpp 使用临时仓库检查身份、目标分支、首次提交和部分暂存。接下来接入原生历史菜单与撤销栏。
+
 ### v0.9 Windows 分支管理 · implemented
 
 - core/local.cpp、windows/desktop.inc 和 picker.inc 增加当前分支重命名、已合并分支删除和实时名称检查。使用 libgit2 保留提交和索引，删除前核对分支提交、可达性、搁置和工作区占用。只操作本地分支。Windows Actions 验证重命名后的草稿、远程引用与提交关系。
@@ -95,6 +99,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 对照 GitHub Desktop 的历史菜单和撤销行为，增加撤销、拣选及还原提交核心和回归。
 
 - 2026-12-28 完成分支管理回归，合并来源选择器增加后台提交数、冲突提示和过期结果过滤。快进确认使用独立的精简窗口。
 

@@ -1,0 +1,132 @@
+#include "local.hpp"
+#include "git_handles.hpp"
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+using namespace mygh;
+using namespace mygh::gitdetail;
+namespace fs=std::filesystem;
+int main() {
+    auto folder=fs::temp_directory_path()/("mygh-history-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(folder);
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup(){std::error_code ec;fs::remove_all(path,ec);}
+    } cleanup{folder};
+    auto call=[&](Json q,bool ok=true) {
+        auto result=local(folder.string(),q);
+        if(result.value("ok",false)!=ok) {
+            std::cerr<<q.dump()<<" returned "<<result.dump()<<std::endl;
+            throw std::runtime_error("unexpected history result");
+        }
+        return result;
+    };
+    auto status=[&]{return call({{"op","changes"}});};
+    auto action=[&](const char* op,Json q) {
+        q["op"]=op;q["version"]=status().at("version");return call(q);
+    };
+    call({{"op","init"}});
+    Handle<git_repository,git_repository_free> repo;
+    check(git_repository_open(repo.out(),folder.string().c_str()));
+    Handle<git_config,git_config_free> config;
+    check(git_repository_config(config.out(),repo));
+    check(git_config_set_bool(config,"commit.gpgsign",0));
+    auto write=[&](const char* name,const char* value){std::ofstream(folder/name)<<value<<"\n";};
+    auto read=[&]{std::string line;std::ifstream in(folder/"file.txt");std::getline(in,line);return line;};
+    auto commit=[&](const char* data) {
+        write("file.txt",data);action("stage",{{"path","file.txt"}});
+        auto result=action("commit",{{"message",std::string(data)+"\n\n详细说明"},{"author","Original Author"},{"email","source@example.invalid"}});
+        return result.at("commit").get<std::string>();
+    };
+    auto undo=[&] {
+        auto state=status();
+        return Json{{"op","undo"},{"version",state.at("version")},{"sha",state.at("version").at("head")},{"confirmed",true}};
+    };
+    auto getId=[](const std::string& sha){git_oid id{};check(git_oid_fromstr(&id,sha.c_str()));return id;};
+    auto first=commit("root");
+    auto request=undo();request["confirmed"]=false;call(request,false);
+    auto undone=call(undo());
+    if(read()!="root" || status().at("version").at("head")!="" || status().at("staged")!=0 ||
+       status().at("rows").size()!=1 || undone.at("body")!="详细说明" || !status().at("undo").is_null())return 1;
+    git_oid saved{};
+    check(git_reference_name_to_id(&saved,repo,"ORIG_HEAD"));
+    if(oid(&saved)!=first)return 2;
+    auto base=commit("base");
+    action("createBranch",{{"target","source"}});
+    auto feature=commit("topic");
+    auto id=getId(feature);
+    {
+        Commit target;
+        check(git_commit_lookup(target.out(),repo,&id));
+        git_oid tag{};
+        check(git_tag_create(&tag,repo,"reviewed",reinterpret_cast<git_object*>(target.ptr),git_commit_author(target),"marked",0));
+        if(!status().at("undo").is_null())return 3;
+        call(undo(),false);
+        check(git_tag_delete(repo,"reviewed"));
+    }
+    {
+        Ref remote;
+        check(git_reference_create(remote.out(),repo,"refs/remotes/origin/source",&id,0,nullptr));
+        if(!status().at("undo").is_null())return 4;
+        call(undo(),false);
+        check(git_reference_delete(remote));
+    }
+    if(status().at("undo").at("sha")!=feature)return 5;
+    auto stale=undo();
+    write("file.txt","index-only");action("stage",{{"path","file.txt"}});
+    write("file.txt","working");call(stale,false);
+    auto priorIndex=status().at("version").at("index");
+    auto result=call(undo());
+    if(!result.value("keptIndex",false) || priorIndex!=status().at("version").at("index") ||
+       read()!="working" || status().at("version").at("head")!=base || status().at("rows").size()!=2)return 6;
+    feature=commit("topic");
+    auto replay=[&](bool pick,const std::string& sha,const std::string& target) {
+        auto s=status();
+        return Json{{"op","replayPreview"},{"action",pick?"pick":"revert"},{"version",s.at("version")},{"sha",sha},
+            {"target",target},{"targetHead",s.at("branchTips").at(target)},{"author","New Committer"},{"email","dest@example.invalid"}};
+    };
+    auto apply=[&](Json q,const Json& plan) {
+        q["op"]="replay";q["confirmed"]=true;q["message"]=plan.at("message");return q;
+    };
+    auto pick=replay(true,feature,"main");
+    auto plan=call(pick);
+    if(plan.at("originalAuthor")!="Original Author" || !plan.at("conflicts").empty() || status().at("version").at("branch")!="source")return 7;
+    auto submit=apply(pick,plan);
+    auto bad=submit;bad["confirmed"]=false;call(bad,false);
+    bad=submit;bad["targetHead"]=feature;call(bad,false);
+    write("extra.txt","local");call(submit,false);fs::remove(folder/"extra.txt");
+    auto picked=call(submit).at("commit").get<std::string>();
+    if(read()!="topic" || status().at("version").at("branch")!="main" ||
+       status().at("branchTips").at("source")!=feature || !status().at("rows").empty())return 8;
+    {
+        Commit actual;
+        auto commitId=getId(picked);
+        check(git_commit_lookup(actual.out(),repo,&commitId));
+        if(std::string(git_commit_author(actual)->name)!="Original Author" ||
+           std::string(git_commit_committer(actual)->name)!="New Committer" ||
+           oid(git_commit_parent_id(actual,0))!=base || std::string(git_commit_body(actual))!="详细说明")return 9;
+    }
+    auto revert=replay(false,picked,"main");
+    auto reversed=call(apply(revert,call(revert)));
+    if(read()!="base" || status().at("version").at("head")!=reversed.at("commit") || !status().at("rows").empty())return 10;
+    call(replay(false,picked,"main"),false);
+    auto later=commit("later");
+    auto conflict=replay(false,picked,"main");
+    auto conflictPlan=call(conflict);
+    if(conflictPlan.at("conflicts").size()!=1 || read()!="later")return 11;
+    auto resolution=apply(conflict,conflictPlan);
+    call(resolution,false);
+    resolution["answers"]["file.txt"]={{"choice","edit"},{"content","combined\n"}};
+    call(resolution);
+    if(read()!="combined")return 12;
+    auto cross=replay(true,later,"source");cross["switch"]=false;
+    write("extra.txt","keep");
+    auto selected=apply(cross,call(cross));
+    selected["answers"]["file.txt"]={{"choice","theirs"}};
+    call(selected);
+    if(status().at("version").at("branch")!="main" || read()!="combined" ||
+       !fs::exists(folder/"extra.txt") || status().at("branchTips").at("source")==feature)return 13;
+    std::cout<<"Undo, protected refs, draft restoration, cherry-pick and revert passed\n";
+}

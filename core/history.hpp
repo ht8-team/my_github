@@ -1,0 +1,9 @@
+#pragma once
+#include "github.hpp"
+#include <git2.h>
+
+namespace mygh::gitdetail {
+Json undoCandidate(git_repository* repo,git_commit* tip,git_index* index);
+Json undoCommit(git_repository* repo,git_commit* tip,git_index* index,const Json& version,const Json& request);
+Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const Json& request);
+}

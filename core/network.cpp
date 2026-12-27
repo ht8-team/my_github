@@ -191,6 +191,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
 }
 } // namespace
 
+void initializeNetwork() { init(); }
 void configureProxy(CURL* handle,const Json& p) { proxy(handle,p); }
 
 std::string blobId(const std::string& data) {

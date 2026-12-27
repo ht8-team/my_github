@@ -1,3 +1,5 @@
+#include "git_handles.hpp"
+#include "git_http.hpp"
 #include "local.hpp"
 #include <git2.h>
 #include <memory>
@@ -10,24 +12,7 @@ struct Git {
     Git(){if(git_libgit2_init()<0)throw std::runtime_error("Git 初始化失败");}
     ~Git(){git_libgit2_shutdown();}
 };
-void check(int rc,const char* reason="读取本地仓库失败") {
-    if(rc<0)throw std::runtime_error(reason);
-}
-template<class T,auto Release> struct Handle {
-    T* ptr=nullptr;
-    Handle()=default;
-    Handle(const Handle&)=delete;
-    ~Handle(){if(ptr)Release(ptr);}
-    T** out(){return &ptr;}
-    operator T*() const{return ptr;}
-};
-using Commit=Handle<git_commit,git_commit_free>;
-using Tree=Handle<git_tree,git_tree_free>;
-using Ref=Handle<git_reference,git_reference_free>;
-std::string oid(const git_oid* id) {
-    char value[GIT_OID_HEXSZ+1]{};
-    return git_oid_tostr(value,sizeof value,id);
-}
+using namespace gitdetail;
 struct Patch {
     std::string text;
     static int append(const git_diff_delta*,const git_diff_hunk*,const git_diff_line* line,void* data) {
@@ -327,6 +312,7 @@ Json run(const std::string& folder,const Json& q) {
     }
     Handle<git_signature,git_signature_free> signature;
     Json result={{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
+    result["origin"]=originState(repo,branch,sha);
     if(git_signature_default(signature.out(),repo)==0) {
         result["author"]=signature.ptr->name;
         result["email"]=signature.ptr->email;

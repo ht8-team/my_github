@@ -1,0 +1,70 @@
+#include "remote.hpp"
+#include "local.hpp"
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+using namespace mygh;
+namespace fs=std::filesystem;
+int main(int argc,char** argv) {
+    if(githubRepository("https://github.com/octo/example.git")!="octo/example")return 1;
+    for(auto bad:{"https://github.com.evil.test/x/y","http://github.com/a/b","https://user@github.com/a/b",
+        "git@github.com:a/b","a/..","a/b?token=foo","a/b/c","a/b#frag","a/b\\c","a/.","../repo"}) {
+        try {githubRepository(bad);return 2;}catch(const std::runtime_error&){}
+    }
+    Transfer cancel;cancel.cancel=true;
+    if(remote("unused",{},{{"op","clone"},{"repo","octo/example"}},cancel).value("ok",true))return 3;
+    if(argc==1)return 0;
+    if(argc==2) {
+        Transfer progress;
+        auto result=remote(argv[1],Json::object(),{{"op","clone"},{"repo","octocat/Hello-World"}},progress);
+        if(!result.value("ok",false))std::cerr<<result.dump()<<std::endl;
+        return result.value("ok",false) && fs::exists(fs::path(argv[1])/".git") && progress.bytes>0?0:4;
+    }
+    auto profile=[&](int i) {
+        return Json{{"mode",i==1?"http":"socks5"},{"host","127.0.0.1"},{"port",std::stoi(argv[i])},
+            {"id",std::to_string(i)},{"token","test"+std::to_string(i)}};
+    };
+    std::string a=std::string(argv[4])+"/alice",b=std::string(argv[4])+"/bob";
+    auto status=[](const std::string& path){return local(path,{{"op","changes"}});};
+    auto run=[&](const std::string& path,std::string op,bool ok=true,Json extra=Json::object()) {
+        auto p=profile(path==a?1:2);
+        Json q={{"op",op},{"repo","example/testing"},{"confirmedId",p.at("id")}};
+        if(op!="clone")q["version"]=status(path).at("version");
+        q.update(extra);
+        Transfer progress;
+        auto r=remote(path,p,q,progress,argv[3]);
+        if(r.value("ok",false)!=ok || (ok && !progress.bytes)) {
+            std::cerr<<path<<" "<<op<<" "<<r.dump()<<std::endl;
+            throw std::runtime_error("unexpected transport result");
+        }
+    };
+    auto commit=[&](const std::string& path,std::string content) {
+        std::ofstream(fs::path(path)/"test.txt")<<content<<"\n";
+        auto result=local(path,{{"op","commit"},{"message",content},{"version",status(path).at("version")},
+            {"author","Fixture"},{"email","fixture@example.invalid"},{"files",Json::array({{{"path","test.txt"},{"staged",false}}})}});
+        if(!result.value("ok",false))throw std::runtime_error(result.dump());
+    };
+    run(a,"clone");run(b,"clone");run(a,"clone",false);
+    run(a,"fetch",false,{{"repo","other/project"}});
+    run(a,"push",false,{{"confirmedId","2"}});
+    auto original=status(a).at("version");
+    commit(a,"first");run(a,"push",false,{{"version",original}});
+    if(status(a).at("origin").value("ahead",0)!=1)return 5;
+    run(a,"push");
+    if(status(a).at("origin").value("ahead",-1)!=0)return 6;
+    run(b,"fetch");
+    if(status(b).at("origin").value("behind",0)!=1)return 7;
+    std::ofstream(b+"/local.txt")<<"keep";
+    run(b,"pull",false);fs::remove(b+"/local.txt");
+    run(b,"pull");
+    if(status(a).at("version").at("head")!=status(b).at("version").at("head") ||
+       !status(b).at("rows").empty())return 8;
+    commit(a,"second");commit(b,"diverged");run(a,"push");
+    auto saved=status(b).at("version").at("head");
+    run(b,"push",false);run(b,"pull",false);
+    if(status(b).at("version").at("head")!=saved || !status(b).at("rows").empty())return 9;
+    if(!local(a,{{"op","createBranch"},{"version",status(a).at("version")},{"target","feature/topic"}}).at("ok"))return 10;
+    run(a,"push");
+    if(status(a).at("origin").value("ahead",-1)!=0)return 11;
+    return 0;
+}

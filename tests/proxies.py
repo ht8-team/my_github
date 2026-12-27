@@ -35,7 +35,7 @@ class Proxy(socketserver.BaseRequestHandler):
             connect = headers(s)
             target = connect[0].split()[1].split(b":")[0]
             assert connect[0] == b"CONNECT "+target+b":443 HTTP/1.1"
-            assert not any(b"Bearer" in line for line in connect)
+            assert not any(b"authorization:" in line.lower() for line in connect)
             s.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
         else:
             assert exact(s, 1) == b"\x05"
@@ -85,6 +85,23 @@ class Proxy(socketserver.BaseRequestHandler):
                 assert payload["redirect_uri"].startswith("http://127.0.0.1:")
                 self.server.exchanges += 1
                 body=b'{"access_token":"mock-browser"}'
+            elif target == b"github.com" and b" /example/testing.git/" in request[0]:
+                auth = base64.b64encode(f"x-access-token:test{i}".encode())
+                assert b"Authorization: Basic " + auth in request
+                method, url, _ = request[0].decode().split()
+                path, _, query = url.partition("?")
+                fields = dict(line.decode().split(": ", 1) for line in request[1:] if b": " in line)
+                length = fields.get("Content-Length", "0")
+                env = dict(os.environ, GIT_PROJECT_ROOT=tmp, GIT_HTTP_EXPORT_ALL="1", REMOTE_USER="fixture",
+                           REQUEST_METHOD=method, PATH_INFO=path, QUERY_STRING=query, CONTENT_LENGTH=length,
+                           CONTENT_TYPE=fields.get("Content-Type", ""))
+                reply = subprocess.run(["git", "http-backend"], env=env, input=exact(tls, int(length)),
+                                       stdout=subprocess.PIPE, check=True).stdout
+                head, body = reply.split(b"\r\n\r\n", 1)
+                tls.sendall(b"HTTP/1.1 200 OK\r\n"+head+b"\r\nConnection: close\r\nContent-Length: "
+                            + str(len(body)).encode() + b"\r\n\r\n" + body)
+                self.server.git_count += 1
+                return
             elif target == b"github.com":
                 assert not any(line.lower().startswith(b"authorization:") for line in request)
                 length = next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
@@ -165,6 +182,27 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([sys.argv[1], *(str(s.server_address[1]) for s in servers), crt],
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
-        server.shutdown()
+        server.git_count = 0
         assert server.count == 49 + server.exchanges
         if os.environ.get("MYGH_EXCHANGE_ORIGIN"): assert server.exchanges == (1 if server.account==1 else 0)
+
+    def git(*args, cwd=tmp):
+        return subprocess.check_output(["git", *args], cwd=cwd)
+
+    git("init", "-b", "main", "seed")
+    with open(tmp+"/seed/test.txt", "w") as initial:
+        initial.write("original\n")
+    git("add", ".", cwd=tmp+"/seed")
+    git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-m", "initial", cwd=tmp+"/seed")
+    git("clone", "--bare", "seed", "example/testing.git")
+    subprocess.run([sys.argv[2], *(str(s.server_address[1]) for s in servers), crt, tmp],
+                   env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=45)
+    for server in servers:
+        server.shutdown()
+        assert server.git_count >= 4
+    for folder in ("alice", "bob"):
+        with open(tmp+"/"+folder+"/.git/config") as config:
+            contents = config.read()
+            assert "test1" not in contents and "test2" not in contents and "127.0.0.1" not in contents
+    assert git("show", "main:test.txt", cwd=tmp+"/example/testing.git") == b"second\n"
+    assert git("rev-parse", "feature/topic", cwd=tmp+"/example/testing.git") == git("rev-parse", "HEAD", cwd=tmp+"/alice")

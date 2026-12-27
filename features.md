@@ -69,7 +69,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ## 后续功能
 
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
-- planned · 通过 libgit2 增加本地 clone、fetch、pull 和 push。先验证不同平台的文件权限和 Git 传输代理一致性。
+- in progress · 通过 libgit2 增加本地 clone、fetch、pull 和 push。先验证不同平台的文件权限和 Git 传输代理一致性。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
@@ -81,6 +81,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+- 2026-12-28 开始接入按账号选择代理的 Git HTTPS 传输，优先完成 Windows 仓库同步。
 
 - 2026-12-28 对照官方源码复查 Win32 尺寸、文件勾选和提交行为、历史与分支比较。增加选择提交树的回归、双主题窗口截图和 Windows PE 导入检查。
 

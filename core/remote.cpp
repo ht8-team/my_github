@@ -1,0 +1,154 @@
+#include "git_http.hpp"
+#include "git_handles.hpp"
+#include "local.hpp"
+#include <filesystem>
+
+namespace mygh {
+using namespace gitdetail;
+std::string githubRepository(std::string input) {
+    constexpr std::string_view prefix="https://github.com/";
+    if(input.starts_with(prefix))input.erase(0,prefix.size());
+    if(input.ends_with('/'))input.pop_back();
+    if(input.ends_with(".git"))input.resize(input.size()-4);
+    auto slash=input.find('/');
+    if(slash==std::string::npos || slash==0 || slash>39 || input.size()<=slash+1 ||
+       input.size()>slash+101 || input.find('/',slash+1)!=std::string::npos ||
+       input.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./")!=std::string::npos ||
+       input.substr(0,slash).find('.')!=std::string::npos || input.substr(slash+1)=="." || input.substr(slash+1)=="..")
+        throw std::runtime_error("请填写 owner/repo 或 https://github.com/owner/repo.git");
+    return input;
+}
+namespace {
+std::string originName(git_repository* repo,bool push) {
+    Handle<git_config,git_config_free> config;
+    check(git_repository_config_snapshot(config.out(),repo));
+    const char* value=nullptr;
+    check(git_config_get_string(&value,config,"remote.origin.url"),"请先配置 origin 的 GitHub HTTPS 地址");
+    std::string url=value;
+    if(!url.starts_with("https://github.com/"))throw std::runtime_error("仅支持 GitHub HTTPS 类型的 origin");
+    auto name=githubRepository(url);
+    if(push) {
+        int rc=git_config_get_string(&value,config,"remote.origin.pushurl");
+        if(rc!=GIT_ENOTFOUND && (rc!=0 || url!=value))
+            throw std::runtime_error("origin 设置了独立推送地址，请核对 Git 配置");
+    }
+    return name;
+}
+void verify(const std::string& folder,const Json& version,bool clean) {
+    auto current=local(folder,{{"op","changes"}});
+    if(!current.value("ok",false) || current.at("version")!=version)
+        throw std::runtime_error("工作区、分支或索引已变化，请刷新后重试");
+    if(clean && !current.at("rows").empty())throw std::runtime_error("存在本地变更，请先提交或移走文件再拉取");
+}
+void fastForward(git_repository* repo,const std::string& folder,const Json& version,GitHttp& http,git_remote* remote) {
+    // Use only a tip advertised by this fetch, never a stale tracking ref.
+    const git_remote_head** heads=nullptr;
+    size_t n=0;
+    check(git_remote_ls(&heads,&n,remote));
+    const git_oid* target=nullptr;
+    for(size_t i=0;i<n;++i)if(http.ref==heads[i]->name)target=&heads[i]->oid;
+    if(!target)throw std::runtime_error("远程没有同名分支，无法拉取");
+    git_oid original{};
+    check(git_oid_fromstr(&original,http.head.c_str()));
+    if(git_oid_equal(target,&original) || git_graph_descendant_of(repo,&original,target)==1)return;
+    if(git_graph_descendant_of(repo,target,&original)!=1)
+        throw std::runtime_error("分支已分叉，抓取已完成。请先合并或变基，工作区未改动");
+    Handle<git_transaction,git_transaction_free> tx;
+    check(git_transaction_new(tx.out(),repo));
+    check(git_transaction_lock_ref(tx,"HEAD"),"无法锁定 HEAD");
+    check(git_transaction_lock_ref(tx,http.ref.c_str()),"分支正被其他 Git 操作使用");
+    verify(folder,version,true);
+    if(git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE || git_repository_head_detached(repo)!=0)
+        throw std::runtime_error("当前仓库状态无法快进拉取");
+    Commit dest;
+    check(git_commit_lookup(dest.out(),repo,target));
+    check(git_transaction_set_target(tx,http.ref.c_str(),target,nullptr,"pull origin: fast-forward"));
+    git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
+    options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
+    http.check(0,"");
+    check(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options),"本地文件阻止快进，请检查工作区");
+    check(git_transaction_commit(tx),"已检出文件但更新分支失败，请检查磁盘和工作区");
+}
+}
+Json originState(git_repository* repo,const std::string& branch,const std::string& head) {
+    Json result=Json::object();
+    try {result["repo"]=originName(repo,false);}
+    catch(const std::runtime_error&){return Json::object();}
+    if(head.empty() || git_repository_head_detached(repo)!=0)return result;
+    git_oid localId{},other{};
+    size_t ahead=0,behind=0;
+    if(!git_oid_fromstr(&localId,head.c_str()) &&
+       !git_reference_name_to_id(&other,repo,("refs/remotes/origin/"+branch).c_str()) &&
+       !git_graph_ahead_behind(&ahead,&behind,repo,&localId,&other)) {
+        result["ahead"]=ahead;result["behind"]=behind;
+    }
+    return result;
+}
+Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& progress,const std::string& caFile) {
+    try {
+        initializeNetwork();
+        auto op=q.at("op").get<std::string>();
+        bool clone=op=="clone",push=op=="push",pull=op=="pull";
+        if(!clone && !push && !pull && op!="fetch")throw std::runtime_error("未知 Git 操作");
+        if(p.contains("sshRepo"))throw std::runtime_error("请切换到 GitHub OAuth 或 Token 账号");
+        auto name=githubRepository(q.at("repo").get<std::string>());
+        GitHttp http{p,caFile,progress,"https://github.com/"+name+".git"};
+        http.check(0,"");
+        Handle<git_repository,git_repository_free> repo;
+        if(!clone) {
+            check(git_repository_open_ext(repo.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
+            if(originName(repo,push)!=name)throw std::runtime_error("origin 已变化，请刷新并核对仓库");
+            auto& version=q.at("version");
+            verify(folder,version,pull);
+            http.head=version.at("head").get<std::string>();
+            http.ref="refs/heads/"+version.at("branch").get<std::string>();
+            if((push || pull) && (http.head.empty() || git_repository_head_detached(repo)!=0 ||
+               git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE))
+                throw std::runtime_error("请在正常分支上完成首次提交或处理未完成的 Git 操作");
+        }
+        if(push) {
+            if(p.value("id","").empty() || p.value("id","")!=q.value("confirmedId",""))
+                throw std::runtime_error("推送前请核对账号");
+            auto identity=execute(p,{{"op","check"}},caFile);
+            if(!identity.value("ok",false))return identity;
+        }
+        git_fetch_options fetch=GIT_FETCH_OPTIONS_INIT;
+        fetch.callbacks=http.callbacks();
+        if(clone) {
+            auto target=std::filesystem::u8path(folder);
+            if(folder.empty() || std::filesystem::exists(target))
+                throw std::runtime_error("请选择尚不存在的新目录，克隆不会覆盖现有文件夹");
+            git_clone_options opts=GIT_CLONE_OPTIONS_INIT;
+            opts.fetch_opts=fetch;
+            opts.local=GIT_CLONE_NO_LOCAL;
+            opts.remote_cb=[](git_remote** out,git_repository* r,const char* key,const char* url,void*){
+                git_remote_create_options create=GIT_REMOTE_CREATE_OPTIONS_INIT;
+                create.repository=r;create.name=key;create.flags=GIT_REMOTE_CREATE_SKIP_INSTEADOF;
+                return git_remote_create_with_opts(out,url,&create);
+            };
+            http.check(git_clone(repo.out(),http.url.c_str(),folder.c_str(),&opts),"克隆失败，请检查目标路径、磁盘空间和仓库权限");
+        } else {
+            Handle<git_remote,git_remote_free> server;
+            git_remote_create_options opts=GIT_REMOTE_CREATE_OPTIONS_INIT;
+            opts.repository=repo;opts.flags=GIT_REMOTE_CREATE_SKIP_INSTEADOF;
+            opts.fetchspec="+refs/heads/*:refs/remotes/origin/*";
+            check(git_remote_create_with_opts(server.out(),http.url.c_str(),&opts));
+            if(push) {
+                git_push_options options=GIT_PUSH_OPTIONS_INIT;
+                options.callbacks=http.callbacks();
+                auto spec=http.ref+":"+http.ref;
+                char* raw=spec.data();git_strarray specs{&raw,1};
+                http.check(git_remote_push(server,&specs,&options),"推送未确认，请抓取并核对远程分支");
+                if(!http.accepted)throw std::runtime_error("未收到远程确认，请抓取并核对分支");
+            } else {
+                fetch.download_tags=GIT_REMOTE_DOWNLOAD_TAGS_NONE;
+                http.check(git_remote_fetch(server,nullptr,&fetch,"fetch origin"),"无法完成抓取，请检查远程仓库");
+                if(pull)fastForward(repo,folder,q.at("version"),http,server);
+            }
+        }
+        return {{"ok",true}};
+    } catch(const Json::exception&) {return {{"ok",false},{"error","仓库或账号信息无效"}};}
+      catch(const std::filesystem::filesystem_error&) {return {{"ok",false},{"error","无法访问克隆目标目录"}};}
+      catch(const std::exception& e){return {{"ok",false},{"error",e.what()}};}
+}
+}

@@ -34,7 +34,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: vendor/cache
-          key: v1-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json') }}
+          key: v1-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*.cmake') }}
       - name: Prepare Android NDK
         if: runner.os == 'Linux'
         run: |
@@ -50,7 +50,7 @@ jobs:
           else
             vendor/vcpkg/bootstrap-vcpkg.sh -disableMetrics
           fi
-          vendor/vcpkg/vcpkg install --triplet "$TRIPLET"
+          vendor/vcpkg/vcpkg install --overlay-triplets="$PWD/cmake/triplets" --triplet "$TRIPLET"
       - name: Configure and compile
         run: |
           opts=()

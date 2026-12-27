@@ -1,0 +1,78 @@
+package team.ht8.mygithub;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import org.json.JSONObject;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.security.KeyStore;
+import java.util.Collections;
+import java.util.ArrayList;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+final class Vault {
+    private final SharedPreferences store;
+    private static final String ALIAS = "mygithub.profiles.v1";
+    Vault(Context context) { store = context.getSharedPreferences("profiles", Context.MODE_PRIVATE); }
+
+    private SecretKey key() throws Exception {
+        KeyStore keys = KeyStore.getInstance("AndroidKeyStore");
+        keys.load(null);
+        if (keys.containsAlias(ALIAS)) return (SecretKey) keys.getKey(ALIAS, null);
+        KeyGenerator gen = KeyGenerator.getInstance("AES", "AndroidKeyStore");
+        gen.init(new KeyGenParameterSpec.Builder(ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+        return gen.generateKey();
+    }
+
+    ArrayList<JSONObject> load() throws Exception {
+        ArrayList<JSONObject> all = new ArrayList<>();
+        for (String id : store.getAll().keySet()) {
+            String[] parts = store.getString(id, "").split(":");
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(parts[0], 0)));
+            cipher.updateAAD(id.getBytes(UTF_8));
+            all.add(new JSONObject(new String(cipher.doFinal(Base64.decode(parts[1], 0)), UTF_8)));
+        }
+        return all;
+    }
+
+    void save(JSONObject p) throws Exception {
+        String id = p.getString("id");
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, key());
+        cipher.updateAAD(id.getBytes(UTF_8));
+        String record = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(cipher.doFinal(p.toString().getBytes(UTF_8)), Base64.NO_WRAP);
+        if (!store.edit().putString(id, record).commit()) throw new java.io.IOException();
+    }
+    boolean remove(String id) { return store.edit().remove(id).commit(); }
+
+    // OpenSSL in the native library needs PEM roots. Export public system anchors only.
+    static synchronized String roots(Context context) throws Exception {
+        File target = new File(context.getCacheDir(), "roots.pem");
+        if (target.length() > 0) return target.getPath();
+        KeyStore roots = KeyStore.getInstance("AndroidCAStore");
+        roots.load(null);
+        File tmp = File.createTempFile("ca-", ".pem", context.getCacheDir());
+        try (FileOutputStream file = new FileOutputStream(tmp)) {
+            for (String name : Collections.list(roots.aliases())) {
+                if (!name.startsWith("system:")) continue;
+                file.write("-----BEGIN CERTIFICATE-----\n".getBytes(UTF_8));
+                file.write(Base64.encode(roots.getCertificate(name).getEncoded(), Base64.DEFAULT));
+                file.write("-----END CERTIFICATE-----\n".getBytes(UTF_8));
+            }
+        }
+        if (tmp.length() == 0 || !tmp.renameTo(target)) throw new java.io.IOException();
+        return target.getPath();
+    }
+}

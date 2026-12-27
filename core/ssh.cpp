@@ -26,17 +26,29 @@ std::string fingerprint(ssh_key key) {
     return value.get();
 }
 
+struct Library {
+    Library() { require(ssh_init()==SSH_OK,"无法初始化 SSH"); }
+    ~Library() { ssh_finalize(); }
+};
+
 struct Identity {
     Key key{nullptr,ssh_key_free};
     std::string repo,id;
     explicit Identity(const Json& p):repo(p.value("sshRepo","")) {
+        static Library library;
         const auto slash=repo.find('/');
         require(slash>0 && slash<=100 && repo.size()<=201 && slash+1<repo.size() &&
                 repo.find('/',slash+1)==std::string::npos &&
                 repo.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._/")==std::string::npos &&
                 repo.find("..")==std::string::npos && !repo.starts_with(".") && !repo.starts_with("-") &&
                 repo.substr(slash+1)!=".","请填写 GitHub 仓库 owner/repo");
-        const auto secret=p.value("sshKey",""), pass=p.value("sshPass",""), cert=p.value("sshCert","");
+        auto field=[&](const char* name)->const std::string& {
+            static const std::string empty;
+            return p.contains(name)?p.at(name).get_ref<const std::string&>():empty;
+        };
+        const auto& secret=field("sshKey");
+        const auto& pass=field("sshPass");
+        const auto& cert=field("sshCert");
         for (const auto* s:{&secret,&pass,&cert})
             require(s->size()<=65536 && s->find('\0')==std::string::npos,"SSH 文件无效或超过 64 KiB");
         ssh_key raw=nullptr;

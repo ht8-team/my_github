@@ -20,6 +20,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 - core/oauth.cpp、core/network.cpp 和两端登录窗口支持 Device Flow、等待与减速轮询。无内置 Client ID，凭据过期后需重新登录。
 - 第三方授权支持选择账号和官方网页确认，设备码由用户在 GitHub 输入。系统浏览器独立于本机账号会话。后续以自有 OAuth App 进行真机授权回归。
 
+### SSH 仓库与加密导出 · implemented
+
+- 两端默认以 GitHub 官网作为账号密码入口，继续支持 PAT。SSH 是独立的只读 Git 仓库档案，支持手选私钥、解锁口令和 OpenSSH 用户证书。core/ssh.cpp 使用账号代理连接固定 GitHub 主机，核对 Ed25519 主机指纹，读取分支及提交 ID。SSH 档案不参与 API 或网页授权。
+- core/backup.cpp 通过 libzip 在内存中生成 AES-256 ZIP。两端在用户确认本次密码后，通过系统文件选择器导出本应用保存的所有档案。敏感数据包括令牌、代理密码、私钥和口令。无固定密码，不采集 GitHub 网页密码。可使用 7-Zip 解压，应用内恢复尚未实现。
+- tests/backup.cpp 和 tests/ssh_server.py 验证模拟档案备份、错误密码、回环 SSH 服务和两类代理。实际 GitHub 组织签发证书的联调仍待验证。
+
 ### 仓库与协作 · in progress
 
 - core/views.cpp 生成两端列表和导航，支持仓库、收藏、搜索、文件校验、提交、通知、Issues、PR、Actions 和 Release 查询。可确认身份后新建 Issue。
@@ -41,4 +47,5 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-27 增加默认官网账号登录、SSH 私钥及证书档案、分支只读访问和密码保护的 ZIP 导出。
 - 2026-12-27 完成原生双端预览、账号及代理隔离、Git 文件校验、OAuth、第三方授权跳转与 Issue 创建，建立 CI 回归测试。

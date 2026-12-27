@@ -19,8 +19,9 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 在 Windows 点击「添加」，在 Android 点击「添加 GitHub 账号」。可先设置代理，再选择登录方式。
 
-- **OAuth 登录**。填写你自己注册或明确受信任的 GitHub OAuth App 的公开 Client ID。注册时在 [Developer settings](https://github.com/settings/developers) 创建 OAuth App 并勾选 Enable Device Flow。此流程不用回调地址接收令牌，注册表单要求填写回调时请使用自己控制的地址。应用内只填 Client ID，切勿输入 Client Secret。获取设备码后点击「打开 GitHub」，核对域名、应用名及账号，在官网输入本次登录显示的设备码并同意授权。返回客户端等待核验。
+- **用 GitHub 账号登录（默认）**。在 GitHub 官网输入账号密码、使用通行密钥或完成二次验证。GitHub.com 的 [REST API](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api) 不接受账号密码，客户端通过 OAuth Device Flow 获得令牌，不接触网页密码。填写你自己注册或明确受信任的 GitHub OAuth App 的公开 Client ID。注册时在 [Developer settings](https://github.com/settings/developers) 创建 OAuth App 并勾选 Enable Device Flow。此流程不用回调地址接收令牌，注册表单要求填写回调时请使用自己控制的地址。应用内只填 Client ID，切勿输入 Client Secret。获取设备码后点击「打开 GitHub」，核对域名、应用名及账号，在官网输入本次登录显示的设备码并同意授权。返回客户端等待核验。
 - **访问令牌登录**。填写 [个人访问令牌](https://github.com/settings/personal-access-tokens)，点击「测试连接」确认账号和耗时，再保存。按需给选定仓库授予 Contents 读取、Issues 读写、Actions 读取等权限。部分接口对细粒度令牌有限制。
+- **SSH 私钥与证书**。勾选「通过 SSH 访问 Git 仓库」，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。先测试，再保存。证书需由目标组织信任的 CA 签发。
 - **切换和移除**。Windows 使用左上角账号列表，Android 点顶部用户名。进入「设置」可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
 
 OAuth 默认仅申请 `read:user`。勾选扩展权限会申请 `repo` 和 `notifications`，其中 `repo` 包含私有仓库读写权限。需要更细授权时建议选用细粒度 PAT。令牌失效后请重新登录。程序没有内置共享 Client ID 或应用密钥。
@@ -34,6 +35,20 @@ OAuth 默认仅申请 `read:user`。勾选扩展权限会申请 `repo` 和 `noti
 3. 在 GitHub 官方页面检查实际账号、应用和权限，确认后返回发起授权的应用。若发起应用依赖原浏览器会话，请在原浏览器中完成。
 
 此入口不向其他应用提供已保存的令牌。账号提示无法强制切换浏览器身份。网页登录状态、代理和回调由浏览器和发起应用管理，设备码页面尤其需要手动核对账号。客户端不能替代 GitHub Mobile 专属的登录推送或二次验证。
+
+## SSH 仓库
+
+每个 SSH 档案绑定一个仓库和一把密钥。登录后查看分支名和最新提交 ID，可刷新、更新同一密钥的证书或修改代理。更换仓库或密钥时新建档案。只读取手动选择的文件，不使用系统 SSH 配置、默认密钥或代理进程。通过 [ssh.github.com 的 443 端口](https://docs.github.com/en/authentication/troubleshooting-ssh/using-ssh-over-the-https-port) 建立 SSH 连接，认证前校验 [GitHub 公布的 Ed25519 主机指纹](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)。指纹变化时停止连接。
+
+SSH 只能证明对目标 Git 仓库的访问权限。查看所有仓库、操作 Issue、PR 和授权第三方应用需另加网页或 Token 账号。SSH 私钥和解锁口令保存在同一份加密档案内，建议为本应用单独建立权限有限的密钥。移除本地档案不会撤销 GitHub 上的密钥。
+
+## 导出加密 ZIP
+
+Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「导出全部档案」。每次输入并确认一个独立密码（至少 12 位），选择新的保存位置。建议用密码管理器生成长随机密码并单独保管。没有预设密码或密码找回功能。
+
+归档只包含本应用已保存的全部档案，包含账号标识、PAT 或 OAuth 令牌、代理配置与密码、SSH 私钥、私钥口令和证书。GitHub 网页密码、浏览器 Cookie、系统密钥不会写入。应用在内存中生成 WinZip AES-256 格式的 ZIP，将密文交给所选目录或文档提供方。云盘目录可能会同步文件。导出后请限制访问范围。
+
+用支持 AES ZIP 的工具（如 7-Zip）输入导出时设置的密码即可读取 `profiles.json`。解密后的 JSON 包含明文凭据，请勿分享、提交到仓库或长期保存。当前仅提供导出，尚无应用内一键恢复。备份不会延长令牌或证书有效期。
 
 ## 使用与限制
 
@@ -54,8 +69,8 @@ OAuth 默认仅申请 `read:user`。勾选扩展权限会申请 `repo` 和 `noti
 | tests | C++ 回归测试、两种本地 TLS 代理模拟服务、模拟器启动脚本 |
 | .github/workflows/native.yml | 所有编译、测试及产物打包 |
 
-在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Linux 在本地回环模拟网络上验证并发隔离、OAuth 兑换和 Issue 写入。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
+在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Linux 在本地回环模拟网络上验证并发隔离、OAuth 兑换、Issue 写入、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
 
 参考 [GitHub Mobile 账号管理](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)、[GitHub OAuth 官方协议](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) 和 [OAuth App 注册指引](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)。本项目独立开发，与 GitHub 官方无隶属关系。
 
-本项目原创代码采用 [MIT](LICENSE) 协议。第三方库遵循各自许可证，包括 libgit2 的链接例外。依赖清单见 [vcpkg.json](vcpkg.json)。
+本项目原创代码采用 [MIT](LICENSE) 协议。第三方库遵循各自许可证，包括 libgit2 的链接例外、libzip 的 BSD 许可和 libssh 的 LGPL。可按本仓库源代码、固定基线的 vcpkg 端口和 Actions 工作流替换并重新链接 libssh。依赖清单见 [vcpkg.json](vcpkg.json)。

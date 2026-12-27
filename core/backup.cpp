@@ -21,7 +21,9 @@ std::vector<unsigned char> makeBackup(const Json& profiles, const std::string& p
         throw std::runtime_error("请设置本次备份密码");
     if (!zip_encryption_method_supported(ZIP_EM_AES_256,1)) fail();
     Plaintext data;
-    data.bytes = R"({"format":"MyGitHub","version":1,"profiles":)" + profiles.dump() + "}";
+    data.bytes = profiles.dump();
+    data.bytes.insert(0,R"({"format":"MyGitHub","version":1,"profiles":)");
+    data.bytes.push_back('}');
     using Source = std::unique_ptr<zip_source_t,decltype(&zip_source_free)>;
     using Archive = std::unique_ptr<zip_t,decltype(&zip_discard)>;
     Source buffer(zip_source_buffer_create(nullptr,0,0,nullptr),zip_source_free);

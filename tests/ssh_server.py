@@ -13,15 +13,18 @@ class Server(asyncssh.SSHServer):
     def begin_auth(self, username):
         assert username == "git"
         auth.append(username)
+        print("fixture: SSH authentication", len(auth), flush=True)
         return True
 
     def public_key_auth_supported(self):
         return True
 
     def validate_public_key(self, username, offered):
+        print("fixture: public key", flush=True)
         return len(auth) == 2 and offered == key
 
     def validate_ca_key(self, username, offered):
+        print("fixture: user certificate", flush=True)
         return len(auth) == 1 and offered == issuer
 
 async def advertise(process):
@@ -65,7 +68,7 @@ async def main():
     async with asyncssh.listen("127.0.0.1", 0, server_factory=Server, server_host_keys=[host],
                                process_factory=advertise, encoding=None) as server:
         proxies = [await asyncio.start_server(
-            lambda r,w,s=socks: proxy(r,w,server.get_port(),s),"127.0.0.1",0)
+            lambda r,w,s=socks: proxy(r,w,server.sockets[0].getsockname()[1],s),"127.0.0.1",0)
             for socks in (False,True)]
         ports = [str(p.sockets[0].getsockname()[1]) for p in proxies]
         child = await asyncio.create_subprocess_exec(*sys.argv[1:], *ports, host.get_fingerprint())

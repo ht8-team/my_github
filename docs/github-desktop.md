@@ -19,6 +19,8 @@
 
 ## 验证与剩余范围
 
+文档中的截图由 [Windows Actions 任务](https://github.com/ht8-team/my_github/actions/runs/52136297307) 在临时仓库和虚构账号下生成。
+
 [临时仓库测试](../tests/local.cpp)覆盖首次提交、删改、部分暂存、过期快照、历史与分支切换。[截图测试](../tests/windows_screens.inc)在 Actions 创建真实窗口，用临时 Git 仓库和虚构账号检查两种外观。运行期间不会打开用户的账号库。
 
 后续优先对齐克隆、抓取、拉取、推送及代理传输，再补分块暂存、冲突解决、stash、rebase、cherry-pick、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

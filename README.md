@@ -21,6 +21,10 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 ## Windows 本地工作区
 
+![Windows 本地工作区，左侧显示文件变更和提交区，右侧显示带双行号的差异](docs/screenshots/light-changes.png)
+
+[欢迎页](docs/screenshots/light-welcome.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png)
+
 1. 在欢迎页点「打开本地仓库」，或按 `Ctrl+O` 选择含有 `.git` 的仓库根目录。也可以选择普通文件夹，核对目录后确认创建本地仓库。无需登录。左上角可切换本次打开过的仓库，或返回 GitHub 工作台。
 2. 「变更」按文件显示已暂存和未暂存内容。选中文件查看差异，点「暂存文件」或「取消暂存」。同一文件的两个版本可能各占一行。通过外部工具修改后按 `F5` 刷新。
 3. 填写摘要和可选说明，核对分支及暂存数量，再确认提交。提交包含**整个暂存区**，默认使用 Git 配置中的姓名和邮箱。可以在确认框填写本次提交的身份，提交后不会改写全局配置。不会自动推送或执行 Git 钩子。需要签名、LFS 或钩子时请用原有 Git 工具完成写入。
@@ -35,7 +39,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 - **用 GitHub 账号登录**。已启用自动回调的版本会直接打开 GitHub。核对域名、账号、应用和权限，按官网提示使用密码、通行密钥或二次验证。已登录浏览器可能只需选择账号并授权。成功后客户端验证身份并加密保存令牌。若浏览器阻止自动切回，在完成页点「返回 MyGitHub」或手动切回。取消或超过 10 分钟需要重新发起。
 - **设备码登录**。没有换码服务时默认使用此方式。未预置公开 Client ID 的版本会提示首次设置。使用自己注册或信任的 OAuth App，开启 Device Flow，只填写公开 Client ID。获取设备码后点击「打开 GitHub」，在官网输入本次显示的设备码并确认。应用会自动核验账号。
 - **访问令牌登录**。填写 [个人访问令牌](https://github.com/settings/personal-access-tokens)，点击「测试连接」确认账号和耗时，再保存。按需给选定仓库授予 Contents 读取、Issues 读写、Actions 读取等权限。部分接口对细粒度令牌有限制。
-- **SSH 私钥与证书**。勾选「通过 SSH 访问 Git 仓库」，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。先测试，再保存。证书需由目标组织信任的 CA 签发。
+- **SSH 私钥与证书**。在 Windows 勾选「使用 SSH 私钥及证书」，在 Android 选择 SSH 模式，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。先测试，再保存。证书需由目标组织信任的 CA 签发。
 - **切换和移除**。Windows 使用右上角账号菜单，Android 点顶部用户名。进入「设置」可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
 
 OAuth 默认仅申请 `read:user`。只需收件箱时可勾选「仅追加通知权限」。GitHub 通知 API 不支持细粒度 PAT。勾选扩展权限会申请 `repo` 和 `notifications`，其中 `repo` 包含私有仓库读写权限。需要更细授权时建议选用细粒度 PAT。令牌失效后请重新登录。[GitHub REST API](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api) 不接受账号密码。客户端不保存网页密码，不内置 Client Secret。
@@ -52,7 +56,7 @@ OAuth 默认仅申请 `read:user`。只需收件箱时可勾选「仅追加通�
 
 ## 给其他应用授权
 
-从 Windows「授权其他应用」或 Android 顶部「授权」进入，选择希望使用的账号。
+从 Windows 右上角账号菜单的「授权其他应用」或 Android 顶部「授权」进入，选择希望使用的账号。
 
 1. **其他应用提供了网页 OAuth 链接**。粘贴原始的 `https://github.com/login/oauth/authorize?…` 链接。Android 也可从系统分享菜单分享纯文本授权链接。程序保留原始回调、state 和 PKCE 等参数，按所选账号设置 login 提示及 prompt=select_account。
 2. **其他应用显示了设备码**。链接留空，前往 [GitHub 设备授权页](https://github.com/login/device)。请在网页切换至目标账号，仅输入自己刚在目标应用中发起的设备码。
@@ -68,11 +72,11 @@ SSH 只能证明对目标 Git 仓库的访问权限。查看所有仓库、操�
 
 ## 导出加密 ZIP
 
-Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「导出全部档案」。每次输入并确认一个独立密码，选择新的保存位置。密码不能留空，应用不设长度限制。建议用密码管理器生成长随机密码并单独保管。没有预设密码或密码找回功能。
+Windows 在右上角账号菜单选「导出加密 ZIP」，Android 在顶部账号菜单选「导出全部档案」。每次输入并确认一个独立密码，选择新的保存位置。密码不能留空，应用不设长度限制。建议用密码管理器生成长随机密码并单独保管。没有预设密码或密码找回功能。
 
 归档只包含本应用已保存的全部档案，包含账号标识、PAT 或 OAuth 令牌、代理配置与密码、SSH 私钥、私钥口令和证书。GitHub 网页密码、浏览器 Cookie、系统密钥不会写入。应用在内存中生成 WinZip AES-256 格式的 ZIP，将密文交给所选目录或文档提供方。云盘目录可能会同步文件。导出后请限制访问范围。
 
-用支持 AES ZIP 的工具（如 7-Zip）输入导出时设置的密码即可读取 `profiles.json`。解密后的 JSON 包含明文凭据，请勿分享、提交到仓库或长期保存。在 Android 首屏或「我的」、Windows 左侧选择「恢复加密 ZIP」，输入备份密码，再选择一个档案。已有账号会跳过，请逐一确认代理和仓库，点击保存时会重新验证身份。应用只读取本项目格式的单条目 AES-256 ZIP，压缩包上限 64 MiB，解压内容上限 16 MiB，最多 500 个档案，每个档案最多 512 KiB。备份不会延长令牌或证书有效期。
+用支持 AES ZIP 的工具（如 7-Zip）输入导出时设置的密码即可读取 `profiles.json`。解密后的 JSON 包含明文凭据，请勿分享、提交到仓库或长期保存。在 Android 首屏或「我的」、Windows 欢迎页或右上角账号菜单选择「从加密备份恢复」，输入备份密码，再选择一个档案。已有账号会跳过，请逐一确认代理和仓库，点击保存时会重新验证身份。应用只读取本项目格式的单条目 AES-256 ZIP，压缩包上限 64 MiB，解压内容上限 16 MiB，最多 500 个档案，每个档案最多 512 KiB。备份不会延长令牌或证书有效期。
 
 ## 仓库浏览与下载
 
@@ -139,7 +143,7 @@ Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「
 
 维护者发布时，先同步 `CMakeLists.txt` 与 `android/app/build.gradle` 的版本号，推送到 `main`，再为同一提交创建并推送 `vX.Y.Z` 注解标签。发布流程等待该提交的 Native CI 成功，核对产物及包内文件的 SHA-256，优先选用正式签名 APK。发布页自动追加 GitHub 更新记录。发布后工作流会匿名下载并逐一校验附件。
 
-在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台和原生阅读器，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Linux 在本地回环模拟网络上验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
+在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台、本地仓库、实际暂存与取消暂存操作、原生阅读器，并用虚构账号采集浅色和深色窗口截图，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Linux 在本地回环模拟网络上验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
 
 参考 [GitHub Mobile 账号管理](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)、[GitHub OAuth 官方协议](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) 和 [OAuth App 注册指引](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)。本项目独立开发，与 GitHub 官方无隶属关系。
 

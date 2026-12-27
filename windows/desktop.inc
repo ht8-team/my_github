@@ -1,4 +1,5 @@
 #include "sync.inc"
+#include "stash.inc"
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -97,6 +98,66 @@ struct Desktop {
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
     int staged=0,cursor=0,deferred=0,fileIndex=0;
+    Json pendingCheckout;
+    size_t stashPosition=0;
+    void showStash(HWND h,size_t pos,int file=0) {
+        if(task.valid() || pos>=localView.stashes.size())return;
+        stashPosition=pos;fileIndex=file;
+        start(h,{{"op","stashPreview"},{"stash",localView.stashes.at(pos).at("sha")},{"fileIndex",file}});
+    }
+    void displayStash(HWND h,const Json& result) {
+        localView.stash=true;
+        send(h,ITEMS,LB_SETCURSEL,-1);
+        auto& entry=localView.stashes.at(stashPosition);
+        auto count=std::to_wstring(localView.stashes.size());
+        set(h,HEADING,L"已搁置的更改    "+std::to_wstring(stashPosition+1)+L" / "+count);
+        set(h,STATUS,wide(version.value("branch",""))+L"    ·    "+relativeTime(result)+L"    ·    "+
+            wide(entry.value("sha","").substr(0,8))+L"    ·    Ctrl+H 返回变更");
+        localView.files=result.at("files");
+        send(h,LOG_FILES,LB_RESETCONTENT);
+        for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)wide(file.value("title","")).c_str());
+        send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
+        auto& file=localView.files.at(fileIndex);
+        localView.meta=wide(file.value("group",""))+L"   ·   "+wide(file.value("title",""));
+        patchView.load(h,result.value("text",""));
+        controls(h);arrange(h);
+        RedrawWindow(h,nullptr,nullptr,RDW_ALLCHILDREN|RDW_INVALIDATE);
+    }
+    void stashCommand(HWND h,int id) {
+        if(task.valid()) {
+            if(operation=="diff" && (id==STASH_VIEW || id==STASH_SAVE))deferred=id;
+            return;
+        }
+        if(id==STASH_SAVE) {
+            if(version.value("head","").empty()){set(h,STATUS,L"首次提交后才能搁置更改");return;}
+            if(!localLog && rows.empty()){set(h,STATUS,L"没有可搁置的更改");return;}
+            auto message=L"将全部更改留在 "+wide(version.value("branch",""))+
+                L"？\n\n包括已暂存、未暂存和未跟踪的文件，不包含被忽略的文件。已有搁置记录会保留。";
+            if(MessageBoxW(h,message.c_str(),L"搁置全部更改",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES)
+                start(h,{{"op","stash"},{"version",version}});
+            return;
+        }
+        if(id==STASH_VIEW) {
+            if(localView.stash){start(h,{{"op","changes"}});return;}
+            if(localLog){revealStash=true;start(h,{{"op","changes"}});return;}
+            if(localView.stashes.empty()){set(h,STATUS,L"当前分支没有 MyGitHub 搁置记录");return;}
+            showStash(h,0);return;
+        }
+        if(!localView.stash || stashPosition>=localView.stashes.size())return;
+        if(id==STASH_PREV || id==STASH_NEXT) {
+            if(id==STASH_NEXT || stashPosition)showStash(h,id==STASH_NEXT?stashPosition+1:stashPosition-1);
+            return;
+        }
+        auto& entry=localView.stashes.at(stashPosition);
+        bool drop=id==STASH_DROP;
+        if(drop) {
+            auto message=L"永久丢弃 "+wide(version.value("branch",""))+L" 上的搁置记录 "+
+                wide(entry.value("sha","").substr(0,8))+L"？\n\n此操作无法在应用中撤销。";
+            if(MessageBoxW(h,message.c_str(),L"丢弃搁置记录",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return;
+        }
+        start(h,{{"op",drop?"dropStash":"restoreStash"},{"version",version},{"stash",entry.at("sha")},{"confirmed",drop}});
+    }
+    bool revealStash=false;
     void updateSelection(HWND h,int toggle=-1) {
         auto& view=localView;
         bool all=view.selection<view.eligible;
@@ -128,23 +189,30 @@ struct Desktop {
         enabled(h,EMPTY_NEW,ready && !branches.empty());
         enabled(h,ITEMS,ready);
         enabled(h,LOG_FILES,ready);
-        bool canApply=!localLog && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
+        enabled(h,STASH_VIEW,ready);
+        enabled(h,STASH_RESTORE,ready && rows.empty());
+        enabled(h,STASH_DROP,ready);
+        enabled(h,STASH_PREV,ready && stashPosition>0);
+        enabled(h,STASH_NEXT,ready && stashPosition+1<localView.stashes.size());
+        bool canApply=!localLog && !localView.stash && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
         enabled(h,LOCAL_HUNK,canApply);
         if(!localLog && size_t(cursor)<rows.size()) {
             auto action=rows.at(cursor).value("staged",false)?L"取消暂存块":L"暂存此块";
             set(h,LOCAL_HUNK,canApply?std::wstring(action)+L"  "+std::to_wstring(patchView.selected(h)+1)+L"/"+
                 std::to_wstring(patchView.headers.size()):action);
         }
-        enabled(h,LOCAL_STAGE,ready && !rows.empty() && !localLog && !task.valid());
+        enabled(h,LOCAL_STAGE,ready && !localView.stash && !rows.empty() && !localLog && !task.valid());
         enabled(h,PICK_ALL,ready && !localLog && localView.eligible);
         enabled(h,LOG_COPY,ready && localLog && !rows.empty());
         enabled(h,LOG_COMPARE,ready && !task.valid());
-        enabled(h,LOCAL_COMMIT,ready && localView.selection && !task.valid() &&
+        enabled(h,LOCAL_COMMIT,ready && !localView.stash && localView.selection && !task.valid() &&
             text(h,LOCAL_SUMMARY).find_first_not_of(L" \t\r\n")!=std::wstring::npos);
     }
     void start(HWND h,Json request) {
         operation=request.at("op").get<std::string>();
-        if(operation!="diff")set(h,STATUS,L"正在读取本地仓库…");
+        if(operation=="checkout")pendingCheckout=request;
+        if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
+            L"正在恢复搁置记录…":L"正在读取本地仓库…");
         task=std::async(std::launch::async,[folder=pendingPath.empty()?path:pendingPath,q=std::move(request)]{
             return mygh::local(folder,q);
         });
@@ -169,7 +237,7 @@ struct Desktop {
     void render(HWND h,const Json& result,bool log) {
         if(!localMode)remember(h);
         patchView.load(h,"");
-        localMode=true;localLog=log;
+        localMode=true;localLog=log;localView.stash=false;
         reset(h);
         fileIndex=0;
         localView.files=Json::array();localView.meta.clear();
@@ -179,6 +247,8 @@ struct Desktop {
         changeDraft(h,version);
         send(h,HEADING,WM_SETFONT,(WPARAM)compactBold,TRUE);
         if(!log) {
+            localView.stashes=result.at("stashes");
+            set(h,STASH_VIEW,L"已搁置的更改    "+std::to_wstring(localView.stashes.size()));
             remoteBranches=result.at("remoteBranches");
             branches=result.at("branches");staged=result.value("staged",0);
             author=result.value("author","");email=result.value("email","");
@@ -200,13 +270,16 @@ struct Desktop {
         if(log && !localView.compare.empty())set(h,STATUS,L"相比 "+wide(localView.compare)+L"   ·   领先 "+
             std::to_wstring(result.value("ahead",0))+L"   ·   落后 "+std::to_wstring(result.value("behind",0))+L"   ·   当前分支独有的提交");
         for(const auto& row:rows)send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
-        if(!rows.empty()) {
+        if(!log && revealStash && !localView.stashes.empty()) {
+            revealStash=false;showStash(h,0);
+        } else if(!rows.empty()) {
             send(h,ITEMS,LB_SETCURSEL,std::min(cursor,int(rows.size()-1)));
             preview(h);
         } else {
             set(h,HEADING,log?L"暂无提交":L"工作区干净");
             if(log)detail(h,localView.compare.empty()?"首次提交后，历史记录会显示在这里。":"当前分支没有独有提交。");
         }
+        if(revealStash){revealStash=false;set(h,STATUS,L"当前分支没有搁置记录");}
         controls(h);arrange(h);
         RedrawWindow(h,nullptr,nullptr,RDW_ALLCHILDREN|RDW_INVALIDATE);
     }
@@ -236,7 +309,21 @@ struct Desktop {
             patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0));
             controls(h);return;
         }
+        if(operation=="checkout" && result.value("chooseStrategy",false)) {
+            auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(SWITCH_DIALOG),h,switchProc,(LPARAM)&pendingCheckout);
+            if(answer==SWITCH_LEAVE || answer==SWITCH_BRING) {
+                auto request=pendingCheckout;request["strategy"]=answer==SWITCH_LEAVE?"leave":"bring";
+                start(h,std::move(request));
+            } else {set(h,STATUS,L"已取消切换，工作区保持不变");controls(h);}
+            return;
+        }
         if(!result.value("ok",false)) {
+            revealStash=false;
+            if(operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
+               operation=="stashPreview" || operation=="checkout") {
+                notice=wide(result.value("error","操作失败"));
+                start(h,{{"op","changes"}});return;
+            }
             if(result.value("missing",false) && operation=="changes" && !pendingPath.empty()) {
                 auto prompt=wide(pendingPath)+L"\n\n此目录没有本地 Git 仓库。要在这里初始化 main 分支吗？\n不会自动暂存、提交或上传文件。";
                 if(MessageBoxW(h,prompt.c_str(),L"创建本地仓库",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES) {
@@ -248,6 +335,7 @@ struct Desktop {
             controls(h);if(!localMode)syncToolbar(h);
             return;
         }
+        if(operation=="stashPreview"){displayStash(h,result);return;}
         if(operation=="changes" || operation=="history") {
             bool opened=!pendingPath.empty();
             if(opened) {
@@ -260,6 +348,9 @@ struct Desktop {
             if(opened)saveRecent(h);
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {
+            if(operation=="stash")notice=L"已搁置全部更改，按 Ctrl+H 查看";
+            if(operation=="restoreStash")notice=wide(result.value("warning","已恢复工作区和暂存区"));
+            if(operation=="dropStash")notice=L"已丢弃所选搁置记录";
             if(operation=="commit") {
                 messages.erase(draftKey);
                 set(h,LOCAL_SUMMARY,L"");set(h,LOCAL_BODY,L"");
@@ -289,6 +380,11 @@ struct Desktop {
         if(id==ITEMS || id==LOG_FILES){
             if(notification==LBN_SELCHANGE && !busy()) {
                 fileIndex=id==LOG_FILES?std::max(0,int(send(h,LOG_FILES,LB_GETCURSEL))):0;
+                if(localView.stash) {
+                    if(id==LOG_FILES)showStash(h,stashPosition,fileIndex);
+                    else {cursor=std::max(0,int(send(h,ITEMS,LB_GETCURSEL)));start(h,{{"op","changes"}});}
+                    return true;
+                }
                 if(id==ITEMS && localLog){localView.files=Json::array();send(h,LOG_FILES,LB_RESETCONTENT);}
                 preview(h);
             }
@@ -301,11 +397,11 @@ struct Desktop {
         if(id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD) {
             if(id!=RELOAD)cursor=0;
             start(h,{{"op",id==LOCAL_HISTORY || (id==RELOAD && localLog)?"history":"changes"},{"compare",localView.compare}});
-        } else if(id==LOCAL_HUNK && !localLog && size_t(cursor)<rows.size() && patchView.selected(h)>=0) {
+        } else if(id==LOCAL_HUNK && !localView.stash && !localLog && size_t(cursor)<rows.size() && patchView.selected(h)>=0) {
             auto& row=rows.at(cursor);
             start(h,{{"op","applyHunk"},{"path",row.at("path")},{"staged",row.at("staged")},
                 {"version",version},{"hunk",patchView.selected(h)},{"preview",patchView.preview}});
-        } else if(id==LOCAL_STAGE && !localLog && size_t(cursor)<rows.size()) {
+        } else if(id==LOCAL_STAGE && !localView.stash && !localLog && size_t(cursor)<rows.size()) {
             auto row=rows.at(cursor);
             start(h,{{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}});
         } else if(id==LOCAL_COMMIT && !localLog && localView.selection && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT))) {
@@ -414,6 +510,7 @@ void mainMenu(HWND h,int id) {
         case MENU_VIEW:
             add(LOCAL_SUMMARY,L"转到提交摘要\tCtrl+G",!localLog);
             add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");
+            add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改\tCtrl+H":L"显示已搁置的更改\tCtrl+H",!localView.stashes.empty());
             separator();add(RELOAD,L"刷新\tF5");add(LOCAL_FILTER,L"重置侧栏宽度");break;
         case MENU_REPO:
             add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+F",desktop.origin.contains("repo"));
@@ -422,12 +519,13 @@ void mainMenu(HWND h,int id) {
             separator();
             add(LOCAL_INFO,L"在资源管理器中显示");
             add(LOG_COPY,L"复制提交 ID",localLog && !rows.empty());
-            add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),!localLog && !rows.empty());
+            add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),!localLog && !localView.stash && !rows.empty());
             add(LOCAL_COMMIT,L"提交所选文件…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
         case MENU_BRANCH:
             add(NEW_BRANCH,L"新建分支…",!desktop.branches.empty());
             add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
-            add(LOG_COMPARE,L"选择比较分支…",!desktop.branches.empty());break;
+            add(LOG_COMPARE,L"选择比较分支…",!desktop.branches.empty());
+            separator();add(STASH_SAVE,L"搁置全部更改…\tCtrl+Shift+S",desktop.changeCount && !desktop.version.value("head","").empty());break;
         case MENU_HELP:
             add(MENU_HELP,L"使用说明");add(BRAND,L"关于 MyGitHub");break;
     }

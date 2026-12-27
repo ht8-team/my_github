@@ -52,6 +52,7 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d) {
         else glyph(dc,LOCAL_CHANGES,u(9),mid-u(8),u(16),secondary);
     }
     std::wstring name=wide(row.value("title",""));
+    if(files && localView.stash)name=wide(row.value("group",""))+L"  ·  "+name;
     if(row.value("partial",false))name+=row.value("staged",false)?L"  (暂存)":L"  (工作区)";
     label(dc,{u(files?10:34),r.top,r.right-u(32),r.bottom},name,compactFont,fg,DT_LEFT|DT_PATH_ELLIPSIS);
     auto kind=row.value("kind","");
@@ -85,7 +86,17 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,{0,ft-u(163),split,ft},canvas);
         fill(dc,{0,ft-u(163),split,ft-u(163)+1},border());
         avatar(h,dc,u(10),ft-u(152),u(23),localView.author);
-        if(rows.empty()) {
+        if(localView.stash) {
+            int edge=split+u(2)+localView.filesWidth;
+            fill(dc,{split+u(2),bar,r.right,bar+u(43)},surface);
+            fill(dc,{split+u(2),bar+u(43),r.right,bar+u(73)},canvas);
+            fill(dc,{split+u(2),bar+u(43),r.right,bar+u(43)+1},border());
+            fill(dc,{split+u(2),bar+u(73)-1,r.right,bar+u(73)},border());
+            fill(dc,{edge,bar+u(43),edge+1,ft},border());
+            label(dc,{split+u(12),bar+u(43),edge-u(6),bar+u(73)},
+                std::to_wstring(localView.files.size())+L" 项更改",compactBold,ink);
+            label(dc,{edge+u(10),bar+u(43),r.right-u(12),bar+u(73)},localView.meta,compactFont,ink);
+        } else if(rows.empty()) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);
             auto panel=emptyPanel(h,split,r.right,bar,ft);
             int x=panel.left,y=panel.top;

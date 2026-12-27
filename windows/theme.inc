@@ -115,7 +115,14 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}
     if(localMode && (id==ITEMS || id==LOG_FILES))localRow(h,d);
-    else if(id==PICK_ALL) {
+    else if(id==STASH_VIEW) {
+        auto fg=localView.stash?white:ink;
+        fill(dc,r,localView.stash?blue:hot?highlight:surface);
+        fill(dc,{0,0,r.right,1},border());
+        glyph(dc,REPOSITORY,u(10),mid-u(8),u(16),fg);
+        label(dc,{u(34),0,r.right-u(22),r.bottom},text(h,id),compactBold,fg);
+        label(dc,{r.right-u(21),0,r.right,r.bottom},localView.stash?L"‹":L"›",bodyFont,fg,DT_CENTER);
+    } else if(id==PICK_ALL) {
         fill(dc,r,hot?highlight:canvas);
         tickBox(h,dc,u(10),mid,localView.selection && localView.selection==localView.eligible,
             localView.selection && localView.selection<localView.eligible,false);
@@ -158,7 +165,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         bool tab=(id>=NAV && id<NAV+5) || id==WORKBENCH || (id>=REPO_TAB && id<REPO_TAB+7) || id==LOCAL_HISTORY || id==LOCAL_CHANGES;
         bool active=tab && (id==nav || (id==LOCAL_HISTORY && localLog) || (id==LOCAL_CHANGES && !localLog) ||
             (id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0 && history.back().value("op","")==sections[id-REPO_TAB]));
-        bool primary=id==GIT_CLONE || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH;
+        bool primary=id==STASH_RESTORE || id==GIT_CLONE || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH;
         bool welcomeAction=id==GIT_CLONE || id==QUICK_LOGIN || id==NEW_ACCOUNT || id==LOCAL_OPEN || id==IMPORT_ZIP;
         fill(dc,r,id==LOCAL_COMMIT?canvas:surface);
         if(tab) {
@@ -171,7 +178,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             RoundRect(dc,0,0,r.right,r.bottom,u(11),u(11));
             SelectObject(dc,op);SelectObject(dc,ob);DeleteObject(p);DeleteObject(b);
         }
-        auto fg=disabled?muted:primary?white:active?accent:ink;
+        auto fg=disabled?muted:id==STASH_DROP?(dark?RGB(255,123,114):RGB(175,34,43)):primary?white:active?accent:ink;
         if(welcomeAction)
             glyph(dc,id,u(16),mid-u(9),u(18),fg);
         auto box=r;

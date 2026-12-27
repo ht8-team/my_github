@@ -686,7 +686,8 @@ void syncToolbar(HWND h) {
 struct LocalView {
     HWND lastEdit=nullptr;
     int side=250,filesWidth=250,selection=0;
-    Json files=Json::array();
+    Json files=Json::array(),stashes=Json::array();
+    bool stash=false;
     std::string compare;
     std::wstring meta,syncTitle;
     std::wstring author;
@@ -732,6 +733,9 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(localMode) {
             if(ctrl && (w=='P' || (shift && (w=='F' || w=='L')))) {
                 PostMessageW(h,WM_COMMAND,w=='P'?GIT_PUSH:w=='F'?GIT_FETCH:GIT_PULL,0);return 0;
+            }
+            if(ctrl && (w=='H' || (shift && w=='S'))){
+                PostMessageW(h,WM_COMMAND,w=='H'?STASH_VIEW:STASH_SAVE,0);return 0;
             }
             if(ctrl && w=='G' && !localLog){SetFocus(GetDlgItem(h,LOCAL_SUMMARY));return 0;}
             if(ctrl && w=='N' && (GetKeyState(VK_SHIFT)&0x8000) && !desktop.task.valid()){
@@ -898,6 +902,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
+        if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
         if(localMode && id==RELOAD && l && HIWORD(w)==BN_CLICKED)id=desktop.syncAction();
         if(id>=GIT_CLONE && id<=GIT_PUSH) {
             if(desktop.operation=="diff" && desktop.task.valid())desktop.deferred=id;

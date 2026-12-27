@@ -120,6 +120,31 @@ int captureWindows(bool night) {
     if(!waitForGit() || desktop.staged!=0)return 61;
     send(h,LOCAL_STAGE,BM_CLICK);
     if(!waitForGit() || desktop.staged!=1)return 34;
+    Json choose={{"version",desktop.version},{"target","feature/pins"}};
+    auto switching=CreateDialogParamW(app,MAKEINTRESOURCEW(SWITCH_DIALOG),h,switchProc,(LPARAM)&choose);
+    if(!switching || IsDlgButtonChecked(switching,SWITCH_LEAVE)!=BST_CHECKED ||
+       text(switching,SWITCH_TO).find(L"feature/pins")==std::wstring::npos || !snapshot(switching,L"switch"))return 64;
+    send(switching,SWITCH_BRING,BM_CLICK);
+    if(IsDlgButtonChecked(switching,SWITCH_BRING)!=BST_CHECKED)return 65;
+    DestroyWindow(switching);
+    auto settle=[&] {
+        for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
+        return !desktop.task.valid();
+    };
+    desktop.start(h,{{"op","stash"},{"version",desktop.version}});
+    if(!settle() || !rows.empty() || localView.stashes.size()!=1 || !IsWindowVisible(GetDlgItem(h,STASH_VIEW)))return 66;
+    send(h,STASH_VIEW,BM_CLICK);
+    if(!settle() || !localView.stash || localView.files.size()!=4 || !IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) ||
+       patchView.lines.empty() || !snapshot(h,L"stash"))return 67;
+    send(h,LOG_FILES,LB_SETCURSEL,3);
+    SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);
+    if(!settle() || desktop.fileIndex!=3 || localView.meta.find(L"未跟踪")==std::wstring::npos)return 68;
+    SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
+    if(!snapshot(h,L"stash-small"))return 69;
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    send(h,STASH_RESTORE,BM_CLICK);
+    if(!waitForGit() || localView.stash || !localView.stashes.empty() || rows.size()!=4 || desktop.staged!=1 ||
+       text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序")return 70;
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || !localLog || !snapshot(h,L"history"))return 30;
     if(localView.files.size()!=2 || send(h,ITEMS,LB_GETITEMHEIGHT)!=px(h,50))return 40;

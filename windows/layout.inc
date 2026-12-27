@@ -25,6 +25,10 @@ void arrange(HWND h) {
     bool tabs=online && overviewIndex()>=0;
     bool reading=online && reader.active;
     bool changes=localMode && !localLog;
+    bool stash=changes && localView.stash;
+    bool hasStash=changes && !localView.stashes.empty();
+    for(int id:{STASH_VIEW,STASH_RESTORE,STASH_DROP,STASH_PREV,STASH_NEXT})hide(id);
+
     for(int id:{BRAND,EDIT_ACCOUNT,EXPORT_ZIP,AUTHORIZE})hide(id);
     hide(RECENT_LOCAL);
     if(start) {
@@ -44,6 +48,7 @@ void arrange(HWND h) {
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
     if(localMode) {
         split=std::clamp(u(localView.side),u(206),std::max(u(206),width-u(518)));
+        if(hasStash)place(STASH_VIEW,0,bottom-u(199),split,u(36));
         int x=u(33);
         for(int id=MENU_FILE;id<=MENU_HELP;++id) {
             place(id,x,0,u(50),u(28));x+=u(50);
@@ -113,31 +118,45 @@ void arrange(HWND h) {
         } else {
             place(PICK_ALL,0,top,split,u(29));
             sideTop=top+u(29);
-            place(HEADING,split+u(12),bar+u(3),width-split-u(244),u(23));
-            if(!rows.empty()) {
+            if(stash) {
+                hide(LOCAL_STAGE);
+                place(HEADING,split+u(14),bar+u(9),width-split-u(303),u(23));
+                if(localView.stashes.size()>1) {
+                    place(STASH_PREV,width-u(288),bar+u(8),u(56),u(26));
+                    place(STASH_NEXT,width-u(227),bar+u(8),u(56),u(26));
+                }
+                place(STASH_DROP,width-u(157),bar+u(8),u(68),u(26));
+                place(STASH_RESTORE,width-u(82),bar+u(8),u(70),u(26));
+                patchTop=bar+u(73);
+                localView.filesWidth=std::min(u(250),(width-split)*37/100);
+                place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
+                patchLeft+=localView.filesWidth+1;
+            } else if(!rows.empty()) {
+                place(HEADING,split+u(12),bar+u(3),width-split-u(244),u(23));
                 place(LOCAL_HUNK,width-u(219),bar+u(2),u(124),u(25));
                 place(LOCAL_STAGE,width-u(89),bar+u(2),u(80),u(25));
             }
             else {hide(LOCAL_STAGE);hide(HEADING);}
         }
     } else {hide(LOCAL_CHANGES);hide(LOCAL_HISTORY);hide(PICK_ALL);}
-    if(!localMode || !localLog)for(int id:{LOG_FILES,LOG_COMPARE,LOG_COPY})hide(id);
+    if(!localMode || !localLog)for(int id:{LOG_COMPARE,LOG_COPY})hide(id);
+    if(!stash && (!localMode || !localLog))hide(LOG_FILES);
     if(changes) {
         place(LOCAL_SUMMARY,u(40),bottom-u(153),split-u(50),u(25));
         place(LOCAL_BODY,u(10),bottom-u(120),split-u(20),u(77));
         place(LOCAL_COMMIT,u(10),bottom-u(35),split-u(20),u(25));
     } else for(int id:{LOCAL_STAGE,LOCAL_SUMMARY,LOCAL_BODY,LOCAL_COMMIT})hide(id);
     divider={};
-    if(!localMode || rows.empty())hide(PATCH_VIEW);
+    if(!localMode || (rows.empty() && !stash))hide(PATCH_VIEW);
     if(start){hide(ITEMS);hide(DETAIL);hide(GUTTER);}
     else {
         if(!reading) {
             divider={split,localMode?bar:top,split+u(localMode?2:6),bottom};
-            place(ITEMS,0,sideTop,split,bottom-sideTop-(changes?u(163):0));
+            place(ITEMS,0,sideTop,split,bottom-sideTop-(changes?u(hasStash?199:163):0));
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);
-        if(localMode && !rows.empty()) {
+        if(localMode && (stash || !rows.empty())) {
             hide(DETAIL);
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
         } else if(changes) {

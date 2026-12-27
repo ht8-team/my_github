@@ -42,6 +42,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - Android 原生四栏导航、账号独立历史、浅色与深色外观、平板双栏、离线 Markdown 基础排版与代码、差异着色。切换账号及 Activity 配置重建保留导航与草稿。进程退出后清空。
 
+### Android 文件浏览 · implemented
+
+- FilePane 使用系统 ListView 回收行控件，支持在已加载目录内按名称筛选。Workspace 分开保存目录位置与文档阅读位置。GitHub Contents API 仍有单目录返回上限。
+
 ## 后续功能
 
 - planned · 增加 PR 行内评论、手动派发 Actions 工作流与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
@@ -57,6 +61,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。预览产物与正式发布分开管理。
 
 ## 更新记录
+
+- 2026-12-27 增加目录内搜索和阅读位置恢复，使用千条模拟文件验证行复用、筛选、返回位置和导航目标。
 
 - 2026-12-27 接入 Win32 账号和代理管理、分账号内存草稿。增加 Windows 窗口操作与 Android Activity 重建验证。
 

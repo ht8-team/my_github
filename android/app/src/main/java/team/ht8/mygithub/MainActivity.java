@@ -49,6 +49,8 @@ public final class MainActivity extends Activity {
     private LinearLayout tools;
     private LinearLayout list;
     private ScrollView scroll, preview;
+    private FilePane filePane;
+    private JSONObject document;
     private boolean wide;
     private int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
     private LinearLayout box(boolean row) {
@@ -122,11 +124,14 @@ public final class MainActivity extends Activity {
         LinearLayout bar = box(true);
         status = label("",13,MUTED,false);
         status.setMaxLines(2);
-        bar.addView(status,stretch()); bar.addView(button("刷新",this::refresh));
+        bar.addView(status,stretch()); bar.addView(button("刷新",()->{remember();refresh();}));
         root.addView(bar);
         LinearLayout body = box(true);
         list = box(false); scroll = new ScrollView(this); scroll.addView(list);
-        body.addView(scroll,new LinearLayout.LayoutParams(wide?dp(320):-1,-1));
+        FrameLayout left=new FrameLayout(this);
+        filePane=new FilePane(this);
+        left.addView(scroll);left.addView(filePane);
+        body.addView(left,new LinearLayout.LayoutParams(wide?dp(320):-1,-1));
         if (wide) {
             detail = label("",15,INK,false); detail.setTextIsSelectable(true);
             preview = new ScrollView(this); preview.addView(detail); paint(preview,SURFACE);
@@ -180,7 +185,8 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() { if (history.size()>1) back(); else super.onBackPressed(); }
     private void back() { if (history.size()>1) { history.pop(); refresh(); } }
     private void select(JSONObject p) {
-        remember(); ++version; displayedList=null;active=p; history=new ArrayDeque<>(); list.removeAllViews();
+        remember(); ++version;
+        filePane.clear();scroll.setVisibility(View.VISIBLE);document=null;displayedList=null;active=p; history=new ArrayDeque<>(); list.removeAllViews();
         getPreferences(0).edit().putString("last",p==null?"":p.optString("id")).apply();
         account.setText(p==null?"＋ 添加账号":display(p)+"  ▾");
         account.setContentDescription(p==null?"添加账号":display(p)+"，切换账号");
@@ -641,7 +647,11 @@ public final class MainActivity extends Activity {
     }
     private void remember() {
         if(active==null || history.isEmpty() || !profiles.contains(active))return;
-        if(list.getChildCount()>0)try {history.peek().put("scroll",scroll.getScrollY());} catch(JSONException ignored) {}
+        filePane.remember();
+        try {
+            if(document==history.peek())document.put("readingY",(wide?preview:scroll).getScrollY());
+            else if(list.getChildCount()>0)history.peek().put("scroll",scroll.getScrollY());
+        } catch(JSONException ignored) {}
         workspace.forProfile(active).activeTab=tab;
     }
     private void switchTab(int index) {
@@ -803,13 +813,16 @@ public final class MainActivity extends Activity {
         JSONObject q=history.peek();
         int generation=++version;
         String op=q.optString("op");
+        document=null;
+        boolean keepDirectory=wide && Workspace.sameDirectory(displayedList,q) && history.contains(displayedList);
+        if(!keepDirectory){filePane.clear();scroll.setVisibility(View.VISIBLE);}
         tools.setVisibility(history.size()>1?View.VISIBLE:View.GONE);
         ((TextView)tools.getChildAt(1)).setText(q.optString("repo","工作区"));
         if(op.equals("home") || op.equals("profile") || op.equals("explore")) {
             displayedList=null;dashboard(op);scroll.post(()->{if(q==history.peek())scroll.scrollTo(0,q.optInt("scroll"));});return;
         }
         status.setText("正在加载…");
-        if(!wide || !Workspace.sameDirectory(displayedList,q) || !history.contains(displayedList)) {
+        if(!keepDirectory) {
             list.removeAllViews();displayedList=null;
         }
         if (wide) detail.setText("选择条目查看详情");
@@ -838,15 +851,29 @@ public final class MainActivity extends Activity {
             status.setText(where+"  ·  "+q.optString("ref","")+"  "+r.optLong("ms")+" ms"+(r.optBoolean("verified")?"  ·  Git 校验通过":""));
             if(r.has("text")) {
                 boolean md=op.equals("readme") || q.optString("path").toLowerCase(Locale.ROOT).endsWith(".md");
-                if(wide && list.getChildCount()==0) {
+                if(wide && list.getChildCount()==0 && !keepDirectory) {
                     list.addView(label(op.equals("log")?"任务日志":md?"文档预览":"源文件",20,INK,true));
                     list.addView(label(where,14,MUTED,false));
                     list.addView(button("返回上一级",this::back));
                 }
-                showPreview(Preview.format(r.optString("text"),md?"md":op,BLUE),!md);return;
+                document=q;
+                showPreview(Preview.format(r.optString("text"),md?"md":op,BLUE),!md);
+                ScrollView reader=wide?preview:scroll;
+                reader.post(()->{if(document==q && generation==version)reader.scrollTo(0,q.optInt("readingY"));});
+                return;
             }
             list.removeAllViews(); displayedList=q;scroll.scrollTo(0,0);
             JSONArray items=r.optJSONArray("rows");
+            if(op.equals("files")) {
+                scroll.setVisibility(View.GONE);
+                filePane.show(q,items,next->{
+                    if(next==null || displayedList!=q)return;
+                    if(q!=history.peek() && Workspace.sameDirectory(q,history.peek()))history.pop();
+                    if(q!=history.peek())return;
+                    remember();history.push(next);refresh();
+                });
+                return;
+            }
             if(wide && (op.equals("issue") || op.equals("pull") || op.equals("repo"))) {
                 int summary=q.has("thread")?1:0;
                 JSONObject entry=items.optJSONObject(summary);
@@ -869,7 +896,6 @@ public final class MainActivity extends Activity {
                     if(next!=null && "compose".equals(next.optString("op"))) {compose(next);return;}
                     if (next!=null){
                         if(displayedList!=q)return;
-                        if(wide && q!=history.peek() && history.size()>1)history.pop();
                         if(q!=history.peek())return;
                         remember();
                         if(op.equals(next.optString("op")) && (op.equals("issues") || op.equals("pulls") || op.equals("inbox")) && !next.has("page")) {

@@ -71,6 +71,40 @@ public final class DeviceChecks extends Instrumentation {
         waitForIdleSync();
         check(clicked[0] && find(root,name)!=null,"account picker");
     }
+    private void checkDirectory(Activity host) throws Exception {
+        org.json.JSONArray entries=new org.json.JSONArray();
+        for(int i=0;i<1000;i++)entries.put(new JSONObject().put("title","test-"+i+".java")
+            .put("detail","128 B").put("next",new JSONObject().put("path","test-"+i+".java")));
+        JSONObject state=new JSONObject();
+        java.util.concurrent.atomic.AtomicReference<JSONObject> opened=new java.util.concurrent.atomic.AtomicReference<>();
+        FilePane[] pane=new FilePane[1];
+        Dialog[] dialog=new Dialog[1];
+        runOnMainSync(()->{
+            pane[0]=new FilePane(host);
+            dialog[0]=new Dialog(host);
+            dialog[0].setContentView(pane[0]);
+            pane[0].show(state,entries,opened::set);
+            dialog[0].show();
+            dialog[0].getWindow().setLayout(-1,-1);
+        });
+        waitForIdleSync();
+        ListView list=(ListView)pane[0].getChildAt(2);
+        EditText filter=(EditText)pane[0].getChildAt(0);
+        check(list.getCount()==1000 && list.getChildCount()>0 && list.getChildCount()<100,"recycled file list");
+        runOnMainSync(()->list.setSelectionFromTop(500,0));waitForIdleSync();
+        runOnMainSync(()->{pane[0].clear();pane[0].show(state,entries,opened::set);});
+        waitForIdleSync();
+        check(list.getFirstVisiblePosition()==500,"restore directory position");
+        runOnMainSync(()->filter.setText("999.JAVA"));waitForIdleSync();
+        check(list.getCount()==1,"local file search");
+        runOnMainSync(()->{
+            list.performItemClick(list.getChildAt(0),0,0);
+            pane[0].clear();pane[0].show(state,entries,opened::set);
+        });
+        waitForIdleSync();
+        check(list.getCount()==1 && "test-999.java".equals(opened.get().getString("path")),"filtered target");
+        runOnMainSync(dialog[0]::dismiss);waitForIdleSync();
+    }
     private Activity recreate(Activity current) throws Exception {
         java.util.concurrent.BlockingQueue<Activity> resumed=new java.util.concurrent.LinkedBlockingQueue<>();
         Application.ActivityLifecycleCallbacks callbacks=new Application.ActivityLifecycleCallbacks() {
@@ -118,6 +152,7 @@ public final class DeviceChecks extends Instrumentation {
             check(add!=null && add.isShown(),"add account");
             if("tablet".equals(shape)) check(add.getWidth()<root.getWidth()/2,"two columns");
             else check(add.getWidth()>root.getWidth()/2,"single column");
+            checkDirectory(screen);
             check(BackupChecks.exercise(this,(MainActivity)screen)==5,"export dialog");
             LoginChecks.exercise(this,(MainActivity)screen);
             runOnMainSync(()->add.performClick());

@@ -69,9 +69,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 交付计划
 
-通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。预览产物与正式发布分开管理。
+通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-27 增加版本标签自动发布、更新记录、匿名下载与校验，保留主分支和 PR 的临时测试包。
 
 - 2026-12-27 Android 保留完整补丁阅读入口，长列表只排版摘要。新增差异跨页、文件原始换行、工作流状态与已读通知回归。
 

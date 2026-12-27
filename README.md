@@ -4,16 +4,20 @@
 
 MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户端。两端共享一套 C++20 核心，通过 libcurl 访问 GitHub REST API，通过 libgit2 计算并核对文件的 Git blob ID。无需安装 Git 或 GitHub CLI。设备码、Token 和 SSH 可直接连接 GitHub。自动回调登录需要项目维护者配置 OAuth App 以及可信的 HTTPS 换码服务。
 
-## 安装预览版
+## 公开下载
 
-打开 [Native CI](https://github.com/ht8-team/my_github/actions/workflows/native.yml?query=branch%3Amain)，选择通过的 main 构建，在 Artifacts 中下载对应压缩包。下载 Actions 产物需要登录 GitHub，文件有保留期限。包内提供 SHA256SUMS 和依赖许可。
+[最新版本和更新记录](https://github.com/ht8-team/my_github/releases/latest) · [历史版本](https://github.com/ht8-team/my_github/releases) · [SHA-256 校验文件](https://github.com/ht8-team/my_github/releases/latest/download/SHA256SUMS)
 
-| 产物 | 适用平台 | 使用方式 |
+以下链接始终指向最新公开版本，下载无需登录 GitHub。
+
+| 下载 | 适用平台 | 使用方式 |
 | --- | --- | --- |
-| MyGitHub-x64-windows | Windows 10/11 x64 | 解压后打开 MyGitHub.exe。预览版未做商业代码签名 |
-| MyGitHub-arm64-android | Android 8.0 及以上的 ARM64 手机和平板 | 若有 MyGitHub-arm64.apk，优先使用它。仅有 debug 包时，跨构建签名可能不同，卸载会删除本机账号 |
+| [MyGitHub.apk](https://github.com/ht8-team/my_github/releases/latest/download/MyGitHub.apk) | Android 8.0 及以上的 ARM64 手机和平板 | 安装前请查看发布页的签名说明。另附 [Android 依赖许可](https://github.com/ht8-team/my_github/releases/latest/download/MyGitHub-android-notices.zip) |
+| [MyGitHub-x64-windows.zip](https://github.com/ht8-team/my_github/releases/latest/download/MyGitHub-x64-windows.zip) | Windows 10/11 x64 | 解压后打开 MyGitHub.exe。程序未做商业代码签名 |
 
-这是开发预览版。建议先使用权限受限的测试账号。正式签名及稳定升级渠道尚未提供。
+**调试签名预览包可能无法覆盖升级。** 卸载会删除本机账号，请先导出并核对加密备份。建议先用权限受限的测试账号。可使用 PowerShell 的 `Get-FileHash .\MyGitHub.apk -Algorithm SHA256` 核对下载文件，Windows 压缩包请换成对应文件名。
+
+[Native CI](https://github.com/ht8-team/my_github/actions/workflows/native.yml?query=branch%3Amain) 仍提供按提交构建的临时测试包。这些 Artifacts 需要登录 GitHub 且有保留期限。
 
 ## 登录与切换
 
@@ -122,6 +126,9 @@ Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「
 | android | Java 原生 Views、JNI、Android Keystore。窗口宽度达到 720dp 启用双栏 |
 | tests | C++ 回归测试、两种本地 TLS 代理模拟服务、模拟器启动脚本 |
 | .github/workflows/native.yml | 所有编译、测试及产物打包 |
+| .github/workflows/release.yml | 通过版本标签将同一提交的主分支构建发布到 GitHub Releases |
+
+维护者发布时，先同步 `CMakeLists.txt` 与 `android/app/build.gradle` 的版本号，推送到 `main`，再为同一提交创建并推送 `vX.Y.Z` 注解标签。发布流程等待该提交的 Native CI 成功，核对产物及包内文件的 SHA-256，优先选用正式签名 APK。发布页自动追加 GitHub 更新记录。发布后工作流会匿名下载并逐一校验附件。
 
 在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台和原生阅读器，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Linux 在本地回环模拟网络上验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
 

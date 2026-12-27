@@ -1,0 +1,129 @@
+name: Publish MyGitHub
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    outputs:
+      run_id: ${{ steps.ci.outputs.run_id }}
+      summary: ${{ steps.ci.outputs.summary }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check tag and wait for the matching main build
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected vX.Y.Z"; exit 1; }
+          version="${tag#v}"
+          grep -Fq "project(MyGitHub VERSION $version LANGUAGES " CMakeLists.txt
+          grep -Fq "versionName \"$version\"" android/app/build.gradle
+          summary=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$tag")
+          echo "summary=$summary" >> "$GITHUB_OUTPUT"
+          sha=$(git rev-parse HEAD)
+          api="repos/$GITHUB_REPOSITORY/actions/workflows/native.yml/runs"
+          for attempt in {1..12}; do
+            run=$(gh api "$api?branch=main&event=push&head_sha=$sha&per_page=1" --jq '.workflow_runs[0].id // empty')
+            if [[ -n "$run" ]]; then break; fi
+            sleep 10
+          done
+          [[ "$run" =~ ^[0-9]+$ ]] || { echo "::error::Push the tagged commit to main first"; exit 1; }
+          echo "Checking Native CI run $run for $sha"
+          for attempt in {1..190}; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion // .status')
+            case "$status" in
+              success) echo "run_id=$run" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              queued|requested|waiting|pending|in_progress) sleep 20 ;;
+              *) echo "::error::Native CI ended with $status"; exit 1 ;;
+            esac
+          done
+          exit 1
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ needs.verify.outputs.run_id }}
+    steps:
+      - name: Verify CI archives and prepare the public downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir android windows public
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" > artifacts.json
+          download() {
+            local name="$1" dest="$2" id digest
+            id=$(jq -er --arg n "$name" '.artifacts[] | select(.name==$n and .expired==false) | .id' artifacts.json)
+            digest=$(jq -er --argjson id "$id" '.artifacts[] | select(.id==$id) | .digest' artifacts.json)
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.zip"
+            echo "${digest#sha256:}  $name.zip" | sha256sum --check
+            unzip -q "$name.zip" -d "$dest"
+            (cd "$dest" && sha256sum --check SHA256SUMS)
+          }
+          download MyGitHub-arm64-android android
+          download MyGitHub-x64-windows windows
+          test -s windows/MyGitHub.exe
+          mv MyGitHub-x64-windows.zip public/
+          if [[ -s android/MyGitHub-arm64.apk ]]; then
+            cp android/MyGitHub-arm64.apk public/MyGitHub.apk
+            echo 'Android 为正式签名构建。' > signing.txt
+          else
+            test -s android/MyGitHub-arm64-debug.apk
+            cp android/MyGitHub-arm64-debug.apk public/MyGitHub.apk
+            echo '**Android 为调试签名预览包。** 不同构建可能无法覆盖安装，卸载前请导出并确认能解密账号备份。' > signing.txt
+          fi
+          (cd android && zip -qr ../public/MyGitHub-android-notices.zip LICENSE MD4C-LICENSE.md share)
+          (cd public && sha256sum MyGitHub.apk MyGitHub-x64-windows.zip MyGitHub-android-notices.zip > SHA256SUMS)
+      - name: Publish with generated release notes
+        env:
+          SUMMARY: ${{ needs.verify.outputs.summary }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          base="$GITHUB_SERVER_URL/$GH_REPO/releases/download/$tag"
+          {
+            echo "[Android ARM64 手机和平板]($base/MyGitHub.apk) · [Windows x64 便携包]($base/MyGitHub-x64-windows.zip) · [SHA-256]($base/SHA256SUMS)"
+            echo
+            cat signing.txt
+            echo
+            echo "Windows 请解压后运行 MyGitHub.exe。程序未做商业代码签名。"
+            echo
+            printf '%s\n\n' "$SUMMARY"
+            echo "[构建和测试记录]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$RUN_ID) · [使用说明]($GITHUB_SERVER_URL/$GH_REPO/blob/$tag/README.md)"
+          } > notes.md
+          gh release create "$tag" public/* --verify-tag --title "MyGitHub $tag" \
+            --notes "$(cat notes.md)" --generate-notes --latest
+      - name: Verify public downloads without authentication
+        run: |
+          set -euo pipefail
+          mkdir received
+          cd received
+          for asset in SHA256SUMS MyGitHub.apk MyGitHub-x64-windows.zip MyGitHub-android-notices.zip; do
+            curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 5 \
+              --max-time 120 "$GITHUB_SERVER_URL/$GH_REPO/releases/download/$GITHUB_REF_NAME/$asset" -o "$asset"
+          done
+          cmp SHA256SUMS ../public/SHA256SUMS
+          sha256sum --check SHA256SUMS

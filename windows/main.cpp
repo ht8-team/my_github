@@ -17,6 +17,11 @@
 #include <chrono>
 #include <cwctype>
 #include <string_view>
+#include "local.hpp"
+#include <objidl.h>
+using std::min;
+using std::max;
+#include <gdiplus.h>
 #pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 namespace {
@@ -25,7 +30,7 @@ using namespace std::chrono_literals;
 HINSTANCE app;
 HFONT heading, mono;
 HBRUSH rail, paper;
-bool dark=false;
+bool dark=false,localMode=false,localLog=false;
 COLORREF canvas,surface,ink,accent,highlight,muted;
 void applyPalette() {
     canvas=dark?RGB(13,17,23):RGB(243,246,251);
@@ -85,6 +90,7 @@ LRESULT send(HWND h,int id,UINT msg,WPARAM w=0,LPARAM l=0){return SendDlgItemMes
 #include "reader.inc"
 #include "workbench.inc"
 void arrange(HWND h);
+void syncToolbar(HWND h);
 void show(HWND h,const Json& r);
 std::future<Json> request(Json p,Json q) {
     return std::async(std::launch::async,[p=std::move(p),q=std::move(q)]{return mygh::execute(p,q);});
@@ -486,6 +492,8 @@ void reset(HWND h) {
 }
 void refresh(HWND h) {
     reset(h);
+    syncToolbar(h);
+    enabled(h,OPEN_ROW,false);
     InvalidateRect(GetDlgItem(h,WORKBENCH),nullptr,TRUE);
     enabled(h,BACK_BUTTON,history.size()>1);
     enabled(h,EDIT_ACCOUNT,selected>=0);enabled(h,AUTHORIZE,selected>=0 && !accounts.at(selected).contains("sshRepo"));
@@ -497,8 +505,7 @@ void refresh(HWND h) {
     set(h,NAV,ssh?L"SSH 分支":L"我的仓库");
     if(selected<0) {
         set(h,HEADING,L"连接 GitHub");
-        set(h,STATUS,L"使用左侧「添加」连接第一个账号");
-        detail(h,"开始使用 MyGitHub\n\n使用 GitHub 官网账号密码或个人访问令牌登录。也可通过 SSH 私钥和证书查看仓库分支。\n\n可为每个账号选择直连、HTTP 或 SOCKS5 代理。凭据加密保存在这台电脑。");
+        set(h,STATUS,L"");
         return;
     }
     auto& p=accounts.at(selected);
@@ -519,7 +526,7 @@ void refresh(HWND h) {
     jobs.push_back({generation,request(p,q)});
 }
 void remember(HWND h) {
-    if(selected<0 || history.empty())return;
+    if(localMode || selected<0 || history.empty())return;
     if(!rows.empty()) {
         history.back()["cursor"]=static_cast<int>(send(h,ITEMS,LB_GETCURSEL));
         history.back()["first"]=static_cast<int>(send(h,ITEMS,LB_GETTOPINDEX));
@@ -534,10 +541,8 @@ void home(HWND h,int id,Json query) {
     history={std::move(query)};refresh(h);
 }
 void selectAccount(HWND h,int i) {
-    selected=i;
-    send(h,ACCOUNTS,CB_RESETCONTENT);
-    for(const auto& p:accounts) send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)wide(display(p)).c_str());
-    if(i>=0)send(h,ACCOUNTS,CB_SETCURSEL,i);
+    localMode=false;selected=i;
+    set(h,ACCOUNTS,i<0?L"登录与设置":wide(display(accounts[i])));
     set(h,QUERY,L"");
     if(i>=0) {
         auto& state=workspaces[accounts.at(i).at("id").get<std::string>()];
@@ -558,6 +563,7 @@ void selectItem(HWND h,bool open) {
     auto i=send(h,ITEMS,LB_GETCURSEL);
     if(i<0 || (size_t)i>=rows.size())return;
     auto& row=rows.at(static_cast<size_t>(i));
+    enabled(h,OPEN_ROW,!row.at("next").is_null());
     if(open && !row.at("next").is_null()) {
         auto op=row.at("next").value("op","");
         if(op=="pin") {
@@ -601,6 +607,7 @@ void show(HWND h,const Json& r) {
         if(!savePlace(h,p,history.back().value("repo",""),false))status+=L" · 未保存最近访问";
 #endif
     }
+    syncToolbar(h);
     rows=r.at("rows");
     for(const auto& row:rows) send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
     if(!rows.empty()) {
@@ -619,7 +626,7 @@ void show(HWND h,const Json& r) {
 }
 constexpr const char* sections[]={"repo","files","issues","pulls","actions","releases","repoTools"};
 int overviewIndex() {
-    if(history.empty() || selected<0 || reader.active)return -1;
+    if(localMode || history.empty() || selected<0 || reader.active)return -1;
     auto& page=history.back();
     auto op=page.value("op","");
     if(std::find(std::begin(sections),std::end(sections),op)==std::end(sections))return -1;
@@ -627,80 +634,39 @@ int overviewIndex() {
         if(history[i].value("op","")=="repo" && history[i].value("repo","")==page.value("repo",""))return i;
     return -1;
 }
-int splitPercent=42,splitStart=0,splitWidth=1;
+int splitPercent=32,splitStart=0,splitWidth=1;
 RECT divider{};
 bool dragging=false;
-void arrange(HWND h) {
-    RECT r{};GetClientRect(h,&r);
-    RECT anchor{};GetWindowRect(GetDlgItem(h,BACK_BUTTON),&anchor);
-    MapWindowPoints(HWND_DESKTOP,h,(POINT*)&anchor,2);
-    int x=anchor.left, margin=x/10, y=anchor.bottom+margin, b=anchor.right-x;
-    int usable=r.right-x-margin, height=r.bottom-y-3*margin;
-    auto place=[&](int id,int left,int top,int width,int ht){MoveWindow(GetDlgItem(h,id),left,top,width,ht,TRUE);};
-    // Keep account and proxy actions reachable in a short window.
-    int railLeft=margin,railWidth=x-2*margin;
-    RECT addButton{};GetWindowRect(GetDlgItem(h,NEW_ACCOUNT),&addButton);
-    MapWindowPoints(HWND_DESKTOP,h,(POINT*)&addButton,2);
-    int railTop=addButton.bottom+margin/2;
-    int railHeight=std::max(1,(static_cast<int>(r.bottom)-railTop-margin)/12);
-    int row=0;
-    auto side=[&](int id){
-        place(id,railLeft,railTop+row*railHeight,railWidth,railHeight-2);++row;
-    };
-    side(QUICK_LOGIN);side(WORKBENCH);
-    for(int i=NAV;i<NAV+5;++i)side(i);
-    for(int id:{ACCOUNT_CENTER,ROUTE_CENTER,AUTHORIZE,EXPORT_ZIP,IMPORT_ZIP})side(id);
-    place(HEADING,x,margin,usable,anchor.top-margin);
-    const int buttons[]={OPEN_ROW,RELOAD,SEARCH};
-    for (int i=0;i<3;++i)place(buttons[i],x+usable-b-i*(b+5),anchor.top,b,anchor.bottom-anchor.top);
-    place(QUERY,x+b+8,anchor.top,usable-4*b-24,anchor.bottom-anchor.top);
-    bool tabs=overviewIndex()>=0;
-    auto visible=[&](int id,bool see){ShowWindow(GetDlgItem(h,id),see?SW_SHOWNA:SW_HIDE);};
-    int barHeight=anchor.bottom-anchor.top;
-    for(int i=0;i<7;i++) {
-        int id=REPO_TAB+i;
-        visible(id,tabs);
-        if(tabs) {
-            place(id,x+usable*i/7,y,usable/7-3,barHeight);
-            enabled(h,id,history.back().value("op","")!=sections[i]);
-        }
-    }
-    int count=0;
-    for(int id:{FIND_NEXT,GO_LINE,COPY_TEXT,SOURCE_MODE,EDIT_BLOB}) {
-        bool see=reader.active && (id!=EDIT_BLOB || reader.edit.is_object()) && (id!=SOURCE_MODE || !reader.parts.empty()) && (id!=GO_LINE || reader.source);
-        visible(id,see);
-        if(see)++count;
-    }
-    visible(FIND_TERM,reader.active);
-    if(reader.active) {
-        int width=std::min(usable/6,MulDiv(108,GetDpiForWindow(h),96));
-        place(FIND_TERM,x,y,usable-count*width-4,barHeight);
-        for(int id:{FIND_NEXT,GO_LINE,COPY_TEXT,SOURCE_MODE,EDIT_BLOB})
-            if((id!=EDIT_BLOB || reader.edit.is_object()) && (id!=SOURCE_MODE || !reader.parts.empty()) && (id!=GO_LINE || reader.source))
-                place(id,x+usable-width*count--,y,width-3,barHeight);
-    }
-    if(tabs || reader.active){y+=barHeight+margin/2;height-=barHeight+margin/2;}
-    splitStart=x;splitWidth=std::max(1,usable);
-    int split=reader.active?0:usable*splitPercent/100;
-    int gap=reader.active?0:std::max(7,margin/2);
-    int gutter=reader.active && reader.source?MulDiv(64,GetDpiForWindow(h),96):0;
-    visible(ITEMS,!reader.active);
-    visible(GUTTER,gutter>0);
-    divider={x+split,y,x+split+gap,y+height};
-    place(ITEMS,x,y,split,height);
-    place(GUTTER,x,y,gutter,height);
-    place(DETAIL,x+split+gap+gutter,y,usable-split-gap-gutter,height);
-    place(STATUS,x,y+height+margin/2,usable,margin*2);
+void syncToolbar(HWND h) {
+    if(localMode || selected<0 || history.empty())return;
+    const auto& page=history.back();
+    set(h,REPOSITORY,wide(page.value("repo","GitHub 工作台")));
+    int index=overviewIndex();
+    set(h,BRANCH_PICK,index<0?L"在线浏览":wide(history.at(index).value("ref","默认分支")));
+    enabled(h,BRANCH_PICK,index>=0);
+    set(h,RELOAD,L"在线数据   F5");
 }
+#include "layout.inc"
+#include "theme.inc"
+#include "desktop.inc"
 
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW) {
+        if(msg==WM_MOUSEMOVE && hovered!=item) {
+            TRACKMOUSEEVENT event{sizeof event,TME_LEAVE,item,0};
+            TrackMouseEvent(&event);hovered=item;InvalidateRect(item,nullptr,FALSE);
+        }
+        if(msg==WM_MOUSELEAVE){if(hovered==item)hovered=nullptr;InvalidateRect(item,nullptr,FALSE);}
+        if(msg==WM_SETCURSOR && IsWindowEnabled(item)){SetCursor(LoadCursorW(nullptr,IDC_HAND));return TRUE;}
+    }
     if(msg==WM_GETDLGCODE && w==VK_RETURN && (id==QUERY || id==FIND_TERM || id==ITEMS))
         return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
-        if(ctrl && w=='K'){SetFocus(GetDlgItem(h,QUERY));send(h,QUERY,EM_SETSEL,0,-1);return 0;}
+        if(ctrl && w=='O'){PostMessageW(h,WM_COMMAND,LOCAL_OPEN,0);return 0;}
+        if(!localMode && selected>=0 && ctrl && w=='K'){SetFocus(GetDlgItem(h,QUERY));send(h,QUERY,EM_SETSEL,0,-1);return 0;}
         if(ctrl && (w=='F' || w=='G') && reader.active) {
             if(w=='G' && !reader.source){reader.display(h,true);arrange(h);}
             reader.jump=w=='G';
@@ -733,10 +699,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_INITDIALOG: {
         BOOL useDark=dark;
         DwmSetWindowAttribute(h,20,&useDark,sizeof(useDark));
-        int dpi=GetDpiForWindow(h);
-        heading=CreateFontW(-MulDiv(19,dpi,96),0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Microsoft YaHei UI");
-        mono=CreateFontW(-MulDiv(14,dpi,96),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Consolas");
-        for(int id:{BRAND,HEADING})send(h,id,WM_SETFONT,(WPARAM)heading,TRUE);
+        fonts(h);
+        send(h,LOCAL_SUMMARY,EM_SETCUEBANNER,TRUE,(LPARAM)L"提交摘要（必填）");
+        send(h,LOCAL_BODY,EM_SETLIMITTEXT,65535);
+        set(h,LOCAL_BODY,L"");
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索 GitHub 仓库");
         send(h,DETAIL,EM_EXLIMITTEXT,0,16*1024*1024);
         send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
@@ -747,7 +713,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         try { accounts=vault::load(); }
         catch(...){MessageBoxW(h,L"无法解锁账号记录，请检查本机凭据",L"MyGitHub",MB_ICONWARNING);}
 #endif
-        send(h,ITEMS,LB_SETITEMHEIGHT,0,MulDiv(43,dpi,96));
+
         selectAccount(h,accounts.empty()?-1:0);
         if(!vault::unavailable.empty())MessageBoxW(h,
             (std::to_wstring(vault::unavailable.size())+L" 个档案无法读取，其他账号仍可使用。请重新登录或恢复备份。原加密记录会保留。").c_str(),
@@ -778,13 +744,21 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     }
     case WM_SIZE: if(GetDlgItem(h,DETAIL) && w!=SIZE_MINIMIZED)arrange(h);return TRUE;
-    case WM_CTLCOLORDLG:return (INT_PTR)rail;
+    case WM_DPICHANGED: {
+        auto pos=reinterpret_cast<RECT*>(l);
+        fonts(h);
+        SetWindowPos(h,nullptr,pos->left,pos->top,pos->right-pos->left,pos->bottom-pos->top,SWP_NOZORDER|SWP_NOACTIVATE);
+        arrange(h);return TRUE;
+    }
+    case WM_ERASEBKGND:paintFrame(h,(HDC)w);return TRUE;
+    case WM_PRINTCLIENT:paintFrame(h,(HDC)w);return TRUE;
+    case WM_CTLCOLORDLG:return (INT_PTR)paper;
     case WM_CTLCOLORLISTBOX:
     case WM_CTLCOLOREDIT:
     case WM_CTLCOLORSTATIC: {
         HDC dc=(HDC)w;int id=GetDlgCtrlID((HWND)l);
-        const bool field=id==DETAIL || msg!=WM_CTLCOLORSTATIC;
-        SetTextColor(dc,id==BRAND?accent:ink);
+        const bool field=id!=STATUS || welcome();
+        SetTextColor(dc,id==STATUS?muted:ink);
         SetBkColor(dc,field?surface:canvas);
         return (INT_PTR)(field?paper:rail);
     }
@@ -794,65 +768,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     }
     case WM_DRAWITEM: {
-        auto& d=*(DRAWITEMSTRUCT*)l;
-        if(d.CtlID==GUTTER){reader.gutter(h,d);return TRUE;}
-        bool accountRow=d.CtlID==ACCOUNTS;
-        if(accountRow && d.itemID>=accounts.size()){FillRect(d.hDC,&d.rcItem,paper);return TRUE;}
-        bool lb=d.CtlID==ITEMS;
-        if(lb && d.itemID>=rows.size())return TRUE;
-        bool active=lb || accountRow ? (d.itemState&ODS_SELECTED)!=0 : (static_cast<int>(d.CtlID)==nav || (d.itemState&ODS_SELECTED));
-        RECT r=d.rcItem;auto dc=d.hDC;
-        auto line=accountRow?wide(display(accounts[d.itemID])):lb?wide(rows.at(d.itemID).value("title","")):text(h,d.CtlID);
-        FillRect(dc,&r,lb || accountRow?paper:rail);
-        if(active) {
-            auto brush=CreateSolidBrush(highlight);
-            auto old=SelectObject(dc,brush),pen=SelectObject(dc,GetStockObject(NULL_PEN));
-            RoundRect(dc,r.left+1,r.top+2,r.right-1,r.bottom-2,12,12);
-            SelectObject(dc,pen);SelectObject(dc,old);DeleteObject(brush);
-        }
-        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,active?accent:ink);
-        r.left+=accountRow?3:13;r.right-=8;
-        bool repo=lb && rows.at(d.itemID)["next"].is_object() && rows.at(d.itemID)["next"].value("op","")=="repo";
-        if(accountRow || repo) {
-            auto name=accountRow?wide(accounts[d.itemID].value("login","")):wide(rows.at(d.itemID)["next"].value("repo",""));
-            unsigned color=0;
-            for(auto ch:name)color=color*31+towlower(ch);
-            static constexpr COLORREF palette[]={RGB(40,92,167),RGB(22,114,103),RGB(107,77,173),RGB(163,67,101),RGB(130,83,35)};
-            auto brush=CreateSolidBrush(palette[color%5]);
-            auto old=SelectObject(dc,brush),pen=SelectObject(dc,GetStockObject(NULL_PEN));
-            int size=std::min<int>(r.bottom-r.top-2,MulDiv(accountRow?20:25,GetDpiForWindow(h),96));
-            int top=(r.top+r.bottom-size)/2;
-            RECT mark{r.left,top,r.left+size,top+size};
-            RoundRect(dc,mark.left,mark.top,mark.right,mark.bottom,accountRow?size:9,accountRow?size:9);
-            SelectObject(dc,pen);SelectObject(dc,old);DeleteObject(brush);
-            auto previous=SetTextColor(dc,RGB(255,255,255));
-            if(accountRow) {
-                wchar_t initial=name.empty()?L'?':static_cast<wchar_t>(towupper(name.front()));
-                DrawTextW(dc,&initial,1,&mark,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
-            } else {
-                RECT book{mark.left+size/4,mark.top+size/5,mark.right-size/4,mark.bottom-size/5};
-                auto white=(HBRUSH)GetStockObject(WHITE_BRUSH);
-                FrameRect(dc,&book,white);
-                book.top=book.bottom-size/5;FrameRect(dc,&book,white);
-            }
-            SetTextColor(dc,previous);r.left+=size+6;
-        }
-        if(lb) {
-            auto sub=wide(rows.at(d.itemID).value("detail","").substr(0,180));
-            sub=sub.substr(0,sub.find_first_of(L"\r\n"));
-            if(!sub.empty()) {
-                RECT bottom=r;
-                r.bottom=bottom.top=(r.top+r.bottom)/2;
-                SetTextColor(dc,muted);
-                DrawTextW(dc,sub.c_str(),-1,&bottom,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
-                SetTextColor(dc,active?accent:ink);
-            }
-        }
-        DrawTextW(dc,line.c_str(),-1,&r,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
-        if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
-        return TRUE;
+        drawControl(h,*(DRAWITEMSTRUCT*)l);return TRUE;
     }
     case WM_TIMER:
+        desktop.poll(h);
         if(transfer.task.valid() && transfer.task.wait_for(0s)==std::future_status::ready) {
             auto result=transfer.task.get();
             if(selected>=0 && transfer.id==accounts.at(selected).value("id",""))
@@ -876,6 +795,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_COMMAND: {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
+        if(id==LOCAL_OPEN){if(!desktop.task.valid())desktop.open(h);return TRUE;}
+        if(id==ACCOUNTS || id==REPOSITORY || id==BRANCH_PICK){toolbarMenu(h,id);return TRUE;}
+        if(localMode && (id==ITEMS || id==RELOAD || id==BACK_BUTTON || id==OPEN_ROW ||
+                (id>=LOCAL_CHANGES && id<=LOCAL_BODY)))return desktop.command(h,id,HIWORD(w));
         if(id==WORKBENCH && selected>=0){remember(h);home(h,WORKBENCH,{{"op","home"}});return TRUE;}
         if(id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0) {
             remember(h);
@@ -948,9 +871,6 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 accounts.erase(accounts.begin()+e.index);
                 selectAccount(h,accounts.empty()?-1:selected==e.index?0:selected>e.index?selected-1:selected);
             }
-        } else if(id==ACCOUNTS && HIWORD(w)==CBN_SELCHANGE) {
-            remember(h);
-            selectAccount(h,static_cast<int>(send(h,ACCOUNTS,CB_GETCURSEL)));
         } else if(id>=NAV && id<NAV+5) {
             remember(h);
             if(selected>=0 && nav!=id) {
@@ -984,10 +904,17 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
         L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size);
     dark=light==0;
     applyPalette();
+    ULONG_PTR graphics{};
+    Gdiplus::GdiplusStartupInput options;
+    if(Gdiplus::GdiplusStartup(&graphics,&options,nullptr)!=Gdiplus::Ok)return 1;
+    auto com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     auto result=DialogBoxW(instance,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
     transfer.cancel=true;
     if(transfer.task.valid())transfer.task.wait();
     jobs.clear();
-    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono })DeleteObject(obj);
+    if(desktop.task.valid())desktop.task.wait();
+    if(SUCCEEDED(com))CoUninitialize();
+    Gdiplus::GdiplusShutdown(graphics);
+    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)bodyFont })DeleteObject(obj);
     return result==-1?1:0;
 }

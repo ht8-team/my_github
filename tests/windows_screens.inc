@@ -1,9 +1,6 @@
 // Compiled into the test executable only. Print just the app client area,
 // with vault loading disabled and no access to the runner desktop bitmap.
-#include <objidl.h>
-using std::min;
-using std::max;
-#include <gdiplus.h>
+
 #include <iostream>
 
 bool snapshot(HWND window,const wchar_t* name) {
@@ -64,6 +61,17 @@ int captureWindows(bool night) {
     reader.open(h,{{"text",md},{"runs",mygh::markdown(md)}});
     reader.active=false;arrange(h);
     if(!snapshot(h,L"repo"))return 27;
+    auto waitForGit=[&]() {
+        for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
+        return localMode && !desktop.task.valid() && !rows.empty();
+    };
+    desktop.open(h,"sample-desktop");
+    if(!waitForGit() || localLog || text(h,DETAIL).find(L"+")==std::wstring::npos)return 28;
+    set(h,LOCAL_SUMMARY,L"调整仓库列表的显示顺序");
+    set(h,LOCAL_BODY,L"优先展示置顶项目，再显示最近浏览的仓库。");
+    if(!snapshot(h,L"changes"))return 29;
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit() || !localLog || !snapshot(h,L"history"))return 30;
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);
     return 0;

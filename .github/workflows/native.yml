@@ -103,7 +103,24 @@ jobs:
       - name: Capture native windows with synthetic accounts
         if: runner.os == 'Windows'
         run: |
-          mkdir -p screenshots
+          mkdir -p screenshots sample-desktop/src
+          (
+            cd sample-desktop
+            git init -b main
+            git config user.name "Lin Chen"
+            git config user.email "fixture@example.invalid"
+            echo '# MyGitHub' > README.md
+            git add README.md
+            git commit -m '创建桌面工作区'
+            printf '%s\n' '#include "workspace.hpp"' '' 'void Workspace::refresh() {' '    repositories.clear();' '    loadRecent();' '    updateView();' '}' > src/workspace.cpp
+            git add src
+            git commit -m '加载最近访问的仓库'
+            git branch feature/pins
+            sed -i '/loadRecent/i\    loadPinned();' src/workspace.cpp
+            git add src/workspace.cpp
+            echo 'Native desktop app' >> README.md
+            echo 'void loadPinned();' > src/workspace.hpp
+          )
           build/Release/windows_reader_tests.exe --light
           build/Release/windows_reader_tests.exe --dark
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

@@ -78,7 +78,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
     option(c, CURLOPT_NOSIGNAL, 1L);
     option(c, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
     option(c, CURLOPT_TIMEOUT_MS, 25000L);
-    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.1");
+    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.2");
     option(c, CURLOPT_WRITEFUNCTION, &writeBody);
     option(c, CURLOPT_WRITEDATA, &body);
     if (!caFile.empty()) option(c, CURLOPT_CAINFO, caFile.c_str());
@@ -217,6 +217,20 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             if (title.find_first_not_of(" \t\r\n") == std::string::npos || title.size() > 1024 || body.size() > 64000)
                 throw std::runtime_error("请检查标题和正文长度");
             post = Json{{"title", title}, {"body", body}}.dump();
+        }
+        if(op=="jobs") {
+            auto detail=q;
+            detail["op"]="run";
+            auto run=fetch(p,endpoint(detail),caFile,"");
+            auto jobs=fetch(p,endpoint(q),caFile,"");
+            auto view=q;
+            view["status"]=run.data.at("status");
+            view["branch"]=run.data.at("head_branch");
+            view["head"]=run.data.at("head_sha");
+            auto out=render(view,jobs.data);
+            out["ok"]=true;
+            out["ms"]=run.ms+jobs.ms;
+            return out;
         }
         const auto res = fetch(p, endpoint(q), caFile, post,false,false,"",op=="log");
         if(op=="log")return {{"ok",true},{"text",res.data},{"ms",res.ms}};

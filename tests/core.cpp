@@ -74,7 +74,7 @@ int main(int argc, char** argv) {
         const char* token = std::getenv("MYGH_CI_READ_TOKEN");
         require(token != nullptr, "missing Actions read-only token");
         Json profile = {{"id","ci"}, {"token",token}};
-        auto r = execute(profile, {{"op","files"},{"repo","ht8-team/my_github"},{"path","README.md"}});
+        auto r = execute(profile, {{"op","readme"},{"repo","ht8-team/my_github"},{"ref","main"}});
         require(r.value("verified",false) && r.value("text","").starts_with("# MyGitHub"), "GitHub README");
         return 0;
     }
@@ -145,6 +145,13 @@ int main(int argc, char** argv) {
     auto branch=render({{"op","branches"},{"repo","a/b"}},Json::parse(R"([{"name":"fix/a+b","commit":{"sha":"abc"}}])"));
     auto overview=render(branch["rows"][0]["next"],Json::object());
     require(endpoint(overview["rows"][2]["next"])=="/repos/a/b/readme?ref=fix%2Fa%2Bb","branch readme");
+    auto pr=render({{"op","pull"},{"repo","a/b"},{"number","9"}},Json::parse(R"({"head":{"sha":"abc"},"base":{},"state":"open"})"));
+    bool found=false;
+    for(const auto& row:pr.at("rows")) {
+        if(!row.at("next").is_object() || row.at("next").at("op")!="actions")continue;
+        found=endpoint(row.at("next"))=="/repos/a/b/actions/runs?head_sha=abc&per_page=30&page=1";
+    }
+    require(found,"PR workflow filter");
     auto notification=Json::parse(R"([{"id":"7","repository":{"full_name":"a/b"},"subject":{"url":"https://api.github.com/repos/a/b/pulls/9"}}])");
     auto target=render({{"op","inbox"}},notification)["rows"][1]["next"];
     require(endpoint(target)=="/repos/a/b/pulls/9","inbox PR target");

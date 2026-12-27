@@ -40,7 +40,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - planned · 增加 PR 行内评论、手动派发 Actions 工作流与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
 - planned · 通过 libgit2 增加本地 clone、提交和推送。先验证不同平台的文件权限和 Git 传输代理一致性。
-- in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。后续补充 Windows 深色外观与快捷键。
+- in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色和快捷键。
 
 ## 技术原则
 
@@ -51,6 +51,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。预览产物与正式发布分开管理。
 
 ## 更新记录
+
+- 2026-12-27 从 PR 按提交定位 Actions，运行详情刷新时同步状态。Windows 增加双行摘要、主窗口深色外观和分账号工作位置。
 
 - 2026-12-27 增加 ARM64 非调试构建和可选签名。扩展浅色手机、深色平板工作台和匿名日志下载测试。
 

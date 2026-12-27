@@ -11,7 +11,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | 产物 | 适用平台 | 使用方式 |
 | --- | --- | --- |
 | MyGitHub-x64-windows | Windows 10/11 x64 | 解压后打开 MyGitHub.exe。预览版未做商业代码签名 |
-| MyGitHub-arm64-android | Android 8.0 及以上的 ARM64 手机和平板 | 解压后安装调试 APK。不同 CI 构建的调试签名可能不同，卸载会删除本机账号 |
+| MyGitHub-arm64-android | Android 8.0 及以上的 ARM64 手机和平板 | 若有 MyGitHub-arm64.apk，优先使用它。仅有 debug 包时，跨构建签名可能不同，卸载会删除本机账号 |
 
 这是开发预览版。建议先使用权限受限的测试账号。正式签名及稳定升级渠道尚未提供。
 
@@ -25,7 +25,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 - **SSH 私钥与证书**。勾选「通过 SSH 访问 Git 仓库」，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。先测试，再保存。证书需由目标组织信任的 CA 签发。
 - **切换和移除**。Windows 使用左上角账号列表，Android 点顶部用户名。进入「设置」可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
 
-OAuth 默认仅申请 `read:user`。勾选扩展权限会申请 `repo` 和 `notifications`，其中 `repo` 包含私有仓库读写权限。需要更细授权时建议选用细粒度 PAT。令牌失效后请重新登录。[GitHub REST API](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api) 不接受账号密码。客户端不保存网页密码，不内置 Client Secret。
+OAuth 默认仅申请 `read:user`。只需收件箱时可勾选「仅追加通知权限」。GitHub 通知 API 不支持细粒度 PAT。勾选扩展权限会申请 `repo` 和 `notifications`，其中 `repo` 包含私有仓库读写权限。需要更细授权时建议选用细粒度 PAT。令牌失效后请重新登录。[GitHub REST API](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api) 不接受账号密码。客户端不保存网页密码，不内置 Client Secret。
 
 自动回调登录会将本次授权码和 PKCE 验证值交给构建时指定的 HTTPS 服务，服务在换码时能看到令牌。请确认信任应用发行方与服务运营者。设备码流程直接向 GitHub 换取令牌。浏览器自行管理会话和网络，换码及身份验证使用所选档案的代理。维护者请参阅[网页登录配置](oauth-service/README.md)。
 
@@ -51,16 +51,23 @@ Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「
 
 归档只包含本应用已保存的全部档案，包含账号标识、PAT 或 OAuth 令牌、代理配置与密码、SSH 私钥、私钥口令和证书。GitHub 网页密码、浏览器 Cookie、系统密钥不会写入。应用在内存中生成 WinZip AES-256 格式的 ZIP，将密文交给所选目录或文档提供方。云盘目录可能会同步文件。导出后请限制访问范围。
 
-用支持 AES ZIP 的工具（如 7-Zip）输入导出时设置的密码即可读取 `profiles.json`。解密后的 JSON 包含明文凭据，请勿分享、提交到仓库或长期保存。当前仅提供导出，尚无应用内一键恢复。备份不会延长令牌或证书有效期。
+用支持 AES ZIP 的工具（如 7-Zip）输入导出时设置的密码即可读取 `profiles.json`。解密后的 JSON 包含明文凭据，请勿分享、提交到仓库或长期保存。在 Android 首屏或「我的」、Windows 左侧选择「恢复加密 ZIP」，输入备份密码，再选择一个档案。已有账号会跳过，请逐一确认代理和仓库，点击保存时会重新验证身份。应用只读取本项目格式的单条目 AES-256 ZIP，压缩包上限 64 MiB，解压内容上限 16 MiB，最多 500 个档案，每个档案最多 512 KiB。备份不会延长令牌或证书有效期。
 
 ## 使用与限制
 
-- 可查看和搜索仓库、收藏列表、参与的未关闭 Issue 和 PR、未读通知。打开仓库可查看默认分支目录、提交、Actions 运行记录和 Release。Windows 双击列表项或点击「打开」。部分数据需要额外权限。
+- Android 从首页进入我的仓库、Issues、Pull requests 和已加星仓库。底部可切换消息、探索和我的。Windows 双击列表项或点「打开」。运行期间按账号记住当前位置，切换后重新请求数据。Android 跟随系统外观，Windows 在启动时读取系统配色并应用到主窗口。
+- 仓库概览可切换分支，查看 README、文件和提交。Android 对小于等于 128 Ki 字符的内容提供基础 Markdown 排版、关键词和差异着色，较长文本和 Windows 使用纯文本。
+- 从消息进入 Issue、PR 或关联仓库，按需标为已读。列表可切换进行中和已关闭。详情中可以阅读评论、回复、添加标签或负责人以及开关议题。PR 可查看文件差异、审查记录、批准、请求修改和合并。GitHub 可能省略大型文件或二进制文件的补丁。
+- 从 PR 的「检查与工作流」按提交筛选 Actions，或从仓库查看全部运行。可查看任务、步骤、已完成任务的日志，取消运行或重新运行。日志下载仅允许受支持的 GitHub Actions 或 Azure 存储域名，跨域请求不会携带 GitHub 令牌。
 - 支持预览 512 KiB 以内的 UTF-8 文本，单次网络响应上限为 8 MiB。Git blob 校验用于确认文件与 API 返回的 ID 一致，不验证提交者身份。
-- 在仓库根目录选择「新建 Issue」，写入前核对账号和仓库。发布遇到网络中断时先到 GitHub 查看结果，避免重复提交。
+- 在仓库概览或仓库 Issues 中选择「新建 Issue」。所有写入均需确认目标和账号，提交前复核登录身份，审查和合并还会检查 PR 最新提交。发布遇到网络中断时先到 GitHub 查看结果，避免重复提交。
 - 账号可选直连、HTTP CONNECT 或 SOCKS5，支持代理用户名和密码。主机和端口分开填，IPv6 地址加方括号。代理错误时停止请求。代理认证信息可能以明文传至代理，请只使用可信网络。应用的连接测试通过实际 GitHub 身份请求测量总耗时。
 - Windows 用当前用户的 DPAPI 独立保存账号，Android 用 Keystore 和 AES-GCM 加密各条记录。每次请求单独创建 libcurl 句柄，不共享 Cookie 或连接池。切换账号会丢弃旧界面请求的返回值。已发送的写请求无法由切换撤销。多个账号仍在同一应用和操作系统用户下运行。
-- 暂未支持完整本地 Git 工作树、PR 合并、Actions 触发、发布附件上传和 GitHub Enterprise。详见 [features.md](features.md)。
+- 暂未支持完整本地 Git 工作树、PR 行内评论、手动派发新工作流、发布附件上传和 GitHub Enterprise。详见 [features.md](features.md)。
+
+## Android 构建和升级
+
+主分支推送会编译非调试版本。若维护者已在 Actions 设置 `KEY_JKS`、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_PASSWORD` 三个 Secret 和 `ALIAS` 变量，ARM64 构建会额外签名并验证 `MyGitHub-arm64.apk`。密钥库仅在临时目录还原，签名步骤结束即删除。未设置时仅提供调试预览。相同包名的覆盖升级要求签名一致，切换签名前请先导出备份并确认密码可用。
 
 ## 工程与测试
 

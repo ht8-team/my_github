@@ -6,6 +6,8 @@
 #include <commctrl.h>
 #include <shellapi.h>
 #include <future>
+#include <map>
+#include <dwmapi.h>
 #include <algorithm>
 #include <chrono>
 #include <string_view>
@@ -17,6 +19,13 @@ using namespace std::chrono_literals;
 HINSTANCE app;
 HFONT heading, mono;
 HBRUSH rail, paper;
+bool dark=false;
+COLORREF canvas,surface,ink,accent,highlight,muted;
+struct Workspace {
+    int tab=NAV;
+    std::map<int,std::vector<Json>> screens;
+};
+std::map<std::string,Workspace> workspaces;
 int nav = NAV;
 const char* ops[] = {"repos","stars","issues","pulls","inbox"};
 const wchar_t* titles[] = {L"我的仓库",L"我的收藏",L"Issues",L"Pull Requests",L"未读消息"};
@@ -457,6 +466,16 @@ void refresh(HWND h) {
     if(jobs.size()>=6){set(h,STATUS,L"请求较多，请稍后刷新");return;}
     jobs.push_back({generation,request(p,q)});
 }
+void remember(HWND h) {
+    if(selected<0 || history.empty())return;
+    if(!rows.empty()) {
+        history.back()["cursor"]=static_cast<int>(send(h,ITEMS,LB_GETCURSEL));
+        history.back()["first"]=static_cast<int>(send(h,ITEMS,LB_GETTOPINDEX));
+    }
+    auto& state=workspaces[accounts.at(selected).at("id").get<std::string>()];
+    state.tab=nav;
+    state.screens[nav]=history;
+}
 void home(HWND h,int id,Json query) {
     nav=id;
     for(int i=NAV;i<NAV+5;++i) InvalidateRect(GetDlgItem(h,i),nullptr,TRUE);
@@ -468,6 +487,16 @@ void selectAccount(HWND h,int i) {
     for(const auto& p:accounts) send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)wide(display(p)).c_str());
     if(i>=0)send(h,ACCOUNTS,CB_SETCURSEL,i);
     set(h,QUERY,L"");
+    if(i>=0) {
+        auto& state=workspaces[accounts.at(i).at("id").get<std::string>()];
+        if(!state.screens[state.tab].empty()) {
+            nav=state.tab;
+            history=state.screens[nav];
+            if(nav==SEARCH)set(h,QUERY,wide(history.front().value("query","")));
+            for(int n=NAV;n<NAV+5;++n)InvalidateRect(GetDlgItem(h,n),nullptr,TRUE);
+            refresh(h);return;
+        }
+    }
     home(h,NAV,{{"op","repos"}});
 }
 INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
@@ -538,6 +567,7 @@ void selectItem(HWND h,bool open) {
                 refresh(h);
             }
         } else {
+            remember(h);
             if((op=="issues" || op=="pulls" || op=="inbox") && op==history.back().value("op","") && !row.at("next").contains("page"))
                 history.pop_back();
             history.push_back(row.at("next"));refresh(h);
@@ -554,7 +584,12 @@ void show(HWND h,const Json& r) {
     }
     rows=r.at("rows");
     for(const auto& row:rows) send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
-    if(!rows.empty()) {send(h,ITEMS,LB_SETCURSEL,0);selectItem(h,false);}
+    if(!rows.empty()) {
+        int last=static_cast<int>(rows.size())-1;
+        send(h,ITEMS,LB_SETCURSEL,std::clamp(history.back().value("cursor",0),0,last));
+        send(h,ITEMS,LB_SETTOPINDEX,std::clamp(history.back().value("first",0),0,last));
+        selectItem(h,false);
+    }
     else detail(h,"暂无内容");
     set(h,STATUS,status);
 }
@@ -580,6 +615,8 @@ void arrange(HWND h) {
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     switch(msg) {
     case WM_INITDIALOG: {
+        BOOL useDark=dark;
+        DwmSetWindowAttribute(h,20,&useDark,sizeof(useDark));
         int dpi=GetDpiForWindow(h);
         heading=CreateFontW(-MulDiv(19,dpi,96),0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Microsoft YaHei UI");
         mono=CreateFontW(-MulDiv(14,dpi,96),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Consolas");
@@ -600,11 +637,14 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     case WM_SIZE: if(GetDlgItem(h,DETAIL) && w!=SIZE_MINIMIZED)arrange(h);return TRUE;
     case WM_CTLCOLORDLG:return (INT_PTR)rail;
+    case WM_CTLCOLORLISTBOX:
+    case WM_CTLCOLOREDIT:
     case WM_CTLCOLORSTATIC: {
         HDC dc=(HDC)w;int id=GetDlgCtrlID((HWND)l);
-        SetTextColor(dc,id==BRAND?RGB(20,88,185):RGB(23,39,59));
-        SetBkColor(dc,id==DETAIL?RGB(255,255,255):RGB(243,246,251));
-        return (INT_PTR)(id==DETAIL?paper:rail);
+        const bool field=id==DETAIL || msg!=WM_CTLCOLORSTATIC;
+        SetTextColor(dc,id==BRAND?accent:ink);
+        SetBkColor(dc,field?surface:canvas);
+        return (INT_PTR)(field?paper:rail);
     }
     case WM_MEASUREITEM: ((MEASUREITEMSTRUCT*)l)->itemHeight=42;return TRUE;
     case WM_DRAWITEM: {
@@ -616,13 +656,24 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto line=lb?wide(rows.at(d.itemID).value("title","")):text(h,d.CtlID);
         FillRect(dc,&r,lb?paper:rail);
         if(active) {
-            auto brush=CreateSolidBrush(RGB(219,234,254));
+            auto brush=CreateSolidBrush(highlight);
             auto old=SelectObject(dc,brush),pen=SelectObject(dc,GetStockObject(NULL_PEN));
             RoundRect(dc,r.left+1,r.top+2,r.right-1,r.bottom-2,12,12);
             SelectObject(dc,pen);SelectObject(dc,old);DeleteObject(brush);
         }
-        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,active?RGB(16,85,183):RGB(42,61,85));
+        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,active?accent:ink);
         r.left+=13;r.right-=8;
+        if(lb) {
+            auto sub=wide(rows.at(d.itemID).value("detail","").substr(0,180));
+            sub=sub.substr(0,sub.find_first_of(L"\r\n"));
+            if(!sub.empty()) {
+                RECT bottom=r;
+                r.bottom=bottom.top=(r.top+r.bottom)/2;
+                SetTextColor(dc,muted);
+                DrawTextW(dc,sub.c_str(),-1,&bottom,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
+                SetTextColor(dc,active?accent:ink);
+            }
+        }
         DrawTextW(dc,line.c_str(),-1,&r,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
         if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
         return TRUE;
@@ -638,6 +689,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(id==IMPORT_ZIP) {
+            remember(h);
             wchar_t file[MAX_PATH]{};
             OPENFILENAMEW dialog{sizeof dialog};
             dialog.hwndOwner=h;dialog.lpstrFile=file;dialog.nMaxFile=MAX_PATH;
@@ -664,6 +716,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(id==AUTHORIZE && selected>=0){DialogBoxW(app,MAKEINTRESOURCEW(AUTHORIZE_DIALOG),h,authorizeProc);return TRUE;}
         if(id==NEW_ACCOUNT || id==EDIT_ACCOUNT || id==QUICK_LOGIN){
+            remember(h);
             Editor e;
             e.quick=id==QUICK_LOGIN;
             e.index=id==EDIT_ACCOUNT?selected:-1;
@@ -674,13 +727,26 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 else accounts[e.index]=e.data;
                 selectAccount(h,e.index);
             } else if(result==DELETE_ACCOUNT) {
+                workspaces.erase(accounts.at(e.index).at("id").get<std::string>());
                 accounts.erase(accounts.begin()+e.index);
                 selectAccount(h,accounts.empty()?-1:0);
             }
-        } else if(id==ACCOUNTS && HIWORD(w)==CBN_SELCHANGE)
+        } else if(id==ACCOUNTS && HIWORD(w)==CBN_SELCHANGE) {
+            remember(h);
             selectAccount(h,static_cast<int>(send(h,ACCOUNTS,CB_GETCURSEL)));
-        else if(id>=NAV && id<NAV+5)home(h,id,{{"op",ops[id-NAV]}});
-        else if(id==SEARCH && !text(h,QUERY).empty())home(h,SEARCH,{{"op","search"},{"query",readField(h,QUERY)}});
+        } else if(id>=NAV && id<NAV+5) {
+            remember(h);
+            if(selected>=0 && nav!=id) {
+                auto& stack=workspaces[accounts.at(selected).at("id").get<std::string>()].screens[id];
+                if(!stack.empty()) {
+                    nav=id;history=stack;
+                    for(int n=NAV;n<NAV+5;++n)InvalidateRect(GetDlgItem(h,n),nullptr,TRUE);
+                    refresh(h);return TRUE;
+                }
+            }
+            home(h,id,{{"op",ops[id-NAV]}});
+        }
+        else if(id==SEARCH && !text(h,QUERY).empty()){remember(h);home(h,SEARCH,{{"op","search"},{"query",readField(h,QUERY)}});}
         else if(id==RELOAD)refresh(h);
         else if(id==BACK_BUTTON && history.size()>1){history.pop_back();refresh(h);}
         else if(id==OPEN_ROW || (id==ITEMS && HIWORD(w)==LBN_DBLCLK))selectItem(h,true);
@@ -695,7 +761,17 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     app=instance;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     InitCommonControls();
-    rail=CreateSolidBrush(RGB(243,246,251));paper=CreateSolidBrush(RGB(255,255,255));
+    DWORD light=1,size=sizeof(light);
+    RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size);
+    dark=light==0;
+    canvas=dark?RGB(13,17,23):RGB(243,246,251);
+    surface=dark?RGB(22,29,39):RGB(255,255,255);
+    ink=dark?RGB(237,243,250):RGB(23,39,59);
+    accent=dark?RGB(145,191,255):RGB(16,85,183);
+    highlight=dark?RGB(26,51,84):RGB(219,234,254);
+    muted=dark?RGB(163,181,204):RGB(82,105,129);
+    rail=CreateSolidBrush(canvas);paper=CreateSolidBrush(surface);
     auto result=DialogBoxW(instance,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
     jobs.clear();
     for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono })DeleteObject(obj);

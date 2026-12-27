@@ -771,16 +771,30 @@ public final class MainActivity extends Activity {
             status.setText(where+"  ·  "+q.optString("ref","")+"  "+r.optLong("ms")+" ms"+(r.optBoolean("verified")?"  ·  Git 校验通过":""));
             if(r.has("text")) {
                 boolean md=op.equals("readme") || q.optString("path").toLowerCase(Locale.ROOT).endsWith(".md");
+                if(wide && list.getChildCount()==0) {
+                    list.addView(label(op.equals("log")?"任务日志":md?"文档预览":"源文件",20,INK,true));
+                    list.addView(label(where,14,MUTED,false));
+                    list.addView(button("返回上一级",this::back));
+                }
                 showPreview(Preview.format(r.optString("text"),md?"md":op,BLUE),!md);return;
             }
             list.removeAllViews(); scroll.scrollTo(0,0);
             JSONArray items=r.optJSONArray("rows");
+            if(wide && (op.equals("issue") || op.equals("pull") || op.equals("repo"))) {
+                int summary=q.has("thread")?1:0;
+                JSONObject entry=items.optJSONObject(summary);
+                if(entry!=null)showPreview(Preview.format("# "+entry.optString("title")+"\n\n"+entry.optString("detail"),"md",BLUE),false);
+            }
             if(items.length()==0) list.addView(label("暂无内容",16,MUTED,false));
             for(int i=0;i<items.length();i++){
                 JSONObject item=items.optJSONObject(i);
                 LinearLayout card=box(false); paint(card, SURFACE);
                 TextView title=label(item.optString("title")+(item.optJSONObject("next")==null?"":"   ›"),16, item.optJSONObject("next")==null?INK:BLUE,true);title.setMaxLines(2);
                 TextView sub=label(item.optString("detail"),13,MUTED,false);sub.setMaxLines(2);
+                if(!wide && (op.equals("issue") || op.equals("pull")) && i==(q.has("thread")?1:0)) {
+                    title.setMaxLines(5);sub.setMaxLines(10);
+                    sub.setText(Preview.format(item.optString("detail"),"md",BLUE));
+                }
                 card.addView(title);card.addView(sub); card.setFocusable(true);
                 card.setOnClickListener(v->{
                     JSONObject next=item.optJSONObject("next");

@@ -127,7 +127,11 @@ std::string endpoint(const Json& q) {
     if(op=="readme" || op=="files")return base+(op=="readme"?"/readme":"/contents"+path(field(q,"path")))+
         (ref.empty()?"":"?ref="+ref);
     if (op == "createIssue") return base + "/issues";
-    if (op == "actions") return base + "/actions/runs?" + pages;
+    if (op == "actions") {
+        auto sha=field(q,"sha");
+        return base+"/actions/runs?"+(sha.empty()?"":"head_sha="+encode(sha)+"&")+pages;
+    }
+    if (op=="run")return base+"/actions/runs/"+number(q);
     if (op == "releases") return base + "/releases?" + pages;
     if (op == "commits") return base + "/commits?" + (ref.empty()?"":"sha="+ref+"&") + pages;
     if(op=="issue")return base+"/issues/"+number(q);
@@ -165,6 +169,7 @@ Json render(const Json& q, const Json& response) {
         auto next=link("mutate");
         next.update({{"action",code},{"label",title},{"input",prompt},{"sha",sha}});
         auto target=repo+" #"+id;
+        if(op=="jobs")target+=" · "+field(q,"branch")+" · "+field(q,"head").substr(0,10);
         if(code=="read") {
             next["number"]=q.at("thread");
             target=repo+" · 通知 "+field(q,"thread");
@@ -200,6 +205,7 @@ Json render(const Json& q, const Json& response) {
             add("变更文件 · "+std::to_string(response.value("changed_files",0)),
                 field(response.at("head"),"ref")+" → "+field(response.at("base"),"ref")+" · "+sha.substr(0,10),link("diff"));
             add("审查记录",repo,link("reviews"));
+            if(!sha.empty())add("检查与工作流","当前提交 · "+sha.substr(0,10),{{"op","actions"},{"repo",repo},{"sha",sha}});
             if(open && !merged) {
                 action("approve","批准 PR","审查意见（可选）",sha);
                 action("changes","请求修改","修改意见",sha);
@@ -220,6 +226,7 @@ Json render(const Json& q, const Json& response) {
         if(op=="issues" && !repo.empty())add("＋ 新建 Issue",repo,link("compose"));
     }
     if(op=="jobs") {
+        add("运行 #"+id,field(q,"branch")+" · "+field(q,"head").substr(0,10)+" · "+field(q,"status"));
         if(field(q,"status")=="completed")action("rerun","重新运行工作流");
         else action("cancel","取消运行");
     }
@@ -270,7 +277,7 @@ Json render(const Json& q, const Json& response) {
             add(field(item, "sha").substr(0, 8) + "  " + field(item.at("commit"), "message"),
                 field(item.at("commit").at("author"), "name") + "  ·  " + field(item.at("commit").at("author"), "date"));
         } else if (op == "actions") {
-            add(field(item,"display_title"),field(item,"conclusion",field(item,"status"))+" · "+field(item,"head_branch"),
+            add(field(item,"display_title"),field(item,"conclusion",field(item,"status"))+" · "+field(item,"head_branch")+" · "+field(item,"head_sha").substr(0,10),
                 {{"op","jobs"},{"repo",repo},{"number",std::to_string(item.at("id").get<uint64_t>())},{"status",field(item,"status")}});
         } else if(op=="jobs") {
             auto name=field(item,"name"), status=field(item,"conclusion",field(item,"status"));
@@ -281,6 +288,7 @@ Json render(const Json& q, const Json& response) {
             if(field(item,"status")=="completed")add("查看日志",name,{{"op","log"},{"repo",repo},{"number",std::to_string(item.at("id").get<uint64_t>())}});
         } else add(field(item, "tag_name"), field(item, "published_at") + "\n\n" + field(item, "body"));
     }
+    if(list.empty() && !rows.empty())add("暂无内容","可以稍后刷新");
     if (list.size() == 30 && op != "files") {
         auto next = q;
         next["page"] = q.value("page", 1) + 1;

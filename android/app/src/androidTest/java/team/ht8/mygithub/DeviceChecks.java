@@ -50,6 +50,27 @@ public final class DeviceChecks extends Instrumentation {
         });
         check(passed[0],"Missing or inactive dialog control: "+label);
     }
+    private void switchProfile(View root,String name) {
+        runOnMainSync(()->find(root,"@fixture-").performClick());
+        waitForIdleSync();
+        boolean[] clicked={false};
+        runOnMainSync(()->{
+            for(View window:WindowInspector.getGlobalWindowViews()) {
+                View item=find(window,name);
+                if(item==null || !item.isShown())continue;
+                ViewParent parent=item.getParent();
+                while(parent!=null && !(parent instanceof ListView))parent=parent.getParent();
+                if(parent==null)continue;
+                ListView list=(ListView)parent;
+                int index=list.getPositionForView(item);
+                if(index<0)continue;
+                clicked[0]=list.performItemClick(item,index,list.getItemIdAtPosition(index));
+                return;
+            }
+        });
+        waitForIdleSync();
+        check(clicked[0] && find(root,name)!=null,"account picker");
+    }
     @Override public void onStart() {
         Bundle output=new Bundle();
         try {
@@ -114,6 +135,11 @@ public final class DeviceChecks extends Instrumentation {
             runOnMainSync(()->find(work,"探索").performClick());
             waitForIdleSync();
             check(find(work,"搜索 GitHub")!=null,"explore");
+            String first=find(work,"@fixture-one")!=null?"@fixture-one":"@fixture-two";
+            switchProfile(work,first.equals("@fixture-one")?"@fixture-two":"@fixture-one");
+            check(find(work,"我的工作")!=null && find(work,"搜索 GitHub")==null,"independent workspace");
+            switchProfile(work,first);
+            check(find(work,"搜索 GitHub")!=null,"restore active tab");
             runOnMainSync(()->find(work,"首页").performClick());
             waitForIdleSync();
             check(find(work,"我的仓库")!=null,"home");

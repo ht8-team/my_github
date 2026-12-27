@@ -8,6 +8,14 @@ void require(bool ok, const char* msg) {
     if (!ok) { std::cerr << msg << '\n'; std::exit(1); }
 }
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--readme") {
+        const char* token = std::getenv("MYGH_CI_READ_TOKEN");
+        require(token != nullptr, "missing Actions read-only token");
+        Json profile = {{"id","ci"}, {"token",token}};
+        auto r = execute(profile, {{"op","files"},{"repo","ht8-team/my_github"},{"path","README.md"}});
+        require(r.value("verified",false) && r.value("text","").starts_with("# MyGitHub"), "GitHub README");
+        return 0;
+    }
     if (argc == 4) {
         auto probe = [&](int index) {
             Json p = {{"mode", index == 1 ? "http" : "socks5"}, {"host", "127.0.0.1"},

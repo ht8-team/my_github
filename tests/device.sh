@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
 image="system-images;android-34;google_apis;x86_64"
 sudo chmod 666 /dev/kvm
-"$sdk/sdkmanager" "emulator" "$image"
+"$sdk/sdkmanager" "platform-tools" "emulator" "$image"
 echo no | "$sdk/avdmanager" create avd --force -n checks -k "$image" --device pixel_5
-"$ANDROID_HOME/emulator/emulator" -avd checks -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+"$ANDROID_HOME/emulator/emulator" -avd checks -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader > /tmp/emulator.log 2>&1 &
 trap 'adb emu kill || true; tail -40 /tmp/emulator.log' EXIT
 timeout 180 adb wait-for-device
 timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'

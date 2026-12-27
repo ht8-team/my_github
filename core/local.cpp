@@ -284,7 +284,7 @@ Json run(const std::string& folder,const Json& q) {
                     {"time",git_commit_time(commit)},{"next",nullptr}});
             }
         }
-        return {{"version",version},{"rows",rows},{"ahead",ahead},{"behind",behind}};
+        return {{"version",version},{"rows",rows},{"ahead",ahead},{"behind",behind},{"origin",originState(repo,branch,sha)}};
     }
     git_status_options opts=GIT_STATUS_OPTIONS_INIT;
     opts.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED|GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;

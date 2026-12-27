@@ -179,7 +179,7 @@ git_remote_callbacks GitHttp::callbacks() {
     return cb;
 }
 void GitHttp::check(int rc,const char* fallback) const {
-    if(progress.cancel)throw std::runtime_error("传输已取消。推送可能已送达，请重新抓取确认状态");
+    if(progress.cancel)throw std::runtime_error("传输已取消。如果正在推送，请重新抓取确认远程状态");
     if(failure)throw std::runtime_error(failure);
     if(rc==GIT_ENONFASTFORWARD)throw std::runtime_error("远程分支已更新，请先抓取并合并。本次没有强制推送");
     if(rc<0)throw std::runtime_error(fallback);

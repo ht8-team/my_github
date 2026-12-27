@@ -14,12 +14,7 @@ int main(int argc,char** argv) {
     Transfer cancel;cancel.cancel=true;
     if(remote("unused",{},{{"op","clone"},{"repo","octo/example"}},cancel).value("ok",true))return 3;
     if(argc==1)return 0;
-    if(argc==2) {
-        Transfer progress;
-        auto result=remote(argv[1],Json::object(),{{"op","clone"},{"repo","octocat/Hello-World"}},progress);
-        if(!result.value("ok",false))std::cerr<<result.dump()<<std::endl;
-        return result.value("ok",false) && fs::exists(fs::path(argv[1])/".git") && progress.bytes>0?0:4;
-    }
+    if(argc!=5)return 4;
     auto profile=[&](int i) {
         return Json{{"mode",i==1?"http":"socks5"},{"host","127.0.0.1"},{"port",std::stoi(argv[i])},
             {"id",std::to_string(i)},{"token","test"+std::to_string(i)}};
@@ -74,5 +69,7 @@ int main(int argc,char** argv) {
     checkout["remoteTip"]=state.at("remoteBranches").at(0).at("tip");
     if(!local(b,checkout).at("ok") || status(b).at("version").at("branch")!="feature/topic" ||
        !status(b).at("remoteBranches").empty() || !status(b).at("rows").empty())return 14;
+    if(!local(b,{{"op","createBranch"},{"version",status(b).at("version")},{"target","protected"}}).at("ok"))return 15;
+    run(b,"push",false);
     return 0;
 }

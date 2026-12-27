@@ -111,7 +111,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
         option(c,CURLOPT_LOW_SPEED_LIMIT,1L);
         option(c,CURLOPT_LOW_SPEED_TIME,30L);
     }
-    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.7");
+    option(c, CURLOPT_USERAGENT, "MyGitHub-Native/0.8");
     if(writer)writer->connection=c;
     option(c,CURLOPT_WRITEFUNCTION,writer?&AssetWriter::write:&writeBody);
     option(c,CURLOPT_WRITEDATA,writer?static_cast<void*>(writer):static_cast<void*>(&body));

@@ -77,11 +77,15 @@ Json originState(git_repository* repo,const std::string& branch,const std::strin
     if(head.empty() || git_repository_head_detached(repo)!=0)return result;
     git_oid localId{},other{};
     size_t ahead=0,behind=0;
-    if(!git_oid_fromstr(&localId,head.c_str()) &&
-       !git_reference_name_to_id(&other,repo,("refs/remotes/origin/"+branch).c_str()) &&
+    auto lookup=git_reference_name_to_id(&other,repo,("refs/remotes/origin/"+branch).c_str());
+    if(!git_oid_fromstr(&localId,head.c_str()) && !lookup &&
        !git_graph_ahead_behind(&ahead,&behind,repo,&localId,&other)) {
         result["ahead"]=ahead;result["behind"]=behind;
     }
+    // A known default remote branch distinguishes a fresh local topic from
+    // an origin that has never been fetched in this checkout.
+    if(lookup==GIT_ENOTFOUND && !git_reference_name_to_id(&other,repo,"refs/remotes/origin/HEAD"))
+        result["publish"]=true;
     return result;
 }
 Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& progress,const std::string& caFile) {
@@ -140,6 +144,18 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 char* raw=spec.data();git_strarray specs{&raw,1};
                 http.check(git_remote_push(server,&specs,&options),"推送未确认，请抓取并核对远程分支");
                 if(!http.accepted)throw std::runtime_error("未收到远程确认，请抓取并核对分支");
+                // Publish new branches without changing any existing upstream configuration.
+                auto branch=http.ref.substr(11);
+                Handle<git_config,git_config_free> config;
+                const char* existing=nullptr;
+                if(!git_repository_config_snapshot(config.out(),repo) &&
+                   git_config_get_string(&existing,config,("branch."+branch+".remote").c_str())==GIT_ENOTFOUND &&
+                   git_config_get_string(&existing,config,("branch."+branch+".merge").c_str())==GIT_ENOTFOUND) {
+                    Ref current;
+                    if(git_branch_lookup(current.out(),repo,branch.c_str(),GIT_BRANCH_LOCAL)<0 ||
+                       git_branch_set_upstream(current,("origin/"+branch).c_str())<0)
+                        return {{"ok",true},{"warning","推送已完成，但本地上游设置失败，请检查分支配置"}};
+                }
             } else {
                 fetch.download_tags=GIT_REMOTE_DOWNLOAD_TAGS_NONE;
                 http.check(git_remote_fetch(server,nullptr,&fetch,"fetch origin"),"无法完成抓取，请检查远程仓库");

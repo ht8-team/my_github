@@ -105,7 +105,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Clone a small public GitHub repository through the native transport
         if: runner.os == 'Windows' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: build/Release/remote_tests.exe public-clone
+        run: build/Release/windows_reader_tests.exe --public-clone
       - name: Smoke test Win32 main window
         if: runner.os == 'Windows'
         shell: pwsh

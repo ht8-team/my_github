@@ -45,7 +45,7 @@ struct Desktop {
     int syncAction() const {
         if(!origin.contains("repo"))return RELOAD;
         if(origin.value("behind",0))return GIT_PULL;
-        if(origin.value("ahead",0))return GIT_PUSH;
+        if(origin.value("ahead",0) || origin.value("publish",false))return GIT_PUSH;
         return GIT_FETCH;
     }
     void syncLabel(HWND h) {
@@ -53,6 +53,7 @@ struct Desktop {
         auto ahead=origin.value("ahead",0),behind=origin.value("behind",0);
         localView.syncTitle=action==RELOAD?L"本地 Git    ·    F5":wide(origin.value("repo",""));
         auto value=action==GIT_FETCH?std::wstring(L"抓取 origin"):action==GIT_PUSH?L"推送 origin":action==GIT_PULL?L"拉取 origin":L"刷新工作区";
+        if(action==GIT_PUSH && origin.value("publish",false))value=L"发布分支";
         if(behind)value+=L"    ↓ "+std::to_wstring(behind);
         if(ahead)value+=L"    ↑ "+std::to_wstring(ahead);
         set(h,RELOAD,value);
@@ -89,9 +90,10 @@ struct Desktop {
             MessageBoxW(h,error.c_str(),job.title.c_str(),MB_ICONWARNING);
             if(id==GIT_CLONE){set(h,STATUS,error);return;}
             notice=error;
-        } else notice=job.title+L"完成    ·    "+wide(job.query.value("repo",""));
+        } else if(job.result.contains("warning"))notice=wide(job.result.value("warning",""));
+        else notice=job.title+L"完成    ·    "+wide(job.query.value("repo",""));
         if(id==GIT_CLONE)open(h,job.path);
-        else start(h,{{"op","changes"}});
+        else start(h,{{"op",localLog?"history":"changes"},{"compare",localView.compare}});
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
     int staged=0,cursor=0,deferred=0,fileIndex=0;
@@ -187,7 +189,7 @@ struct Desktop {
         auto folder=wide(path);
         set(h,REPOSITORY,folder.substr(folder.find_last_of(L"\\/")+1));
         set(h,BRANCH_PICK,wide(version.value("branch","")));
-        if(!log)origin=result.value("origin",Json::object());
+        origin=result.value("origin",Json::object());
         syncLabel(h);
         set(h,ACCOUNTS,selected<0?L"登录与设置":wide(display(accounts.at(selected))));
         set(h,LOCAL_CHANGES,L"变更  "+std::to_wstring(log?changeCount:rows.size()));

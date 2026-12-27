@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.8 Windows Git 同步与分块暂存 · implemented
+
+- core/git_http.cpp、core/remote.cpp 使用 libgit2 Smart Transport 和每次请求独立的 libcurl 连接，沿用账号直连、HTTP、SOCKS5 策略。windows/sync.inc、desktop.inc 接入克隆、抓取、快进拉取、同名分支推送、进度与取消。复核推送账号、目标和提交。仅支持 GitHub HTTPS origin，原有 SSH 档案保持只读。
+- core/local.cpp、windows/patch.inc、picker.inc 支持创建本地跟踪分支、对已修改文本按块暂存和反向撤回。写入前核对差异与索引。tests/local.cpp、remote.cpp、proxies.py、windows_screens.inc 覆盖临时仓库、代理隔离、拒绝路径和原生控件。真实账号写入、冲突编辑、细粒度按行暂存仍待后续验证或开发。
+
 ### v0.7 GitHub Desktop 交互对齐 · implemented
 
 - 逐项复查本地变更、提交和历史。core/local.cpp 新增按选择构造提交树、保留未勾选的暂存项、分支比较、历史按文件预览。tests/local.cpp 验证部分暂存、删除、新文件与选定提交。Win32 使用文件勾选、三栏历史和可搜索的仓库与分支选择器，支持拖放目录、干净工作区快捷操作和按账号、仓库、分支保留本次会话的提交草稿。按账号在本机加密记住最近仓库。
@@ -17,7 +22,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.6 Win32 本地 Git 工作区 · implemented
 
 - 参照 GitHub Desktop 的工作流，core/local.cpp 通过 libgit2 初始化或打开本地仓库、查看按文件划分的差异和最近 100 次提交、暂存与取消暂存、提交暂存区、切换干净工作区的本地分支。tests/local.cpp 使用临时仓库覆盖首次提交、部分暂存、过期快照和分支切换。
-- Windows 端已接入仓库菜单、本地分支创建与切换、变更和历史双栏、虚拟列表差异、核对暂存清单和本次提交身份、独立欢迎页、账号和代理双栏设置。远程 Git 同步、签名、钩子、冲突编辑与历史重写仍待实现。
+- Windows 端已接入仓库菜单、本地分支创建与切换、变更和历史双栏、虚拟列表差异、核对暂存清单和本次提交身份、独立欢迎页、账号和代理双栏设置。签名、钩子、冲突编辑与历史重写仍待实现。
 
 ### v0.5 协作与在线编辑 · implemented
 
@@ -69,7 +74,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ## 后续功能
 
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
-- in progress · 通过 libgit2 增加本地 clone、fetch、pull 和 push。先验证不同平台的文件权限和 Git 传输代理一致性。
+- planned · 增加冲突解决、stash、变基、按行暂存和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
@@ -81,7 +86,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
-- 2026-12-28 开始接入按账号选择代理的 Git HTTPS 传输，优先完成 Windows 仓库同步。
+- 2026-12-28 接入按账号选择代理的 Git HTTPS 传输，完成 Windows 仓库同步、跟踪分支检出和文本分块暂存。
 
 - 2026-12-28 对照官方源码复查 Win32 尺寸、文件勾选和提交行为、历史与分支比较。增加选择提交树的回归、双主题窗口截图和 Windows PE 导入检查。
 

@@ -80,6 +80,41 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         metadata["added"]=added;metadata["removed"]=removed;
         rc=git_patch_print(item,Patch::append,&result);
     } else rc=git_diff_print(diff,GIT_DIFF_FORMAT_PATCH,Patch::append,&result);
+    if(!q.contains("sha") && rc==0 && git_diff_num_deltas(diff)==1) {
+        auto d=git_diff_get_delta(diff,0);
+        bool regular=d->old_file.mode==GIT_FILEMODE_BLOB || d->old_file.mode==GIT_FILEMODE_BLOB_EXECUTABLE;
+        if(regular && d->status==GIT_DELTA_MODIFIED && d->old_file.mode==d->new_file.mode &&
+           path==d->old_file.path && path==d->new_file.path && !(d->flags&GIT_DIFF_FLAG_BINARY)) {
+            Handle<git_patch,git_patch_free> item;
+            check(git_patch_from_diff(item.out(),diff,0));
+            if(item.ptr)metadata["hunks"]=git_patch_num_hunks(item);
+        }
+    }
+    if(q.value("op","")=="applyHunk") {
+        int selected=q.at("hunk").get<int>();
+        if(selected<0 || selected>=metadata.value("hunks",0) || result.text!=q.at("preview"))
+            throw std::runtime_error("差异已变化或无法分块，请刷新后重新选择");
+        Handle<git_diff,git_diff_free> frozen;
+        if(q.value("staged",false)) {
+            options.flags|=GIT_DIFF_REVERSE;
+            check(git_diff_tree_to_index(frozen.out(),repo,base,index,&options));
+        } else {
+            // Freeze the validated preview so edits during application cannot change the selected hunk.
+            check(git_diff_from_buffer(frozen.out(),result.text.data(),result.text.size()),"无法解析差异，请使用整文件暂存");
+        }
+        auto delta=git_diff_get_delta(frozen,0);
+        if(git_diff_num_deltas(frozen)!=1 || !delta || delta->status!=GIT_DELTA_MODIFIED ||
+           path!=delta->old_file.path || path!=delta->new_file.path)
+            throw std::runtime_error("文件路径或修改类型不支持分块");
+        Handle<git_patch,git_patch_free> item;
+        check(git_patch_from_diff(item.out(),frozen,0));
+        if(!item.ptr || git_patch_num_hunks(item)!=metadata.at("hunks").get<size_t>())
+            throw std::runtime_error("差异块已改变，请刷新后重新选择");
+        git_apply_options apply=GIT_APPLY_OPTIONS_INIT;
+        apply.payload=&selected;
+        apply.hunk_cb=[](const git_diff_hunk*,void* payload){return (*static_cast<int*>(payload))--==0?0:1;};
+        check(git_apply(repo,frozen,GIT_APPLY_LOCATION_INDEX,&apply),"无法应用所选差异块，请刷新后重试");
+    }
     if(rc<0) {
         if(result.text.empty())return "文件过大或无法预览";
         result.text+="\n… 差异预览已截断";
@@ -166,11 +201,16 @@ Json run(const std::string& folder,const Json& q) {
         result["text"]=patch(repo,base,index,q,result);
         return result;
     }
-    bool write=op=="commit" || op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
+    bool write=op=="applyHunk" || op=="commit" || op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
     if(write) {
         if(q.at("version")!=version)throw std::runtime_error("当前分支或暂存区已改变，请刷新后重试");
         if(detached || git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
             throw std::runtime_error("分离头、冲突或未完成的 Git 操作期间仅支持查看");
+    }
+    if(op=="applyHunk") {
+        Json meta=Json::object();
+        patch(repo,base,index,q,meta);
+        return Json::object();
     }
     if(op=="createBranch") {
         if(unborn)throw std::runtime_error("首次提交后才能创建分支");

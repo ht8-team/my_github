@@ -3,7 +3,14 @@
 struct PatchView {
     struct Line {int oldLine,newLine;wchar_t kind;std::wstring value;};
     std::vector<Line> lines;
-    void load(HWND h,const std::string& raw) {
+    std::string preview;
+    std::vector<int> headers;
+    int selected(HWND h) const {
+        int line=int(send(h,PATCH_VIEW,LB_GETCURSEL));
+        return int(std::upper_bound(headers.begin(),headers.end(),line)-headers.begin())-1;
+    }
+    void load(HWND h,const std::string& raw,int hunks=0) {
+        preview.clear();headers.clear();
         lines.clear();
         int before=0,after=0;
         bool inHunk=false;
@@ -22,7 +29,7 @@ struct PatchView {
                 auto plus=value.find(L'+');
                 if(plus!=std::wstring::npos) {
                     before=_wtoi(value.c_str()+4);after=_wtoi(value.c_str()+plus+1);
-                    inHunk=true;kind=L'@';
+                    inHunk=true;kind=L'@';headers.push_back(int(lines.size()));
                 }
             } else if(!inHunk && (value.starts_with(L"index ") || value.starts_with(L"--- ") ||
                      value.starts_with(L"+++ ")))continue;
@@ -36,7 +43,10 @@ struct PatchView {
             longest=std::max(longest,value.size());
             lines.push_back({a,b,kind,std::move(value)});
         }
+        if(hunks>0 && int(headers.size())==hunks)preview=raw;
+        else headers.clear();
         send(h,PATCH_VIEW,LB_SETCOUNT,lines.size());
+        send(h,PATCH_VIEW,LB_SETCURSEL,headers.empty()?-1:headers.front());
         send(h,PATCH_VIEW,LB_SETHORIZONTALEXTENT,px(h,144+int(longest)*9));
         send(h,PATCH_VIEW,LB_SETTOPINDEX,0);
         InvalidateRect(GetDlgItem(h,PATCH_VIEW),nullptr,TRUE);
@@ -63,6 +73,7 @@ struct PatchView {
             if(plus || minus)label(dc,{x(100),r.top,x(117),r.bottom},plus?L"+":L"−",mono,ink);
             label(dc,{x(hunk?100:118),r.top,r.right,r.bottom},line.value,mono,hunk?accent:ink);
         }
+        if(!headers.empty() && (item.itemState&ODS_SELECTED))fill(dc,{r.left,r.top,x(3),r.bottom},blue);
         if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
     }
 } patchView;

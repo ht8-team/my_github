@@ -917,7 +917,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==LOCAL_OPEN){if(!desktop.task.valid())desktop.open(h);return TRUE;}
         if(localMode && id>=MENU_FILE && id<=MENU_HELP){mainMenu(h,id);return TRUE;}
         if(id==ACCOUNTS || id==REPOSITORY || id==BRANCH_PICK || id==LOG_COMPARE){toolbarMenu(h,id);return TRUE;}
-        if(localMode && (id==ITEMS || id==PICK_ALL || id==LOCAL_TOGGLE || id==LOG_FILES || id==LOG_COPY || id==RELOAD || id==BACK_BUTTON || id==OPEN_ROW ||
+        if(localMode && (id==PATCH_VIEW || id==LOCAL_HUNK || id==ITEMS || id==PICK_ALL || id==LOCAL_TOGGLE || id==LOG_FILES || id==LOG_COPY || id==RELOAD || id==BACK_BUTTON || id==OPEN_ROW ||
                 (id>=LOCAL_CHANGES && id<=LOCAL_BODY)))return desktop.command(h,id,HIWORD(w));
         if(id==WORKBENCH && selected>=0){remember(h);home(h,WORKBENCH,{{"op","home"}});return TRUE;}
         if(id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0) {

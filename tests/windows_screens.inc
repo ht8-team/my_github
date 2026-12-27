@@ -111,8 +111,13 @@ int captureWindows(bool night) {
     auto check=CreateDialogParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&confirm);
     if(!check || text(check,BODY_INPUT).find(L"src/workspace.cpp")==std::wstring::npos || !snapshot(check,L"commit"))return 35;
     DestroyWindow(check);
-    send(h,LOCAL_STAGE,BM_CLICK);
+    if(!IsWindowEnabled(GetDlgItem(h,LOCAL_HUNK)) || patchView.selected(h)!=0)return 59;
+    send(h,LOCAL_HUNK,BM_CLICK);
     if(!waitForGit() || desktop.staged!=0)return 33;
+    send(h,LOCAL_HUNK,BM_CLICK);
+    if(!waitForGit() || desktop.staged!=1)return 60;
+    send(h,LOCAL_STAGE,BM_CLICK);
+    if(!waitForGit() || desktop.staged!=0)return 61;
     send(h,LOCAL_STAGE,BM_CLICK);
     if(!waitForGit() || desktop.staged!=1)return 34;
     send(h,LOCAL_HISTORY,BM_CLICK);

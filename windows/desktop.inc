@@ -126,6 +126,13 @@ struct Desktop {
         enabled(h,EMPTY_NEW,ready && !branches.empty());
         enabled(h,ITEMS,ready);
         enabled(h,LOG_FILES,ready);
+        bool canApply=!localLog && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
+        enabled(h,LOCAL_HUNK,canApply);
+        if(!localLog && size_t(cursor)<rows.size()) {
+            auto action=rows.at(cursor).value("staged",false)?L"取消暂存块":L"暂存此块";
+            set(h,LOCAL_HUNK,canApply?std::wstring(action)+L"  "+std::to_wstring(patchView.selected(h)+1)+L"/"+
+                std::to_wstring(patchView.headers.size()):action);
+        }
         enabled(h,LOCAL_STAGE,ready && !rows.empty() && !localLog && !task.valid());
         enabled(h,PICK_ALL,ready && !localLog && localView.eligible);
         enabled(h,LOG_COPY,ready && localLog && !rows.empty());
@@ -223,7 +230,7 @@ struct Desktop {
                     std::to_wstring(result.value("added",0))+L"  −"+std::to_wstring(result.value("removed",0));
                 InvalidateRect(h,nullptr,TRUE);
             }
-            patchView.load(h,result.value("text",result.value("error","")));
+            patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0));
             controls(h);return;
         }
         if(!result.value("ok",false)) {
@@ -266,6 +273,7 @@ struct Desktop {
         start(h,{{"op","changes"}});
     }
     bool command(HWND h,int id,int notification) {
+        if(id==PATCH_VIEW && notification==LBN_SELCHANGE){controls(h);return true;}
         if(id==LOCAL_SUMMARY && notification==EN_CHANGE){controls(h);return true;}
         if(!localLog && !busy() && (id==PICK_ALL || id==LOCAL_TOGGLE)) {
             int i=int(send(h,ITEMS,LB_GETCURSEL));
@@ -290,6 +298,10 @@ struct Desktop {
         if(id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD) {
             if(id!=RELOAD)cursor=0;
             start(h,{{"op",id==LOCAL_HISTORY || (id==RELOAD && localLog)?"history":"changes"},{"compare",localView.compare}});
+        } else if(id==LOCAL_HUNK && !localLog && size_t(cursor)<rows.size() && patchView.selected(h)>=0) {
+            auto& row=rows.at(cursor);
+            start(h,{{"op","applyHunk"},{"path",row.at("path")},{"staged",row.at("staged")},
+                {"version",version},{"hunk",patchView.selected(h)},{"preview",patchView.preview}});
         } else if(id==LOCAL_STAGE && !localLog && size_t(cursor)<rows.size()) {
             auto row=rows.at(cursor);
             start(h,{{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}});

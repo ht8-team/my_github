@@ -94,5 +94,33 @@ int main() {
     auto partial=submit(Json::array({select("excluded.txt",true)}));
     if(changes().at("rows").size()!=1 || changes().at("staged")!=0 ||
        call({{"op","diff"},{"sha",partial.at("commit")}}).at("text").get<std::string>().find("keep staged")==std::string::npos)return 23;
+    auto writeLines=[&](std::string first,std::string last) {
+        std::ofstream out(folder/"blocks.txt",std::ios::binary);
+        out<<first<<"\n";
+        for(int i=0;i<20;++i)out<<i<<"\n";
+        out<<last<<"\n";
+    };
+    writeLines("top","bottom");
+    submit(Json::array({select("blocks.txt",false)}));
+    writeLines("top changed","bottom changed");
+    auto preview=[&](bool staged){return call({{"op","diff"},{"path","blocks.txt"},{"staged",staged}});};
+    auto hunk=[&](int n,bool staged){
+        return Json{{"op","applyHunk"},{"version",changes().at("version")},{"hunk",n},
+            {"path","blocks.txt"},{"staged",staged},{"preview",preview(staged).at("text")}};
+    };
+    if(preview(false).value("hunks",0)!=2 || local(path,hunk(2,false)).at("ok"))return 24;
+    auto stale=hunk(1,false);
+    writeLines("new top","bottom changed");
+    if(local(path,stale).at("ok") || changes().at("staged")!=0)return 25;
+    call(hunk(1,false));
+    auto cached=preview(true).at("text").get<std::string>();
+    if(cached.find("+bottom changed")==std::string::npos || cached.find("+new top")!=std::string::npos ||
+       preview(false).value("hunks",0)!=1)return 26;
+    call(hunk(0,false));
+    if(preview(true).value("hunks",0)!=2)return 27;
+    call(hunk(0,true));
+    if(preview(true).at("text")!=cached || preview(false).at("text").get<std::string>().find("+new top")==std::string::npos)return 28;
+    call(hunk(0,true));
+    if(changes().at("staged")!=0 || preview(false).value("hunks",0)!=2)return 29;
     std::cout<<"Local workflow passed\n";
 }

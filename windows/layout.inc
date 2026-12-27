@@ -95,6 +95,7 @@ void arrange(HWND h) {
     } else hide(FIND_TERM);
     for(int id:{LOCAL_INFO,EMPTY_LOG,EMPTY_NEW})hide(id);
     int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
+    hide(LOCAL_HUNK);
     if(localMode) {
         place(LOCAL_CHANGES,0,bar,split/2,top-bar);
         place(LOCAL_HISTORY,split/2,bar,split-split/2,top-bar);
@@ -112,8 +113,11 @@ void arrange(HWND h) {
         } else {
             place(PICK_ALL,0,top,split,u(29));
             sideTop=top+u(29);
-            place(HEADING,split+u(12),bar+u(3),width-split-u(114),u(23));
-            if(!rows.empty())place(LOCAL_STAGE,width-u(89),bar+u(2),u(80),u(25));
+            place(HEADING,split+u(12),bar+u(3),width-split-u(244),u(23));
+            if(!rows.empty()) {
+                place(LOCAL_HUNK,width-u(219),bar+u(2),u(124),u(25));
+                place(LOCAL_STAGE,width-u(89),bar+u(2),u(80),u(25));
+            }
             else {hide(LOCAL_STAGE);hide(HEADING);}
         }
     } else {hide(LOCAL_CHANGES);hide(LOCAL_HISTORY);hide(PICK_ALL);}

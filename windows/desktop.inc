@@ -3,10 +3,11 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         styleDialog(h);
         SetWindowLongPtrW(h,DWLP_USER,l);
         const auto& q=*reinterpret_cast<Json*>(l);
-        set(h,HEADING,wide(q.at("version").value("branch",""))+L"    ·    "+std::to_wstring(q.value("count",0))+L" 项已暂存");
+        set(h,HEADING,wide(q.at("version").value("branch",""))+L"    ·    "+std::to_wstring(q.value("count",0))+L" 项待提交");
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         auto note=wide(q.value("message",""))+L"\r\n\r\n";
-        for(const auto& row:rows)if(row.value("staged",false))note+=wide(row.value("path",""))+L"\r\n";
+        for(const auto& row:rows)if(localView.chosen(row))note+=wide(row.value("path",""))+
+            (row.value("staged",false)?L"  ·  暂存版本\r\n":L"  ·  工作区版本\r\n");
         set(h,BODY_INPUT,note);
         set(h,AUTHOR_NAME,wide(q.value("author","")));
         set(h,AUTHOR_EMAIL,wide(q.value("email","")));
@@ -29,7 +30,27 @@ struct Desktop {
     std::string path,pendingPath,operation,author,email;
     std::vector<std::string> recent;
     Json version,branches=Json::array();
-    int staged=0,cursor=0,deferred=0;
+    int staged=0,cursor=0,deferred=0,fileIndex=0;
+    void updateSelection(HWND h,int toggle=-1) {
+        auto& view=localView;
+        bool all=view.selection<view.eligible;
+        view.selection=0;view.eligible=0;
+        for(size_t i=0;i<rows.size();++i) {
+            auto& row=rows.at(i);
+            if(!view.selectable(row))continue;
+            auto name=row.value("path","");
+            auto [item,inserted]=view.choices.try_emplace(name,staged==0 || row.value("staged",false));
+            if(toggle==-2)item->second=all;
+            else if(toggle==int(i))item->second=!item->second;
+            row["included"]=item->second;
+            if(item->second)++view.selection;
+            ++view.eligible;
+        }
+        set(h,PICK_ALL,std::to_wstring(rows.size())+L" 项变更   ·   已选 "+std::to_wstring(view.selection));
+        InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
+        InvalidateRect(GetDlgItem(h,PICK_ALL),nullptr,FALSE);
+        controls(h);
+    }
     bool previewQueued=false;
     std::future<Json> task;
     bool busy() const {return task.valid() && operation!="diff";}
@@ -39,7 +60,10 @@ struct Desktop {
             enabled(h,id,ready);
         enabled(h,BRANCH_PICK,ready && !branches.empty());
         enabled(h,LOCAL_STAGE,ready && !rows.empty() && !localLog && !task.valid());
-        enabled(h,LOCAL_COMMIT,ready && staged && !task.valid() &&
+        enabled(h,PICK_ALL,ready && !localLog && localView.eligible);
+        enabled(h,LOG_COPY,ready && localLog && !rows.empty());
+        enabled(h,LOG_COMPARE,ready && !task.valid());
+        enabled(h,LOCAL_COMMIT,ready && localView.selection && !task.valid() &&
             text(h,LOCAL_SUMMARY).find_first_not_of(L" \t\r\n")!=std::wstring::npos);
     }
     void start(HWND h,Json request) {
@@ -59,6 +83,10 @@ struct Desktop {
         patchView.load(h,"");
         set(h,HEADING,wide(q.value("title","")));
         set(h,LOCAL_STAGE,q.value("staged",false)?L"取消暂存":L"暂存文件");
+        if(localLog) {
+            q["fileIndex"]=fileIndex;
+            localView.meta=wide(q.value("author",""))+L"  ·  "+relativeTime(q)+L"  ·  "+wide(q.value("sha","").substr(0,8));
+        }
         q["op"]="diff";
         start(h,std::move(q));
     }
@@ -67,28 +95,38 @@ struct Desktop {
         patchView.load(h,"");
         localMode=true;localLog=log;
         reset(h);
+        fileIndex=0;
+        localView.files=Json::array();localView.meta.clear();
+        send(h,LOG_FILES,LB_RESETCONTENT);
+        if(version!=result.at("version"))localView.choices.clear();
         version=result.at("version");
+        send(h,HEADING,WM_SETFONT,(WPARAM)compactBold,TRUE);
         if(!log) {
             branches=result.at("branches");staged=result.value("staged",0);
             author=result.value("author","");email=result.value("email","");
         }
         rows=result.at("rows");
+        localView.author=wide(author);
+        if(!log)updateSelection(h);
         auto folder=wide(path);
         set(h,REPOSITORY,folder.substr(folder.find_last_of(L"\\/")+1));
         set(h,BRANCH_PICK,wide(version.value("branch","")));
-        set(h,RELOAD,L"本地状态");
+        set(h,RELOAD,L"刷新工作区");
         set(h,ACCOUNTS,selected<0?L"登录与设置":wide(display(accounts.at(selected))));
         set(h,LOCAL_CHANGES,L"变更  "+std::to_wstring(log?changeCount:rows.size()));
         if(!log)changeCount=rows.size();
         set(h,LOCAL_COMMIT,L"提交到 "+wide(version.value("branch","")));
+        set(h,LOG_COMPARE,localView.compare.empty()?L"选择要比较的分支…":L"与 "+wide(localView.compare)+L" 比较");
         set(h,STATUS,(log?L"最近 "+std::to_wstring(rows.size())+L" 次提交":L"已暂存 "+std::to_wstring(staged)+L" 项")+L"    ·    "+folder);
+        if(log && !localView.compare.empty())set(h,STATUS,L"相比 "+wide(localView.compare)+L"   ·   领先 "+
+            std::to_wstring(result.value("ahead",0))+L"   ·   落后 "+std::to_wstring(result.value("behind",0))+L"   ·   当前分支独有的提交");
         for(const auto& row:rows)send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
         if(!rows.empty()) {
             send(h,ITEMS,LB_SETCURSEL,std::min(cursor,int(rows.size()-1)));
             preview(h);
         } else {
             set(h,HEADING,log?L"暂无提交":L"工作区干净");
-            detail(h,log?"首次提交后，历史记录会显示在这里。":"没有本地变更。\n\n编辑仓库中的文件后按 F5 查看差异，或切换到「历史记录」浏览提交。");
+            detail(h,log?(localView.compare.empty()?"首次提交后，历史记录会显示在这里。":"当前分支没有独有提交。"):"没有本地变更。\n\n编辑仓库中的文件后按 F5 查看差异，或切换到「历史记录」浏览提交。");
         }
         controls(h);arrange(h);
         RedrawWindow(h,nullptr,nullptr,RDW_ALLCHILDREN|RDW_INVALIDATE);
@@ -104,6 +142,17 @@ struct Desktop {
                 command(h,id,0);return;
             }
             if(previewQueued){previewQueued=false;preview(h);return;}
+            if(localLog) {
+                auto files=result.value("files",Json::array());
+                if(files!=localView.files) {
+                    send(h,LOG_FILES,LB_RESETCONTENT);localView.files=std::move(files);
+                    for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)wide(file.value("title","")).c_str());
+                }
+                send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
+                localView.meta+=L"   ·   "+std::to_wstring(localView.files.size())+L" 个文件   ·   当前文件 +"+
+                    std::to_wstring(result.value("added",0))+L"  −"+std::to_wstring(result.value("removed",0));
+                InvalidateRect(h,nullptr,TRUE);
+            }
             patchView.load(h,result.value("text",result.value("error","")));
             controls(h);return;
         }
@@ -121,6 +170,7 @@ struct Desktop {
         }
         if(operation=="changes" || operation=="history") {
             if(!pendingPath.empty()) {
+                localView.compare.clear();localView.choices.clear();
                 path=std::move(pendingPath);pendingPath.clear();cursor=0;
                 std::erase(recent,path);recent.insert(recent.begin(),path);
                 if(recent.size()>10)recent.resize(10);
@@ -128,7 +178,11 @@ struct Desktop {
             }
             render(h,result,operation=="history");
         } else {
-            if(operation=="commit"){set(h,LOCAL_SUMMARY,L"");set(h,LOCAL_BODY,L"");}
+            if(operation=="commit") {
+                set(h,LOCAL_SUMMARY,L"");set(h,LOCAL_BODY,L"");
+                if(result.contains("warning"))MessageBoxW(h,wide(result.value("warning","")).c_str(),L"提交已完成",MB_ICONWARNING);
+            }
+            if(operation=="checkout" || operation=="createBranch")localView.compare.clear();
             start(h,{{"op","changes"}});
         }
     }
@@ -157,8 +211,20 @@ struct Desktop {
     }
     bool command(HWND h,int id,int notification) {
         if(id==LOCAL_SUMMARY && notification==EN_CHANGE){controls(h);return true;}
-        if(id==ITEMS){
-            if(notification==LBN_SELCHANGE && !busy())preview(h);
+        if(!localLog && !busy() && (id==PICK_ALL || id==LOCAL_TOGGLE)) {
+            int i=int(send(h,ITEMS,LB_GETCURSEL));
+            if(id==PICK_ALL || i>=0)updateSelection(h,id==PICK_ALL?-2:i);return true;
+        }
+        if(id==LOG_COPY && localLog && size_t(cursor)<rows.size()) {
+            Reader copy;copy.original=rows.at(cursor).value("sha","");copy.copy(h);
+            set(h,STATUS,L"已复制提交 ID");return true;
+        }
+        if(id==ITEMS || id==LOG_FILES){
+            if(notification==LBN_SELCHANGE && !busy()) {
+                fileIndex=id==LOG_FILES?std::max(0,int(send(h,LOG_FILES,LB_GETCURSEL))):0;
+                if(id==ITEMS && localLog){localView.files=Json::array();send(h,LOG_FILES,LB_RESETCONTENT);}
+                preview(h);
+            }
             return true;
         }
         if(task.valid()) {
@@ -167,14 +233,16 @@ struct Desktop {
         }
         if(id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD) {
             if(id!=RELOAD)cursor=0;
-            start(h,{{"op",id==LOCAL_HISTORY || (id==RELOAD && localLog)?"history":"changes"}});
+            start(h,{{"op",id==LOCAL_HISTORY || (id==RELOAD && localLog)?"history":"changes"},{"compare",localView.compare}});
         } else if(id==LOCAL_STAGE && !localLog && size_t(cursor)<rows.size()) {
             auto row=rows.at(cursor);
             start(h,{{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}});
-        } else if(id==LOCAL_COMMIT && !localLog && staged) {
+        } else if(id==LOCAL_COMMIT && !localLog && localView.selection && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT))) {
             auto message=readField(h,LOCAL_SUMMARY);
             if(!text(h,LOCAL_BODY).empty())message+="\n\n"+readField(h,LOCAL_BODY);
-            Json q={{"op","commit"},{"message",message},{"version",version},{"count",staged},{"author",author},{"email",email}};
+            Json q={{"op","commit"},{"message",message},{"version",version},{"count",localView.selection},{"author",author},{"email",email},{"files",Json::array()}};
+            for(const auto& row:rows)if(localView.chosen(row))
+                q["files"].push_back({{"path",row.at("path")},{"staged",row.at("staged")}});
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&q)==IDOK)
                 start(h,std::move(q));
         }
@@ -207,6 +275,7 @@ INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     return FALSE;
 }
+#include "picker.inc"
 void toolbarMenu(HWND h,int id) {
     if(desktop.task.valid())return;
     if(id==BRANCH_PICK && !localMode) {
@@ -217,24 +286,12 @@ void toolbarMenu(HWND h,int id) {
         }
         return;
     }
+    if(localMode && (id==BRANCH_PICK || id==REPOSITORY || id==LOG_COMPARE)){pickLocal(h,id);return;}
     HMENU menu=CreatePopupMenu();
     auto add=[&](int command,const std::wstring& label,bool checked=false){
         AppendMenuW(menu,MF_STRING|(checked?MF_CHECKED:0),command,menuText(label).c_str());
     };
     auto separator=[&]{AppendMenuW(menu,MF_SEPARATOR,0,nullptr);};
-    if(id==BRANCH_PICK) {
-        int n=1;
-        for(const auto& branch:desktop.branches)add(n++,wide(branch.get<std::string>()),branch==desktop.version.at("branch"));
-        separator();add(n,L"新建分支…");
-        auto i=popup(h,id,menu);
-        if(i==n) {
-            std::string name;
-            if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&name)==IDOK)
-                desktop.start(h,{{"op","createBranch"},{"version",desktop.version},{"target",name}});
-        } else if(i && desktop.branches.at(i-1)!=desktop.version.at("branch"))
-            desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",desktop.branches.at(i-1)}});
-        return;
-    }
     if(id==REPOSITORY) {
         add(LOCAL_OPEN,L"打开本地仓库…");
         if(localMode)add(LOCAL_INFO,L"在资源管理器中查看");
@@ -260,4 +317,50 @@ void toolbarMenu(HWND h,int id) {
     } else if(choice==WORKBENCH)selectAccount(h,selected);
     else if(choice==LOCAL_INFO)ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);
     else if(choice)SendMessageW(h,WM_COMMAND,choice,0);
+}
+
+void mainMenu(HWND h,int id) {
+    if(desktop.task.valid())return;
+    auto menu=CreatePopupMenu();
+    auto add=[&](int command,const wchar_t* title,bool on=true) {
+        AppendMenuW(menu,MF_STRING|(on?MF_ENABLED:MF_GRAYED),command,title);
+    };
+    auto separator=[&]{AppendMenuW(menu,MF_SEPARATOR,0,nullptr);};
+    auto edit=GetFocus();
+    bool input=edit==GetDlgItem(h,LOCAL_SUMMARY) || edit==GetDlgItem(h,LOCAL_BODY);
+    switch(id) {
+        case MENU_FILE:
+            add(LOCAL_OPEN,L"添加本地仓库…\tCtrl+O");add(REPOSITORY,L"切换仓库…\tCtrl+T");
+            separator();add(WORKBENCH,selected<0?L"返回欢迎页":L"GitHub 工作台");
+            add(ACCOUNTS,L"账号与代理…");separator();add(IDCANCEL,L"退出");break;
+        case MENU_EDIT:
+            add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
+            add(WM_COPY,L"复制\tCtrl+C",input);add(WM_PASTE,L"粘贴\tCtrl+V",input);
+            add(LOCAL_TOGGLE,L"切换所选文件\tSpace",!localLog && !rows.empty());
+            add(PICK_ALL,L"切换全部文件",!localLog && !rows.empty());break;
+        case MENU_VIEW:
+            add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");
+            separator();add(RELOAD,L"刷新\tF5");add(LOCAL_FILTER,L"重置侧栏宽度");break;
+        case MENU_REPO:
+            add(LOCAL_INFO,L"在资源管理器中显示");
+            add(LOG_COPY,L"复制提交 ID",localLog && !rows.empty());
+            add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),!localLog && !rows.empty());
+            add(LOCAL_COMMIT,L"提交所选文件…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
+        case MENU_BRANCH:
+            add(NEW_BRANCH,L"新建分支…",!desktop.branches.empty());
+            add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
+            add(LOG_COMPARE,L"选择比较分支…",!desktop.branches.empty());break;
+        case MENU_HELP:
+            add(MENU_HELP,L"使用说明");add(BRAND,L"关于 MyGitHub");break;
+    }
+    int choice=popup(h,id,menu);
+    if(!choice)return;
+    if(choice==WORKBENCH)selectAccount(h,selected);
+    else if(choice==LOCAL_INFO)ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+    else if(choice==MENU_HELP)browser(h,"https://github.com/ht8-team/my_github#readme");
+    else if(choice==BRAND)MessageBoxW(h,L"MyGitHub\nWin32 · C++20 · libgit2\n独立开发的第三方 GitHub 客户端",L"关于 MyGitHub",MB_OK);
+    else if(choice==LOCAL_FILTER){localView.side=250;arrange(h);}
+    else if(choice==NEW_BRANCH)createBranch(h);
+    else if(choice==WM_UNDO || choice==WM_CUT || choice==WM_COPY || choice==WM_PASTE)SendMessageW(edit,choice,0,0);
+    else SendMessageW(h,WM_COMMAND,choice,0);
 }

@@ -17,9 +17,7 @@ struct PatchView {
             wchar_t kind=0;
             if(value.starts_with(L"diff --git ")) {
                 inHunk=false;
-                auto name=value.rfind(L" b/");
-                if(name!=std::wstring::npos)value.erase(0,name+3);
-                kind=L'f';
+                continue;
             } else if(value.starts_with(L"@@ -")) {
                 auto plus=value.find(L'+');
                 if(plus!=std::wstring::npos) {
@@ -58,12 +56,12 @@ struct PatchView {
             label(dc,{x(39),r.top,r.right,r.bottom},line.value,bodyFont,ink);
         } else {
             auto number=[&](int n,int end) {
-                if(n)label(dc,{x(end-48),r.top,x(end),r.bottom},std::to_wstring(n),mono,muted,DT_RIGHT);
+                if(n)label(dc,{x(end-40),r.top,x(end),r.bottom},std::to_wstring(n),mono,muted,DT_RIGHT);
             };
-            number(line.oldLine,48);number(line.newLine,102);
-            fill(dc,{x(110),r.top,x(110)+1,r.bottom},border());
-            if(plus || minus)label(dc,{x(119),r.top,x(138),r.bottom},plus?L"+":L"−",mono,ink);
-            label(dc,{x(hunk?119:140),r.top,r.right,r.bottom},line.value,mono,hunk?accent:ink);
+            number(line.oldLine,40);number(line.newLine,85);
+            fill(dc,{x(91),r.top,x(91)+1,r.bottom},border());
+            if(plus || minus)label(dc,{x(100),r.top,x(117),r.bottom},plus?L"+":L"−",mono,ink);
+            label(dc,{x(hunk?100:118),r.top,r.right,r.bottom},line.value,mono,hunk?accent:ink);
         }
         if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
     }

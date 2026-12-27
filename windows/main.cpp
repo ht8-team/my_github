@@ -549,6 +549,7 @@ void home(HWND h,int id,Json query) {
 }
 void selectAccount(HWND h,int i) {
     localMode=false;selected=i;
+    send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
     enabled(h,RELOAD,true);
     set(h,ACCOUNTS,i<0?L"登录与设置":wide(display(accounts[i])));
     set(h,QUERY,L"");
@@ -654,6 +655,19 @@ void syncToolbar(HWND h) {
     enabled(h,BRANCH_PICK,index>=0);
     set(h,RELOAD,L"在线数据");
 }
+struct LocalView {
+    int side=250,filesWidth=250,selection=0;
+    Json files=Json::array();
+    std::string compare;
+    std::wstring meta;
+    std::wstring author;
+    std::map<std::string,bool> choices;
+    bool selectable(const Json& row) const {
+        return (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
+    }
+    bool chosen(const Json& row) const {return row.value("included",false);}
+    int eligible=0;
+} localView;
 #include "layout.inc"
 #include "theme.inc"
 #include "desktop.inc"
@@ -669,10 +683,26 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(msg==WM_MOUSELEAVE){if(hovered==item)hovered=nullptr;InvalidateRect(item,nullptr,FALSE);}
         if(msg==WM_SETCURSOR && IsWindowEnabled(item)){SetCursor(LoadCursorW(nullptr,IDC_HAND));return TRUE;}
     }
+    if(localMode && !localLog && id==ITEMS && msg==WM_LBUTTONDOWN && LOWORD(l)<px(h,30)) {
+        auto which=SendMessageW(item,LB_ITEMFROMPOINT,0,l);
+        if(!HIWORD(which) && size_t(LOWORD(which))<rows.size()) {
+            SetFocus(item);send(h,ITEMS,LB_SETCURSEL,LOWORD(which));
+            desktop.command(h,LOCAL_TOGGLE,0);desktop.command(h,ITEMS,LBN_SELCHANGE);
+        }
+        return 0;
+    }
+    if(localMode && msg==WM_GETDLGCODE && ((id==ITEMS && w==VK_SPACE) ||
+        (w==VK_RETURN && (GetKeyState(VK_CONTROL)&0x8000))))return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(msg==WM_GETDLGCODE && w==VK_RETURN && (id==QUERY || id==FIND_TERM || id==ITEMS))
         return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
+        if(localMode) {
+            int action=ctrl && w=='1'?LOCAL_CHANGES:ctrl && w=='2'?LOCAL_HISTORY:ctrl && w=='B'?BRANCH_PICK:
+                ctrl && w=='T'?REPOSITORY:ctrl && w==VK_RETURN?LOCAL_COMMIT:
+                !localLog && id==ITEMS && w==VK_SPACE?LOCAL_TOGGLE:0;
+            if(action){PostMessageW(h,WM_COMMAND,action,0);return 0;}
+        }
         if(ctrl && w=='O'){PostMessageW(h,WM_COMMAND,LOCAL_OPEN,0);return 0;}
         if(!localMode && selected>=0 && ctrl && w=='K'){SetFocus(GetDlgItem(h,QUERY));send(h,QUERY,EM_SETSEL,0,-1);return 0;}
         if(ctrl && (w=='F' || w=='G') && reader.active) {
@@ -738,7 +768,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_MOUSEMOVE:
         if(dragging) {
             int position=static_cast<short>(LOWORD(l));
-            splitPercent=std::clamp(100*(position-splitStart)/splitWidth,24,72);
+            if(localMode)localView.side=MulDiv(position,96,GetDpiForWindow(h));
+            else splitPercent=std::clamp(100*(position-splitStart)/splitWidth,24,72);
             arrange(h);return TRUE;
         }
         return FALSE;
@@ -805,8 +836,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
         if(id==LOCAL_OPEN){if(!desktop.task.valid())desktop.open(h);return TRUE;}
-        if(id==ACCOUNTS || id==REPOSITORY || id==BRANCH_PICK){toolbarMenu(h,id);return TRUE;}
-        if(localMode && (id==ITEMS || id==RELOAD || id==BACK_BUTTON || id==OPEN_ROW ||
+        if(localMode && id>=MENU_FILE && id<=MENU_HELP){mainMenu(h,id);return TRUE;}
+        if(id==ACCOUNTS || id==REPOSITORY || id==BRANCH_PICK || id==LOG_COMPARE){toolbarMenu(h,id);return TRUE;}
+        if(localMode && (id==ITEMS || id==PICK_ALL || id==LOCAL_TOGGLE || id==LOG_FILES || id==LOG_COPY || id==RELOAD || id==BACK_BUTTON || id==OPEN_ROW ||
                 (id>=LOCAL_CHANGES && id<=LOCAL_BODY)))return desktop.command(h,id,HIWORD(w));
         if(id==WORKBENCH && selected>=0){remember(h);home(h,WORKBENCH,{{"op","home"}});return TRUE;}
         if(id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0) {
@@ -924,6 +956,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     if(desktop.task.valid())desktop.task.wait();
     if(SUCCEEDED(com))CoUninitialize();
     Gdiplus::GdiplusShutdown(graphics);
-    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)bodyFont })DeleteObject(obj);
+    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)compactFont,(HGDIOBJ)compactBold,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)bodyFont })DeleteObject(obj);
     return result==-1?1:0;
 }

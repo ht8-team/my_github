@@ -73,6 +73,14 @@ int captureWindows(bool night) {
     if(std::none_of(patchView.lines.begin(),patchView.lines.end(),[](const auto& line) {
         return line.kind==L'+' && line.newLine>0 && !line.oldLine;
     }))return 32;
+    if(px(h,250)!=divider.left || send(h,ITEMS,LB_GETITEMHEIGHT)!=px(h,29) || localView.selection!=1)return 36;
+    auto originalVersion=desktop.version;
+    send(h,PICK_ALL,BM_CLICK);
+    if(localView.selection!=int(rows.size()))return 37;
+    send(h,PICK_ALL,BM_CLICK);
+    if(localView.selection!=0)return 38;
+    SendMessageW(h,WM_COMMAND,LOCAL_TOGGLE,0);
+    if(localView.selection!=1 || desktop.version!=originalVersion || !localView.chosen(rows.at(1)))return 39;
     set(h,LOCAL_SUMMARY,L"调整仓库列表的显示顺序");
     set(h,LOCAL_BODY,L"先显示置顶项目，再显示最近访问。");
     if(!snapshot(h,L"changes"))return 29;
@@ -87,6 +95,19 @@ int captureWindows(bool night) {
     if(!waitForGit() || desktop.staged!=1)return 34;
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || !localLog || !snapshot(h,L"history"))return 30;
+    if(localView.files.size()!=2 || send(h,ITEMS,LB_GETITEMHEIGHT)!=px(h,50))return 40;
+    send(h,LOG_FILES,LB_SETCURSEL,1);
+    SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);
+    if(!waitForGit() || desktop.fileIndex!=1 || patchView.lines.empty())return 41;
+    localView.compare="feature/pins";
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit() || rows.size()!=1 || !snapshot(h,L"compare"))return 42;
+    Picker fixture{BRANCH_PICK,{L"main",L"feature/pins",L"fix/sidebar"},0};
+    auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&fixture);
+    if(!chooser || !snapshot(chooser,L"branches"))return 43;
+    set(chooser,QUERY,L"pins");
+    if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=1 || send(chooser,PICKER_LIST,LB_GETITEMDATA,0)!=1)return 44;
+    DestroyWindow(chooser);
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);
     return 0;

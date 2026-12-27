@@ -1,0 +1,102 @@
+struct Picker {
+    int anchor;
+    std::vector<std::wstring> entries;
+    int current=-1,choice=-1;
+    void filter(HWND h) {
+        auto term=text(h,QUERY);
+        send(h,PICKER_LIST,LB_RESETCONTENT);
+        int size=0;
+        for(int i=0;i<int(entries.size());++i) {
+            if(!term.empty() && FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|NORM_IGNORECASE,
+                entries[i].c_str(),-1,term.c_str(),-1,nullptr,nullptr,nullptr,0)<0)continue;
+            auto pos=send(h,PICKER_LIST,LB_ADDSTRING,0,(LPARAM)entries[i].c_str());
+            if(pos>=0){send(h,PICKER_LIST,LB_SETITEMDATA,pos,i);++size;}
+        }
+        if(size)send(h,PICKER_LIST,LB_SETCURSEL,0);
+        set(h,INFO,size?(anchor==REPOSITORY?L"最近打开的仓库":L"本地分支"):L"没有匹配项");
+        enabled(h,IDOK,size>0);
+    }
+};
+INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG) {
+        state=reinterpret_cast<Picker*>(l);
+        SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
+        RECT at{},r{};
+        GetWindowRect(GetDlgItem(GetParent(h),state->anchor),&at);GetWindowRect(h,&r);
+        MONITORINFO monitor{sizeof monitor};
+        GetMonitorInfoW(MonitorFromRect(&at,MONITOR_DEFAULTTONEAREST),&monitor);
+        int y=std::min(at.bottom,monitor.rcWork.bottom-(r.bottom-r.top));
+        SetWindowPos(h,nullptr,at.left,std::max<int>(monitor.rcWork.top,y),0,0,SWP_NOSIZE|SWP_NOZORDER);
+        bool repo=state->anchor==REPOSITORY,compare=state->anchor==LOG_COMPARE;
+        send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(repo?L"筛选仓库":L"筛选分支"));
+        send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,px(h,repo?44:29));
+        set(h,PICKER_ADD,repo?L"添加本地仓库…":compare?L"结束比较":L"新建分支…");
+        set(h,IDOK,repo?L"打开":compare?L"比较":L"切换");
+        state->filter(h);return TRUE;
+    }
+    if(!state)return FALSE;
+    if(msg==WM_DRAWITEM) {
+        auto& d=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
+        if(d.CtlID!=PICKER_LIST || d.itemID==UINT(-1) || d.itemData>=state->entries.size())return TRUE;
+        auto r=d.rcItem;
+        bool hit=(d.itemState&ODS_SELECTED)!=0,repo=state->anchor==REPOSITORY;
+        fill(d.hDC,r,hit?blue:surface);
+        auto& value=state->entries[d.itemData];
+        int mid=(r.top+r.bottom)/2;
+        glyph(d.hDC,repo?REPOSITORY:BRANCH_PICK,px(h,9),mid-px(h,8),px(h,16),hit?white:muted);
+        r.left=px(h,34);r.right-=px(h,30);
+        auto title=value;
+        if(repo) {
+            title=value.substr(value.find_last_of(L"\\/")+1);
+            label(d.hDC,{r.left,mid,r.right,r.bottom},value,smallFont,hit?white:muted);
+            r.bottom=mid;
+        }
+        label(d.hDC,r,title,compactBold,hit?white:ink);
+        if(int(d.itemData)==state->current)label(d.hDC,{r.right,r.top,d.rcItem.right,r.bottom},L"✓",bodyFont,hit?white:accent,DT_CENTER);
+        return TRUE;
+    }
+    if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}
+    if(msg!=WM_COMMAND)return FALSE;
+    int id=LOWORD(w);
+    if(id==QUERY && HIWORD(w)==EN_CHANGE){state->filter(h);return TRUE;}
+    if(id==IDCANCEL || id==PICKER_ADD){EndDialog(h,id);return TRUE;}
+    if(id==IDOK || (id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE)) {
+        int index=int(send(h,PICKER_LIST,LB_GETCURSEL));
+        if(index>=0) {
+            state->choice=int(send(h,PICKER_LIST,LB_GETITEMDATA,index));
+            EndDialog(h,IDOK);
+        }
+        return TRUE;
+    }
+    return FALSE;
+}
+void createBranch(HWND h) {
+    std::string name;
+    if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&name)==IDOK)
+        desktop.start(h,{{"op","createBranch"},{"version",desktop.version},{"target",name}});
+}
+void pickLocal(HWND h,int id) {
+    Picker picker{id};
+    if(id==REPOSITORY) {
+        for(auto& folder:desktop.recent) {
+            if(folder==desktop.path && localMode)picker.current=int(picker.entries.size());
+            picker.entries.push_back(wide(folder));
+        }
+    } else for(auto& branch:desktop.branches) {
+        if(branch==desktop.version.at("branch"))picker.current=int(picker.entries.size());
+        picker.entries.push_back(wide(branch.get<std::string>()));
+    }
+    auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
+    if(answer!=IDOK && answer!=PICKER_ADD)return;
+    bool add=answer==PICKER_ADD;
+    if(id==REPOSITORY) {
+        if(add)desktop.open(h);
+        else if(picker.choice!=picker.current)desktop.open(h,desktop.recent.at(picker.choice));
+    } else if(id==LOG_COMPARE) {
+        localView.compare=add?"":desktop.branches.at(picker.choice).get<std::string>();
+        desktop.command(h,LOCAL_HISTORY,0);
+    } else if(add)createBranch(h);
+    else if(picker.choice!=picker.current)
+        desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",desktop.branches.at(picker.choice)}});
+}

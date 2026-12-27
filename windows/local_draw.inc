@@ -1,0 +1,89 @@
+std::wstring relativeTime(const Json& row) {
+    auto seconds=std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count()-row.value("time",0LL);
+    if(seconds<60)return L"刚刚";
+    if(seconds<3600)return std::to_wstring(seconds/60)+L" 分钟前";
+    if(seconds<86400)return std::to_wstring(seconds/3600)+L" 小时前";
+    return std::to_wstring(seconds/86400)+L" 天前";
+}
+void avatar(HWND h,HDC dc,int x,int y,int w,const std::wstring& name) {
+    Gdiplus::SolidBrush bg(rgb(RGB(58,113,186)));
+    {
+        Gdiplus::Graphics g(dc);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);g.FillEllipse(&bg,x,y,w,w);
+    }
+    if(name.empty())glyph(dc,ACCOUNTS,x+px(h,3),y+px(h,3),w-px(h,6),white);
+    else label(dc,{x,y,x+w,y+w},std::wstring(1,wchar_t(towupper(name.front()))),smallFont,white,DT_CENTER);
+}
+void tickBox(HWND h,HDC dc,int x,int mid,bool on,bool mixed,bool active) {
+    int size=px(h,14),y=mid-size/2;
+    Gdiplus::Graphics g(dc);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    Gdiplus::SolidBrush bg(rgb(on || mixed?blue:surface));
+    Gdiplus::Pen outline(rgb(active?white:on || mixed?blue:muted),1.f);
+    g.FillRectangle(&bg,x,y,size,size);g.DrawRectangle(&outline,x,y,size,size);
+    Gdiplus::Pen mark(rgb(white),1.8f);
+    if(mixed)g.DrawLine(&mark,x+3,mid,x+size-3,mid);
+    else if(on){
+        g.DrawLine(&mark,x+size/5,mid,x+size*2/5,y+size*3/4);
+        g.DrawLine(&mark,x+size*2/5,y+size*3/4,x+size*4/5,y+size/4);
+    }
+}
+void localRow(HWND h,const DRAWITEMSTRUCT& d) {
+    auto dc=d.hDC;auto r=d.rcItem;int mid=(r.top+r.bottom)/2;
+    auto u=[&](int n){return px(h,n);};
+    bool files=d.CtlID==LOG_FILES;
+    const auto& data=files?localView.files:rows;
+    bool selected=(d.itemState&ODS_SELECTED)!=0;
+    auto fg=selected?white:ink,secondary=selected?white:muted;
+    fill(dc,r,selected?blue:surface);
+    if(d.itemID>=data.size())return;
+    auto& row=data.at(d.itemID);
+    if(!selected)fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
+    if(localLog && !files) {
+        auto author=wide(row.value("author",""));
+        label(dc,{u(10),r.top+u(4),r.right-u(8),mid},wide(row.value("title","")),compactBold,fg);
+        avatar(h,dc,u(10),mid+u(2),u(16),author);
+        label(dc,{u(31),mid,r.right-u(8),r.bottom-u(4)},author+L" · "+relativeTime(row),smallFont,secondary);
+        return;
+    }
+    if(!files) {
+        if(localView.selectable(row))tickBox(h,dc,u(10),mid,localView.chosen(row),false,selected);
+        else glyph(dc,LOCAL_CHANGES,u(9),mid-u(8),u(16),secondary);
+    }
+    std::wstring name=wide(row.value("title",""));
+    if(row.value("partial",false))name+=row.value("staged",false)?L"  (暂存)":L"  (工作区)";
+    label(dc,{u(files?10:34),r.top,r.right-u(32),r.bottom},name,compactFont,fg,DT_LEFT|DT_PATH_ELLIPSIS);
+    auto kind=row.value("kind","");
+    bool add=kind=="新增",del=kind=="删除";
+    int x=r.right-u(23),y=mid-u(6),size=u(12);
+    auto color=selected?white:add?RGB(36,161,72):del?RGB(211,63,72):RGB(195,132,28);
+    Gdiplus::Graphics g(dc);Gdiplus::Pen pen(rgb(color),1.5f);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.DrawRectangle(&pen,x,y,size,size);
+    if(add || del)g.DrawLine(&pen,x+u(3),mid,x+size-u(3),mid);
+    if(add)g.DrawLine(&pen,x+size/2,y+u(3),x+size/2,y+size-u(3));
+    if(!add && !del)g.DrawEllipse(&pen,x+u(4),y+u(4),u(4),u(4));
+}
+void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
+    auto u=[&](int n){return px(h,n);};
+    fill(dc,{0,0,r.right,u(28)},RGB(30,34,39));
+    glyph(dc,BRAND,u(8),u(5),u(18),white);
+    int split=divider.left;
+    if(localLog) {
+        int bottom=bar+u(64),x=split+u(2)+localView.filesWidth;
+        fill(dc,{split+1,bar+u(29),r.right,bar+u(30)},surface);
+        fill(dc,{0,bar+u(29),split,bar+u(66)},canvas);
+        fill(dc,{split+1,bottom-1,r.right,bottom},border());
+        fill(dc,{x,bottom,x+1,ft},border());
+        label(dc,{split+u(12),bar+u(29),r.right-u(12),bottom-u(5)},localView.meta,compactFont,muted);
+        fill(dc,{x+1,bottom,r.right,bottom+u(29)},canvas);
+        auto i=send(h,LOG_FILES,LB_GETCURSEL);
+        if(i>=0 && size_t(i)<localView.files.size())
+            label(dc,{x+u(10),bottom,r.right-u(12),bottom+u(29)},wide(localView.files.at(i).value("title","")),compactBold,ink);
+    } else {
+        fill(dc,{0,ft-u(163),split,ft},canvas);
+        fill(dc,{0,ft-u(163),split,ft-u(163)+1},border());
+        avatar(h,dc,u(10),ft-u(152),u(23),localView.author);
+    }
+}

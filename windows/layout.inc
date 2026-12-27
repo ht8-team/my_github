@@ -1,9 +1,9 @@
 // Coordinates are device pixels derived from the window's current DPI.
 int px(HWND h,int n){return MulDiv(n,GetDpiForWindow(h),96);}
 bool welcome(){return !localMode && selected<0;}
-int toolbarHeight(HWND h){return px(h,62);}
-int contentTop(HWND h){return toolbarHeight(h)+px(h,44);}
-int footerTop(HWND h){RECT r{};GetClientRect(h,&r);return r.bottom-px(h,30);}
+int toolbarHeight(HWND h){return px(h,localMode?78:50);}
+int contentTop(HWND h){return toolbarHeight(h)+px(h,localMode?29:44);}
+int footerTop(HWND h){RECT r{};GetClientRect(h,&r);return r.bottom-px(h,localMode?22:30);}
 int welcomeY(HWND h){RECT r{};GetClientRect(h,&r);return (r.bottom-px(h,370))/2;}
 void arrange(HWND h) {
     RECT r{};GetClientRect(h,&r);
@@ -32,13 +32,29 @@ void arrange(HWND h) {
     } else for(int id:{LOCAL_OPEN,QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP,ACCOUNT_CENTER,ROUTE_CENTER})hide(id);
     splitStart=0;splitWidth=std::max(width,1);
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
-    if(!start) {
-        int first=std::clamp(split,u(244),std::max(u(244),width-u(505))),last=width-u(186);
-        place(REPOSITORY,0,0,first,bar);
-        place(BRANCH_PICK,first,0,last-first-u(142),bar);
-        place(RELOAD,last-u(142),0,u(142),bar);
-        place(ACCOUNTS,last,0,width-last,bar);
-    } else for(int id:{REPOSITORY,BRANCH_PICK,RELOAD,ACCOUNTS})hide(id);
+    if(localMode) {
+        split=std::clamp(u(localView.side),u(206),std::max(u(206),width-u(518)));
+        int x=u(33);
+        for(int id=MENU_FILE;id<=MENU_HELP;++id) {
+            place(id,x,0,u(50),u(28));x+=u(50);
+        }
+        place(ACCOUNTS,width-u(185),0,u(185),u(28));
+        int center=std::min(u(300),(width-split)/2);
+        place(REPOSITORY,0,u(28),split,u(50));
+        place(BRANCH_PICK,split,u(28),center,u(50));
+        place(RELOAD,split+center,u(28),width-split-center,u(50));
+    } else {
+        for(int id=MENU_FILE;id<=MENU_HELP;++id)hide(id);
+        if(online) {
+            int first=std::clamp(split,u(244),std::max(u(244),width-u(505))),last=width-u(186);
+            place(REPOSITORY,0,0,first,bar);
+            place(BRANCH_PICK,first,0,last-first-u(142),bar);
+            place(RELOAD,last-u(142),0,u(142),bar);
+            place(ACCOUNTS,last,0,width-last,bar);
+        } else for(int id:{REPOSITORY,BRANCH_PICK,RELOAD,ACCOUNTS})hide(id);
+    }
+    int rowHeight=u(!localMode?56:localLog?50:29);
+    if(send(h,ITEMS,LB_GETITEMHEIGHT)!=rowHeight)send(h,ITEMS,LB_SETITEMHEIGHT,0,rowHeight);
     if(online) {
         int x=u(10);
         for(int id:{WORKBENCH,NAV,NAV+1,NAV+2,NAV+3,NAV+4}) {
@@ -67,34 +83,54 @@ void arrange(HWND h) {
     if(reading) {
         place(FIND_TERM,u(14),top+u(5),x-u(20),u(28));top+=u(40);
     } else hide(FIND_TERM);
-    if(localMode) {
-        place(LOCAL_CHANGES,0,bar,split/2,u(44));
-        place(LOCAL_HISTORY,split/2,bar,split-split/2,u(44));
-        place(HEADING,split+u(18),bar+u(5),width-split-u(152),u(34));
-        if(changes)place(LOCAL_STAGE,width-u(124),bar+u(7),u(112),u(30));
-    } else {hide(LOCAL_CHANGES);hide(LOCAL_HISTORY);}
     hide(LOCAL_INFO);
+    int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
+    if(localMode) {
+        place(LOCAL_CHANGES,0,bar,split/2,top-bar);
+        place(LOCAL_HISTORY,split/2,bar,split-split/2,top-bar);
+        if(localLog) {
+            hide(PICK_ALL);
+            place(LOG_COMPARE,u(6),top+u(5),split-u(12),u(26));
+            sideTop=top+u(37);
+            place(HEADING,split+u(12),bar+u(5),width-split-u(138),u(22));
+            place(LOG_COPY,width-u(115),bar+u(8),u(104),u(25));
+            patchTop=bar+u(64);
+            localView.filesWidth=std::min(u(250),(width-split)*38/100);
+            place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
+            patchLeft+=localView.filesWidth+u(1);
+            patchTop+=u(29);
+        } else {
+            place(PICK_ALL,0,top,split,u(29));
+            sideTop=top+u(29);
+            place(HEADING,split+u(12),bar+u(3),width-split-u(114),u(23));
+            place(LOCAL_STAGE,width-u(89),bar+u(2),u(80),u(25));
+        }
+    } else {hide(LOCAL_CHANGES);hide(LOCAL_HISTORY);hide(PICK_ALL);}
+    if(!localMode || !localLog)for(int id:{LOG_FILES,LOG_COMPARE,LOG_COPY})hide(id);
     if(changes) {
-        place(LOCAL_SUMMARY,u(12),bottom-u(146),split-u(24),u(29));
-        place(LOCAL_BODY,u(12),bottom-u(109),split-u(24),u(57));
-        place(LOCAL_COMMIT,u(12),bottom-u(43),split-u(24),u(33));
+        place(LOCAL_SUMMARY,u(40),bottom-u(153),split-u(50),u(25));
+        place(LOCAL_BODY,u(10),bottom-u(120),split-u(20),u(77));
+        place(LOCAL_COMMIT,u(10),bottom-u(35),split-u(20),u(25));
     } else for(int id:{LOCAL_STAGE,LOCAL_SUMMARY,LOCAL_BODY,LOCAL_COMMIT})hide(id);
     divider={};
     if(!localMode || rows.empty())hide(PATCH_VIEW);
     if(start){hide(ITEMS);hide(DETAIL);hide(GUTTER);}
     else {
         if(!reading) {
-            divider={split,localMode?bar:top,split+u(6),bottom};
-            place(ITEMS,0,top+1,split,bottom-top-1-(changes?u(158):0));
+            divider={split,localMode?bar:top,split+u(localMode?2:6),bottom};
+            place(ITEMS,0,sideTop,split,bottom-sideTop-(changes?u(163):0));
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);
         if(localMode && !rows.empty()) {
             hide(DETAIL);
-            place(PATCH_VIEW,left,top+1,width-left,bottom-top-1);
-        } else place(DETAIL,left+gutter+u(14),top+u(12),width-left-gutter-u(14),bottom-top-u(16));
+            place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
+        } else {
+            if(localMode){left=patchLeft;top=patchTop;}
+            place(DETAIL,left+gutter+u(14),top+u(12),width-left-gutter-u(14),bottom-top-u(16));
+        }
     }
     int margin=start?width*42/100+u(14):u(14);
-    place(STATUS,margin,bottom+1,width-margin-u(10),u(28));
+    place(STATUS,margin,bottom+1,width-margin-u(10),u(localMode?20:28));
     InvalidateRect(h,nullptr,TRUE);
 }

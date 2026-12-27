@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+image="system-images;android-34;google_apis;x86_64"
+sudo chmod 666 /dev/kvm
+"$sdk/sdkmanager" "emulator" "$image"
+echo no | "$sdk/avdmanager" create avd --force -n checks -k "$image" --device pixel_5
+"$ANDROID_HOME/emulator/emulator" -avd checks -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+trap 'adb emu kill || true; tail -40 /tmp/emulator.log' EXIT
+timeout 180 adb wait-for-device
+timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+adb shell input keyevent 82
+adb install -t android/app/build/outputs/apk/debug/app-debug.apk
+adb install -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+for shape in phone tablet; do
+  if [[ "$shape" == phone ]]; then adb shell wm size 800x1600; else adb shell wm size 1920x1200; fi
+  adb shell wm density 320
+  sleep 4
+  timeout 90 adb shell am instrument -w -e shape "$shape" team.ht8.mygithub.test/team.ht8.mygithub.DeviceChecks | tee /tmp/result
+  grep -q "PASS-$shape" /tmp/result || { adb logcat -b crash -d; exit 1; }
+done

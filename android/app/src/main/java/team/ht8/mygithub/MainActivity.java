@@ -15,7 +15,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 public final class MainActivity extends Activity {
     static { System.loadLibrary("mygithub"); }
-    private static native byte[] call(byte[] profile, byte[] request, byte[] roots);
+    static native byte[] call(byte[] profile, byte[] request, byte[] roots);
     private static final int INK=0xff17273b, MUTED=0xff526981, BLUE=0xff1055b7, BG=0xfff3f6fb;
     private final ExecutorService worker = Executors.newFixedThreadPool(3);
     private final ArrayDeque<JSONObject> history = new ArrayDeque<>();

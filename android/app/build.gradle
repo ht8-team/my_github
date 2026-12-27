@@ -4,6 +4,7 @@ android {
     namespace 'team.ht8.mygithub'
     compileSdk 35
     defaultConfig {
+        testInstrumentationRunner "team.ht8.mygithub.DeviceChecks"
         applicationId 'team.ht8.mygithub'
         minSdk 26
         targetSdk 35

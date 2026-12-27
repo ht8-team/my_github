@@ -65,6 +65,11 @@ struct AssetWriter {
     FILE* file;
     uint64_t expected, written=0;
     CURL* connection=nullptr;
+    const std::atomic_bool* cancel=nullptr;
+    static int progress(void* context,curl_off_t,curl_off_t,curl_off_t,curl_off_t) {
+        auto signal=static_cast<AssetWriter*>(context)->cancel;
+        return signal && signal->load()?1:0;
+    }
     std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> hash{EVP_MD_CTX_new(),EVP_MD_CTX_free};
     static size_t write(char* data,size_t size,size_t count,void* context) {
         auto& self=*static_cast<AssetWriter*>(context);
@@ -100,6 +105,9 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
     option(c, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
     option(c, CURLOPT_TIMEOUT_MS, writer?1800000L:25000L);
     if(writer) {
+        option(c,CURLOPT_NOPROGRESS,0L);
+        option(c,CURLOPT_XFERINFOFUNCTION,&AssetWriter::progress);
+        option(c,CURLOPT_XFERINFODATA,writer);
         option(c,CURLOPT_LOW_SPEED_LIMIT,1L);
         option(c,CURLOPT_LOW_SPEED_TIME,30L);
     }
@@ -195,12 +203,13 @@ std::string blobId(const std::string& data) {
     return id;
 }
 
-Json download(const Json& p,const Json& asset,FILE* destination,const std::string& caFile) {
+Json download(const Json& p,const Json& asset,FILE* destination,const std::string& caFile,const std::atomic_bool* cancel) {
     try {
         if(!destination || p.value("id","").empty() || asset.value("op","")!="asset" ||
            !asset.at("size").is_number_integer() || asset.at("size").get<int64_t>()<0)
             throw std::runtime_error("请重新选择附件和保存位置");
         AssetWriter sink{destination,asset.at("size").get<uint64_t>()};
+        sink.cancel=cancel;
         if(!sink.hash || !EVP_DigestInit_ex(sink.hash.get(),EVP_sha256(),nullptr))
             throw std::runtime_error("无法初始化文件校验");
         fetch(p,endpoint(asset),caFile,"",Target::Asset,"",&sink);

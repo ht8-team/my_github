@@ -62,3 +62,11 @@
 #define FILTER_GROUP 1505
 #define ROUTE_NAME 1506
 #define NEW_ROUTE 1507
+#define WORKBENCH 1510
+#define REPO_TAB 1520
+#define FIND_TERM 1530
+#define FIND_NEXT 1531
+#define GO_LINE 1532
+#define COPY_TEXT 1533
+#define SOURCE_MODE 1534
+#define GUTTER 1535

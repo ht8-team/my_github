@@ -2,13 +2,14 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <cstdio>
+#include <atomic>
 
 namespace mygh {
 using Json = nlohmann::json;
 // Profiles are passed by value from a platform vault. No global active account.
 Json execute(const Json& profile, const Json& request, const std::string& caFile = {});
 Json markdown(const std::string& source);
-Json download(const Json& profile,const Json& asset,FILE* destination,const std::string& caFile={});
+Json download(const Json& profile,const Json& asset,FILE* destination,const std::string& caFile={},const std::atomic_bool* cancel=nullptr);
 std::string blobId(const std::string& contents);
 std::string encode(const std::string& text);
 Json render(const Json& request, const Json& response);

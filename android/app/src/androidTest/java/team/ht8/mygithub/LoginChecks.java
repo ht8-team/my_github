@@ -1,0 +1,99 @@
+package team.ht8.mygithub;
+
+import android.app.*;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.view.*;
+import android.view.inspector.WindowInspector;
+import android.widget.TextView;
+import java.net.Socket;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONObject;
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+final class LoginChecks {
+    private static View find(View v,String text) {
+        if(!v.isShown()) return null;
+        if(v instanceof TextView && ((TextView)v).getText().toString().contains(text))return v;
+        if(v instanceof ViewGroup) {
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++) {
+                View result=find(g.getChildAt(i),text);
+                if(result!=null)return result;
+            }
+        }
+        return null;
+    }
+    private static void dismiss(Instrumentation runner,String label,int button) {
+        long deadline=SystemClock.elapsedRealtime()+12000;
+        boolean[] found={false};
+        do {
+            runner.runOnMainSync(()->{
+                for(View window:WindowInspector.getGlobalWindowViews()) {
+                    if(find(window,label)==null)continue;
+                    View close=window.findViewById(button);
+                    if(close!=null && close.isShown()) {
+                        close.performClick();found[0]=true;return;
+                    }
+                }
+            });
+            if(found[0]) {runner.waitForIdleSync();return;}
+            SystemClock.sleep(100);
+        } while(SystemClock.elapsedRealtime()<deadline);
+        throw new AssertionError("Missing login dialog "+label);
+    }
+
+    // The emulator uses a test-only configuration. Intercept the external
+    // browser launch, then send an OAuth denial to the real native listener.
+    static void exercise(Instrumentation runner,MainActivity screen) throws Exception {
+        JSONObject config=new JSONObject(new String(MainActivity.call("{}".getBytes(UTF_8),
+            "{\"op\":\"loginConfig\"}".getBytes(UTF_8),new byte[0]),UTF_8));
+        boolean fixture="https://login.example.test".equals(config.optString("origin"));
+        if(!fixture && !config.optString("client").isEmpty())
+            throw new AssertionError("Login checks require an empty or fixture configuration");
+        AtomicReference<Uri> target=new AtomicReference<>();
+        Instrumentation.ActivityMonitor monitor=new Instrumentation.ActivityMonitor(){
+            @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                if(!Intent.ACTION_VIEW.equals(intent.getAction()))return null;
+                target.set(intent.getData());
+                return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null);
+            }
+        };
+        runner.addMonitor(monitor);
+        try {
+            runner.runOnMainSync(()->{
+                View button=find(screen.getWindow().getDecorView(),"用 GitHub 账号登录");
+                if(button!=null) button.performClick();
+            });
+            runner.waitForIdleSync();
+            if(fixture) {
+                Uri url=target.get();
+                if(url==null || !"https".equals(url.getScheme()) || !"github.com".equals(url.getHost()) ||
+                   !"/login/oauth/authorize".equals(url.getPath()) || !"localfixture".equals(url.getQueryParameter("client_id")) ||
+                   !"S256".equals(url.getQueryParameter("code_challenge_method")) ||
+                   !"read:user".equals(url.getQueryParameter("scope")) || url.getQueryParameter("client_secret")!=null)
+                    throw new AssertionError("unexpected browser launch");
+                Uri callback=Uri.parse(url.getQueryParameter("redirect_uri"));
+                if(!"127.0.0.1".equals(callback.getHost()) || !"/callback".equals(callback.getPath()))
+                    throw new AssertionError("unexpected callback");
+                try(Socket s=new Socket("127.0.0.1",callback.getPort())) {
+                    s.setSoTimeout(12000);
+                    String request="GET /callback?error=access_denied&state="+url.getQueryParameter("state")+
+                        " HTTP/1.1\r\nHost: "+callback.getAuthority()+"\r\nConnection: close\r\n\r\n";
+                    s.getOutputStream().write(request.getBytes(UTF_8));
+                    String line=new BufferedReader(new InputStreamReader(s.getInputStream(),UTF_8)).readLine();
+                    if(!"HTTP/1.1 200 OK".equals(line))throw new AssertionError("callback rejected");
+                }
+                dismiss(runner,"GitHub 未授权此次登录",android.R.id.button1);
+            } else {
+                dismiss(runner,"首次设置 GitHub 登录",android.R.id.button2);
+                if(target.get()!=null)throw new AssertionError("external launch without settings");
+            }
+            dismiss(runner,"设备码登录与设置",android.R.id.button2);
+            if(!new Vault(screen).load().isEmpty())throw new AssertionError("unexpected account saved");
+        } finally { runner.removeMonitor(monitor); }
+    }
+}

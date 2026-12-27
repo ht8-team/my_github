@@ -77,6 +77,13 @@ public final class BackupChecks extends Instrumentation {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
             int passed=exercise(this,screen);
+            JSONObject config=new JSONObject(new String(MainActivity.call("{}".getBytes(UTF_8),
+                "{\"op\":\"loginConfig\"}".getBytes(UTF_8),new byte[0]),UTF_8));
+            if(config.optString("client").isEmpty()) {
+                LoginChecks.exercise(this,screen);
+                result.putString("checks","first-run setup cancelled without saving");
+                ++passed;
+            }
             runOnMainSync(screen::finish);
             result.putString("stream","\nVerified empty, mismatch, single ASCII, single Unicode, 8192 characters\nOK ("+passed+" tests)\n");
             finish(Activity.RESULT_OK,result);

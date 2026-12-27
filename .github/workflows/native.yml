@@ -67,6 +67,10 @@ jobs:
       - name: Configure and compile
         run: |
           opts=()
+          if [[ "$ABI" == x86_64 ]]; then
+            # Only the disposable emulator receives synthetic OAuth configuration.
+            export MYGH_CLIENT_ID=localfixture MYGH_EXCHANGE_ORIGIN=https://login.example.test
+          fi
           if [[ "$RUNNER_OS" == Linux ]]; then
             opts=(-G Ninja -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-26
                   -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"

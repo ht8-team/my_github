@@ -63,6 +63,7 @@ public final class DeviceChecks extends Instrumentation {
             if("tablet".equals(shape)) check(add.getWidth()<root.getWidth()/2,"two columns");
             else check(add.getWidth()>root.getWidth()/2,"single column");
             check(BackupChecks.exercise(this,(MainActivity)screen)==5,"export dialog");
+            LoginChecks.exercise(this,(MainActivity)screen);
             runOnMainSync(()->add.performClick());
             waitForIdleSync();
             check(!screen.hasWindowFocus(),"account editor");

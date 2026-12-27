@@ -1,0 +1,67 @@
+#include "local.hpp"
+#include <git2.h>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <chrono>
+using namespace mygh;
+namespace fs=std::filesystem;
+int main() {
+    auto folder=fs::temp_directory_path()/("mygh-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto path=folder.string();
+    git_libgit2_init();
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup(){git_libgit2_shutdown();std::error_code ec;fs::remove_all(path,ec);}
+    } cleanup{folder};
+    git_repository* repo=nullptr;
+    if(git_repository_init(&repo,path.c_str(),0)<0)return 1;
+    git_config* config=nullptr;
+    if(git_repository_config(&config,repo) || git_config_set_string(config,"user.name","Local Fixture") ||
+       git_config_set_string(config,"user.email","fixture@example.invalid") || git_config_set_bool(config,"commit.gpgsign",0))return 2;
+    git_config_free(config);
+    git_repository_free(repo);
+    auto call=[&](Json q){
+        auto r=local(path,q);
+        if(!r.at("ok"))throw std::runtime_error(r.dump());
+        return r;
+    };
+    auto changes=[&]{return call({{"op","changes"}});};
+    auto write=[&](std::string op){return call({{"op",op},{"path","a[1].txt"},{"message","Initial change"},{"version",changes().at("version")}});};
+    std::ofstream(folder/"a[1].txt")<<"v1\n";
+    auto start=changes();
+    if(start.at("rows").size()!=1)return 3;
+    if(call({{"op","diff"},{"path","a[1].txt"}}).at("text").get<std::string>().find("+v1")==std::string::npos)return 4;
+    write("stage");
+    if(local(path,{{"op","commit"},{"message","stale"},{"version",start.at("version")}}).at("ok"))return 5;
+    write("unstage");
+    if(changes().at("staged")!=0)return 6;
+    write("stage");
+    auto first=write("commit").at("commit");
+    if(!changes().at("rows").empty())return 7;
+    if(git_repository_open(&repo,path.c_str()))return 8;
+    git_oid id{};
+    git_commit* commit=nullptr;
+    git_reference* branch=nullptr;
+    if(git_oid_fromstr(&id,first.get<std::string>().c_str()) || git_commit_lookup(&commit,repo,&id) ||
+        git_branch_create(&branch,repo,"topic",commit,0))return 9;
+    git_reference_free(branch);git_commit_free(commit);git_repository_free(repo);
+    std::ofstream(folder/"a[1].txt")<<"v2\n";
+    write("stage");
+    std::ofstream(folder/"a[1].txt")<<"v3\n";
+    if(changes().at("rows").size()!=2)return 10;
+    if(local(path,{{"op","checkout"},{"target","topic"},{"version",changes().at("version")}}).at("ok"))return 11;
+    write("unstage");
+    if(changes().at("staged")!=0)return 12;
+    write("stage");write("commit");
+    auto log=call({{"op","history"}});
+    if(log.at("rows").size()!=2 || call({{"op","diff"},{"sha",first}}).at("text").get<std::string>().find("+v1")==std::string::npos)return 13;
+    call({{"op","checkout"},{"target","topic"},{"version",changes().at("version")}});
+    std::string line;
+    std::ifstream(folder/"a[1].txt")>>line;
+    if(line!="v1" || changes().at("version").at("branch")!="topic")return 14;
+    fs::remove(folder/"a[1].txt");
+    write("stage");write("unstage");
+    if(fs::exists(folder/"a[1].txt") || changes().at("staged")!=0)return 15;
+    std::cout<<"Local workflow passed\n";
+}

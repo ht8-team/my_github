@@ -1,0 +1,228 @@
+#include "local.hpp"
+#include <git2.h>
+#include <memory>
+#include <stdexcept>
+
+namespace mygh {
+namespace {
+struct Git {
+    Git(){if(git_libgit2_init()<0)throw std::runtime_error("Git 初始化失败");}
+    ~Git(){git_libgit2_shutdown();}
+};
+void check(int rc,const char* reason="读取本地仓库失败") {
+    if(rc<0)throw std::runtime_error(reason);
+}
+template<class T,auto Release> struct Handle {
+    T* ptr=nullptr;
+    Handle()=default;
+    Handle(const Handle&)=delete;
+    ~Handle(){if(ptr)Release(ptr);}
+    T** out(){return &ptr;}
+    operator T*() const{return ptr;}
+};
+using Commit=Handle<git_commit,git_commit_free>;
+using Tree=Handle<git_tree,git_tree_free>;
+using Ref=Handle<git_reference,git_reference_free>;
+std::string oid(const git_oid* id) {
+    char value[GIT_OID_HEXSZ+1]{};
+    return git_oid_tostr(value,sizeof value,id);
+}
+struct Patch {
+    std::string text;
+    static int append(const git_diff_delta*,const git_diff_hunk*,const git_diff_line* line,void* data) {
+        auto& s=static_cast<Patch*>(data)->text;
+        if(s.size()+line->content_len>256*1024)return -1;
+        try {
+            if(line->origin=='+' || line->origin=='-' || line->origin==' ')s+=line->origin;
+            s.append(line->content,line->content_len);
+            return 0;
+        } catch(...){return -1;}
+    }
+};
+std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q) {
+    git_diff_options options=GIT_DIFF_OPTIONS_INIT;
+    options.max_size=2*1024*1024;
+    Handle<git_diff,git_diff_free> diff;
+    Tree previous,tree;
+    Commit commit,parent;
+    auto path=q.value("path","");
+    char* file=path.data();
+    if(q.contains("sha")) {
+        git_oid id{};
+        check(git_oid_fromstr(&id,q.at("sha").get_ref<const std::string&>().c_str()));
+        check(git_commit_lookup(commit.out(),repo,&id));
+        if(git_commit_parentcount(commit)) {
+            check(git_commit_parent(parent.out(),commit,0));
+            check(git_commit_tree(previous.out(),parent));
+        }
+        check(git_commit_tree(tree.out(),commit));
+        check(git_diff_tree_to_tree(diff.out(),repo,previous,tree,&options));
+    } else {
+        if(path.empty())throw std::runtime_error("未选择文件");
+        options.flags=GIT_DIFF_DISABLE_PATHSPEC_MATCH | GIT_DIFF_INCLUDE_UNTRACKED |
+            GIT_DIFF_RECURSE_UNTRACKED_DIRS | GIT_DIFF_SHOW_UNTRACKED_CONTENT;
+        options.pathspec={&file,1};
+        if(q.value("staged",false))check(git_diff_tree_to_index(diff.out(),repo,base,index,&options));
+        else check(git_diff_index_to_workdir(diff.out(),repo,index,&options));
+    }
+    Patch result;
+    if(git_diff_print(diff,GIT_DIFF_FORMAT_PATCH,Patch::append,&result)<0) {
+        if(result.text.empty())return "文件过大或无法预览";
+        result.text+="\n… 差异预览已截断";
+    }
+    return result.text.empty()?"没有可显示的差异":result.text;
+}
+Json run(const std::string& folder,const Json& q) {
+    static Git runtime;
+    Handle<git_repository,git_repository_free> repo;
+    check(git_repository_open_ext(repo.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr),
+          "请选择包含 .git 的本地仓库根目录");
+    if(git_repository_is_bare(repo))throw std::runtime_error("裸仓库没有工作区");
+    Handle<git_index,git_index_free> index;
+    check(git_repository_index(index.out(),repo));
+    Ref head;
+    Commit tip;
+    Tree base;
+    bool unborn=git_repository_head_unborn(repo)==1;
+    bool detached=git_repository_head_detached(repo)==1;
+    std::string branch,sha;
+    if(!unborn) {
+        check(git_repository_head(head.out(),repo));
+        check(git_commit_lookup(tip.out(),repo,git_reference_target(head)));
+        check(git_commit_tree(base.out(),tip));
+        sha=oid(git_commit_id(tip));
+        branch=detached?"HEAD · "+sha.substr(0,8):git_reference_shorthand(head);
+    } else {
+        check(git_reference_lookup(head.out(),repo,"HEAD"));
+        branch=git_reference_symbolic_target(head);
+        if(branch.starts_with("refs/heads/"))branch.erase(0,11);
+    }
+    auto op=q.value("op","changes");
+    auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
+    if(op=="diff")return {{"text",patch(repo,base,index,q)}};
+    bool write=op=="commit" || op=="stage" || op=="unstage" || op=="checkout";
+    if(write) {
+        if(q.at("version")!=version)throw std::runtime_error("当前分支或暂存区已改变，请刷新后重试");
+        if(detached || git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
+            throw std::runtime_error("分离头、冲突或未完成的 Git 操作期间仅支持查看");
+    }
+    if(op=="commit") {
+        auto message=q.at("message").get<std::string>();
+        if(message.find_first_not_of(" \t\r\n")==std::string::npos)throw std::runtime_error("请填写提交摘要");
+        Handle<git_signature,git_signature_free> author;
+        check(git_signature_default(author.out(),repo),"请先配置 Git user.name 和 user.email");
+        Handle<git_config,git_config_free> config;
+        check(git_repository_config_snapshot(config.out(),repo));
+        int sign=0;
+        if(git_config_get_bool(&sign,config,"commit.gpgsign")==0 && sign)
+            throw std::runtime_error("仓库要求签名，请使用支持签名的 Git 工具提交");
+        git_oid id{},newId{};
+        check(git_index_write_tree(&id,index));
+        Tree next;
+        check(git_tree_lookup(next.out(),repo,&id));
+        if(unborn?git_tree_entrycount(next)==0:git_oid_equal(&id,git_tree_id(base)))
+            throw std::runtime_error("暂存区没有变更");
+        const git_commit* parent=tip;
+        auto ref="refs/heads/"+branch;
+        check(git_commit_create(&newId,repo,ref.c_str(),author,author,nullptr,message.c_str(),next,
+            unborn?0:1,unborn?nullptr:&parent),"提交失败，请核对分支和写权限");
+        return {{"commit",oid(&newId)}};
+    }
+    if(op=="history") {
+        auto rows=Json::array();
+        if(!unborn) {
+            Handle<git_revwalk,git_revwalk_free> walk;
+            check(git_revwalk_new(walk.out(),repo));
+            check(git_revwalk_push(walk,git_commit_id(tip)));
+            git_oid id{};
+            while(rows.size()<100) {
+                auto rc=git_revwalk_next(&id,walk);
+                if(rc==GIT_ITEROVER)break;
+                check(rc);
+                Commit commit;
+                check(git_commit_lookup(commit.out(),repo,&id));
+                auto summary=git_commit_summary(commit);
+                rows.push_back({{"title",summary?summary:""},{"detail",std::string(git_commit_author(commit)->name)+"   ·   "+oid(&id).substr(0,8)},
+                    {"sha",oid(&id)},{"next",nullptr}});
+            }
+        }
+        return {{"version",version},{"rows",rows}};
+    }
+    git_status_options opts=GIT_STATUS_OPTIONS_INIT;
+    opts.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED|GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
+    Handle<git_status_list,git_status_list_free> list;
+    check(git_status_list_new(list.out(),repo,&opts));
+    auto count=git_status_list_entrycount(list);
+    if(op=="checkout") {
+        if(count || unborn)throw std::runtime_error("请先提交或移走本地变更，再切换分支");
+        auto name=q.at("target").get<std::string>();
+        Ref target;
+        check(git_branch_lookup(target.out(),repo,name.c_str(),GIT_BRANCH_LOCAL),"本地分支不存在");
+        Commit dest;
+        check(git_commit_lookup(dest.out(),repo,git_reference_target(target)));
+        git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
+        options.checkout_strategy=GIT_CHECKOUT_SAFE;
+        if(git_branch_is_checked_out(target)!=0)throw std::runtime_error("该分支已在工作区打开");
+        check(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options),"本地文件阻止切换分支");
+        if(git_repository_set_head(repo,git_reference_name(target))<0) {
+            git_checkout_tree(repo,reinterpret_cast<git_object*>(tip.ptr),&options);
+            throw std::runtime_error("无法切换 HEAD，请检查工作区");
+        }
+        return Json::object();
+    }
+    if(count>10000)throw std::runtime_error("变更超过一万项，请检查 .gitignore");
+    Json rows=Json::array();
+    int staged=0;
+    for(size_t n=0;n<count;++n) {
+        auto entry=git_status_byindex(list,n);
+        for(bool cached:{true,false}) {
+            auto delta=cached?entry->head_to_index:entry->index_to_workdir;
+            if(!delta)continue;
+            std::string path=delta->new_file.path;
+            if((op=="stage" || op=="unstage") && cached==(op=="unstage") && q.at("path")==path) {
+                if(!cached && delta->status!=GIT_DELTA_DELETED) {
+                    check(git_index_add_bypath(index,path.c_str()),"无法暂存该文件");
+                } else if(cached && !unborn && delta->status!=GIT_DELTA_ADDED) {
+                    Handle<git_tree_entry,git_tree_entry_free> original;
+                    check(git_tree_entry_bypath(original.out(),base,path.c_str()));
+                    git_index_entry item{};
+                    item.path=path.c_str();
+                    item.mode=git_tree_entry_filemode(original);
+                    item.id=*git_tree_entry_id(original);
+                    check(git_index_add(index,&item));
+                } else check(git_index_remove_bypath(index,path.c_str()));
+                check(git_index_write(index),"无法写入暂存区");
+                return Json::object();
+            }
+            auto kind=delta->status==GIT_DELTA_DELETED?"删除":delta->status==GIT_DELTA_ADDED ||
+                delta->status==GIT_DELTA_UNTRACKED?"新增":delta->status==GIT_DELTA_CONFLICTED?"冲突":"修改";
+            if(cached)++staged;
+            rows.push_back({{"title",path},{"path",path},{"staged",cached},{"next",nullptr},
+                {"detail",std::string(cached?"已暂存":"未暂存")+"   ·   "+kind}});
+        }
+    }
+    if(write)throw std::runtime_error("文件状态已改变，请刷新");
+    auto branches=Json::array();
+    Handle<git_branch_iterator,git_branch_iterator_free> iter;
+    check(git_branch_iterator_new(iter.out(),repo,GIT_BRANCH_LOCAL));
+    while(true) {
+        Ref item;
+        git_branch_t kind;
+        int rc=git_branch_next(item.out(),&kind,iter);
+        if(rc==GIT_ITEROVER)break;
+        check(rc);
+        branches.push_back(git_reference_shorthand(item));
+    }
+    return {{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
+}
+}
+Json local(const std::string& folder,const Json& request) {
+    try {
+        auto result=run(folder,request);
+        result["ok"]=true;
+        return result;
+    } catch(const std::exception& e) {
+        return {{"ok",false},{"error",e.what()}};
+    }
+}
+}

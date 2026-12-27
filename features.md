@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### Win32 本地 Git 工作区 · in progress
+
+- 参照 GitHub Desktop 的工作流，core/local.cpp 通过 libgit2 打开本地仓库、查看按文件划分的差异和最近 100 次提交、暂存与取消暂存、提交暂存区、切换干净工作区的本地分支。tests/local.cpp 使用临时仓库覆盖首次提交、部分暂存、过期快照和分支切换。
+- 下一步将上述能力接入原生 Windows 窗口。远程 Git 同步、签名、钩子、冲突编辑与历史重写仍待实现。
+
 ### v0.5 协作与在线编辑 · implemented
 
 - 共享核心和双端界面已实现 PR 行内评论、按分支编辑和新建文本文件、手动触发 Actions、参与筛选与本页批量已读。Android OperationForm 和 Windows compose.inc 复用账号确认，按分支、提交、路径和评论行隔离草稿。模拟 API 验证写入及冲突处理。
@@ -72,6 +77,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 增加独立于在线账号的本地 Git 工作区核心和测试。
 
 - 2026-12-27 增加版本标签自动发布、更新记录、匿名下载与校验，保留主分支和 PR 的临时测试包。
 

@@ -1,6 +1,7 @@
 #include "git_handles.hpp"
 #include "git_http.hpp"
 #include "local.hpp"
+#include "stash.hpp"
 #include <git2.h>
 #include <memory>
 #include <map>
@@ -197,12 +198,13 @@ Json run(const std::string& folder,const Json& q) {
     }
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
+    if(op=="stashPreview")return stashPreview(repo,branch,q);
     if(op=="diff") {
         Json result=Json::object();
         result["text"]=patch(repo,base,index,q,result);
         return result;
     }
-    bool write=op=="applyHunk" || op=="commit" || op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
+    bool write=op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="commit" || op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
     if(write) {
         if(q.at("version")!=version)throw std::runtime_error("当前分支或暂存区已改变，请刷新后重试");
         if(detached || git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
@@ -291,8 +293,19 @@ Json run(const std::string& folder,const Json& q) {
     Handle<git_status_list,git_status_list_free> list;
     check(git_status_list_new(list.out(),repo,&opts));
     auto count=git_status_list_entrycount(list);
+    if(op=="restoreStash" || op=="dropStash") {
+        if(op=="restoreStash" && (count || unborn))throw std::runtime_error("请先提交或搁置当前变更，再恢复搁置记录");
+        return consumeStash(repo,branch,q,op=="restoreStash");
+    }
+    if(op=="stash") {
+        if(unborn || !count)throw std::runtime_error("首次提交后，有本地变更时才能搁置");
+        return {{"stash",stashAll(repo,branch)}};
+    }
     if(op=="checkout") {
-        if(count || unborn)throw std::runtime_error("请先提交或移走本地变更，再切换分支");
+        if(unborn)throw std::runtime_error("首次提交后才能切换分支");
+        auto strategy=q.value("strategy","");
+        if(count && strategy!="leave" && strategy!="bring")
+            return {{"chooseStrategy",true},{"count",count},{"target",q.at("target")}};
         auto name=q.at("target").get<std::string>();
         Ref target,source;
         Commit dest;
@@ -315,11 +328,24 @@ Json run(const std::string& folder,const Json& q) {
             check(git_commit_lookup(dest.out(),repo,git_reference_target(target)));
             if(git_branch_is_checked_out(target)!=0)throw std::runtime_error("该分支已在工作区打开");
         }
+        if(count && strategy=="leave") {
+            try {
+                stashAll(repo,branch);
+                Handle<git_status_list,git_status_list_free> remaining;
+                check(git_status_list_new(remaining.out(),repo,&opts));
+                if(git_status_list_entrycount(remaining))
+                    throw std::runtime_error("搁置后仍有变更，已停止切换。请检查工作区与搁置列表");
+            } catch(...) {
+                if(track)git_branch_delete(target);
+                throw;
+            }
+        }
         git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
         options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
         if(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options)<0) {
             if(track)git_branch_delete(target);
-            throw std::runtime_error("本地文件阻止切换分支");
+            throw std::runtime_error(count && strategy=="leave"?"切换失败，更改已搁置在原分支":
+                "本地文件阻止切换分支，请先提交或搁置后再试");
         }
         if(git_repository_set_head(repo,git_reference_name(target))<0) {
             git_checkout_tree(repo,reinterpret_cast<git_object*>(tip.ptr),&options);
@@ -388,6 +414,7 @@ Json run(const std::string& folder,const Json& q) {
     }
     Handle<git_signature,git_signature_free> signature;
     Json result={{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
+    result["stashes"]=branchStashes(repo,branch);
     result["remoteBranches"]=std::move(remoteBranches);
     result["origin"]=originState(repo,branch,sha);
     if(git_signature_default(signature.out(),repo)==0) {
@@ -400,7 +427,7 @@ Json run(const std::string& folder,const Json& q) {
 Json local(const std::string& folder,const Json& request) {
     try {
         auto result=run(folder,request);
-        result["ok"]=!result.value("missing",false);
+        result["ok"]=!result.value("missing",false) && !result.value("chooseStrategy",false);
         if(result.value("missing",false))result["error"]="请选择包含 .git 的仓库根目录";
         return result;
     } catch(const std::exception& e) {

@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### Windows 分支搁置与切换 · in progress
+
+- 对照 GitHub Desktop 的切换分支窗口、搁置预览及快捷键。core/stash.cpp 使用 libgit2 在仓库内保留分支搁置记录，校验所选对象后再恢复或丢弃。待接入 Win32 工作区并验证暂存、未跟踪文件及多分支切换。
+
 ### v0.8 Windows Git 同步与分块暂存 · implemented
 
 - core/git_http.cpp、core/remote.cpp 使用 libgit2 Smart Transport 和每次请求独立的 libcurl 连接，沿用账号直连、HTTP、SOCKS5 策略。windows/sync.inc、desktop.inc 接入克隆、抓取、快进拉取、同名分支推送、进度与取消。复核推送账号、目标和提交。仅支持 GitHub HTTPS origin，原有 SSH 档案保持只读。
@@ -86,6 +90,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 增加分支搁置和携带更改切换分支的开发记录。
 - 2026-12-28 接入按账号选择代理的 Git HTTPS 传输，完成 Windows 仓库同步、跟踪分支检出和文本分块暂存。
 
 - 2026-12-28 对照官方源码复查 Win32 尺寸、文件勾选和提交行为、历史与分支比较。增加选择提交树的回归、双主题窗口截图和 Windows PE 导入检查。

@@ -26,7 +26,7 @@ struct Reader {
     bool active=false,source=false,jump=false;
     std::string original;
     std::wstring content;
-    Json parts;
+    Json parts,edit;
     std::vector<LONG> starts;
     void paint(HWND h) {
         auto edit=GetDlgItem(h,DETAIL);
@@ -81,6 +81,7 @@ struct Reader {
     void open(HWND h,const Json& result) {
         active=true;
         original=result.value("text","");
+        edit=result.value("edit",Json(nullptr));
         parts=result.value("runs",Json::array());
         display(h,false);
     }

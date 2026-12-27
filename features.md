@@ -10,9 +10,9 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.5 协作与在线编辑 · in progress
+### v0.5 协作与在线编辑 · implemented
 
-- 共享核心和 Android 已实现 PR 行内评论、按分支编辑和新建文本文件、手动触发 Actions、参与筛选与本页批量已读。OperationForm 复用账号确认，按提交和路径隔离草稿。模拟 API 验证写入及冲突处理。Windows 入口待接入。
+- 共享核心和双端界面已实现 PR 行内评论、按分支编辑和新建文本文件、手动触发 Actions、参与筛选与本页批量已读。Android OperationForm 和 Windows compose.inc 复用账号确认，按分支、提交、路径和评论行隔离草稿。模拟 API 验证写入及冲突处理。
 - 账号与仓库加入本地识别图标，保持浏览时不向额外的图片服务发出请求。
 
 ### v0.4 仓库阅读与操作 · implemented
@@ -59,7 +59,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 后续功能
 
-- planned · 增加 PR 行内评论、手动派发 Actions 工作流与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
+- planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
 - planned · 通过 libgit2 增加本地 clone、提交和推送。先验证不同平台的文件权限和 Git 传输代理一致性。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
@@ -72,6 +72,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。预览产物与正式发布分开管理。
 
 ## 更新记录
+
+- 2026-12-27 接入 Win32 在线编辑、PR 行内评论和 Actions 分支选择，增加文件加载、草稿恢复与账号切换回归。
 
 - 2026-12-27 Android 接入协作表单、差异行导航及本地绘制的账号和仓库图标，增加文件草稿、换行和分支隔离测试。
 

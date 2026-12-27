@@ -50,6 +50,28 @@ int main() {
     reader.open(h,{{"text","{\\rtf1 literal}"}});
     std::cerr<<"Literal: "<<readField(h,DETAIL)<<"\n";
     if(text(h,DETAIL)!=L"{\\rtf1 literal}")return failure(9);
+    auto target=Json{{"op","mutate"},{"repo","a/b"},{"ref","main"},{"action","editFile"},
+        {"sha",std::string(40,'a')},{"path","one.txt"},{"label","编辑文件"},{"input","内容"}};
+    reader.open(h,{{"text","  One\n二\n"},{"edit",target}});
+    arrange(h);
+    if(!reader.edit.is_object() || !(GetWindowLongPtrW(GetDlgItem(h,EDIT_BLOB),GWL_STYLE)&WS_VISIBLE))return failure(10);
+    Editor editor;editor.data=target;
+    auto form=CreateDialogW(app,MAKEINTRESOURCEW(COMPOSE),h,fixtureProc);
+    if(!form)return failure(11);
+    configureForm(form,editor);
+    if(text(form,BODY_INPUT)!=L"  One\r\n二\r\n" || !IsWindowEnabled(GetDlgItem(form,IDOK)))return failure(12);
+    auto key=draftKey(target);
+    target["ref"]="dev";
+    if(draftKey(target)==key)return failure(13);
+    draftsForCurrentAccount()[key]={L"test",L"\tChange\r\n",L""};
+    configureForm(form,editor);
+    if(text(form,BODY_INPUT)!=L"\tChange\r\n" || text(form,SUBJECT_INPUT)!=L"test")return failure(14);
+    selected=1;
+    if(draftsForCurrentAccount().contains(key))return failure(15);
+    editor.data={{"op","mutate"},{"action","dispatch"},{"ref","feature/demo"},{"input","JSON"}};
+    configureForm(form,editor);
+    if(text(form,SUBJECT_INPUT)!=L"feature/demo")return failure(16);
+    DestroyWindow(form);
     DestroyWindow(h);
     std::cout<<"Reader, UTF-16 offsets, split layout and local dashboard passed\n";
 }

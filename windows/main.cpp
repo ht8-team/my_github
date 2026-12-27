@@ -15,6 +15,7 @@
 #include <dwmapi.h>
 #include <algorithm>
 #include <chrono>
+#include <cwctype>
 #include <string_view>
 #pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
@@ -26,10 +27,11 @@ HFONT heading, mono;
 HBRUSH rail, paper;
 bool dark=false;
 COLORREF canvas,surface,ink,accent,highlight,muted;
+struct Draft {std::wstring title,body,path;};
 struct Workspace {
     int tab=NAV;
     std::map<int,std::vector<Json>> screens;
-    std::map<std::string,std::pair<std::wstring,std::wstring>> drafts;
+    std::map<std::string,Draft> drafts;
 };
 std::map<std::string,Workspace> workspaces;
 int nav = NAV;
@@ -541,81 +543,7 @@ void selectAccount(HWND h,int i) {
     if(i>=0 && !accounts[i].contains("sshRepo"))home(h,WORKBENCH,{{"op","home"}});
     else home(h,NAV,{{"op","repos"}});
 }
-auto& draftsForCurrentAccount() {
-    return workspaces[accounts.at(selected).at("id").get<std::string>()].drafts;
-}
-std::string draftKey(const Json& q) {
-    return q.value("repo","")+"#"+q.value("number","")+"/"+q.value("action","compose")+"/"+q.value("sha","");
-}
-INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
-    auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
-    if(msg==WM_INITDIALOG) {
-        SetWindowLongPtrW(h,DWLP_USER,l);
-        e=reinterpret_cast<Editor*>(l);
-        set(h,INFO,wide("@"+accounts[selected].value("login","")+"   →   "+e->data.value("target",e->data.value("repo",""))));
-        auto& drafts=draftsForCurrentAccount();
-        auto saved=drafts.find(draftKey(e->data));
-        if(saved!=drafts.end()){
-            set(h,SUBJECT_INPUT,saved->second.first);
-            set(h,BODY_INPUT,saved->second.second);
-        }
-        if(e->data.value("op","")=="mutate") {
-            auto caption=wide(e->data.value("label",""));
-            auto hint=wide(e->data.value("input",""));
-            SetWindowTextW(h,caption.c_str());
-            set(h,IDOK,L"继续");
-            ShowWindow(GetDlgItem(h,SUBJECT_INPUT),SW_HIDE);
-            if(hint.empty()) {
-                ShowWindow(GetDlgItem(h,BODY_INPUT),SW_HIDE);
-                set(h,INFO,text(h,INFO)+L"\r\n"+caption+L" · 继续后请核对账号及目标");
-            } else {
-                set(h,INFO,text(h,INFO)+L"\r\n"+hint);
-                SetFocus(GetDlgItem(h,BODY_INPUT));return FALSE;
-            }
-            return TRUE;
-        }
-        send(h,SUBJECT_INPUT,EM_SETCUEBANNER,TRUE,(LPARAM)L"标题");
-        send(h,BODY_INPUT,EM_SETCUEBANNER,TRUE,(LPARAM)L"问题描述");
-        return TRUE;
-    }
-    if(!e)return FALSE;
-    if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL) {
-        if(!e->task.valid()) {
-            auto title=text(h,SUBJECT_INPUT),body=text(h,BODY_INPUT);
-            auto& drafts=draftsForCurrentAccount();
-            auto key=draftKey(e->data);
-            if(title.empty() && body.empty()) drafts.erase(key);
-            else drafts[key]={std::move(title),std::move(body)};
-            EndDialog(h,IDCANCEL);
-        }
-        return TRUE;
-    }
-    if(msg==WM_COMMAND && LOWORD(w)==IDOK && !e->task.valid()) {
-        auto& q=e->data;
-        q["title"]=readField(h,SUBJECT_INPUT);q["body"]=readField(h,BODY_INPUT);
-        if(q.value("op","")!="mutate")q["op"]="createIssue";
-        q["confirmedId"]=accounts[selected].at("id");
-        auto confirm=wide("@"+accounts[selected].value("login","")+"  →  "+q.value("target",q.value("repo",""))+
-            "\n确认"+q.value("label","发布 Issue")+"？\n"+q.value("title","")+"\n"+q.value("body","").substr(0,500));
-        if(MessageBoxW(h,confirm.c_str(),L"核对操作",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return TRUE;
-        for(int id:{IDOK,IDCANCEL,SUBJECT_INPUT,BODY_INPUT})enabled(h,id,false);
-        e->task=request(accounts[selected],q);SetTimer(h,3,100,nullptr);
-        return TRUE;
-    }
-    if(msg==WM_TIMER && e->task.valid() && e->task.wait_for(0s)==std::future_status::ready) {
-        auto r=e->task.get();KillTimer(h,3);
-        if(r.value("ok",false)) {
-            draftsForCurrentAccount().erase(draftKey(e->data));
-            detail(GetParent(h),r.value("url",""));EndDialog(h,IDOK);
-        }
-        else {
-            for(int id:{IDOK,IDCANCEL,SUBJECT_INPUT,BODY_INPUT})enabled(h,id,true);
-            MessageBoxW(h,wide(r.value("error","")+"。若网络中断，请先确认是否已发布。").c_str(),L"MyGitHub",MB_ICONWARNING);
-        }
-        return TRUE;
-    }
-    return FALSE;
-}
+#include "compose.inc"
 void selectItem(HWND h,bool open) {
     waitingForReadme=false;
     auto i=send(h,ITEMS,LB_GETCURSEL);
@@ -631,7 +559,7 @@ void selectItem(HWND h,bool open) {
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMPOSE),h,composeProc,(LPARAM)&e)==IDOK && op=="mutate") {
                 auto action=e.data.value("action","");
                 if(action=="read")history.back().erase("thread");
-                if((action=="cancel" || action=="rerun") && history.size()>1)history.pop_back();
+                if((action=="cancel" || action=="rerun" || action=="dispatch") && history.size()>1)history.pop_back();
                 refresh(h);
             }
         } else {
@@ -727,8 +655,8 @@ void arrange(HWND h) {
         }
     }
     int count=0;
-    for(int id:{FIND_NEXT,GO_LINE,COPY_TEXT,SOURCE_MODE}) {
-        bool see=reader.active && (id!=SOURCE_MODE || !reader.parts.empty()) && (id!=GO_LINE || reader.source);
+    for(int id:{FIND_NEXT,GO_LINE,COPY_TEXT,SOURCE_MODE,EDIT_BLOB}) {
+        bool see=reader.active && (id!=EDIT_BLOB || reader.edit.is_object()) && (id!=SOURCE_MODE || !reader.parts.empty()) && (id!=GO_LINE || reader.source);
         visible(id,see);
         if(see)++count;
     }
@@ -736,8 +664,8 @@ void arrange(HWND h) {
     if(reader.active) {
         int width=std::min(usable/6,MulDiv(108,GetDpiForWindow(h),96));
         place(FIND_TERM,x,y,usable-count*width-4,barHeight);
-        for(int id:{FIND_NEXT,GO_LINE,COPY_TEXT,SOURCE_MODE})
-            if((id!=SOURCE_MODE || !reader.parts.empty()) && (id!=GO_LINE || reader.source))
+        for(int id:{FIND_NEXT,GO_LINE,COPY_TEXT,SOURCE_MODE,EDIT_BLOB})
+            if((id!=EDIT_BLOB || reader.edit.is_object()) && (id!=SOURCE_MODE || !reader.parts.empty()) && (id!=GO_LINE || reader.source))
                 place(id,x+usable-width*count--,y,width-3,barHeight);
     }
     if(tabs || reader.active){y+=barHeight+margin/2;height-=barHeight+margin/2;}
@@ -847,16 +775,22 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetBkColor(dc,field?surface:canvas);
         return (INT_PTR)(field?paper:rail);
     }
-    case WM_MEASUREITEM: ((MEASUREITEMSTRUCT*)l)->itemHeight=42;return TRUE;
+    case WM_MEASUREITEM: {
+        auto measure=(MEASUREITEMSTRUCT*)l;
+        measure->itemHeight=measure->CtlID==ACCOUNTS?MulDiv(23,GetDpiForWindow(h),96):42;
+        return TRUE;
+    }
     case WM_DRAWITEM: {
         auto& d=*(DRAWITEMSTRUCT*)l;
         if(d.CtlID==GUTTER){reader.gutter(h,d);return TRUE;}
+        bool accountRow=d.CtlID==ACCOUNTS;
+        if(accountRow && d.itemID>=accounts.size()){FillRect(d.hDC,&d.rcItem,paper);return TRUE;}
         bool lb=d.CtlID==ITEMS;
         if(lb && d.itemID>=rows.size())return TRUE;
-        bool active=lb ? (d.itemState&ODS_SELECTED)!=0 : (static_cast<int>(d.CtlID)==nav || (d.itemState&ODS_SELECTED));
+        bool active=lb || accountRow ? (d.itemState&ODS_SELECTED)!=0 : (static_cast<int>(d.CtlID)==nav || (d.itemState&ODS_SELECTED));
         RECT r=d.rcItem;auto dc=d.hDC;
-        auto line=lb?wide(rows.at(d.itemID).value("title","")):text(h,d.CtlID);
-        FillRect(dc,&r,lb?paper:rail);
+        auto line=accountRow?wide(display(accounts[d.itemID])):lb?wide(rows.at(d.itemID).value("title","")):text(h,d.CtlID);
+        FillRect(dc,&r,lb || accountRow?paper:rail);
         if(active) {
             auto brush=CreateSolidBrush(highlight);
             auto old=SelectObject(dc,brush),pen=SelectObject(dc,GetStockObject(NULL_PEN));
@@ -864,7 +798,32 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             SelectObject(dc,pen);SelectObject(dc,old);DeleteObject(brush);
         }
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,active?accent:ink);
-        r.left+=13;r.right-=8;
+        r.left+=accountRow?3:13;r.right-=8;
+        bool repo=lb && rows.at(d.itemID)["next"].is_object() && rows.at(d.itemID)["next"].value("op","")=="repo";
+        if(accountRow || repo) {
+            auto name=accountRow?wide(accounts[d.itemID].value("login","")):wide(rows.at(d.itemID)["next"].value("repo",""));
+            unsigned color=0;
+            for(auto ch:name)color=color*31+towlower(ch);
+            static constexpr COLORREF palette[]={RGB(40,92,167),RGB(22,114,103),RGB(107,77,173),RGB(163,67,101),RGB(130,83,35)};
+            auto brush=CreateSolidBrush(palette[color%5]);
+            auto old=SelectObject(dc,brush),pen=SelectObject(dc,GetStockObject(NULL_PEN));
+            int size=std::min<int>(r.bottom-r.top-2,MulDiv(accountRow?20:25,GetDpiForWindow(h),96));
+            int top=(r.top+r.bottom-size)/2;
+            RECT mark{r.left,top,r.left+size,top+size};
+            RoundRect(dc,mark.left,mark.top,mark.right,mark.bottom,accountRow?size:9,accountRow?size:9);
+            SelectObject(dc,pen);SelectObject(dc,old);DeleteObject(brush);
+            auto previous=SetTextColor(dc,RGB(255,255,255));
+            if(accountRow) {
+                wchar_t initial=name.empty()?L'?':static_cast<wchar_t>(towupper(name.front()));
+                DrawTextW(dc,&initial,1,&mark,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
+            } else {
+                RECT book{mark.left+size/4,mark.top+size/5,mark.right-size/4,mark.bottom-size/5};
+                auto white=(HBRUSH)GetStockObject(WHITE_BRUSH);
+                FrameRect(dc,&book,white);
+                book.top=book.bottom-size/5;FrameRect(dc,&book,white);
+            }
+            SetTextColor(dc,previous);r.left+=size+6;
+        }
         if(lb) {
             auto sub=wide(rows.at(d.itemID).value("detail","").substr(0,180));
             sub=sub.substr(0,sub.find_first_of(L"\r\n"));
@@ -916,6 +875,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(reader.active) {
             if(id==GO_LINE || id==FIND_NEXT){reader.locate(h,id==GO_LINE);reader.jump=false;return TRUE;}
+            if(id==EDIT_BLOB && reader.edit.is_object()) {
+                Editor editor;editor.data=reader.edit;
+                if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMPOSE),h,composeProc,(LPARAM)&editor)==IDOK)refresh(h);
+                return TRUE;
+            }
             if(id==COPY_TEXT){reader.copy(h);return TRUE;}
             if(id==SOURCE_MODE){reader.display(h,!reader.source);arrange(h);return TRUE;}
         }

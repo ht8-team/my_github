@@ -70,3 +70,5 @@
 #define COPY_TEXT 1533
 #define SOURCE_MODE 1534
 #define GUTTER 1535
+#define EDIT_BLOB 1536
+#define FILE_PATH_INPUT 1537

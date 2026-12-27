@@ -100,11 +100,21 @@ Json run(const std::string& folder,const Json& q) {
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
     if(op=="diff")return {{"text",patch(repo,base,index,q)}};
-    bool write=op=="commit" || op=="stage" || op=="unstage" || op=="checkout";
+    bool write=op=="commit" || op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
     if(write) {
         if(q.at("version")!=version)throw std::runtime_error("当前分支或暂存区已改变，请刷新后重试");
         if(detached || git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
             throw std::runtime_error("分离头、冲突或未完成的 Git 操作期间仅支持查看");
+    }
+    if(op=="createBranch") {
+        if(unborn)throw std::runtime_error("首次提交后才能创建分支");
+        auto name=q.at("target").get<std::string>();
+        if(name.empty() || name.front()=='-' || name=="HEAD" || name.find('\0')!=std::string::npos)
+            throw std::runtime_error("分支名称无效");
+        Ref created;
+        check(git_branch_create(created.out(),repo,name.c_str(),tip,0),"请检查分支名是否有效或已存在");
+        check(git_repository_set_head(repo,git_reference_name(created)),"已创建分支，但切换失败，请刷新");
+        return Json::object();
     }
     if(op=="commit") {
         auto message=q.at("message").get<std::string>();

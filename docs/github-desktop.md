@@ -1,0 +1,24 @@
+# GitHub Desktop 与 Win32 实现对照
+
+对照 [desktop/desktop 的 c946f77](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7)，上游采用 [MIT 许可](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/LICENSE)。MyGitHub 是独立客户端。上游用于核对交互、布局与模块边界。本仓库未引入上游源码、品牌图形、Electron 或打包的 Git。Windows 应用使用 C++20、Win32、GDI+ 和 Rich Edit。
+
+| 官方模块 | MyGitHub 的对应实现 | 当前差异 |
+| --- | --- | --- |
+| [工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx) | [布局](../windows/layout.inc)、[绘制](../windows/theme.inc)、[菜单](../windows/desktop.inc) | 仓库、分支、刷新、账号。刷新本地状态不会发起 fetch。 |
+| [状态与索引](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git) | [本地接口](../core/local.cpp) | 通过 libgit2 直接读取 Git 数据。同一文件的已暂存和未暂存差异分开显示。 |
+| [变更与提交](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes) | [工作区](../windows/desktop.inc)、[文本视图](../windows/reader.inc) | 按文件暂存。提交使用本地 Git 身份和索引，暂不执行钩子和 GPG 签名。 |
+| [历史](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history) | git_revwalk、git_diff_tree_to_tree、原生列表和文本着色 | 从 HEAD 读取最近 100 次提交，合并提交与第一父提交比较。 |
+| GitHub 服务 | [网络层](../core/network.cpp)、[业务视图](../core/views.cpp) | 保留多账号、代理、Issues、PR、Actions 和在线文件编辑。在线账号不会自动成为本地提交身份。 |
+
+## 数据和写入边界
+
+- 在本机选择已有工作区的根目录。最近打开列表仅存于本次进程。Windows 同一系统用户可从不同在线账号访问同一工作区。Git 索引和文件由该工作区共享。
+- 仓库操作在后台串行执行。预览期间连续选择多个文件会合并请求。预览最多显示约 256 KiB，超过 2 MiB 的文件按二进制处理。大于一万项的变更列表会提示缩小范围。
+- 写入前核对当前分支、HEAD 和索引校验值。暂存采用操作时磁盘上的文件内容。取消暂存只更新索引，不改工作区文件。检测到冲突、分离 HEAD 或未完成的操作时拒绝写入。
+- 分支切换要求工作区干净，使用安全检出。提交遵循本机 Git 身份，已配置强制签名的仓库会拒绝提交。需要钩子、LFS 过滤器或签名的工作流，请用原有 Git 工具完成写入。
+
+## 验证与剩余范围
+
+[临时仓库测试](../tests/local.cpp)覆盖首次提交、删改、部分暂存、过期快照、历史与分支切换。[截图测试](../tests/windows_screens.inc)在 Actions 创建真实窗口，用临时 Git 仓库和虚构账号检查两种外观。运行期间不会打开用户的账号库。
+
+后续优先对齐克隆、抓取、拉取、推送及代理传输，再补分块暂存、冲突解决、stash、rebase、cherry-pick、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

@@ -4,7 +4,7 @@ struct Desktop {
     std::string path,pendingPath,operation;
     std::vector<std::string> recent;
     Json version,branches=Json::array();
-    int staged=0,cursor=0;
+    int staged=0,cursor=0,deferred=0;
     bool previewQueued=false;
     std::future<Json> task;
     bool busy() const {return task.valid() && operation!="diff";}
@@ -12,7 +12,7 @@ struct Desktop {
         bool ready=!busy();
         for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,LOCAL_OPEN})
             enabled(h,id,ready);
-        enabled(h,BRANCH_PICK,ready && branches.size()>1);
+        enabled(h,BRANCH_PICK,ready && !branches.empty());
         enabled(h,LOCAL_STAGE,ready && !rows.empty() && !localLog && !task.valid());
         enabled(h,LOCAL_COMMIT,ready && staged && !task.valid() &&
             text(h,LOCAL_SUMMARY).find_first_not_of(L" \t\r\n")!=std::wstring::npos);
@@ -31,36 +31,15 @@ struct Desktop {
         if(i<0 || size_t(i)>=rows.size())return;
         cursor=int(i);
         auto q=rows.at(i);
+        patchView.load(h,"");
         set(h,HEADING,wide(q.value("title","")));
         set(h,LOCAL_STAGE,q.value("staged",false)?L"取消暂存":L"暂存文件");
         q["op"]="diff";
         start(h,std::move(q));
     }
-    void paintPatch(HWND h,const std::string& patch) {
-        detail(h,patch,true);
-        auto edit=GetDlgItem(h,DETAIL);
-        SendMessageW(edit,WM_SETREDRAW,FALSE,0);
-        LONG pos=0;
-        for(int n=0;n<1800 && size_t(pos)<reader.content.size();++n) {
-            auto e=reader.content.find(L'\r',pos);
-            LONG end=LONG(e==std::wstring::npos?reader.content.size():e);
-            auto c=reader.content[pos];
-            if(c=='+' || c=='-' || c=='@' || reader.content.compare(pos,11,L"diff --git ")==0) {
-                CHARFORMAT2W fmt{};fmt.cbSize=sizeof fmt;fmt.dwMask=CFM_COLOR|CFM_BACKCOLOR;
-                fmt.crTextColor=c=='+'?(dark?RGB(121,227,150):RGB(17,92,45)):
-                    c=='-'?(dark?RGB(255,163,154):RGB(151,31,39)):accent;
-                fmt.crBackColor=c=='+'?(dark?RGB(19,55,35):RGB(218,251,225)):
-                    c=='-'?(dark?RGB(72,27,35):RGB(255,235,233)):highlight;
-                send(h,DETAIL,EM_SETSEL,pos,end);
-                send(h,DETAIL,EM_SETCHARFORMAT,SCF_SELECTION,(LPARAM)&fmt);
-            }
-            pos=end+1;
-        }
-        send(h,DETAIL,EM_SETSEL,0,0);send(h,DETAIL,WM_VSCROLL,SB_TOP);send(h,DETAIL,WM_SETREDRAW,TRUE);
-        InvalidateRect(edit,nullptr,TRUE);
-    }
     void render(HWND h,const Json& result,bool log) {
         if(!localMode)remember(h);
+        patchView.load(h,"");
         localMode=true;localLog=log;
         reset(h);
         version=result.at("version");
@@ -69,7 +48,7 @@ struct Desktop {
         auto folder=wide(path);
         set(h,REPOSITORY,folder.substr(folder.find_last_of(L"\\/")+1));
         set(h,BRANCH_PICK,wide(version.value("branch","")));
-        set(h,RELOAD,L"本地状态   F5");
+        set(h,RELOAD,L"本地状态");
         set(h,ACCOUNTS,selected<0?L"登录与设置":wide(display(accounts.at(selected))));
         set(h,LOCAL_CHANGES,L"变更  "+std::to_wstring(log?changeCount:rows.size()));
         if(!log)changeCount=rows.size();
@@ -92,8 +71,12 @@ struct Desktop {
         auto result=task.get();
         if(operation=="diff") {
             if(!localMode)return;
+            if(deferred) {
+                int id=deferred;deferred=0;previewQueued=false;
+                command(h,id,0);return;
+            }
             if(previewQueued){previewQueued=false;preview(h);return;}
-            paintPatch(h,result.value("text",result.value("error","")));
+            patchView.load(h,result.value("text",result.value("error","")));
             controls(h);return;
         }
         if(!result.value("ok",false)) {
@@ -144,7 +127,10 @@ struct Desktop {
             if(notification==LBN_SELCHANGE && !busy())preview(h);
             return true;
         }
-        if(task.valid())return true;
+        if(task.valid()) {
+            if(operation=="diff" && (id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD))deferred=id;
+            return true;
+        }
         if(id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD) {
             if(id!=RELOAD)cursor=0;
             start(h,{{"op",id==LOCAL_HISTORY || (id==RELOAD && localLog)?"history":"changes"}});
@@ -172,6 +158,21 @@ std::wstring menuText(std::wstring name) {
     for(size_t n=0;(n=name.find(L'&',n))!=std::wstring::npos;n+=2)name.insert(n,1,L'&');
     return name;
 }
+INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_INITDIALOG) {
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        send(h,NEW_BRANCH,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 feature/navigation");
+        return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
+        auto name=readField(h,NEW_BRANCH);
+        if(name.empty()){SetFocus(GetDlgItem(h,NEW_BRANCH));return TRUE;}
+        *reinterpret_cast<std::string*>(GetWindowLongPtrW(h,DWLP_USER))=name;
+        EndDialog(h,IDOK);return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    return FALSE;
+}
 void toolbarMenu(HWND h,int id) {
     if(desktop.task.valid())return;
     if(id==BRANCH_PICK && !localMode) {
@@ -190,8 +191,13 @@ void toolbarMenu(HWND h,int id) {
     if(id==BRANCH_PICK) {
         int n=1;
         for(const auto& branch:desktop.branches)add(n++,wide(branch.get<std::string>()),branch==desktop.version.at("branch"));
+        separator();add(n,L"新建分支…");
         auto i=popup(h,id,menu);
-        if(i && desktop.branches.at(i-1)!=desktop.version.at("branch"))
+        if(i==n) {
+            std::string name;
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&name)==IDOK)
+                desktop.start(h,{{"op","createBranch"},{"version",desktop.version},{"target",name}});
+        } else if(i && desktop.branches.at(i-1)!=desktop.version.at("branch"))
             desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",desktop.branches.at(i-1)}});
         return;
     }

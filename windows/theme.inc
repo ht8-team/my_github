@@ -11,6 +11,7 @@ void fonts(HWND h) {
     font(bodyFont,14,FW_NORMAL);font(smallFont,12,FW_NORMAL);font(mono,14,FW_NORMAL,L"Consolas");
     for(int id:{QUERY,FIND_TERM,LOCAL_SUMMARY,LOCAL_BODY,HEADING,STATUS})
         send(h,id,WM_SETFONT,(WPARAM)(id==HEADING?heading:id==STATUS?smallFont:bodyFont),TRUE);
+    send(h,PATCH_VIEW,LB_SETITEMHEIGHT,0,px(h,23));
     send(h,ITEMS,LB_SETITEMHEIGHT,0,px(h,56));
 }
 void fill(HDC dc,RECT r,COLORREF color) {
@@ -37,7 +38,7 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         line(6,7,6,17);g.DrawBezier(&p,18,7,18,15,8,10,6,17);
     } else if(id==RELOAD) {
         g.DrawArc(&p,3,3,18,18,2,295);line(17,1,17,6);line(12,6,17,6);
-    } else if(id==ACCOUNTS || id==ACCOUNT_CENTER) {
+    } else if(id==ACCOUNTS || id==ACCOUNT_CENTER || id==QUICK_LOGIN) {
         g.DrawEllipse(&p,7,2,10,10);g.DrawArc(&p,3,13,18,17,180,180);
     } else if(id==LOCAL_OPEN) {
         Gdiplus::Point points[]={{2,19},{2,5},{9,5},{12,8},{22,8},{22,19},{2,19}};
@@ -99,6 +100,7 @@ void paintFrame(HWND h,HDC dc) {
         }
     }
 }
+#include "patch.inc"
 void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     int id=d.CtlID;auto dc=d.hDC;RECT r=d.rcItem;
     auto u=[&](int n){return px(h,n);};
@@ -106,6 +108,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     bool hit=(d.itemState&ODS_SELECTED)!=0;
     bool hot=hovered==d.hwndItem;
     bool disabled=(d.itemState&ODS_DISABLED)!=0;
+    if(id==PATCH_VIEW){patchView.draw(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}
     if(id==ITEMS) {
         fill(dc,r,hit?highlight:surface);
@@ -124,7 +127,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,{0,0,1,r.bottom},RGB(67,74,83));
         glyph(dc,id,u(16),mid-u(10),u(20),white);
         auto title=id==REPOSITORY?L"当前仓库":id==BRANCH_PICK?(localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
-            id==ACCOUNTS?L"GitHub 账号":L"刷新";
+            id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";
         auto value=text(h,id);
         label(dc,{u(48),u(8),r.right-u(14),mid},title,smallFont,RGB(183,193,205));
         label(dc,{u(48),mid-u(2),r.right-u(24),r.bottom-u(7)},value,bodyFont,white);

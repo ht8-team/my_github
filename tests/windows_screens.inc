@@ -66,10 +66,20 @@ int captureWindows(bool night) {
         return localMode && !desktop.task.valid() && !rows.empty();
     };
     desktop.open(h,"sample-desktop");
-    if(!waitForGit() || localLog || text(h,DETAIL).find(L"+")==std::wstring::npos)return 28;
+    if(!waitForGit() || localLog || patchView.lines.empty())return 28;
+    send(h,ITEMS,LB_SETCURSEL,1);
+    SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+    if(!waitForGit() || !rows.at(desktop.cursor).value("staged",false))return 31;
+    if(std::none_of(patchView.lines.begin(),patchView.lines.end(),[](const auto& line) {
+        return line.kind==L'+' && line.newLine>0 && !line.oldLine;
+    }))return 32;
     set(h,LOCAL_SUMMARY,L"调整仓库列表的显示顺序");
-    set(h,LOCAL_BODY,L"优先展示置顶项目，再显示最近浏览的仓库。");
+    set(h,LOCAL_BODY,L"先显示置顶项目，再显示最近访问。");
     if(!snapshot(h,L"changes"))return 29;
+    send(h,LOCAL_STAGE,BM_CLICK);
+    if(!waitForGit() || desktop.staged!=0)return 33;
+    send(h,LOCAL_STAGE,BM_CLICK);
+    if(!waitForGit() || desktop.staged!=1)return 34;
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || !localLog || !snapshot(h,L"history"))return 30;
     DestroyWindow(h);

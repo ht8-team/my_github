@@ -320,6 +320,9 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if (msg==WM_INITDIALOG) {
         e=reinterpret_cast<Editor*>(l);
         SetWindowLongPtrW(h,DWLP_USER,l);
+        BOOL useDark=dark;
+        DwmSetWindowAttribute(h,20,&useDark,sizeof useDark);
+        for(int id:{LOGIN_TITLE,ROUTE_TITLE})send(h,id,WM_SETFONT,(WPARAM)heading,TRUE);
         const auto& p=e->data;
         CheckDlgButton(h,SSH_MODE,p.contains("sshRepo")?BST_CHECKED:BST_UNCHECKED);
         ShowWindow(GetDlgItem(h,SSH_MODE),e->index<0?SW_SHOW:SW_HIDE);
@@ -338,6 +341,13 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(e->quick) PostMessageW(h,WM_COMMAND,OAUTH_LOGIN,0);
         if(e->index>=0) SetWindowTextW(h,(L"账号设置  ·  "+wide(display(p))).c_str());
         return TRUE;
+    }
+    if(msg==WM_CTLCOLORDLG)return (INT_PTR)paper;
+    if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN) {
+        int id=GetDlgCtrlID((HWND)l);
+        SetTextColor((HDC)w,id==LOGIN_TITLE || id==ROUTE_TITLE?accent:id==INFO?muted:ink);
+        SetBkColor((HDC)w,surface);
+        return (INT_PTR)paper;
     }
     if(!e) return FALSE;
     if (msg==WM_COMMAND) {
@@ -542,6 +552,7 @@ void home(HWND h,int id,Json query) {
 }
 void selectAccount(HWND h,int i) {
     localMode=false;selected=i;
+    enabled(h,RELOAD,true);
     set(h,ACCOUNTS,i<0?L"登录与设置":wide(display(accounts[i])));
     set(h,QUERY,L"");
     if(i>=0) {
@@ -644,7 +655,7 @@ void syncToolbar(HWND h) {
     int index=overviewIndex();
     set(h,BRANCH_PICK,index<0?L"在线浏览":wide(history.at(index).value("ref","默认分支")));
     enabled(h,BRANCH_PICK,index>=0);
-    set(h,RELOAD,L"在线数据   F5");
+    set(h,RELOAD,L"在线数据");
 }
 #include "layout.inc"
 #include "theme.inc"
@@ -795,6 +806,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_COMMAND: {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
+        if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
         if(id==LOCAL_OPEN){if(!desktop.task.valid())desktop.open(h);return TRUE;}
         if(id==ACCOUNTS || id==REPOSITORY || id==BRANCH_PICK){toolbarMenu(h,id);return TRUE;}
         if(localMode && (id==ITEMS || id==RELOAD || id==BACK_BUTTON || id==OPEN_ROW ||

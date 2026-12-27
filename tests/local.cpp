@@ -63,5 +63,10 @@ int main() {
     fs::remove(folder/"a[1].txt");
     write("stage");write("unstage");
     if(fs::exists(folder/"a[1].txt") || changes().at("staged")!=0)return 15;
+    auto create=Json{{"op","createBranch"},{"target","feature/new"},{"version",changes().at("version")}};
+    call(create);
+    if(changes().at("version").at("branch")!="feature/new" || fs::exists(folder/"a[1].txt"))return 16;
+    create["version"]=changes().at("version");
+    if(local(path,create).at("ok"))return 17;
     std::cout<<"Local workflow passed\n";
 }

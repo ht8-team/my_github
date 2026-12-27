@@ -33,7 +33,7 @@ void arrange(HWND h) {
     splitStart=0;splitWidth=std::max(width,1);
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
     if(!start) {
-        int first=std::clamp(split,u(244),width-u(505)),last=width-u(186);
+        int first=std::clamp(split,u(244),std::max(u(244),width-u(505))),last=width-u(186);
         place(REPOSITORY,0,0,first,bar);
         place(BRANCH_PICK,first,0,last-first-u(142),bar);
         place(RELOAD,last-u(142),0,u(142),bar);
@@ -80,6 +80,7 @@ void arrange(HWND h) {
         place(LOCAL_COMMIT,u(12),bottom-u(43),split-u(24),u(33));
     } else for(int id:{LOCAL_STAGE,LOCAL_SUMMARY,LOCAL_BODY,LOCAL_COMMIT})hide(id);
     divider={};
+    if(!localMode || rows.empty())hide(PATCH_VIEW);
     if(start){hide(ITEMS);hide(DETAIL);hide(GUTTER);}
     else {
         if(!reading) {
@@ -88,7 +89,10 @@ void arrange(HWND h) {
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);
-        place(DETAIL,left+gutter+u(14),top+u(12),width-left-gutter-u(14),bottom-top-u(16));
+        if(localMode && !rows.empty()) {
+            hide(DETAIL);
+            place(PATCH_VIEW,left,top+1,width-left,bottom-top-1);
+        } else place(DETAIL,left+gutter+u(14),top+u(12),width-left-gutter-u(14),bottom-top-u(16));
     }
     int margin=start?width*42/100+u(14):u(14);
     place(STATUS,margin,bottom+1,width-margin-u(10),u(28));

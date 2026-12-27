@@ -10,9 +10,9 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### Windows 提交历史操作 · in progress
+### Windows 提交历史操作 · implemented
 
-- core/history.cpp 保护已打标签和能从远程跟踪引用到达的提交，撤销时保留工作区及已有暂存版本。core/merge.cpp 通过内存索引预览拣选与还原，复用三方冲突处理。tests/history.cpp 使用临时仓库检查身份、目标分支、首次提交和部分暂存。接下来接入原生历史菜单与撤销栏。
+- core/history.cpp 保护已打标签和能从远程跟踪引用到达的提交，撤销时保留工作区及已有暂存版本。core/merge.cpp 通过内存索引预览拣选与还原，复用三方冲突处理。tests/history.cpp 使用临时仓库检查身份、目标分支、首次提交和部分暂存。windows/desktop.inc、history.inc 通过历史菜单与最近提交栏接入。修改最近提交保留原作者、全部父提交和未选中的暂存内容，支持只修改说明。已签名提交不提供修改入口。
 
 ### v0.9 Windows 分支管理 · implemented
 
@@ -87,7 +87,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ## 后续功能
 
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
-- planned · 增加外部冲突接管、变基、拣选提交、按行暂存和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
+- planned · 增加外部冲突接管、变基、按行暂存和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
@@ -99,6 +99,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 接入历史提交菜单、撤销栏和修改最近提交。增加原生确认、取消、恢复草稿和部分暂存回归。
 
 - 2026-12-28 对照 GitHub Desktop 的历史菜单和撤销行为，增加撤销、拣选及还原提交核心和回归。
 

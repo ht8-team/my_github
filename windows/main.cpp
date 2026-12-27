@@ -688,7 +688,7 @@ struct LocalView {
     int side=250,filesWidth=250,selection=0;
     Json files=Json::array(),stashes=Json::array(),undo;
     bool stash=false;
-    std::string compare;
+    std::string compare,amendSha;
     std::wstring meta,syncTitle;
     std::wstring author;
     std::map<std::string,bool> choices;
@@ -912,7 +912,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
-        if(localMode && id>=LOG_UNDO && id<=LOG_WEB) {
+        if(localMode && ((id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_AMEND)) {
             if(id==LOG_ACTIONS)showCommitMenu(h,0,true);
             else desktop.historyAction(h,id);
             return TRUE;

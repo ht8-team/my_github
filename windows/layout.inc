@@ -29,7 +29,7 @@ void arrange(HWND h) {
     bool hasStash=changes && !localView.stashes.empty();
     bool undo=changes && localView.undo.is_object();
     int composeBottom=bottom-(undo?u(47):0);
-    if(!undo)hide(LOG_UNDO);
+    hide(LOG_UNDO);hide(LOG_AMEND);
     hide(LOG_ACTIONS);
     for(int id:{STASH_VIEW,STASH_RESTORE,STASH_DROP,STASH_PREV,STASH_NEXT})hide(id);
 
@@ -53,7 +53,12 @@ void arrange(HWND h) {
     if(localMode) {
         split=std::clamp(u(localView.side),u(206),std::max(u(206),width-u(518)));
         if(hasStash)place(STASH_VIEW,0,composeBottom-u(199),split,u(36));
-        if(undo)place(LOG_UNDO,split-u(65),bottom-u(36),u(55),u(25));
+        if(undo) {
+            if(localView.amendSha.empty()) {
+                place(LOG_UNDO,split-u(59),bottom-u(36),u(49),u(25));
+                if(localView.undo.contains("message"))place(LOG_AMEND,split-u(113),bottom-u(36),u(49),u(25));
+            } else place(LOG_AMEND,split-u(88),bottom-u(36),u(78),u(25));
+        }
         int x=u(33);
         for(int id=MENU_FILE;id<=MENU_HELP;++id) {
             place(id,x,0,u(50),u(28));x+=u(50);

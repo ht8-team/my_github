@@ -2,6 +2,7 @@
 #include "git_handles.hpp"
 #include "local.hpp"
 #include <vector>
+#include <string_view>
 
 namespace mygh::gitdetail {
 namespace {
@@ -43,9 +44,40 @@ Json undoCandidate(git_repository* repo,git_commit* tip,git_index* index) {
     try {
         if(protectedTip(repo,git_commit_id(tip)))return nullptr;
         auto title=git_commit_summary(tip);
-        return {{"sha",oid(git_commit_id(tip))},{"title",title?title:""},{"time",git_commit_time(tip)},
+        Json result={{"sha",oid(git_commit_id(tip))},{"title",title?title:""},{"time",git_commit_time(tip)},
             {"parents",git_commit_parentcount(tip)}};
+        auto header=std::string_view(git_commit_raw_header(tip));
+        auto message=git_commit_message_raw(tip);
+        if(message && std::string_view(message).size()<=60000 &&
+           header.find("\ngpgsig")==std::string_view::npos && header.find("\nmergetag ")==std::string_view::npos &&
+           !git_commit_message_encoding(tip)) {
+            result["message"]=message;
+            result["author"]=git_commit_author(tip)->name;
+        }
+        return result;
     } catch(const std::runtime_error&) {return nullptr;}
+}
+void amendTip(git_oid& updated,git_repository* repo,git_commit* tip,git_tree* tree,
+              git_signature* committer,const Json& version,const Json& q) {
+    if(!tip || !q.value("confirmed",false) || q.value("sha","")!=oid(git_commit_id(tip)))
+        throw std::runtime_error("请重新确认要修改的最新提交");
+    auto ref="refs/heads/"+version.value("branch","");
+    Handle<git_transaction,git_transaction_free> tx;
+    check(git_transaction_new(tx.out(),repo));
+    check(git_transaction_lock_ref(tx,"HEAD"),"其他程序正在切换分支");
+    check(git_transaction_lock_ref(tx,ref.c_str()),"当前分支正在被其他程序使用");
+    auto now=local(git_repository_workdir(repo),{{"op","changes"}});
+    if(!now.value("ok",false) || now.at("version")!=version || !now.at("undo").contains("message"))
+        throw std::runtime_error("提交状态已变化或不支持改写，请刷新后重试");
+    const auto message=q.at("message").get<std::string>();
+    if(git_oid_equal(git_tree_id(tree),git_commit_tree_id(tip)) && message==git_commit_message_raw(tip))
+        throw std::runtime_error("提交说明与内容均未改变");
+    check(git_commit_amend(&updated,tip,nullptr,nullptr,committer,nullptr,message.c_str(),tree),"无法修改提交");
+    Ref previous;
+    check(git_reference_create(previous.out(),repo,"ORIG_HEAD",git_commit_id(tip),1,"MyGitHub: before amend"),
+        "无法保留原提交位置");
+    check(git_transaction_set_target(tx,ref.c_str(),&updated,committer,"MyGitHub: amend last commit"));
+    check(git_transaction_commit(tx),"无法更新当前分支，请刷新后检查仓库");
 }
 Json undoCommit(git_repository* repo,git_commit* tip,git_index* index,const Json& version,const Json& q) {
     if(!tip || !q.value("confirmed",false) || q.value("sha","")!=oid(git_commit_id(tip)))

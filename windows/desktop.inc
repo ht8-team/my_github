@@ -9,15 +9,27 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         const auto& q=*reinterpret_cast<Json*>(l);
         set(h,HEADING,wide(q.at("version").value("branch",""))+L"    ·    "+std::to_wstring(q.value("count",0))+L" 项待提交");
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
-        auto note=wide(q.value("message",""))+L"\r\n\r\n";
+        auto note=commitText(q.value("message",""))+L"\r\n\r\n";
+        if(q.value("op","")=="amend") {
+            SetWindowTextW(h,L"确认修改最近提交");set(h,IDOK,L"确认修改");
+            set(h,HEADING,L"修改 "+wide(q.value("sha","").substr(0,8))+L"    ·    "+wide(q.at("version").value("branch","")));
+            set(h,INFO,L"这会替换最近一次本地提交并生成新 ID。保留原作者，下面填写本次提交者。不会推送。");
+            note+=L"原作者    "+wide(q.value("originalAuthor",""))+L"\r\n";
+            note+=q.value("count",0)?L"加入以下更改\r\n":L"只修改提交说明，文件内容不变。\r\n";
+        }
         for(const auto& row:rows)if(localView.chosen(row))note+=wide(row.value("path",""))+
             (row.value("staged",false)?L"  ·  暂存版本\r\n":L"  ·  工作区版本\r\n");
         set(h,BODY_INPUT,note);
+        if(text(h,BODY_INPUT)!=note) {
+            set(h,INFO,L"提交内容无法完整显示，请取消并检查说明与所选文件。");
+            enabled(h,IDOK,false);
+        }
         set(h,AUTHOR_NAME,wide(q.value("author","")));
         set(h,AUTHOR_EMAIL,wide(q.value("email","")));
         return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
+        if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
         auto& q=*reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
         if(text(h,AUTHOR_NAME).empty() || text(h,AUTHOR_EMAIL).find(L'@')==std::wstring::npos) {
             set(h,INFO,L"请核对提交姓名和邮箱。它们将随提交一起保存。");return TRUE;
@@ -35,9 +47,25 @@ struct Desktop {
 
     std::map<std::pair<std::string,std::string>,Draft> messages;
     std::pair<std::string,std::string> draftKey;
+    Draft beforeAmend,originalAmend;
+    bool messageChanged(HWND h) const {
+        return text(h,LOCAL_SUMMARY)!=originalAmend.title || text(h,LOCAL_BODY)!=originalAmend.body;
+    }
+    void stopAmend(HWND h) {
+        if(localView.amendSha.empty())return;
+        localView.amendSha.clear();
+        set(h,LOCAL_SUMMARY,beforeAmend.title);set(h,LOCAL_BODY,beforeAmend.body);
+        beforeAmend={};originalAmend={};
+    }
+    void commitLabels(HWND h) {
+        set(h,LOG_AMEND,localView.amendSha.empty()?L"修改":L"取消修改");
+        set(h,LOCAL_COMMIT,localView.amendSha.empty()?L"提交到 "+wide(version.value("branch","")):
+            L"修改提交 "+wide(localView.amendSha.substr(0,8)));
+    }
     void changeDraft(HWND h,const Json& next) {
         auto key=std::make_pair(recentOwner()+"|"+path,next.value("branch",""));
         if(key==draftKey)return;
+        stopAmend(h);
         if(!draftKey.first.empty())messages[draftKey]={text(h,LOCAL_SUMMARY),text(h,LOCAL_BODY),L""};
         draftKey=std::move(key);
         auto& draft=messages[draftKey];
@@ -111,7 +139,33 @@ struct Desktop {
             if(operation=="diff")deferred=id;
             return;
         }
+        if(id==LOG_AMEND) {
+            if(!localView.amendSha.empty())stopAmend(h);
+            else {
+                if(!localView.undo.contains("message") || (localLog && (size_t(cursor)>=rows.size() ||
+                   rows.at(cursor).at("sha")!=localView.undo.at("sha"))))return;
+                beforeAmend={text(h,LOCAL_SUMMARY),text(h,LOCAL_BODY),L""};
+                localView.amendSha=localView.undo.value("sha","");
+                auto message=localView.undo.value("message","");
+                message.erase(std::remove(message.begin(),message.end(),'\r'),message.end());
+                auto first=message.find('\n');
+                auto body=first==std::string::npos?std::string():message.substr(first+1);
+                if(body.starts_with("\n"))body.erase(0,1);
+                if(body.ends_with("\n"))body.pop_back();
+                originalAmend={wide(message.substr(0,first)),commitText(body),L""};
+                set(h,LOCAL_SUMMARY,originalAmend.title);
+                set(h,LOCAL_BODY,originalAmend.body);
+                if(messageChanged(h)) {
+                    stopAmend(h);
+                    set(h,STATUS,L"无法完整读取提交说明，已保留原草稿");return;
+                }
+            }
+            if(localLog || localView.stash){start(h,{{"op","changes"}});return;}
+            commitLabels(h);controls(h);arrange(h);
+            SetFocus(GetDlgItem(h,LOCAL_SUMMARY));return;
+        }
         if(id==LOG_UNDO) {
+            if(!localView.amendSha.empty())return;
             if(!localView.undo.is_object() || (localLog && (size_t(cursor)>=rows.size() ||
                rows.at(cursor).at("sha")!=localView.undo.at("sha"))))return;
             auto q=localView.undo;
@@ -252,9 +306,11 @@ struct Desktop {
         enabled(h,PICK_ALL,ready && !localLog && localView.eligible);
         enabled(h,LOG_COPY,ready && localLog && !rows.empty());
         enabled(h,LOG_ACTIONS,ready && localLog && !rows.empty());
-        enabled(h,LOG_UNDO,ready && localView.undo.is_object());
+        enabled(h,LOG_UNDO,ready && localView.undo.is_object() && localView.amendSha.empty());
+        enabled(h,LOG_AMEND,ready && localView.undo.contains("message"));
         enabled(h,LOG_COMPARE,ready && !task.valid());
-        enabled(h,LOCAL_COMMIT,ready && !localView.stash && localView.selection && !task.valid() &&
+        enabled(h,LOCAL_COMMIT,ready && !localLog && !localView.stash && !task.valid() &&
+            (localView.selection || (!localView.amendSha.empty() && messageChanged(h))) &&
             text(h,LOCAL_SUMMARY).find_first_not_of(L" \t\r\n")!=std::wstring::npos);
     }
     void start(HWND h,Json request) {
@@ -295,6 +351,7 @@ struct Desktop {
         if(version!=result.at("version"))localView.choices.clear();
         version=result.at("version");
         localView.undo=result.at("undo");
+        if(!localView.undo.contains("message") || localView.undo.value("sha","")!=localView.amendSha)stopAmend(h);
         changeDraft(h,version);
         send(h,HEADING,WM_SETFONT,(WPARAM)compactBold,TRUE);
         if(!log) {
@@ -317,7 +374,7 @@ struct Desktop {
         set(h,ACCOUNTS,selected<0?L"登录与设置":wide(display(accounts.at(selected))));
         set(h,LOCAL_CHANGES,L"变更  "+std::to_wstring(log?changeCount:rows.size()));
         if(!log)changeCount=rows.size();
-        set(h,LOCAL_COMMIT,L"提交到 "+wide(version.value("branch","")));
+        commitLabels(h);
         set(h,LOG_COMPARE,localView.compare.empty()?L"选择要比较的分支…":L"与 "+wide(localView.compare)+L" 比较");
         set(h,STATUS,(log?L"最近 "+std::to_wstring(rows.size())+L" 次提交":L"已暂存 "+std::to_wstring(staged)+L" 项")+L"    ·    "+folder);
         if(log && !localView.compare.empty())set(h,STATUS,L"相比 "+wide(localView.compare)+L"   ·   领先 "+
@@ -343,7 +400,7 @@ struct Desktop {
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
             if(!localMode)return;
-            if(previewQueued && deferred>=LOG_UNDO && deferred<=LOG_WEB){previewQueued=false;preview(h);return;}
+            if(previewQueued && ((deferred>=LOG_UNDO && deferred<=LOG_WEB) || deferred==LOG_AMEND)){previewQueued=false;preview(h);return;}
             if(deferred) {
                 int id=deferred;deferred=0;previewQueued=false;
                 if(id==LOCAL_HISTORY || id==LOCAL_CHANGES || id==RELOAD){command(h,id,0);return;}
@@ -461,6 +518,11 @@ struct Desktop {
                 set(h,LOCAL_SUMMARY,L"");set(h,LOCAL_BODY,L"");
                 if(result.contains("warning"))MessageBoxW(h,wide(result.value("warning","")).c_str(),L"提交已完成",MB_ICONWARNING);
             }
+            if(operation=="amend") {
+                stopAmend(h);localView.compare.clear();
+                notice=L"已修改本地提交    ·    "+wide(result.value("commit","").substr(0,8));
+                if(result.contains("warning"))MessageBoxW(h,wide(result.value("warning","")).c_str(),L"提交已修改",MB_ICONWARNING);
+            }
             if(operation=="checkout" || operation=="createBranch")localView.compare.clear();
             start(h,{{"op","changes"}});
         }
@@ -473,7 +535,7 @@ struct Desktop {
     }
     bool command(HWND h,int id,int notification) {
         if(id==PATCH_VIEW && notification==LBN_SELCHANGE){controls(h);return true;}
-        if(id==LOCAL_SUMMARY && notification==EN_CHANGE){controls(h);return true;}
+        if((id==LOCAL_SUMMARY || id==LOCAL_BODY) && notification==EN_CHANGE){controls(h);return true;}
         if(!localLog && !busy() && (id==PICK_ALL || id==LOCAL_TOGGLE)) {
             int i=int(send(h,ITEMS,LB_GETCURSEL));
             if(id==PICK_ALL || i>=0)updateSelection(h,id==PICK_ALL?-2:i);return true;
@@ -509,14 +571,23 @@ struct Desktop {
         } else if(id==LOCAL_STAGE && !localView.stash && !localLog && size_t(cursor)<rows.size()) {
             auto row=rows.at(cursor);
             start(h,{{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}});
-        } else if(id==LOCAL_COMMIT && !localLog && localView.selection && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT))) {
+        } else if(id==LOCAL_COMMIT && !localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT))) {
             auto message=readField(h,LOCAL_SUMMARY);
             if(!text(h,LOCAL_BODY).empty())message+="\n\n"+readField(h,LOCAL_BODY);
             Json q={{"op","commit"},{"message",message},{"version",version},{"count",localView.selection},{"author",author},{"email",email},{"files",Json::array()}};
+            if(!localView.amendSha.empty()) {
+                q["op"]="amend";q["sha"]=localView.amendSha;
+                message.erase(std::remove(message.begin(),message.end(),'\r'),message.end());
+                q["originalAuthor"]=localView.undo.at("author");
+                if(!messageChanged(h))message=localView.undo.value("message","");
+                q["message"]=message;
+            }
             for(const auto& row:rows)if(localView.chosen(row))
                 q["files"].push_back({{"path",row.at("path")},{"staged",row.at("staged")}});
-            if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&q)==IDOK)
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&q)==IDOK) {
+                q["confirmed"]=true;
                 start(h,std::move(q));
+            }
         }
         return true;
     }
@@ -527,8 +598,10 @@ HMENU commitMenu(size_t row) {
     auto add=[&](int id,const wchar_t* caption,bool enabled=true) {
         AppendMenuW(menu,MF_STRING|(enabled?MF_ENABLED:MF_GRAYED),id,caption);
     };
-    if(localView.undo.is_object() && rows.at(row).at("sha")==localView.undo.at("sha"))
-        add(LOG_UNDO,L"撤销最近提交…");
+    if(localView.undo.is_object() && rows.at(row).at("sha")==localView.undo.at("sha")) {
+        if(localView.undo.contains("message"))add(LOG_AMEND,localView.amendSha.empty()?L"修改最近提交…":L"取消修改");
+        if(localView.amendSha.empty())add(LOG_UNDO,L"撤销最近提交…");
+    }
     add(LOG_REVERT,L"还原此提交的更改…");
     add(LOG_PICK,L"拣选到其他分支…",desktop.branches.size()>1);
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
@@ -701,9 +774,12 @@ void mainMenu(HWND h,int id) {
             add(LOCAL_INFO,L"在资源管理器中显示");
             add(LOG_COPY,L"复制提交 ID",localLog && !rows.empty());
             add(LOG_ACTIONS,L"提交操作…",localLog && !rows.empty());
-            if(!localLog)add(LOG_UNDO,L"撤销最近提交…",localView.undo.is_object());
+            if(!localLog) {
+                add(LOG_AMEND,localView.amendSha.empty()?L"修改最近提交…":L"取消修改",localView.undo.contains("message"));
+                add(LOG_UNDO,L"撤销最近提交…",localView.undo.is_object() && localView.amendSha.empty());
+            }
             add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),!localLog && !localView.stash && !rows.empty());
-            add(LOCAL_COMMIT,L"提交所选文件…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
+            add(LOCAL_COMMIT,localView.amendSha.empty()?L"提交所选文件…\tCtrl+Enter":L"修改最近提交…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
         case MENU_BRANCH:
             add(NEW_BRANCH,L"新建分支…\tCtrl+Shift+N",!desktop.branches.empty());
             add(BRANCH_RENAME,L"重命名当前分支…\tCtrl+Shift+R",!desktop.branches.empty());

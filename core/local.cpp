@@ -217,7 +217,7 @@ Json run(const std::string& folder,const Json& q) {
         result["text"]=patch(repo,base,index,q,result);
         return result;
     }
-    bool write=op=="undo" || op=="replayPreview" || op=="replay" ||
+    bool write=op=="amend" || op=="undo" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
@@ -264,9 +264,13 @@ Json run(const std::string& folder,const Json& q) {
         check(git_repository_set_head(repo,git_reference_name(created)),"已创建分支，但切换失败，请刷新");
         return Json::object();
     }
-    if(op=="commit") {
+    if(op=="commit" || op=="amend") {
+        bool amend=op=="amend";
+        if(amend && (unborn || !q.contains("files") || !q.at("files").is_array()))
+            throw std::runtime_error("请确认要修改的提交和文件范围");
         auto message=q.at("message").get<std::string>();
-        if(message.find_first_not_of(" \t\r\n")==std::string::npos)throw std::runtime_error("请填写提交摘要");
+        if(message.find('\0')!=std::string::npos || message.find_first_not_of(" \t\r\n")==std::string::npos)
+            throw std::runtime_error("请填写有效提交摘要");
         Handle<git_signature,git_signature_free> author;
         if(q.contains("author")) {
             auto name=q.at("author").get<std::string>(),email=q.at("email").get<std::string>();
@@ -282,15 +286,17 @@ Json run(const std::string& folder,const Json& q) {
             throw std::runtime_error("仓库要求签名，请使用支持签名的 Git 工具提交");
         git_oid id{},newId{};
         bool update=false;
-        if(q.contains("files"))update=selectionTree(id,repo,base,index,q.at("files"));
+        if(amend && q.at("files").empty())id=*git_tree_id(base);
+        else if(q.contains("files"))update=selectionTree(id,repo,base,index,q.at("files"));
         else check(git_index_write_tree(&id,index));
         Tree next;
         check(git_tree_lookup(next.out(),repo,&id));
-        if(unborn?git_tree_entrycount(next)==0:git_oid_equal(&id,git_tree_id(base)))
+        if(!amend && (unborn?git_tree_entrycount(next)==0:git_oid_equal(&id,git_tree_id(base))))
             throw std::runtime_error("暂存区没有变更");
         const git_commit* parent=tip;
         auto ref="refs/heads/"+branch;
-        check(git_commit_create(&newId,repo,ref.c_str(),author,author,nullptr,message.c_str(),next,
+        if(amend)amendTip(newId,repo,tip,next,author,version,q);
+        else check(git_commit_create(&newId,repo,ref.c_str(),author,author,nullptr,message.c_str(),next,
             unborn?0:1,unborn?nullptr:&parent),"提交失败，请核对分支和写权限");
         Json result={{"commit",oid(&newId)}};
         if(update && git_index_write(index)<0)

@@ -147,6 +147,7 @@
 #define LOG_PICK 1682
 #define LOG_REVERT 1683
 #define LOG_WEB 1684
+#define LOG_AMEND 1688
 #define PICK_BRANCH 1685
 #define PICK_SWITCH 1686
 #define PICK_PARENT 1687

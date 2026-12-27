@@ -12,6 +12,8 @@
 | [合并来源与状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/merge-choose-branch-dialog.tsx) | [选择器](../windows/picker.inc)、[冲突编辑器](../windows/merge.inc)、[合并核心](../core/merge.cpp) | 后台预检提交和冲突，支持快进、双亲或压缩合并。在写入真实索引前解决冲突。 |
 | [变更与提交](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes) | [工作区](../windows/desktop.inc)、[按行差异](../windows/patch.inc) | 勾选文件后从 HEAD 构造提交树，保留未选中的暂存内容。可在确认框填写本次身份，暂不执行钩子和 GPG 签名。 |
 | [历史](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history) | git_revwalk、git_diff_tree_to_tree、原生列表和文本着色 | 从 HEAD 读取最近 100 次提交，合并提交与第一父提交比较。 |
+| [修改最近提交](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx)与撤销 | [提交核心](../core/history.cpp)、[原生交互](../windows/desktop.inc) | 修改保留原作者与父提交。改写前锁定分支并复核标签与远程跟踪引用。签名、带 mergetag 或显式编码、说明超过 60000 字节的提交不提供修改入口。 |
+| 拣选与还原 | [历史菜单](../windows/history.inc)、[合并核心](../core/merge.cpp)、[回归](../tests/history.cpp) | 单次处理一个提交，支持选择合并基准和拣选后留在当前分支。 |
 | GitHub 服务 | [网络层](../core/network.cpp)、[业务视图](../core/views.cpp) | 保留多账号、代理、Issues、PR、Actions 和在线文件编辑。在线账号不会自动成为本地提交身份。 |
 
 ## 三轮复核
@@ -55,4 +57,4 @@
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补外部冲突接管、rebase、cherry-pick、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。
+后续优先补外部冲突接管、rebase、批量拣选、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

@@ -24,6 +24,11 @@ struct HistoryDriver {
                text(dlg,BODY_INPUT).find(pick?L"保留置顶仓库":L"This reverts commit")==std::wstring::npos ||
                !snapshot(dlg,pick?L"cherry-pick":L"revert"))std::exit(97);
             ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
+        } else if(state->command==LOG_AMEND && GetDlgItem(dlg,BODY_INPUT)) {
+            if(text(dlg,BODY_INPUT).find(L"只修改提交说明")==std::wstring::npos ||
+               text(dlg,BODY_INPUT).find(L"Lin Chen")==std::wstring::npos ||
+               !IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !snapshot(dlg,L"amend-confirm"))std::exit(106);
+            ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
         } else if(state->command==LOG_UNDO && GetDlgItem(dlg,ROUTE_TITLE)) {
             if(!snapshot(dlg,L"undo"))std::exit(98);
             ++state->step;send(dlg,IDOK,BM_CLICK);
@@ -311,7 +316,8 @@ int captureWindows(bool night) {
     auto runHistory=[&](int command,bool cancel=false) {
         HistoryDriver driver{command};driver.cancel=cancel;
         if(!SetPropW(h,L"HistoryDriver",&driver) || !SetTimer(h,89,40,HistoryDriver::tick))return false;
-        if(command==LOG_UNDO)send(h,LOG_UNDO,BM_CLICK);
+        if(command==LOG_AMEND)send(h,LOCAL_COMMIT,BM_CLICK);
+        else if(command==LOG_UNDO)send(h,LOG_UNDO,BM_CLICK);
         else SendMessageW(h,WM_COMMAND,command,0);
         bool done=settle();
         KillTimer(h,89);RemovePropW(h,L"HistoryDriver");
@@ -323,6 +329,24 @@ int captureWindows(bool night) {
     if(GetMenuState(actions,LOG_UNDO,MF_BYCOMMAND)==UINT(-1) ||
        (GetMenuState(actions,LOG_PICK,MF_BYCOMMAND)&MF_GRAYED))return 101;
     DestroyMenu(actions);
+    auto beforeEdit=desktop.version;
+    set(h,LOCAL_SUMMARY,L"保留普通草稿");set(h,LOCAL_BODY,L"原来的说明");
+    SendMessageW(h,WM_COMMAND,LOG_AMEND,0);
+    if(!settle() || localLog || text(h,LOCAL_SUMMARY)!=L"按更新时间排列仓库" ||
+       text(h,LOCAL_BODY)!=L"保留置顶仓库的原有顺序。" || IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) ||
+       IsWindowVisible(GetDlgItem(h,LOG_UNDO)))return 107;
+    send(h,LOG_AMEND,BM_CLICK);
+    if(text(h,LOCAL_SUMMARY)!=L"保留普通草稿" || text(h,LOCAL_BODY)!=L"原来的说明" ||
+       !localView.amendSha.empty() || desktop.version!=beforeEdit)return 108;
+    send(h,LOG_AMEND,BM_CLICK);
+    set(h,LOCAL_BODY,L"保留置顶仓库的原有顺序。\r\n按最近更新时间排列其余仓库。");
+    if(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) || !snapshot(h,L"amend") ||
+       !runHistory(LOG_AMEND,true) || desktop.version!=beforeEdit || localView.amendSha.empty())return 109;
+    if(!runHistory(LOG_AMEND) || desktop.version==beforeEdit || !rows.empty() ||
+       text(h,LOCAL_SUMMARY)!=L"保留普通草稿" || text(h,LOCAL_BODY)!=L"原来的说明" ||
+       !localView.amendSha.empty() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)))return 110;
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit() || rows.size()!=2)return 111;
     auto sourceHead=desktop.version.at("head");
     if(!runHistory(LOG_PICK,true) || desktop.version.at("head")!=sourceHead || !localLog)return 102;
     if(!runHistory(LOG_PICK) || desktop.version.at("branch")!="release/preview" || !rows.empty() ||

@@ -89,9 +89,11 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         avatar(h,dc,u(10),composeBottom-u(152),u(23),localView.author);
         if(localView.undo.is_object()) {
             fill(dc,{0,composeBottom,split,composeBottom+1},border());
-            label(dc,{u(10),composeBottom+u(4),split-u(73),ft-u(23)},
-                L"本地提交  ·  "+relativeTime(localView.undo),smallFont,muted);
-            label(dc,{u(10),ft-u(23),split-u(73),ft-u(4)},wide(localView.undo.value("title","")),compactFont,ink);
+            bool editing=!localView.amendSha.empty();
+            int right=split-u(editing?95:localView.undo.contains("message")?118:66);
+            label(dc,{u(10),composeBottom+u(4),right,ft-u(23)},editing?L"正在修改最近提交":
+                L"本地提交  ·  "+relativeTime(localView.undo),smallFont,editing?accent:muted);
+            label(dc,{u(10),ft-u(23),right,ft-u(4)},wide(localView.undo.value("title","")),compactFont,ink);
         }
         if(localView.stash) {
             int edge=split+u(2)+localView.filesWidth;

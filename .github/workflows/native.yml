@@ -182,6 +182,8 @@ jobs:
             test "$(git -C "history-$theme" branch --show-current)" = release/preview
             test "$(git -C "history-$theme" rev-list --count HEAD)" -eq 2
             test "$(git -C "history-$theme" show HEAD:file.txt)" = updated
+            test "$(git -C "history-$theme" log -1 --format=%b main | tail -n1)" = "按最近更新时间排列其余仓库。"
+            test "$(git -C "history-$theme" rev-parse main^)" = "$(git -C "history-$theme" rev-parse HEAD^)"
             test "$(git -C "history-$theme" show ORIG_HEAD:file.txt)" = base
             test "$(git -C "history-$theme" status --porcelain)" = " M file.txt"
             test "$(git -C "merge-$theme" rev-list --parents -1 HEAD | wc -w)" -eq 3

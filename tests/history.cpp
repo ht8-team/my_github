@@ -45,7 +45,26 @@ int main() {
         return Json{{"op","undo"},{"version",state.at("version")},{"sha",state.at("version").at("head")},{"confirmed",true}};
     };
     auto getId=[](const std::string& sha){git_oid id{};check(git_oid_fromstr(&id,sha.c_str()));return id;};
+    auto amend=[&](const std::string& message) {
+        auto q=undo();
+        q["op"]="amend";q["message"]=message;q["files"]=Json::array();
+        q["author"]="Editor";q["email"]="editor@example.invalid";
+        return q;
+    };
     auto first=commit("root");
+    auto rootEdit=amend("首次提交");
+    auto invalid=rootEdit;invalid["confirmed"]=false;call(invalid,false);
+    invalid=rootEdit;invalid["sha"]="stale";call(invalid,false);
+    invalid=rootEdit;invalid.erase("files");call(invalid,false);
+    call(amend("root\n\n详细说明"),false);
+    check(git_config_set_bool(config,"commit.gpgsign",1));
+    call(rootEdit,false);
+    check(git_config_set_bool(config,"commit.gpgsign",0));
+    first=call(rootEdit).at("commit").get<std::string>();
+    if(status().at("undo").at("parents")!=0 || read()!="root" || !status().at("rows").empty())return 14;
+    call(rootEdit,false);
+    auto restoreRoot=amend("root\n\n详细说明");
+    first=call(restoreRoot).at("commit").get<std::string>();
     auto request=undo();request["confirmed"]=false;call(request,false);
     auto undone=call(undo());
     if(read()!="root" || status().at("version").at("head")!="" || status().at("staged")!=0 ||
@@ -63,14 +82,14 @@ int main() {
         git_oid tag{};
         check(git_tag_create(&tag,repo,"reviewed",reinterpret_cast<git_object*>(target.ptr),git_commit_author(target),"marked",0));
         if(!status().at("undo").is_null())return 3;
-        call(undo(),false);
+        call(undo(),false);call(amend("protected"),false);
         check(git_tag_delete(repo,"reviewed"));
     }
     {
         Ref remote;
         check(git_reference_create(remote.out(),repo,"refs/remotes/origin/source",&id,0,nullptr));
         if(!status().at("undo").is_null())return 4;
-        call(undo(),false);
+        call(undo(),false);call(amend("protected"),false);
         check(git_reference_delete(remote));
     }
     if(status().at("undo").at("sha")!=feature)return 5;
@@ -128,5 +147,31 @@ int main() {
     call(selected);
     if(status().at("version").at("branch")!="main" || read()!="combined" ||
        !fs::exists(folder/"extra.txt") || status().at("branchTips").at("source")==feature)return 13;
-    std::cout<<"Undo, protected refs, draft restoration, cherry-pick and revert passed\n";
+    // A message-only amendment keeps both the staged blob and the newer worktree copy.
+    write("file.txt","staged");action("stage",{{"path","file.txt"}});
+    write("file.txt","unstaged");
+    auto before=status();
+    auto old=getId(before.at("version").value("head",""));
+    auto edited=call(amend("修订摘要\n\n多行\n说明"));
+    check(git_reference_name_to_id(&saved,repo,"ORIG_HEAD"));
+    auto current=getId(edited.value("commit",""));
+    Commit original,changed;
+    check(git_commit_lookup(original.out(),repo,&old));
+    check(git_commit_lookup(changed.out(),repo,&current));
+    if(!git_oid_equal(&saved,&old) || !git_oid_equal(git_commit_tree_id(original),git_commit_tree_id(changed)) ||
+       !git_oid_equal(git_commit_parent_id(original,0),git_commit_parent_id(changed,0)) ||
+       std::string(git_commit_author(changed)->name)!=git_commit_author(original)->name ||
+       std::string(git_commit_committer(changed)->name)!="Editor" ||
+       std::string(git_commit_message_raw(changed))!="修订摘要\n\n多行\n说明" ||
+       before.at("version").at("index")!=status().at("version").at("index") || read()!="unstaged")return 15;
+    auto selectedEdit=amend("部分文件");
+    selectedEdit["files"].push_back({{"path","extra.txt"},{"staged",false}});
+    call(selectedEdit);
+    if(read()!="unstaged" || status().at("rows").size()!=2 || status().at("staged")!=1 ||
+       status().at("rows").at(0).at("path")!="file.txt")return 16;
+    auto partial=amend("部分文件");
+    partial["files"].push_back({{"path","file.txt"},{"staged",true}});
+    call(partial);
+    if(read()!="unstaged" || status().at("staged")!=0 || status().at("rows").size()!=1)return 17;
+    std::cout<<"Undo, amend, protected refs, draft restoration, cherry-pick and revert passed\n";
 }

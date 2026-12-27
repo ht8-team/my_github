@@ -12,6 +12,10 @@ void fonts(HWND h) {
     font(bodyFont,14,FW_NORMAL);font(smallFont,12,FW_NORMAL);font(mono,14,FW_NORMAL,L"Consolas");
     for(int id:{QUERY,FIND_TERM,LOCAL_SUMMARY,LOCAL_BODY,HEADING,STATUS})
         send(h,id,WM_SETFONT,(WPARAM)(id==HEADING?heading:id==STATUS?smallFont:bodyFont),TRUE);
+    for(int id:{LOCAL_SUMMARY,LOCAL_BODY}) {
+        send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
+        send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELONG(px(h,5),px(h,5)));
+    }
     send(h,PATCH_VIEW,LB_SETITEMHEIGHT,0,px(h,19));
     send(h,LOG_FILES,LB_SETITEMHEIGHT,0,px(h,29));
     send(h,ITEMS,LB_SETITEMHEIGHT,0,px(h,56));
@@ -87,7 +91,7 @@ void paintFrame(HWND h,HDC dc) {
         label(dc,{0,y+u(289),w,y+u(318)},L"本地 Git  ·  多账号协作",bodyFont,RGB(179,198,220),DT_CENTER);
         int x=w+(r.right-w-std::min<int>(r.right-w-u(64),u(360)))/2;
         label(dc,{x,y,r.right,y+u(46)},L"开始使用",brandFont,ink);
-        label(dc,{x,y+u(48),r.right,y+u(74)},L"打开已有仓库，或登录 GitHub 浏览在线项目。",bodyFont,muted);
+        label(dc,{x,y+u(48),r.right,y+u(74)},L"拖入仓库文件夹，或登录 GitHub 浏览在线项目。",bodyFont,muted);
         return;
     }
     fill(dc,{0,0,r.right,bar},toolbar);
@@ -142,7 +146,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         auto title=id==REPOSITORY?L"当前仓库":id==BRANCH_PICK?(localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
             id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";
         auto value=text(h,id);
-        label(dc,{u(38),u(5),r.right-u(14),mid},title,smallFont,RGB(183,193,205));
+        label(dc,{u(38),u(5),r.right-u(14),mid},id==RELOAD && localMode?L"本地 Git    ·    F5":title,smallFont,RGB(183,193,205));
         label(dc,{u(38),mid-u(2),r.right-u(24),r.bottom-u(5)},value,compactBold,white);
         if(id!=RELOAD && !disabled) {
             Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);

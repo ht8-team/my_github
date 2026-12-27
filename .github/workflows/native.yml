@@ -84,6 +84,22 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$PWD/vendor/vcpkg/scripts/buildsystems/vcpkg.cmake" \
             -DVCPKG_INSTALLED_DIR="$PWD/vcpkg_installed" -DVCPKG_TARGET_TRIPLET="$TRIPLET" "${opts[@]}"
           cmake --build build --config Release --parallel 3
+      - name: Verify the native Windows executable imports
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (!$dumpbin) { throw 'MSVC dumpbin unavailable' }
+          $imports = & $dumpbin /nologo /dependents build/Release/MyGitHub.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect executable' }
+          $dlls = @($imports | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '\.dll$' })
+          $dlls
+          foreach ($dll in @('USER32.dll','GDI32.dll','GDIPLUS.dll')) {
+            if ($dll -notin $dlls) { throw "Missing Windows GUI import $dll" }
+          }
+          $runtime = $dlls | Where-Object { $_ -match '^(electron|node|libcef|chrome_elf|webview2loader|qt[56]|mscoree|vcruntime|msvcp[0-9]|wxmsw)' }
+          if ($runtime) { throw "Unexpected external GUI or runtime dependency $runtime" }
       - name: Windows core tests
         if: runner.os == 'Windows'
         run: ctest --test-dir build -C Release --output-on-failure
@@ -124,6 +140,7 @@ jobs:
             mkdir -p tests
             echo 'void testPinnedOrder();' > tests/workspace.cpp
           )
+          git clone --local sample-desktop clean-desktop
           build/Release/windows_reader_tests.exe --light
           build/Release/windows_reader_tests.exe --dark
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

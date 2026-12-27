@@ -368,6 +368,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                         std::filesystem::remove(vault::file(e->data,placesFolder()));
                         places.erase(e->data.value("id",""));
                     }
+                    std::filesystem::remove(vault::file(e->data,vault::root().parent_path()/L"local-repositories"));
                     std::filesystem::remove(vault::file(e->data));
                     EndDialog(h,DELETE_ACCOUNT);
                 } catch (...) {set(h,INFO,L"无法删除本机凭据");}
@@ -547,8 +548,34 @@ void home(HWND h,int id,Json query) {
     for(int i=NAV;i<NAV+5;++i) InvalidateRect(GetDlgItem(h,i),nullptr,TRUE);
     history={std::move(query)};refresh(h);
 }
+std::vector<std::string> recentPaths;
+auto recentFolder(){return vault::root().parent_path()/L"local-repositories";}
+std::string recentOwner(){return selected<0?"0":accounts.at(selected).value("id","0");}
+void loadRecent() {
+    recentPaths.clear();
+#ifndef MYGH_SCREEN_FIXTURE
+    try {
+        std::vector<std::filesystem::path> failed;
+        for(const auto& record:vault::load(recentFolder(),failed)) {
+            if(record.value("id","")!=recentOwner())continue;
+            recentPaths=record.at("paths").get<std::vector<std::string>>();
+            break;
+        }
+    } catch(...) {recentPaths.clear();}
+#endif
+}
+void saveRecent(HWND h) {
+#ifndef MYGH_SCREEN_FIXTURE
+    try {
+        Json record={{"id",recentOwner()},{"paths",recentPaths}};
+        if(recentOwner().starts_with("ssh-"))record["sshRepo"]="";
+        vault::save(record,recentFolder());
+    } catch(...){set(h,STATUS,L"无法保存最近打开的仓库");}
+#endif
+}
 void selectAccount(HWND h,int i) {
     localMode=false;selected=i;
+    loadRecent();
     send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
     enabled(h,RELOAD,true);
     set(h,ACCOUNTS,i<0?L"登录与设置":wide(display(accounts[i])));
@@ -656,6 +683,7 @@ void syncToolbar(HWND h) {
     set(h,RELOAD,L"在线数据");
 }
 struct LocalView {
+    HWND lastEdit=nullptr;
     int side=250,filesWidth=250,selection=0;
     Json files=Json::array();
     std::string compare;
@@ -675,6 +703,7 @@ struct LocalView {
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(msg==WM_SETFOCUS && (id==LOCAL_SUMMARY || id==LOCAL_BODY))localView.lastEdit=item;
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW) {
         if(msg==WM_MOUSEMOVE && hovered!=item) {
             TRACKMOUSEEVENT event{sizeof event,TME_LEAVE,item,0};
@@ -698,6 +727,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
         if(localMode) {
+            if(ctrl && w=='G' && !localLog){SetFocus(GetDlgItem(h,LOCAL_SUMMARY));return 0;}
+            if(ctrl && w=='N' && (GetKeyState(VK_SHIFT)&0x8000) && !desktop.task.valid()){
+                createBranch(h);return 0;
+            }
             int action=ctrl && w=='1'?LOCAL_CHANGES:ctrl && w=='2'?LOCAL_HISTORY:ctrl && w=='B'?BRANCH_PICK:
                 ctrl && w=='T'?REPOSITORY:ctrl && w==VK_RETURN?LOCAL_COMMIT:
                 !localLog && id==ITEMS && w==VK_SPACE?LOCAL_TOGGLE:0;
@@ -719,6 +752,14 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(command){PostMessageW(h,WM_COMMAND,command,0);return 0;}
     }
     auto result=DefSubclassProc(item,msg,w,l);
+    if(id==LOCAL_BODY && (msg==WM_PAINT || msg==WM_PRINTCLIENT) && !GetWindowTextLengthW(item) && GetFocus()!=item) {
+        auto dc=msg==WM_PAINT?GetDC(item):(HDC)w;
+        RECT rect{};GetClientRect(item,&rect);
+        rect.left+=px(h,5);rect.top+=px(h,3);rect.bottom=rect.top+px(h,18);
+        label(dc,rect,L"说明（可选）",compactFont,muted);
+        if(msg==WM_PAINT)ReleaseDC(item,dc);
+    }
+    if(id==LOCAL_BODY && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS))InvalidateRect(item,nullptr,TRUE);
     if(id==DETAIL && reader.active && reader.source &&
        (msg==WM_PAINT || msg==WM_VSCROLL || msg==WM_MOUSEWHEEL || msg==WM_KEYDOWN || msg==EM_SCROLLCARET))
         InvalidateRect(GetDlgItem(h,GUTTER),nullptr,FALSE);
@@ -738,6 +779,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         BOOL useDark=dark;
         DwmSetWindowAttribute(h,20,&useDark,sizeof(useDark));
         fonts(h);
+        DragAcceptFiles(h,TRUE);
         send(h,LOCAL_SUMMARY,EM_SETCUEBANNER,TRUE,(LPARAM)L"提交摘要（必填）");
         send(h,LOCAL_BODY,EM_SETLIMITTEXT,65535);
         set(h,LOCAL_BODY,L"");
@@ -757,6 +799,21 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             (std::to_wstring(vault::unavailable.size())+L" 个档案无法读取，其他账号仍可使用。请重新登录或恢复备份。原加密记录会保留。").c_str(),
             L"部分档案不可用",MB_ICONWARNING);
         arrange(h);SetTimer(h,1,100,nullptr);
+        return TRUE;
+    }
+    case WM_DROPFILES: {
+        auto drop=reinterpret_cast<HDROP>(w);
+        UINT count=DragQueryFileW(drop,0xffffffff,nullptr,0);
+        std::wstring name(DragQueryFileW(drop,0,nullptr,0)+1,0);
+        name.resize(DragQueryFileW(drop,0,name.data(),UINT(name.size())));
+        DragFinish(drop);
+        DWORD attrs=GetFileAttributesW(name.c_str());
+        if(count!=1 || attrs==INVALID_FILE_ATTRIBUTES || !(attrs&FILE_ATTRIBUTE_DIRECTORY))
+            set(h,STATUS,L"请拖入一个仓库文件夹");
+        else if(!desktop.task.valid()) {
+            auto path=std::filesystem::path(name).u8string();
+            desktop.open(h,std::string(path.begin(),path.end()));
+        } else set(h,STATUS,L"仓库仍在读取，请稍后再试");
         return TRUE;
     }
     case WM_SETCURSOR:
@@ -835,6 +892,12 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
+        if(id==RECENT_LOCAL && !desktop.task.valid()){pickLocal(h,id);return TRUE;}
+        if(localMode && !desktop.task.valid()) {
+            if(id==EMPTY_LOG)return desktop.command(h,LOCAL_HISTORY,0);
+            if(id==EMPTY_NEW){createBranch(h);return TRUE;}
+            if(id==LOCAL_INFO){ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);return TRUE;}
+        }
         if(id==LOCAL_OPEN){if(!desktop.task.valid())desktop.open(h);return TRUE;}
         if(localMode && id>=MENU_FILE && id<=MENU_HELP){mainMenu(h,id);return TRUE;}
         if(id==ACCOUNTS || id==REPOSITORY || id==BRANCH_PICK || id==LOG_COMPARE){toolbarMenu(h,id);return TRUE;}

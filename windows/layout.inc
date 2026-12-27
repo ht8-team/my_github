@@ -5,6 +5,12 @@ int toolbarHeight(HWND h){return px(h,localMode?78:50);}
 int contentTop(HWND h){return toolbarHeight(h)+px(h,localMode?29:44);}
 int footerTop(HWND h){RECT r{};GetClientRect(h,&r);return r.bottom-px(h,localMode?22:30);}
 int welcomeY(HWND h){RECT r{};GetClientRect(h,&r);return (r.bottom-px(h,370))/2;}
+RECT emptyPanel(HWND h,int split,int width,int bar,int bottom) {
+    int w=std::min(px(h,600),width-split-px(h,68));
+    int x=split+(width-split-w)/2;
+    int y=bar+std::max(px(h,14),(bottom-bar-px(h,260))/2);
+    return {x,y,x+w,y+px(h,260)};
+}
 void arrange(HWND h) {
     RECT r{};GetClientRect(h,&r);
     auto u=[&](int n){return px(h,n);};
@@ -20,6 +26,7 @@ void arrange(HWND h) {
     bool reading=online && reader.active;
     bool changes=localMode && !localLog;
     for(int id:{BRAND,EDIT_ACCOUNT,EXPORT_ZIP,AUTHORIZE})hide(id);
+    hide(RECENT_LOCAL);
     if(start) {
         int x=width*42/100, w=std::min(width-x-u(64),u(360));
         x+=(width-x-w)/2;
@@ -29,6 +36,7 @@ void arrange(HWND h) {
         }
         place(ACCOUNT_CENTER,x,y+u(12),w/2-u(4),u(35));
         place(ROUTE_CENTER,x+w/2+u(4),y+u(12),w/2-u(4),u(35));
+        if(!recentPaths.empty())place(RECENT_LOCAL,x,y+u(55),w,u(34));
     } else for(int id:{LOCAL_OPEN,QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP,ACCOUNT_CENTER,ROUTE_CENTER})hide(id);
     splitStart=0;splitWidth=std::max(width,1);
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
@@ -83,7 +91,7 @@ void arrange(HWND h) {
     if(reading) {
         place(FIND_TERM,u(14),top+u(5),x-u(20),u(28));top+=u(40);
     } else hide(FIND_TERM);
-    hide(LOCAL_INFO);
+    for(int id:{LOCAL_INFO,EMPTY_LOG,EMPTY_NEW})hide(id);
     int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
     if(localMode) {
         place(LOCAL_CHANGES,0,bar,split/2,top-bar);
@@ -103,7 +111,8 @@ void arrange(HWND h) {
             place(PICK_ALL,0,top,split,u(29));
             sideTop=top+u(29);
             place(HEADING,split+u(12),bar+u(3),width-split-u(114),u(23));
-            place(LOCAL_STAGE,width-u(89),bar+u(2),u(80),u(25));
+            if(!rows.empty())place(LOCAL_STAGE,width-u(89),bar+u(2),u(80),u(25));
+            else {hide(LOCAL_STAGE);hide(HEADING);}
         }
     } else {hide(LOCAL_CHANGES);hide(LOCAL_HISTORY);hide(PICK_ALL);}
     if(!localMode || !localLog)for(int id:{LOG_FILES,LOG_COMPARE,LOG_COPY})hide(id);
@@ -125,6 +134,13 @@ void arrange(HWND h) {
         if(localMode && !rows.empty()) {
             hide(DETAIL);
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
+        } else if(changes) {
+            hide(DETAIL);
+            auto panel=emptyPanel(h,split,width,bar,bottom);
+            int x=panel.right-u(147);
+            place(LOCAL_INFO,x,panel.top+u(104),u(142),u(27));
+            place(EMPTY_LOG,x,panel.top+u(160),u(142),u(27));
+            place(EMPTY_NEW,x,panel.top+u(216),u(142),u(27));
         } else {
             if(localMode){left=patchLeft;top=patchTop;}
             place(DETAIL,left+gutter+u(14),top+u(12),width-left-gutter-u(14),bottom-top-u(16));

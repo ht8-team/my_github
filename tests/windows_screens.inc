@@ -84,6 +84,10 @@ int captureWindows(bool night) {
     set(h,LOCAL_SUMMARY,L"调整仓库列表的显示顺序");
     set(h,LOCAL_BODY,L"先显示置顶项目，再显示最近访问。");
     if(!snapshot(h,L"changes"))return 29;
+    desktop.changeDraft(h,{{"branch","another-branch"}});
+    if(!text(h,LOCAL_SUMMARY).empty() || !text(h,LOCAL_BODY).empty())return 45;
+    desktop.changeDraft(h,desktop.version);
+    if(text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序")return 46;
     Json confirm={{"version",desktop.version},{"message","调整仓库列表的显示顺序"},{"count",1},
         {"author","Lin Chen"},{"email","fixture@example.invalid"}};
     auto check=CreateDialogParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&confirm);
@@ -102,12 +106,23 @@ int captureWindows(bool night) {
     localView.compare="feature/pins";
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || rows.size()!=1 || !snapshot(h,L"compare"))return 42;
+    SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
+    if(!snapshot(h,L"history-small"))return 47;
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     Picker fixture{BRANCH_PICK,{L"main",L"feature/pins",L"fix/sidebar"},0};
     auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&fixture);
     if(!chooser || !snapshot(chooser,L"branches"))return 43;
     set(chooser,QUERY,L"pins");
     if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=1 || send(chooser,PICKER_LIST,LB_GETITEMDATA,0)!=1)return 44;
     DestroyWindow(chooser);
+    desktop.open(h,"clean-desktop");
+    for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
+    if(desktop.task.valid() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
+       !text(h,LOCAL_SUMMARY).empty() || !snapshot(h,L"clean"))return 48;
+    desktop.open(h,"sample-desktop");
+    if(!waitForGit() || text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序" || recentPaths.size()!=2)return 49;
+    selectAccount(h,1);
+    if(localMode || !recentPaths.empty())return 50;
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);
     return 0;

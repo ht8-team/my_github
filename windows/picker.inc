@@ -13,7 +13,7 @@ struct Picker {
             if(pos>=0){send(h,PICKER_LIST,LB_SETITEMDATA,pos,i);++size;}
         }
         if(size)send(h,PICKER_LIST,LB_SETCURSEL,0);
-        set(h,INFO,size?(anchor==REPOSITORY?L"最近打开的仓库":L"本地分支"):L"没有匹配项");
+        set(h,INFO,size?((anchor==REPOSITORY || anchor==RECENT_LOCAL)?L"最近打开的仓库":L"本地分支"):L"没有匹配项");
         enabled(h,IDOK,size>0);
     }
 };
@@ -28,7 +28,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         GetMonitorInfoW(MonitorFromRect(&at,MONITOR_DEFAULTTONEAREST),&monitor);
         int y=std::min(at.bottom,monitor.rcWork.bottom-(r.bottom-r.top));
         SetWindowPos(h,nullptr,at.left,std::max<int>(monitor.rcWork.top,y),0,0,SWP_NOSIZE|SWP_NOZORDER);
-        bool repo=state->anchor==REPOSITORY,compare=state->anchor==LOG_COMPARE;
+        bool repo=(state->anchor==REPOSITORY || state->anchor==RECENT_LOCAL),compare=state->anchor==LOG_COMPARE;
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(repo?L"筛选仓库":L"筛选分支"));
         send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,px(h,repo?44:29));
         set(h,PICKER_ADD,repo?L"添加本地仓库…":compare?L"结束比较":L"新建分支…");
@@ -40,7 +40,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto& d=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
         if(d.CtlID!=PICKER_LIST || d.itemID==UINT(-1) || d.itemData>=state->entries.size())return TRUE;
         auto r=d.rcItem;
-        bool hit=(d.itemState&ODS_SELECTED)!=0,repo=state->anchor==REPOSITORY;
+        bool hit=(d.itemState&ODS_SELECTED)!=0,repo=(state->anchor==REPOSITORY || state->anchor==RECENT_LOCAL);
         fill(d.hDC,r,hit?blue:surface);
         auto& value=state->entries[d.itemData];
         int mid=(r.top+r.bottom)/2;
@@ -78,8 +78,8 @@ void createBranch(HWND h) {
 }
 void pickLocal(HWND h,int id) {
     Picker picker{id};
-    if(id==REPOSITORY) {
-        for(auto& folder:desktop.recent) {
+    if(id==REPOSITORY || id==RECENT_LOCAL) {
+        for(auto& folder:recentPaths) {
             if(folder==desktop.path && localMode)picker.current=int(picker.entries.size());
             picker.entries.push_back(wide(folder));
         }
@@ -90,9 +90,9 @@ void pickLocal(HWND h,int id) {
     auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
     if(answer!=IDOK && answer!=PICKER_ADD)return;
     bool add=answer==PICKER_ADD;
-    if(id==REPOSITORY) {
+    if(id==REPOSITORY || id==RECENT_LOCAL) {
         if(add)desktop.open(h);
-        else if(picker.choice!=picker.current)desktop.open(h,desktop.recent.at(picker.choice));
+        else if(picker.choice!=picker.current)desktop.open(h,recentPaths.at(picker.choice));
     } else if(id==LOG_COMPARE) {
         localView.compare=add?"":desktop.branches.at(picker.choice).get<std::string>();
         desktop.command(h,LOCAL_HISTORY,0);

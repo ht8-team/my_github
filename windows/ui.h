@@ -33,3 +33,14 @@
 #define OAUTH_FIELD 1302
 #define FULL_SCOPE 1303
 #define VERIFY_CODE 1304
+#define EXPORT_ZIP 1400
+#define ZIP_DIALOG 107
+#define ZIP_AGAIN 1401
+#define SSH_MODE 1410
+#define SSH_REPO 1411
+#define SSH_KEY 1412
+#define SSH_CERT 1413
+#define SSH_CLEAR 1414
+#define SSH_PHRASE 1415
+#define WEB_HINT 1416
+#define SSH_HINT 1417

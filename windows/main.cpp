@@ -1,5 +1,7 @@
 #include "vault.hpp"
 #include "ui.h"
+#include "backup.hpp"
+#include <commdlg.h>
 #include <commctrl.h>
 #include <shellapi.h>
 #include <future>
@@ -44,6 +46,7 @@ std::string readField(HWND h,int id) {
     int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,nullptr,0,nullptr,nullptr);
     std::string s(n,0);
     WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,s.data(),n,nullptr,nullptr);
+    SecureZeroMemory(w.data(),w.size()*sizeof(wchar_t));
     if(!s.empty())s.pop_back();
     return s;
 }
@@ -66,15 +69,87 @@ bool browser(HWND h,const std::string& url) {
     if((INT_PTR)ShellExecuteW(h,L"open",wide(url).c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32)return true;
     set(h,INFO,L"无法打开默认浏览器");return false;
 }
+std::string display(const Json& p) { return (p.contains("sshRepo")?"":"@")+p.value("login",""); }
+
+INT_PTR CALLBACK zipProc(HWND h,UINT msg,WPARAM w,LPARAM) {
+    if(msg==WM_INITDIALOG) return TRUE;
+    if(msg!=WM_COMMAND) return FALSE;
+    if(LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if(LOWORD(w)!=IDOK) return FALSE;
+    struct Secret {
+        std::string value;
+        ~Secret(){SecureZeroMemory(value.data(),value.size());}
+    };
+    try {
+        Secret pw{readField(h,PASS_INPUT)},again{readField(h,ZIP_AGAIN)};
+        if(GetWindowTextLengthW(GetDlgItem(h,PASS_INPUT))<12 || pw.value!=again.value ||
+           pw.value.find_first_not_of(" \t")==std::string::npos) {
+            set(h,INFO,L"请输入相同的密码，至少 12 位");return TRUE;
+        }
+        auto bytes=mygh::makeBackup(accounts,pw.value);
+        set(h,PASS_INPUT,L"");set(h,ZIP_AGAIN,L"");
+        wchar_t file[MAX_PATH]=L"MyGitHub-backup.zip";
+        OPENFILENAMEW dialog{sizeof dialog};
+        dialog.hwndOwner=h;dialog.lpstrFile=file;dialog.nMaxFile=MAX_PATH;
+        dialog.lpstrDefExt=L"zip";dialog.lpstrFilter=L"ZIP (*.zip)\0*.zip\0";
+        dialog.Flags=OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_NOREADONLYRETURN;
+        dialog.lpstrTitle=L"另存为新的加密 ZIP 文件";
+        if(!GetSaveFileNameW(&dialog))return TRUE;
+        HANDLE out=CreateFileW(file,GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(out==INVALID_HANDLE_VALUE){set(h,INFO,L"请使用未占用的新文件名，并检查目录权限");return TRUE;}
+        DWORD count=0;
+        bool ok=WriteFile(out,bytes.data(),static_cast<DWORD>(bytes.size()),&count,nullptr)
+                && count==bytes.size() && FlushFileBuffers(out);
+        if(!CloseHandle(out) || !ok){DeleteFileW(file);set(h,INFO,L"写入失败，请重试");return TRUE;}
+        EndDialog(h,IDOK);
+    } catch(...) {set(h,INFO,L"无法加密备份，请重试");}
+    return TRUE;
+}
+
+void updateMode(HWND h,const Json& p) {
+    bool ssh=IsDlgButtonChecked(h,SSH_MODE)==BST_CHECKED;
+    for(int id:{SSH_HINT,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE})
+        ShowWindow(GetDlgItem(h,id),ssh?SW_SHOW:SW_HIDE);
+    for(int id:{WEB_HINT,OAUTH_LOGIN,TOKEN_INPUT})ShowWindow(GetDlgItem(h,id),ssh?SW_HIDE:SW_SHOW);
+    set(h,SSH_KEY,p.value("sshKey","").empty()?L"选择私钥":L"更换私钥");
+    set(h,SSH_CERT,p.value("sshCert","").empty()?L"选择证书（可选）":L"更换证书");
+    set(h,INFO,ssh?L"保存前会连接 GitHub 读取分支。更换仓库或密钥请新建档案。":L"保存前会验证账号身份。凭据由 Windows DPAPI 保护。");
+    SendMessageW(h,DM_SETDEFID,ssh || p.contains("id")?IDOK:OAUTH_LOGIN,0);
+}
+void pickSsh(HWND h,Json& p,bool cert) {
+    wchar_t file[MAX_PATH]{};
+    OPENFILENAMEW dialog{sizeof dialog};
+    dialog.hwndOwner=h;dialog.lpstrFile=file;dialog.nMaxFile=MAX_PATH;
+    dialog.lpstrFilter=L"All files\0*.*\0";
+    dialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+    dialog.lpstrTitle=cert?L"选择 OpenSSH 用户证书 (*-cert.pub)":L"选择 SSH 私钥";
+    if(!GetOpenFileNameW(&dialog))return;
+    try {
+        std::ifstream stream(std::filesystem::path(file),std::ios::binary);
+        std::string bytes(65537,'\0');
+        stream.read(bytes.data(),bytes.size());
+        bytes.resize(static_cast<size_t>(stream.gcount()));
+        if(stream.bad() || bytes.empty() || bytes.size()>65536 || bytes.find('\0')!=std::string::npos)
+            throw std::runtime_error("file");
+        p[cert?"sshCert":"sshKey"]=std::move(bytes);
+        updateMode(h,p);
+    } catch (...) {set(h,INFO,L"请选择 64 KiB 以内的私钥或证书文件");}
+}
+
 INT_PTR CALLBACK authorizeProc(HWND h,UINT msg,WPARAM w,LPARAM) {
     if(msg==WM_INITDIALOG){
-        for(const auto& p:accounts)send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)wide("@"+p.value("login","")).c_str());
-        send(h,ACCOUNTS,CB_SETCURSEL,selected);
+        for(size_t i=0;i<accounts.size();++i) {
+            const auto& p=accounts.at(i);
+            if(p.contains("sshRepo"))continue;
+            auto pos=send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)wide(display(p)).c_str());
+            send(h,ACCOUNTS,CB_SETITEMDATA,pos,i);
+            if(i==selected)send(h,ACCOUNTS,CB_SETCURSEL,pos);
+        }
         send(h,OAUTH_FIELD,EM_SETCUEBANNER,TRUE,(LPARAM)L"https://github.com/login/oauth/authorize?…");
         return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
-        auto index=send(h,ACCOUNTS,CB_GETCURSEL);
+        auto index=send(h,ACCOUNTS,CB_GETITEMDATA,send(h,ACCOUNTS,CB_GETCURSEL));
         if(index<0 || (size_t)index>=accounts.size())return TRUE;
         auto login=accounts.at(index).value("login","");
         auto r=mygh::execute({{"login",login}},{{"op","authorize"},{"link",readField(h,OAUTH_FIELD)}});
@@ -152,7 +227,7 @@ struct Editor {
 void enableFields(HWND h, bool ready) {
     bool proxy = send(h,PROXY_MODE,CB_GETCURSEL)>0;
     for (int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT}) enabled(h,id,ready&&proxy);
-    for (int id:{IDOK,TEST_BUTTON,OAUTH_LOGIN,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT}) enabled(h,id,ready);
+    for (int id:{IDOK,TEST_BUTTON,OAUTH_LOGIN,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_MODE,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE}) enabled(h,id,ready);
 }
 INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
@@ -160,7 +235,14 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         e=reinterpret_cast<Editor*>(l);
         SetWindowLongPtrW(h,DWLP_USER,l);
         const auto& p=e->data;
+        CheckDlgButton(h,SSH_MODE,p.contains("sshRepo")?BST_CHECKED:BST_UNCHECKED);
+        ShowWindow(GetDlgItem(h,SSH_MODE),e->index<0?SW_SHOW:SW_HIDE);
+        send(h,SSH_REPO,EM_SETCUEBANNER,TRUE,(LPARAM)L"仓库 owner/repo");
+        send(h,SSH_PHRASE,EM_SETCUEBANNER,TRUE,(LPARAM)L"私钥口令（可选）");
+        set(h,SSH_REPO,wide(p.value("sshRepo","")));
+        set(h,SSH_PHRASE,wide(p.value("sshPass","")));
         set(h,TOKEN_INPUT,wide(p.value("token","")));
+        updateMode(h,p);
         set(h,SERVER,wide(p.value("host","")));
         set(h,USER_INPUT,wide(p.value("user","")));
         set(h,PASS_INPUT,wide(p.value("password","")));
@@ -170,12 +252,15 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,PROXY_MODE,CB_SETCURSEL,mode=="http"?1:mode=="socks5"?2:0);
         ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->index<0?SW_HIDE:SW_SHOW);
         enableFields(h,true);
-        if(e->index>=0) SetWindowTextW(h,(L"账号设置  ·  @"+wide(p.value("login",""))).c_str());
+        if(e->index>=0) SetWindowTextW(h,(L"账号设置  ·  "+wide(display(p))).c_str());
         return TRUE;
     }
     if(!e) return FALSE;
     if (msg==WM_COMMAND) {
         switch(LOWORD(w)) {
+        case SSH_MODE: updateMode(h,e->data);return TRUE;
+        case SSH_KEY: case SSH_CERT: pickSsh(h,e->data,LOWORD(w)==SSH_CERT);return TRUE;
+        case SSH_CLEAR: e->data.erase("sshCert");updateMode(h,e->data);return TRUE;
         case PROXY_MODE: if(HIWORD(w)==CBN_SELCHANGE) enableFields(h,true);return TRUE;
         case IDCANCEL:
             if(e->task.valid()) jobs.push_back({0,std::move(e->task)});
@@ -193,7 +278,14 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             int m=static_cast<int>(send(h,PROXY_MODE,CB_GETCURSEL));
             e->save=LOWORD(w)==IDOK;
             auto& p=e->data;
-            p["token"]=readField(h,TOKEN_INPUT);
+            if(IsDlgButtonChecked(h,SSH_MODE)==BST_CHECKED){
+                if(LOWORD(w)==OAUTH_LOGIN)return TRUE;
+                p.erase("token");p.erase("client");
+                p["sshRepo"]=readField(h,SSH_REPO);p["sshPass"]=readField(h,SSH_PHRASE);
+            } else {
+                for(auto name:{"sshRepo","sshKey","sshCert","sshPass"})p.erase(name);
+                p["token"]=readField(h,TOKEN_INPUT);
+            }
             p["mode"]=m==1?"http":m==2?"socks5":"direct";
             p["host"]=m?readField(h,SERVER):"";
             p["user"]=m?readField(h,USER_INPUT):"";
@@ -216,7 +308,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         KillTimer(h,2);enableFields(h,true);
         auto r=e->task.get();
         if(!r.value("ok",false)) {set(h,INFO,wide(r.value("error","")));return TRUE;}
-        set(h,INFO,L"已连接  ·  @"+wide(r.value("login",""))+L"  ·  "+std::to_wstring(r.value("ms",0))+L" ms");
+        set(h,INFO,L"已连接  ·  "+wide(r.value("login",""))+L"  ·  "+std::to_wstring(r.value("ms",0))+L" ms");
         if(e->save) {
             for(int i=0;i<(int)accounts.size();++i) if(i!=e->index && accounts[i]["id"]==r["id"]) {
                 set(h,INFO,L"账号已存在，请切换到该账号编辑");return TRUE;
@@ -239,16 +331,22 @@ void reset(HWND h) {
 void refresh(HWND h) {
     reset(h);
     enabled(h,BACK_BUTTON,history.size()>1);
-    enabled(h,EDIT_ACCOUNT,selected>=0);enabled(h,AUTHORIZE,selected>=0);
+    enabled(h,EDIT_ACCOUNT,selected>=0);enabled(h,AUTHORIZE,selected>=0 && !accounts.at(selected).contains("sshRepo"));
+    enabled(h,EXPORT_ZIP,!accounts.empty());
+    bool ssh=selected>=0 && accounts.at(selected).contains("sshRepo");
+    for(int i=NAV+1;i<NAV+5;++i)enabled(h,i,!ssh);
+    enabled(h,QUERY,!ssh);enabled(h,SEARCH,!ssh);
+    set(h,NAV,ssh?L"SSH 分支":L"我的仓库");
     if(selected<0) {
         set(h,HEADING,L"连接 GitHub");
         set(h,STATUS,L"使用左侧「添加」连接第一个账号");
-        detail(h,"开始使用 MyGitHub\n\n使用 GitHub OAuth 或个人访问令牌连接账号。\n\n可为每个账号选择直连、HTTP 或 SOCKS5 代理。凭据加密保存在这台电脑。");
+        detail(h,"开始使用 MyGitHub\n\n使用 GitHub 官网账号密码或个人访问令牌登录。也可通过 SSH 私钥和证书查看仓库分支。\n\n可为每个账号选择直连、HTTP 或 SOCKS5 代理。凭据加密保存在这台电脑。");
         return;
     }
     auto& p=accounts.at(selected);
     auto q=history.back();
     std::wstring title=nav>=NAV && nav<NAV+5 ? titles[nav-NAV] : L"搜索";
+    if(p.contains("sshRepo")) title=wide(display(p)+" · 分支");
     if(q.contains("repo")) title=wide(q.at("repo").get<std::string>()+"/"+q.value("path",""));
     set(h,HEADING,title);
     set(h,STATUS,L"正在加载…");
@@ -263,7 +361,7 @@ void home(HWND h,int id,Json query) {
 void selectAccount(HWND h,int i) {
     selected=i;
     send(h,ACCOUNTS,CB_RESETCONTENT);
-    for(const auto& p:accounts) send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)wide("@"+p.value("login","")).c_str());
+    for(const auto& p:accounts) send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)wide(display(p)).c_str());
     if(i>=0)send(h,ACCOUNTS,CB_SETCURSEL,i);
     set(h,QUERY,L"");
     home(h,NAV,{{"op","repos"}});
@@ -319,7 +417,7 @@ void selectItem(HWND h,bool open) {
 void show(HWND h,const Json& r) {
     if(!r.value("ok",false)){set(h,STATUS,wide(r.value("error","")));return;}
     auto& p=accounts.at(selected);
-    auto status=wide("@"+p.value("login","")+"   ·   "+p.value("mode","direct")+"   ·   "+std::to_string(r.value("ms",0))+" ms");
+    auto status=wide(display(p)+"   ·   "+p.value("mode","direct")+"   ·   "+std::to_string(r.value("ms",0))+" ms");
     if(r.contains("text")) {
         detail(h,r.value("text",""),true); set(h,STATUS,status+L"   ·   Git 校验通过");return;
     }
@@ -408,6 +506,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_COMMAND: {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
+        if(id==EXPORT_ZIP && !accounts.empty()){
+            if(DialogBoxW(app,MAKEINTRESOURCEW(ZIP_DIALOG),h,zipProc)==IDOK)set(h,STATUS,L"已保存加密 ZIP，请妥善保管密码");
+            return TRUE;
+        }
         if(id==AUTHORIZE && selected>=0){DialogBoxW(app,MAKEINTRESOURCEW(AUTHORIZE_DIALOG),h,authorizeProc);return TRUE;}
         if(id==NEW_ACCOUNT || id==EDIT_ACCOUNT){
             Editor e;

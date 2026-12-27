@@ -48,6 +48,15 @@ public final class DeviceChecks extends Instrumentation {
             check(!reply.getBoolean("ok") && reply.getString("error").contains("令牌"),"JNI validation");
             Vault vault=new Vault(target);
             JSONObject fake=new JSONObject().put("id","123").put("token","fixture-only");
+            fake.put("sshKey","fixture-key").put("sshCert","fixture-certificate").put("sshPass","fixture-pass");
+            byte[] payload=("["+fake+"]").getBytes(UTF_8);
+            byte[] zip=MainActivity.backup(payload,"fixture-only-备份".getBytes(UTF_8));
+            check(zip!=null && zip.length>32 && zip[0]=='P' && zip[1]=='K',"JNI encrypted ZIP");
+            check(!new String(zip,UTF_8).contains("fixture-"),"no clear credentials");
+            check(MainActivity.backup(payload,new byte[0])==null,"reject empty password");
+            JSONObject ssh=new JSONObject().put("sshKey","invalid").put("sshRepo","example/sample");
+            byte[] response=MainActivity.call(ssh.toString().getBytes(UTF_8),"{\"op\":\"check\"}".getBytes(UTF_8),new byte[0]);
+            check(new JSONObject(new String(response,UTF_8)).getString("error").contains("私钥"),"SSH preflight");
             vault.save(fake);
             check(vault.load().get(0).getString("token").equals("fixture-only"),"keystore roundtrip");
             check(vault.remove("123") && vault.load().isEmpty(),"delete");

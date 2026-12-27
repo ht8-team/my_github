@@ -20,7 +20,9 @@ inline fs::path root() {
 }
 inline fs::path file(const Json& p) {
     auto id = p.at("id").get<std::string>();
-    if (id.empty() || id.find_first_not_of("0123456789") != std::string::npos)
+    bool ssh = id.size()==44 && id.starts_with("ssh-") &&
+               id.find_first_not_of("0123456789abcdef",4)==std::string::npos;
+    if (ssh!=p.contains("sshRepo") || id.empty() || (!ssh && id.find_first_not_of("0123456789")!=std::string::npos))
         throw std::runtime_error("Invalid account");
     return root() / (id + ".dpapi");
 }
@@ -34,6 +36,7 @@ inline void save(const Json& p) {
     BOOL success = CryptProtectData(&src, L"MyGitHub", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out);
     SecureZeroMemory(text.data(), text.size());
     if (!success) throw std::runtime_error("DPAPI");
+    if (out.cbData>1024*1024) { LocalFree(out.pbData); throw std::runtime_error("Record too large"); }
     std::ofstream stream(tmp, std::ios::binary | std::ios::trunc);
     stream.write(reinterpret_cast<char*>(out.pbData), out.cbData);
     LocalFree(out.pbData);
@@ -46,7 +49,8 @@ inline std::vector<Json> load() {
     std::vector<Json> result;
     if (!fs::exists(root())) return result;
     for (const auto& e : fs::directory_iterator(root())) {
-        if (e.path().extension() != L".dpapi" || !e.is_regular_file() || e.file_size() > 65536) continue;
+        if (e.path().extension() != L".dpapi" || !e.is_regular_file()) continue;
+        if (e.file_size()>1024*1024) throw std::runtime_error("Record too large");
         std::ifstream stream(e.path(),std::ios::binary);
         std::string bin((std::istreambuf_iterator<char>(stream)), {});
         DATA_BLOB src{static_cast<DWORD>(bin.size()), reinterpret_cast<BYTE*>(bin.data())}, out{};

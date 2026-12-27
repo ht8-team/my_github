@@ -66,6 +66,36 @@ jobs:
       - name: Windows core tests
         if: runner.os == 'Windows'
         run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/setup-java@v4
+        if: runner.os == 'Linux'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: runner.os == 'Linux'
+        with:
+          gradle-version: '8.11.1'
+      - name: Build Android app
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp build/libmygithub.so android/app/src/main/jniLibs/arm64-v8a/
+          gradle -p android :app:assembleDebug
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/MyGitHub-arm64-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify dist/*.apk
+      - name: Collect Android package and notices
+        if: runner.os == 'Linux'
+        run: |
+          cp LICENSE dist/
+          cd vcpkg_installed/$TRIPLET
+          find share -name copyright -exec cp --parents '{}' ../../dist/ \;
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: MyGitHub-arm64-android
+          path: dist
+          if-no-files-found: error
   integration:
     runs-on: ubuntu-24.04
     steps:

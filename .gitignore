@@ -20,3 +20,4 @@ vcpkg_installed/
 vendor/
 android/app/src/main/jniLibs/
 .DS_Store
+dist/

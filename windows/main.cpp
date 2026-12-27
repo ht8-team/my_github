@@ -1,0 +1,319 @@
+#include "vault.hpp"
+#include "ui.h"
+#include <commctrl.h>
+#include <future>
+#include <algorithm>
+#include <chrono>
+#include <string_view>
+#pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+
+namespace {
+using mygh::Json;
+using namespace std::chrono_literals;
+HINSTANCE app;
+HFONT heading, mono;
+HBRUSH rail, paper;
+int nav = NAV;
+const char* ops[] = {"repos","stars","issues","pulls","inbox"};
+const wchar_t* titles[] = {L"我的仓库",L"我的收藏",L"Issues",L"Pull Requests",L"未读消息"};
+std::vector<Json> accounts, history;
+Json rows = Json::array();
+int selected = -1;
+unsigned generation = 0;
+struct Pending {
+    unsigned version;
+    std::future<Json> future;
+};
+std::vector<Pending> jobs;
+
+std::wstring wide(const std::string& s) {
+    int n = MultiByteToWideChar(CP_UTF8,0,s.data(),static_cast<int>(s.size()),nullptr,0);
+    std::wstring w(n,0);
+    MultiByteToWideChar(CP_UTF8,0,s.data(),static_cast<int>(s.size()),w.data(),n);
+    return w;
+}
+std::wstring text(HWND h,int id) {
+    HWND item=GetDlgItem(h,id);
+    std::wstring w(GetWindowTextLengthW(item)+1,0);
+    w.resize(GetWindowTextW(item,w.data(),static_cast<int>(w.size())));
+    return w;
+}
+std::string readField(HWND h,int id) {
+    auto w=text(h,id);
+    int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,nullptr,0,nullptr,nullptr);
+    std::string s(n,0);
+    WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,s.data(),n,nullptr,nullptr);
+    if(!s.empty())s.pop_back();
+    return s;
+}
+void set(HWND h,int id,const std::wstring& s){SetDlgItemTextW(h,id,s.c_str());}
+void detail(HWND h,const std::string& s,bool code=false) {
+    std::wstring w;
+    for(wchar_t c:wide(s)) {
+        if(c==L'\n' && (w.empty() || w.back()!=L'\r')) w+=L'\r';
+        w+=c;
+    }
+    SendDlgItemMessageW(h,DETAIL,WM_SETFONT,code?(WPARAM)mono:SendMessageW(h,WM_GETFONT,0,0),TRUE);
+    set(h,DETAIL,w);
+}
+void enabled(HWND h,int id,bool on){ EnableWindow(GetDlgItem(h,id),on); }
+LRESULT send(HWND h,int id,UINT msg,WPARAM w=0,LPARAM l=0){return SendDlgItemMessageW(h,id,msg,w,l);}
+std::future<Json> request(Json p,Json q) {
+    return std::async(std::launch::async,[p=std::move(p),q=std::move(q)]{return mygh::execute(p,q);});
+}
+struct Editor {
+    Json data;
+    std::future<Json> task;
+    bool save=false;
+    int index=-1;
+};
+void enableFields(HWND h, bool ready) {
+    bool proxy = send(h,PROXY_MODE,CB_GETCURSEL)>0;
+    for (int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT}) enabled(h,id,ready&&proxy);
+    for (int id:{IDOK,TEST_BUTTON,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT}) enabled(h,id,ready);
+}
+INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
+    if (msg==WM_INITDIALOG) {
+        e=reinterpret_cast<Editor*>(l);
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        const auto& p=e->data;
+        set(h,TOKEN_INPUT,wide(p.value("token","")));
+        set(h,SERVER,wide(p.value("host","")));
+        set(h,USER_INPUT,wide(p.value("user","")));
+        set(h,PASS_INPUT,wide(p.value("password","")));
+        if (p.value("port",0)) SetDlgItemInt(h,PORT_INPUT,p.value("port",0),FALSE);
+        for(auto name:{L"直接连接",L"HTTP",L"SOCKS5"}) send(h,PROXY_MODE,CB_ADDSTRING,0,(LPARAM)name);
+        const auto mode=p.value("mode","direct");
+        send(h,PROXY_MODE,CB_SETCURSEL,mode=="http"?1:mode=="socks5"?2:0);
+        ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->index<0?SW_HIDE:SW_SHOW);
+        enableFields(h,true);
+        if(e->index>=0) SetWindowTextW(h,(L"账号设置  ·  @"+wide(p.value("login",""))).c_str());
+        return TRUE;
+    }
+    if(!e) return FALSE;
+    if (msg==WM_COMMAND) {
+        switch(LOWORD(w)) {
+        case PROXY_MODE: if(HIWORD(w)==CBN_SELCHANGE) enableFields(h,true);return TRUE;
+        case IDCANCEL:
+            if(e->task.valid()) jobs.push_back({0,std::move(e->task)});
+            EndDialog(h,IDCANCEL);return TRUE;
+        case DELETE_ACCOUNT:
+            if (MessageBoxW(h,L"从本机移除此账号？",L"MyGitHub",MB_YESNO|MB_ICONQUESTION)==IDYES) {
+                try {
+                    std::filesystem::remove(vault::file(e->data));
+                    EndDialog(h,DELETE_ACCOUNT);
+                } catch (...) {set(h,INFO,L"无法删除本机凭据");}
+            }
+            return TRUE;
+        case IDOK: case TEST_BUTTON: {
+            if(e->task.valid()) return TRUE;
+            int m=static_cast<int>(send(h,PROXY_MODE,CB_GETCURSEL));
+            e->save=LOWORD(w)==IDOK;
+            auto& p=e->data;
+            p["token"]=readField(h,TOKEN_INPUT);
+            p["mode"]=m==1?"http":m==2?"socks5":"direct";
+            p["host"]=m?readField(h,SERVER):"";
+            p["user"]=m?readField(h,USER_INPUT):"";
+            p["password"]=m?readField(h,PASS_INPUT):"";
+            p["port"]=m?GetDlgItemInt(h,PORT_INPUT,nullptr,FALSE):0;
+            set(h,INFO,L"正在连接 GitHub…");enableFields(h,false);
+            e->task=request(p,{{"op","check"}});
+            SetTimer(h,2,75,nullptr);
+            return TRUE;
+        }}
+    }
+    if(msg==WM_TIMER && e->task.valid() && e->task.wait_for(0s)==std::future_status::ready) {
+        KillTimer(h,2);enableFields(h,true);
+        auto r=e->task.get();
+        if(!r.value("ok",false)) {set(h,INFO,wide(r.value("error","")));return TRUE;}
+        set(h,INFO,L"已连接  ·  @"+wide(r.value("login",""))+L"  ·  "+std::to_wstring(r.value("ms",0))+L" ms");
+        if(e->save) {
+            for(int i=0;i<(int)accounts.size();++i) if(i!=e->index && accounts[i]["id"]==r["id"]) {
+                set(h,INFO,L"账号已存在，请切换到该账号编辑");return TRUE;
+            }
+            e->data["id"]=r["id"];e->data["login"]=r["login"];
+            try {vault::save(e->data);EndDialog(h,IDOK);}
+            catch (...) {set(h,INFO,L"无法安全保存本机凭据");}
+        }
+        return TRUE;
+    }
+    return FALSE;
+}
+
+void reset(HWND h) {
+    ++generation;
+    send(h,ITEMS,LB_RESETCONTENT);
+    rows=Json::array();
+    detail(h,"");
+}
+void refresh(HWND h) {
+    reset(h);
+    enabled(h,BACK_BUTTON,history.size()>1);
+    enabled(h,EDIT_ACCOUNT,selected>=0);
+    if(selected<0) {
+        set(h,HEADING,L"连接 GitHub");
+        set(h,STATUS,L"使用左侧「添加」连接第一个账号");
+        detail(h,"开始使用 MyGitHub\n\n用 GitHub 个人访问令牌连接账号。\n\n可为每个账号选择直连、HTTP 或 SOCKS5 代理。凭据加密保存在这台电脑。");
+        return;
+    }
+    auto& p=accounts.at(selected);
+    auto q=history.back();
+    std::wstring title=nav>=NAV && nav<NAV+5 ? titles[nav-NAV] : L"搜索";
+    if(q.contains("repo")) title=wide(q.at("repo").get<std::string>()+q.value("path","").insert(0,"/"));
+    set(h,HEADING,title);
+    set(h,STATUS,L"正在加载…");
+    if(jobs.size()>=6){set(h,STATUS,L"请求较多，请稍后刷新");return;}
+    jobs.push_back({generation,request(p,q)});
+}
+void home(HWND h,int id,Json query) {
+    nav=id;
+    for(int i=NAV;i<NAV+5;++i) InvalidateRect(GetDlgItem(h,i),nullptr,TRUE);
+    history={std::move(query)};refresh(h);
+}
+void selectAccount(HWND h,int i) {
+    selected=i;
+    send(h,ACCOUNTS,CB_RESETCONTENT);
+    for(const auto& p:accounts) send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)wide("@"+p.value("login","")).c_str());
+    if(i>=0)send(h,ACCOUNTS,CB_SETCURSEL,i);
+    set(h,QUERY,L"");
+    home(h,NAV,{{"op","repos"}});
+}
+void selectItem(HWND h,bool open) {
+    auto i=send(h,ITEMS,LB_GETCURSEL);
+    if(i<0 || (size_t)i>=rows.size())return;
+    auto& row=rows.at(static_cast<size_t>(i));
+    if(open && !row.at("next").is_null()) {
+        history.push_back(row.at("next"));refresh(h);
+    } else detail(h,row.value("title","")+"\n\n"+row.value("detail","")+
+        (row.at("next").is_null()?"":"\n\n双击或选择「打开」继续浏览"));
+}
+void show(HWND h,const Json& r) {
+    if(!r.value("ok",false)){set(h,STATUS,wide(r.value("error","")));return;}
+    auto& p=accounts.at(selected);
+    auto status=wide("@"+p.value("login","")+"   ·   "+p.value("mode","direct")+"   ·   "+std::to_string(r.value("ms",0))+" ms");
+    if(r.contains("text")) {
+        detail(h,r.value("text",""),true); set(h,STATUS,status+L"   ·   Git 校验通过");return;
+    }
+    rows=r.at("rows");
+    for(const auto& row:rows) send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
+    if(!rows.empty()) {send(h,ITEMS,LB_SETCURSEL,0);selectItem(h,false);}
+    else detail(h,"暂无内容");
+    set(h,STATUS,status);
+}
+void arrange(HWND h) {
+    RECT r{};GetClientRect(h,&r);
+    RECT anchor{};GetWindowRect(GetDlgItem(h,BACK_BUTTON),&anchor);
+    MapWindowPoints(HWND_DESKTOP,h,(POINT*)&anchor,2);
+    int x=anchor.left, margin=x/10, y=anchor.bottom+margin, b=anchor.right-x;
+    int usable=r.right-x-margin, height=r.bottom-y-3*margin;
+    auto place=[&](int id,int left,int top,int width,int ht){MoveWindow(GetDlgItem(h,id),left,top,width,ht,TRUE);};
+    place(HEADING,x,margin,usable,anchor.top-margin);
+    const int buttons[]={OPEN_ROW,RELOAD,SEARCH};
+    for (int i=0;i<3;++i)place(buttons[i],x+usable-b-i*(b+5),anchor.top,b,anchor.bottom-anchor.top);
+    place(QUERY,x+b+8,anchor.top,usable-4*b-24,anchor.bottom-anchor.top);
+    int split=usable*42/100;
+    if(!history.empty() && history.back().contains("path") && rows.empty() && GetWindowTextLengthW(GetDlgItem(h,DETAIL))>0)
+        split=0;
+    place(ITEMS,x,y,split,height);
+    place(DETAIL,x+split+margin/2,y,usable-split-margin/2,height);
+    place(STATUS,x,y+height+margin/2,usable,margin*2);
+}
+
+INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    switch(msg) {
+    case WM_INITDIALOG: {
+        int dpi=GetDpiForWindow(h);
+        heading=CreateFontW(-MulDiv(19,dpi,96),0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Microsoft YaHei UI");
+        mono=CreateFontW(-MulDiv(14,dpi,96),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Consolas");
+        for(int id:{BRAND,HEADING})send(h,id,WM_SETFONT,(WPARAM)heading,TRUE);
+        send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索 GitHub 仓库");
+        send(h,DETAIL,EM_SETLIMITTEXT,1048576);
+        send(h,ITEMS,LB_SETITEMHEIGHT,0,MulDiv(43,dpi,96));
+        try { accounts=vault::load(); }
+        catch(...){MessageBoxW(h,L"无法解锁账号记录，请检查本机凭据",L"MyGitHub",MB_ICONWARNING);}
+        selectAccount(h,accounts.empty()?-1:0);
+        arrange(h);SetTimer(h,1,100,nullptr);
+        return TRUE;
+    }
+    case WM_GETMINMAXINFO: {
+        auto mm=(MINMAXINFO*)l;
+        mm->ptMinTrackSize={MulDiv(820,GetDpiForWindow(h),96),MulDiv(530,GetDpiForWindow(h),96)};
+        return TRUE;
+    }
+    case WM_SIZE: if(GetDlgItem(h,DETAIL) && w!=SIZE_MINIMIZED)arrange(h);return TRUE;
+    case WM_CTLCOLORDLG:return (INT_PTR)rail;
+    case WM_CTLCOLORSTATIC: {
+        HDC dc=(HDC)w;int id=GetDlgCtrlID((HWND)l);
+        SetTextColor(dc,id==BRAND?RGB(20,88,185):RGB(23,39,59));
+        SetBkColor(dc,id==DETAIL?RGB(255,255,255):RGB(243,246,251));
+        return (INT_PTR)(id==DETAIL?paper:rail);
+    }
+    case WM_MEASUREITEM: ((MEASUREITEMSTRUCT*)l)->itemHeight=42;return TRUE;
+    case WM_DRAWITEM: {
+        auto& d=*(DRAWITEMSTRUCT*)l;
+        bool lb=d.CtlID==ITEMS;
+        if(lb && d.itemID>=rows.size())return TRUE;
+        bool active=lb ? (d.itemState&ODS_SELECTED)!=0 : (static_cast<int>(d.CtlID)==nav || (d.itemState&ODS_SELECTED));
+        RECT r=d.rcItem;auto dc=d.hDC;
+        auto line=lb?wide(rows.at(d.itemID).value("title","")):text(h,d.CtlID);
+        FillRect(dc,&r,lb?paper:rail);
+        if(active) {
+            auto brush=CreateSolidBrush(RGB(219,234,254));
+            auto old=SelectObject(dc,brush),pen=SelectObject(dc,GetStockObject(NULL_PEN));
+            RoundRect(dc,r.left+1,r.top+2,r.right-1,r.bottom-2,12,12);
+            SelectObject(dc,pen);SelectObject(dc,old);DeleteObject(brush);
+        }
+        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,active?RGB(16,85,183):RGB(42,61,85));
+        r.left+=13;r.right-=8;
+        DrawTextW(dc,line.c_str(),-1,&r,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
+        if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
+        return TRUE;
+    }
+    case WM_TIMER:
+        for(auto it=jobs.begin();it!=jobs.end();) {
+            if(it->future.wait_for(0s)!=std::future_status::ready){++it;continue;}
+            if(it->version==generation){show(h,it->future.get());arrange(h);}
+            it=jobs.erase(it);
+        }
+        return TRUE;
+    case WM_COMMAND: {
+        int id=LOWORD(w);
+        if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
+        if(id==NEW_ACCOUNT || id==EDIT_ACCOUNT){
+            Editor e;
+            e.index=id==NEW_ACCOUNT?-1:selected;
+            e.data=e.index<0?Json::object():accounts.at(e.index);
+            auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&e);
+            if(result==IDOK){
+                if(e.index<0){e.index=static_cast<int>(accounts.size());accounts.push_back(e.data);}
+                else accounts[e.index]=e.data;
+                selectAccount(h,e.index);
+            } else if(result==DELETE_ACCOUNT) {
+                accounts.erase(accounts.begin()+e.index);
+                selectAccount(h,accounts.empty()?-1:0);
+            }
+        } else if(id==ACCOUNTS && HIWORD(w)==CBN_SELCHANGE)
+            selectAccount(h,static_cast<int>(send(h,ACCOUNTS,CB_GETCURSEL)));
+        else if(id>=NAV && id<NAV+5)home(h,id,{{"op",ops[id-NAV]}});
+        else if(id==SEARCH && !text(h,QUERY).empty())home(h,SEARCH,{{"op","search"},{"query",readField(h,QUERY)}});
+        else if(id==RELOAD)refresh(h);
+        else if(id==BACK_BUTTON && history.size()>1){history.pop_back();refresh(h);}
+        else if(id==OPEN_ROW || (id==ITEMS && HIWORD(w)==LBN_DBLCLK))selectItem(h,true);
+        else if(id==ITEMS && HIWORD(w)==LBN_SELCHANGE)selectItem(h,false);
+        return TRUE;
+    }}
+    return FALSE;
+}
+} // namespace
+
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
+    app=instance;
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    InitCommonControls();
+    rail=CreateSolidBrush(RGB(243,246,251));paper=CreateSolidBrush(RGB(255,255,255));
+    auto result=DialogBoxW(instance,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
+    jobs.clear();
+    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono })DeleteObject(obj);
+    return result==-1?1:0;
+}

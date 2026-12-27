@@ -66,6 +66,31 @@ jobs:
       - name: Windows core tests
         if: runner.os == 'Windows'
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Smoke test Win32 main window
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $app = Start-Process build/Release/MyGitHub.exe -PassThru
+          try {
+            if (!$app.WaitForInputIdle(15000)) { throw "Window failed to initialize" }
+            Start-Sleep -Seconds 2
+            $app.Refresh()
+            if ($app.HasExited -or $app.MainWindowTitle -ne 'MyGitHub') { throw "No MyGitHub window" }
+            if (!$app.CloseMainWindow() -or !$app.WaitForExit(5000) -or $app.ExitCode -ne 0) { throw "Unclean exit" }
+          } finally { if (!$app.HasExited) { $app.Kill() } }
+      - name: Collect portable Windows package
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p dist
+          cp LICENSE build/Release/MyGitHub.exe dist/
+          cd vcpkg_installed/$TRIPLET
+          find share -name copyright -exec cp --parents '{}' ../../dist/ \;
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: MyGitHub-x64-windows
+          path: dist
+          if-no-files-found: error
       - uses: actions/setup-java@v4
         if: runner.os == 'Linux'
         with:

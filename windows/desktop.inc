@@ -153,7 +153,8 @@ struct Desktop {
             if(!localMode)return;
             if(deferred) {
                 int id=deferred;deferred=0;previewQueued=false;
-                command(h,id,0);return;
+                if(id==LOCAL_HISTORY || id==LOCAL_CHANGES || id==RELOAD){command(h,id,0);return;}
+                PostMessageW(h,WM_COMMAND,id,0);
             }
             if(previewQueued){previewQueued=false;preview(h);return;}
             if(localLog) {
@@ -373,7 +374,7 @@ void mainMenu(HWND h,int id) {
     }
     int choice=popup(h,id,menu);
     if(!choice)return;
-    if(choice==CLEAR_RECENT){recentPaths.clear();saveRecent(h);set(h,STATUS,L"已清空最近打开的仓库，磁盘中的文件保留");}
+    if(choice==CLEAR_RECENT){recentPaths.clear();set(h,STATUS,L"已清空最近打开的仓库，磁盘中的文件保留");saveRecent(h);}
     else if(choice==WORKBENCH)selectAccount(h,selected);
     else if(choice==LOCAL_INFO)ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);
     else if(choice==MENU_HELP)browser(h,"https://github.com/ht8-team/my_github#readme");

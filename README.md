@@ -23,12 +23,20 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 ![Windows 本地工作区，左侧显示文件变更和提交区，右侧显示带双行号的差异](docs/screenshots/light-changes.png)
 
-[欢迎页](docs/screenshots/light-welcome.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png)
+[欢迎页](docs/screenshots/light-welcome.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png) · [比较分支](docs/screenshots/light-compare.png) · [干净工作区](docs/screenshots/light-clean.png) · [分支列表](docs/screenshots/light-branches.png) · [紧凑历史页](docs/screenshots/dark-history-small.png)
 
-1. 在欢迎页点「打开本地仓库」，或按 `Ctrl+O` 选择含有 `.git` 的仓库根目录。也可以选择普通文件夹，核对目录后确认创建本地仓库。无需登录。左上角可切换本次打开过的仓库，或返回 GitHub 工作台。
-2. 「变更」按文件显示已暂存和未暂存内容。选中文件查看差异，点「暂存文件」或「取消暂存」。同一文件的两个版本可能各占一行。通过外部工具修改后按 `F5` 刷新。
-3. 填写摘要和可选说明，核对分支及暂存数量，再确认提交。提交包含**整个暂存区**，默认使用 Git 配置中的姓名和邮箱。可以在确认框填写本次提交的身份，提交后不会改写全局配置。不会自动推送或执行 Git 钩子。需要签名、LFS 或钩子时请用原有 Git 工具完成写入。
-4. 「历史记录」显示最近 100 次提交及差异。顶部分支菜单可以基于当前提交新建分支并保留更改，工作区干净时也可以切换到已有本地分支。
+1. 按 `Ctrl+O` 或拖入一个仓库文件夹。也可选择普通文件夹，核对路径后确认初始化。文件菜单可返回 GitHub 工作台或清空最近列表。每个账号独立加密保存最近打开的 10 个路径。
+2. 在「变更」中单击文件查看差异，点击复选框或按空格切换是否包含在本次提交中。顶部复选框切换全选。没有已暂存文件时默认选中可提交项，已有暂存时默认只勾选暂存版本。外部修改后按 `F5` 刷新。
+3. **只有勾选的文件会进入本次提交。** 勾选本身不会改动 Git 索引。「暂存文件」和「取消暂存」则立即更新索引。同一路径存在两种版本时，只能直接勾选暂存版本，若需提交工作区完整内容请先显式暂存。未暂存文件会读取提交时的磁盘内容。
+4. 填写摘要和可选说明，按 `Ctrl+Enter` 核对文件、分支和本次提交身份。未勾选的暂存文件仍留在索引中。不会自动推送、修改全局 Git 身份或执行钩子。需要签名、LFS 或钩子时请用原有 Git 工具完成写入。
+5. 在「历史记录」中从最近 100 次提交中选择一条，再选中间栏的文件查看补丁。可复制完整提交 ID，或选择另一条本地分支，查看领先、落后数量和当前分支独有的提交。切换已有分支要求工作区干净，新建分支可保留本地更改。
+
+| 操作 | 快捷键 |
+| --- | --- |
+| 切换到变更或历史 | `Ctrl+1` / `Ctrl+2` |
+| 搜索最近仓库或分支 | `Ctrl+T` / `Ctrl+B` |
+| 新建本地分支 | `Ctrl+Shift+N` |
+| 聚焦变更页提交摘要 | `Ctrl+G` |
 
 [与 GitHub Desktop 的实现对照和限制](docs/github-desktop.md) · 本地仓库和索引由同一 Windows 用户共享，切换在线账号不会切换本地 Git 身份。当前的本地刷新不包含远程拉取。
 

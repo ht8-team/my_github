@@ -892,6 +892,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
+        if(localMode && desktop.task.valid() && desktop.operation=="diff" &&
+            (id==REPOSITORY || id==BRANCH_PICK || id==LOCAL_OPEN || id==ACCOUNTS || (id>=MENU_FILE && id<=MENU_HELP))) {
+            desktop.deferred=id;return TRUE;
+        }
         if(id==RECENT_LOCAL && !desktop.task.valid()){pickLocal(h,id);return TRUE;}
         if(localMode && !desktop.task.valid()) {
             if(id==EMPTY_LOG)return desktop.command(h,LOCAL_HISTORY,0);

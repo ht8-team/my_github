@@ -17,6 +17,27 @@ struct Picker {
         enabled(h,IDOK,size>0);
     }
 };
+LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
+    auto dialog=GetParent(item);
+    bool search=GetDlgCtrlID(item)==QUERY;
+    if(search && msg==WM_GETDLGCODE && (w==VK_DOWN || w==VK_UP))
+        return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+    if(search && msg==WM_KEYDOWN && (w==VK_DOWN || w==VK_UP)) {
+        auto count=send(dialog,PICKER_LIST,LB_GETCOUNT);
+        if(count>0) {
+            int current=int(send(dialog,PICKER_LIST,LB_GETCURSEL));
+            send(dialog,PICKER_LIST,LB_SETCURSEL,std::clamp(current+(w==VK_DOWN?1:-1),0,int(count)-1));
+        }
+        return 0;
+    }
+    auto result=DefSubclassProc(item,msg,w,l);
+    if(!search && msg==WM_LBUTTONUP) {
+        auto hit=SendMessageW(item,LB_ITEMFROMPOINT,0,l);
+        if(!HIWORD(hit) && LOWORD(hit)==send(dialog,PICKER_LIST,LB_GETCURSEL))
+            PostMessageW(dialog,WM_COMMAND,IDOK,0);
+    }
+    return result;
+}
 INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
@@ -33,6 +54,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,px(h,repo?44:29));
         set(h,PICKER_ADD,repo?L"添加本地仓库…":compare?L"结束比较":L"新建分支…");
         set(h,IDOK,repo?L"打开":compare?L"比较":L"切换");
+        for(int id:{QUERY,PICKER_LIST})SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
         state->filter(h);return TRUE;
     }
     if(!state)return FALSE;
@@ -61,7 +83,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     int id=LOWORD(w);
     if(id==QUERY && HIWORD(w)==EN_CHANGE){state->filter(h);return TRUE;}
     if(id==IDCANCEL || id==PICKER_ADD){EndDialog(h,id);return TRUE;}
-    if(id==IDOK || (id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE)) {
+    if(id==IDOK) {
         int index=int(send(h,PICKER_LIST,LB_GETCURSEL));
         if(index>=0) {
             state->choice=int(send(h,PICKER_LIST,LB_GETITEMDATA,index));

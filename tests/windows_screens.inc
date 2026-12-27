@@ -112,6 +112,8 @@ int captureWindows(bool night) {
     Picker fixture{BRANCH_PICK,{L"main",L"feature/pins",L"fix/sidebar"},0};
     auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&fixture);
     if(!chooser || !snapshot(chooser,L"branches"))return 43;
+    send(chooser,QUERY,WM_KEYDOWN,VK_DOWN);
+    if(send(chooser,PICKER_LIST,LB_GETCURSEL)!=1 || fixture.choice!=-1)return 51;
     set(chooser,QUERY,L"pins");
     if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=1 || send(chooser,PICKER_LIST,LB_GETITEMDATA,0)!=1)return 44;
     DestroyWindow(chooser);

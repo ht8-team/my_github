@@ -1,4 +1,6 @@
 """Two isolated loopback proxy fixtures. No live tokens or external services."""
+import base64
+import hashlib
 import json
 import os
 import socketserver
@@ -52,7 +54,9 @@ class Proxy(socketserver.BaseRequestHandler):
                 length = next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
                 payload=json.loads(exact(tls,length))
                 assert set(payload)=={"code","code_verifier","redirect_uri"}
-                assert len(payload["code_verifier"])==43 and payload["code"]=="fake"
+                verifier = payload["code_verifier"].encode("ascii")
+                expected = base64.urlsafe_b64encode(hashlib.sha256(verifier).digest()).rstrip(b"=")
+                assert len(verifier)==43 and payload["code"].encode("ascii")==expected
                 assert payload["redirect_uri"].startswith("http://127.0.0.1:")
                 self.server.exchanges += 1
                 body=b'{"access_token":"mock-browser"}'

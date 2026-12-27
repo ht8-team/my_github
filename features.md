@@ -17,7 +17,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### OAuth 与其他应用授权 · implemented
 
-- core/oauth.cpp、core/network.cpp 和两端登录窗口支持 Device Flow、等待与减速轮询。无内置 Client ID，凭据过期后需重新登录。
+- core/login.cpp、core/network.cpp 和两端首页支持 GitHub 官网授权、PKCE S256、一次性回环回调与自动身份核验。公开 Client ID 和可信服务地址由构建配置注入，应用密钥仅存于独立的 oauth-service。完成后 Android 请求唤起应用，Windows 请求窗口焦点。操作系统可能要求手动切回。
+- 未绑定换码服务时使用 Device Flow，保留手动填写公开 Client ID 的入口。自动回调的生产部署与真实账号联调待完成。
 - 第三方授权支持选择账号和官方网页确认，设备码由用户在 GitHub 输入。系统浏览器独立于本机账号会话。后续以自有 OAuth App 进行真机授权回归。
 
 ### SSH 仓库与加密导出 · implemented
@@ -46,6 +47,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。预览产物与正式发布分开管理。
 
 ## 更新记录
+
+- 2026-12-27 增加双端首页官网登录、限时回环回调、可选换码服务、配置说明和 OAuth 模拟测试。
 
 - 2026-12-27 增加默认官网账号登录、SSH 私钥及证书档案、分支只读访问和密码保护的 ZIP 导出。
 - 2026-12-27 完成原生双端预览、账号及代理隔离、Git 文件校验、OAuth、第三方授权跳转与 Issue 创建，建立 CI 回归测试。

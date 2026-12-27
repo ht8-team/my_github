@@ -2,7 +2,7 @@
 
 [![Native CI](https://github.com/ht8-team/my_github/actions/workflows/native.yml/badge.svg)](https://github.com/ht8-team/my_github/actions/workflows/native.yml)
 
-MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户端。两端共享一套 C++20 核心，通过 libcurl 访问 GitHub REST API，通过 libgit2 计算并核对文件的 Git blob ID。无需安装 Git、GitHub CLI 或自建服务器。
+MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户端。两端共享一套 C++20 核心，通过 libcurl 访问 GitHub REST API，通过 libgit2 计算并核对文件的 Git blob ID。无需安装 Git 或 GitHub CLI。设备码、Token 和 SSH 可直接连接 GitHub。自动回调登录需要项目维护者配置 OAuth App 以及可信的 HTTPS 换码服务。
 
 ## 安装预览版
 
@@ -17,14 +17,17 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 ## 登录与切换
 
-在 Windows 点击「添加」，在 Android 点击「添加 GitHub 账号」。可先设置代理，再选择登录方式。
+点击首页「用 GitHub 账号登录」。需要先选代理或扩展权限时，在 Windows 点击「添加」，在 Android 点击「添加 GitHub 账号 · Token、SSH 或代理」。
 
-- **用 GitHub 账号登录（默认）**。在 GitHub 官网输入账号密码、使用通行密钥或完成二次验证。GitHub.com 的 [REST API](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api) 不接受账号密码，客户端通过 OAuth Device Flow 获得令牌，不接触网页密码。填写你自己注册或明确受信任的 GitHub OAuth App 的公开 Client ID。注册时在 [Developer settings](https://github.com/settings/developers) 创建 OAuth App 并勾选 Enable Device Flow。此流程不用回调地址接收令牌，注册表单要求填写回调时请使用自己控制的地址。应用内只填 Client ID，切勿输入 Client Secret。获取设备码后点击「打开 GitHub」，核对域名、应用名及账号，在官网输入本次登录显示的设备码并同意授权。返回客户端等待核验。
+- **用 GitHub 账号登录**。已启用自动回调的版本会直接打开 GitHub。核对域名、账号、应用和权限，按官网提示使用密码、通行密钥或二次验证。已登录浏览器可能只需选择账号并授权。成功后客户端验证身份并加密保存令牌。若浏览器阻止自动切回，在完成页点「返回 MyGitHub」或手动切回。取消或超过 10 分钟需要重新发起。
+- **设备码登录**。没有换码服务时默认使用此方式。未预置公开 Client ID 的版本会提示首次设置。使用自己注册或信任的 OAuth App，开启 Device Flow，只填写公开 Client ID。获取设备码后点击「打开 GitHub」，在官网输入本次显示的设备码并确认。应用会自动核验账号。
 - **访问令牌登录**。填写 [个人访问令牌](https://github.com/settings/personal-access-tokens)，点击「测试连接」确认账号和耗时，再保存。按需给选定仓库授予 Contents 读取、Issues 读写、Actions 读取等权限。部分接口对细粒度令牌有限制。
 - **SSH 私钥与证书**。勾选「通过 SSH 访问 Git 仓库」，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。先测试，再保存。证书需由目标组织信任的 CA 签发。
 - **切换和移除**。Windows 使用左上角账号列表，Android 点顶部用户名。进入「设置」可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
 
-OAuth 默认仅申请 `read:user`。勾选扩展权限会申请 `repo` 和 `notifications`，其中 `repo` 包含私有仓库读写权限。需要更细授权时建议选用细粒度 PAT。令牌失效后请重新登录。程序没有内置共享 Client ID 或应用密钥。
+OAuth 默认仅申请 `read:user`。勾选扩展权限会申请 `repo` 和 `notifications`，其中 `repo` 包含私有仓库读写权限。需要更细授权时建议选用细粒度 PAT。令牌失效后请重新登录。[GitHub REST API](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api) 不接受账号密码。客户端不保存网页密码，不内置 Client Secret。
+
+自动回调登录会将本次授权码和 PKCE 验证值交给构建时指定的 HTTPS 服务，服务在换码时能看到令牌。请确认信任应用发行方与服务运营者。设备码流程直接向 GitHub 换取令牌。浏览器自行管理会话和网络，换码及身份验证使用所选档案的代理。维护者请参阅[网页登录配置](oauth-service/README.md)。
 
 ## 给其他应用授权
 
@@ -64,6 +67,7 @@ Windows 在左侧选「导出加密 ZIP」，Android 在顶部账号菜单选「
 | 路径 | 内容 |
 | --- | --- |
 | core | 共享 C++ 请求、OAuth、Git 校验及展示数据模型 |
+| oauth-service | 可选的 HTTPS 换码服务及部署说明 |
 | windows | Win32 原生控件、资源脚本、DPAPI |
 | android | Java 原生 Views、JNI、Android Keystore。窗口宽度达到 720dp 启用双栏 |
 | tests | C++ 回归测试、两种本地 TLS 代理模拟服务、模拟器启动脚本 |

@@ -32,6 +32,9 @@ void browserTest(int port,const char* ca) {
         char* decoded=curl_easy_unescape(nullptr,redirect.c_str(),0,nullptr);
         std::string local(decoded);curl_free(decoded);
         require(local.starts_with("http://127.0.0.1:") && local.ends_with("/callback"),"loopback only");
+        // The mock provider uses the challenge as its synthetic code so it can
+        // independently check the verifier received in the exchange POST.
+        if(suffix=="&code=")suffix+=query("code_challenge");
         auto path=local+"?state="+query("state")+suffix;
         auto client=std::async(std::launch::async,[path] {
             auto c=curl_easy_init();
@@ -56,7 +59,7 @@ void browserTest(int port,const char* ca) {
     };
     require(callback("wrong&code=fake",400).value("pending",false),"ignore wrong state");
     require(callback("&code=fake&code=fake",400).value("pending",false),"reject duplicate");
-    auto granted=callback("&code=fake",200);
+    auto granted=callback("&code=",200);
     require(granted.value("token","")=="mock-browser","exchange");
     auto poll=[&]{return execute(p,{{"op","browserPoll"},{"session",flow["session"]}},ca);};
     require(!poll().value("ok",true),"single use");

@@ -11,6 +11,7 @@
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <openssl/sha.h>
+#include <algorithm>
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -112,7 +113,7 @@ void reply(Fd fd,bool valid) {
 Json parse(const std::string& request,const Pending& flow) {
     const std::string prefix="GET /callback?";
     const auto end=request.find(" HTTP/1.");
-    if(!request.starts_with(prefix) || end==std::string::npos ||
+    if(!request.starts_with(prefix) || end==std::string::npos || end>request.find("\r\n") ||
        request.find("\r\nHost: "+flow.authority+"\r\n")==std::string::npos) return {};
     Json fields=Json::object();
     for(size_t pos=prefix.size();pos<end;) {

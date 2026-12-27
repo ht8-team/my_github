@@ -100,6 +100,18 @@ jobs:
             & ./tests/windows-ui.ps1 -App $app
             if (!$app.CloseMainWindow() -or !$app.WaitForExit(5000) -or $app.ExitCode -ne 0) { throw "Unclean exit" }
           } finally { if (!$app.HasExited) { $app.Kill() } }
+      - name: Capture native windows with synthetic accounts
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p screenshots
+          build/Release/windows_reader_tests.exe --light
+          build/Release/windows_reader_tests.exe --dark
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: runner.os == 'Windows'
+        with:
+          name: Windows-UI
+          path: screenshots/*.png
+          if-no-files-found: error
       - name: Collect portable Windows package
         if: runner.os == 'Windows'
         run: |

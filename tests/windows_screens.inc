@@ -1,0 +1,70 @@
+// Compiled into the test executable only. Print just the app client area,
+// with vault loading disabled and no access to the runner desktop bitmap.
+#include <objidl.h>
+using std::min;
+using std::max;
+#include <gdiplus.h>
+#include <iostream>
+
+bool snapshot(HWND window,const wchar_t* name) {
+    ShowWindow(window,SW_SHOWNOACTIVATE);
+    RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
+    RECT rect{};
+    GetClientRect(window,&rect);
+    auto dc=GetDC(window);
+    auto target=CreateCompatibleDC(dc);
+    auto image=CreateCompatibleBitmap(dc,rect.right,rect.bottom);
+    auto previous=SelectObject(target,image);
+    bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
+    SelectObject(target,previous);
+    {
+        Gdiplus::Bitmap bitmap(image,nullptr);
+        CLSID png{0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+        auto path=std::wstring(L"screenshots/")+(dark?L"dark-":L"light-")+name+L".png";
+        ok=ok && bitmap.Save(path.c_str(),&png,nullptr)==Gdiplus::Ok;
+    }
+    DeleteObject(image);DeleteDC(target);ReleaseDC(window,dc);
+    return ok;
+}
+
+int captureWindows(bool night) {
+    app=GetModuleHandleW(nullptr);
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    InitCommonControls();
+    if(!LoadLibraryW(L"Msftedit.dll"))return 20;
+    ULONG_PTR token=0;
+    Gdiplus::GdiplusStartupInput options;
+    if(Gdiplus::GdiplusStartup(&token,&options,nullptr)!=Gdiplus::Ok)return 21;
+    dark=night;applyPalette();
+    auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
+    if(!h)return 22;
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    if(!snapshot(h,L"welcome"))return 23;
+    Editor editor;editor.data=Json::object();
+    auto dialog=CreateDialogParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&editor);
+    if(!dialog || !snapshot(dialog,L"account"))return 24;
+    DestroyWindow(dialog);
+    accounts={Json{{"id","101"},{"login","lin-demo"},{"mode","socks5"},{"group","研发"}},
+              Json{{"id","102"},{"login","cloud-demo"},{"mode","direct"}}};
+    places["101"]={{"id","101"},{"pins",Json::array({"ht8-team/my_github","octo-lab/desktop"})},
+        {"recent",Json::array({"mity/md4c","curl/curl","libgit2/libgit2"})}};
+    selectAccount(h,0);
+    if(!snapshot(h,L"home"))return 25;
+    SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
+    if(!snapshot(h,L"compact"))return 26;
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    history.push_back({{"op","repo"},{"repo","ht8-team/my_github"},{"ref","main"}});
+    reset(h);
+    set(h,HEADING,L"ht8-team/my_github");
+    auto repo=mygh::render(history.back(),{{"description","Windows 与 Android 原生 GitHub 客户端"},
+        {"language","C++"},{"stargazers_count",128},{"forks_count",16}});
+    repo.erase("preview");repo["ok"]=true;repo["ms"]=83;
+    show(h,repo);
+    std::string md="# MyGitHub\n\nWindows 和 Android 共用一套原生 C++ 核心。\n\n## 快速开始\n\n- 打开账号菜单，添加 GitHub 账号。\n- 选择仓库，浏览文件和提交记录。\n- 使用 **Ctrl + K** 搜索仓库。\n\n## 开发环境\n\n项目使用 `C++20` 和 Win32 原生控件。";
+    reader.open(h,{{"text",md},{"runs",mygh::markdown(md)}});
+    reader.active=false;arrange(h);
+    if(!snapshot(h,L"repo"))return 27;
+    DestroyWindow(h);
+    Gdiplus::GdiplusShutdown(token);
+    return 0;
+}

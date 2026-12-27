@@ -1,10 +1,13 @@
 // Reuse the actual controls and rendering code without reading a user's vault.
+#define MYGH_SCREEN_FIXTURE
 #include "../windows/main.cpp"
+#include "windows_screens.inc"
 #include <iostream>
 
 INT_PTR CALLBACK fixtureProc(HWND,UINT,WPARAM,LPARAM){return FALSE;}
 
-int main() {
+int main(int argc,char** argv) {
+    if(argc==2)return captureWindows(std::string(argv[1])=="--dark");
     auto failure=[](int n) {
         std::cerr<<"Windows reader check "<<n<<" failed (Win32 error "<<GetLastError()<<")\n";
         return n;

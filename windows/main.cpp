@@ -27,6 +27,15 @@ HFONT heading, mono;
 HBRUSH rail, paper;
 bool dark=false;
 COLORREF canvas,surface,ink,accent,highlight,muted;
+void applyPalette() {
+    canvas=dark?RGB(13,17,23):RGB(243,246,251);
+    surface=dark?RGB(22,29,39):RGB(255,255,255);
+    ink=dark?RGB(237,243,250):RGB(23,39,59);
+    accent=dark?RGB(145,191,255):RGB(16,85,183);
+    highlight=dark?RGB(26,51,84):RGB(219,234,254);
+    muted=dark?RGB(163,181,204):RGB(82,105,129);
+    rail=CreateSolidBrush(canvas);paper=CreateSolidBrush(surface);
+}
 struct Draft {std::wstring title,body,path;};
 struct Workspace {
     int tab=NAV;
@@ -588,7 +597,9 @@ void show(HWND h,const Json& r) {
     }
     if(history.back().value("op","")=="repo") {
         history.back()["ref"]=r.value("ref","");
+#ifndef MYGH_SCREEN_FIXTURE
         if(!savePlace(h,p,history.back().value("repo",""),false))status+=L" · 未保存最近访问";
+#endif
     }
     rows=r.at("rows");
     for(const auto& row:rows) send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
@@ -731,10 +742,12 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
         send(h,FIND_TERM,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入文字或行号");
         EnumChildWindows(h,installKeys,0);
+#ifndef MYGH_SCREEN_FIXTURE
         try {loadPlaces();}catch(...){set(h,STATUS,L"无法加载本机仓库记录");}
-        send(h,ITEMS,LB_SETITEMHEIGHT,0,MulDiv(43,dpi,96));
         try { accounts=vault::load(); }
         catch(...){MessageBoxW(h,L"无法解锁账号记录，请检查本机凭据",L"MyGitHub",MB_ICONWARNING);}
+#endif
+        send(h,ITEMS,LB_SETITEMHEIGHT,0,MulDiv(43,dpi,96));
         selectAccount(h,accounts.empty()?-1:0);
         if(!vault::unavailable.empty())MessageBoxW(h,
             (std::to_wstring(vault::unavailable.size())+L" 个档案无法读取，其他账号仍可使用。请重新登录或恢复备份。原加密记录会保留。").c_str(),
@@ -970,13 +983,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
         L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size);
     dark=light==0;
-    canvas=dark?RGB(13,17,23):RGB(243,246,251);
-    surface=dark?RGB(22,29,39):RGB(255,255,255);
-    ink=dark?RGB(237,243,250):RGB(23,39,59);
-    accent=dark?RGB(145,191,255):RGB(16,85,183);
-    highlight=dark?RGB(26,51,84):RGB(219,234,254);
-    muted=dark?RGB(163,181,204):RGB(82,105,129);
-    rail=CreateSolidBrush(canvas);paper=CreateSolidBrush(surface);
+    applyPalette();
     auto result=DialogBoxW(instance,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
     transfer.cancel=true;
     if(transfer.task.valid())transfer.task.wait();

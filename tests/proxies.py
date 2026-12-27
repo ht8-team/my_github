@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from urllib.parse import parse_qs
 
 def exact(sock, n):
     data = b""
@@ -30,7 +31,8 @@ class Proxy(socketserver.BaseRequestHandler):
         i = self.server.account
         if i == 1:
             connect = headers(s)
-            assert connect[0].startswith(b"CONNECT api.github.com:443 ")
+            target = connect[0].split()[1].split(b":")[0]
+            assert connect[0] == b"CONNECT "+target+b":443 HTTP/1.1"
             assert not any(b"Bearer" in line for line in connect)
             s.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
         else:
@@ -38,19 +40,34 @@ class Proxy(socketserver.BaseRequestHandler):
             assert 0 in exact(s, exact(s, 1)[0])
             s.sendall(b"\x05\x00")
             assert exact(s, 4) == b"\x05\x01\x00\x03"
-            assert exact(s, exact(s, 1)[0]) == b"api.github.com"
+            target=exact(s, exact(s, 1)[0])
             assert exact(s, 2) == b"\x01\xbb"
             s.sendall(b"\x05\x00\x00\x01\x7f\x00\x00\x01\x01\xbb")
         with context.wrap_socket(s, server_side=True) as tls:
             request = headers(tls)
-            if request[0].startswith(b"POST /repos/example/testing/issues "):
+            assert target in (b"github.com", b"api.github.com")
+            if target == b"github.com":
+                assert not any(line.lower().startswith(b"authorization:") for line in request)
+                length = next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
+                form = parse_qs(exact(tls, length).decode())
+                assert form["client_id"] == ["localfixture"]
+                if request[0].startswith(b"POST /login/device/code "):
+                    assert form["scope"] == ["read:user"]
+                    body = json.dumps(dict(user_code="TEST-CODE",device_code="local-example",
+                                           verification_uri="https://github.com/login/device")).encode()
+                else:
+                    assert request[0].startswith(b"POST /login/oauth/access_token ")
+                    assert form["device_code"] == ["local-example"]
+                    assert form["grant_type"] == ["urn:ietf:params:oauth:grant-type:device_code"]
+                    body = b'{"access_token":"test-only"}'
+            elif request[0].startswith(b"POST /repos/example/testing/issues "):
                 length = next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
                 assert json.loads(exact(tls,length)) == {"title":"Fixture","body":"UI test"}
                 body = b'{"html_url":"fixture"}'
             else:
                 assert request[0].startswith(b"GET /user ")
                 body = json.dumps(dict(id=i, login=f"user{i}")).encode()
-            assert f"Authorization: Bearer test{i}".encode() in request
+            if target == b"api.github.com": assert f"Authorization: Bearer test{i}".encode() in request
             tls.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
                         + str(len(body)).encode() + b"\r\n\r\n" + body)
             self.server.count += 1
@@ -58,7 +75,7 @@ class Proxy(socketserver.BaseRequestHandler):
 with tempfile.TemporaryDirectory() as tmp:
     crt, key = tmp+"/test.crt", tmp+"/test.key"
     subprocess.run(["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1",
-                    "-subj", "/CN=api.github.com", "-addext", "subjectAltName=DNS:api.github.com",
+                    "-subj", "/CN=api.github.com", "-addext", "subjectAltName=DNS:api.github.com,DNS:github.com",
                     "-keyout", key, "-out", crt], check=True, stderr=subprocess.DEVNULL)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(crt, key)
@@ -70,4 +87,4 @@ with tempfile.TemporaryDirectory() as tmp:
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.shutdown()
-        assert server.count == 3
+        assert server.count == 5

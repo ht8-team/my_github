@@ -1,6 +1,7 @@
 #include "vault.hpp"
 #include "ui.h"
 #include <commctrl.h>
+#include <shellapi.h>
 #include <future>
 #include <algorithm>
 #include <chrono>
@@ -61,6 +62,87 @@ LRESULT send(HWND h,int id,UINT msg,WPARAM w=0,LPARAM l=0){return SendDlgItemMes
 std::future<Json> request(Json p,Json q) {
     return std::async(std::launch::async,[p=std::move(p),q=std::move(q)]{return mygh::execute(p,q);});
 }
+bool browser(HWND h,const std::string& url) {
+    if((INT_PTR)ShellExecuteW(h,L"open",wide(url).c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32)return true;
+    set(h,INFO,L"无法打开默认浏览器");return false;
+}
+INT_PTR CALLBACK authorizeProc(HWND h,UINT msg,WPARAM w,LPARAM) {
+    if(msg==WM_INITDIALOG){
+        for(const auto& p:accounts)send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)wide("@"+p.value("login","")).c_str());
+        send(h,ACCOUNTS,CB_SETCURSEL,selected);
+        send(h,OAUTH_FIELD,EM_SETCUEBANNER,TRUE,(LPARAM)L"https://github.com/login/oauth/authorize?…");
+        return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
+        auto index=send(h,ACCOUNTS,CB_GETCURSEL);
+        if(index<0 || (size_t)index>=accounts.size())return TRUE;
+        auto login=accounts.at(index).value("login","");
+        auto r=mygh::execute({{"login",login}},{{"op","authorize"},{"link",readField(h,OAUTH_FIELD)}});
+        if(!r.value("ok",false))set(h,INFO,wide(r.value("error","")));
+        else if(browser(h,r.value("url","")))EndDialog(h,IDOK);
+        return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    return FALSE;
+}
+struct DeviceFlow {
+    Json route;
+    std::string client, device, token;
+    std::future<Json> task;
+    ULONGLONG end=0,next=0;
+    int delay=5;
+};
+INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto state=reinterpret_cast<DeviceFlow*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG){
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        send(h,VERIFY_CODE,WM_SETFONT,(WPARAM)heading,TRUE);
+        send(h,OAUTH_FIELD,EM_SETCUEBANNER,TRUE,(LPARAM)L"OAuth Client ID");
+        set(h,OAUTH_FIELD,wide(reinterpret_cast<DeviceFlow*>(l)->route.value("client","")));
+        return TRUE;
+    }
+    if(!state)return FALSE;
+    auto& f=*state;
+    auto fail=[&](const std::wstring& message) {
+        KillTimer(h,5);f.device.clear();set(h,VERIFY_CODE,L"");set(h,INFO,message);
+        set(h,IDOK,L"重新获取");enabled(h,IDOK,true);enabled(h,OAUTH_FIELD,true);enabled(h,FULL_SCOPE,true);
+    };
+    if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){
+        if(f.task.valid())jobs.push_back({0,std::move(f.task)});
+        EndDialog(h,IDCANCEL);return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==IDOK){
+        if(!f.device.empty()){browser(h,"https://github.com/login/device");return TRUE;}
+        if(f.task.valid())return TRUE;
+        f.client=readField(h,OAUTH_FIELD);
+        enabled(h,IDOK,false);enabled(h,OAUTH_FIELD,false);enabled(h,FULL_SCOPE,false);
+        set(h,INFO,L"正在请求设备码…");
+        f.task=request(f.route,{{"op","deviceStart"},{"client",f.client},{"privateRepos",IsDlgButtonChecked(h,FULL_SCOPE)==BST_CHECKED}});
+        SetTimer(h,5,150,nullptr);return TRUE;
+    }
+    if(msg!=WM_TIMER)return FALSE;
+    auto now=GetTickCount64();
+    if(f.task.valid()) {
+        if(f.task.wait_for(0s)!=std::future_status::ready)return TRUE;
+        auto r=f.task.get();
+        if(!r.value("ok",false)){fail(wide(r.value("error","")));return TRUE;}
+        if(r.contains("token")){
+            f.token=r.value("token","");EndDialog(h,IDOK);return TRUE;
+        }
+        if(r.contains("device")){
+            f.device=r.value("device","");
+            f.end=now+r.value("expires",900)*1000ULL;
+            set(h,VERIFY_CODE,wide(r.value("code","")));
+            set(h,INFO,L"记住设备码，打开 GitHub 输入并确认，随后返回此窗口。请勿转发设备码。");
+            set(h,IDOK,L"打开 GitHub");enabled(h,IDOK,true);
+        }
+        f.delay=r.value("interval",5);f.next=now+f.delay*1000ULL;
+    } else if(now>=f.end) fail(L"设备码已过期");
+    else if(now>=f.next) {
+        f.task=request(f.route,{{"op","devicePoll"},{"client",f.client},{"device",f.device},{"interval",f.delay}});
+    }
+    return TRUE;
+}
 struct Editor {
     Json data;
     std::future<Json> task;
@@ -70,7 +152,7 @@ struct Editor {
 void enableFields(HWND h, bool ready) {
     bool proxy = send(h,PROXY_MODE,CB_GETCURSEL)>0;
     for (int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT}) enabled(h,id,ready&&proxy);
-    for (int id:{IDOK,TEST_BUTTON,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT}) enabled(h,id,ready);
+    for (int id:{IDOK,TEST_BUTTON,OAUTH_LOGIN,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT}) enabled(h,id,ready);
 }
 INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
@@ -106,7 +188,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 } catch (...) {set(h,INFO,L"无法删除本机凭据");}
             }
             return TRUE;
-        case IDOK: case TEST_BUTTON: {
+        case IDOK: case TEST_BUTTON: case OAUTH_LOGIN: {
             if(e->task.valid()) return TRUE;
             int m=static_cast<int>(send(h,PROXY_MODE,CB_GETCURSEL));
             e->save=LOWORD(w)==IDOK;
@@ -117,6 +199,13 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             p["user"]=m?readField(h,USER_INPUT):"";
             p["password"]=m?readField(h,PASS_INPUT):"";
             p["port"]=m?GetDlgItemInt(h,PORT_INPUT,nullptr,FALSE):0;
+            if(LOWORD(w)==OAUTH_LOGIN) {
+                DeviceFlow flow;
+                flow.route=p;flow.route.erase("token");
+                if(DialogBoxParamW(app,MAKEINTRESOURCEW(DEVICE_DIALOG),h,deviceProc,(LPARAM)&flow)!=IDOK)return TRUE;
+                p["token"]=flow.token;p["client"]=flow.client;
+                set(h,TOKEN_INPUT,wide(flow.token));e->save=true;
+            }
             set(h,INFO,L"正在连接 GitHub…");enableFields(h,false);
             e->task=request(p,{{"op","check"}});
             SetTimer(h,2,75,nullptr);
@@ -150,11 +239,11 @@ void reset(HWND h) {
 void refresh(HWND h) {
     reset(h);
     enabled(h,BACK_BUTTON,history.size()>1);
-    enabled(h,EDIT_ACCOUNT,selected>=0);
+    enabled(h,EDIT_ACCOUNT,selected>=0);enabled(h,AUTHORIZE,selected>=0);
     if(selected<0) {
         set(h,HEADING,L"连接 GitHub");
         set(h,STATUS,L"使用左侧「添加」连接第一个账号");
-        detail(h,"开始使用 MyGitHub\n\n用 GitHub 个人访问令牌连接账号。\n\n可为每个账号选择直连、HTTP 或 SOCKS5 代理。凭据加密保存在这台电脑。");
+        detail(h,"开始使用 MyGitHub\n\n使用 GitHub OAuth 或个人访问令牌连接账号。\n\n可为每个账号选择直连、HTTP 或 SOCKS5 代理。凭据加密保存在这台电脑。");
         return;
     }
     auto& p=accounts.at(selected);
@@ -319,6 +408,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_COMMAND: {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
+        if(id==AUTHORIZE && selected>=0){DialogBoxW(app,MAKEINTRESOURCEW(AUTHORIZE_DIALOG),h,authorizeProc);return TRUE;}
         if(id==NEW_ACCOUNT || id==EDIT_ACCOUNT){
             Editor e;
             e.index=id==NEW_ACCOUNT?-1:selected;

@@ -24,6 +24,10 @@ int main(int argc, char** argv) {
             auto r = execute(p, {{"op", "check"}}, argv[3]);
             if (!r.at("ok").get<bool>()) std::cerr << r.dump() << '\n';
             require(r.value("login", "") == "user" + std::to_string(index), "identity");
+            auto started = execute(p,{{"op","deviceStart"},{"client","localfixture"}},argv[3]);
+            require(started.value("code","")=="TEST-CODE", "OAuth device code");
+            auto grant = execute(p,{{"op","devicePoll"},{"client","localfixture"},{"device",started.at("device")}},argv[3]);
+            require(grant.value("token","")=="test-only", "OAuth grant");
             Json draft = {{"op","createIssue"},{"repo","example/testing"},{"title","Fixture"},{"body","UI test"}};
             require(!execute(p,draft,argv[3]).at("ok").get<bool>(), "missing confirmation");
             draft["confirmedId"] = p["id"];

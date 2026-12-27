@@ -132,7 +132,7 @@ int captureWindows(bool night) {
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"history-small"))return 47;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
-    Picker fixture{BRANCH_PICK,{L"main",L"feature/pins",L"fix/sidebar"},0};
+    Picker fixture{BRANCH_PICK,{L"main",L"feature/pins",L"fix/sidebar",L"origin/feature/sync"},0,-1,true};
     auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&fixture);
     if(!chooser || !snapshot(chooser,L"branches"))return 43;
     send(chooser,QUERY,WM_KEYDOWN,VK_DOWN);

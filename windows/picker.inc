@@ -2,6 +2,7 @@ struct Picker {
     int anchor;
     std::vector<std::wstring> entries;
     int current=-1,choice=-1;
+    bool hasRemote=false;
     void filter(HWND h) {
         auto term=text(h,QUERY);
         send(h,PICKER_LIST,LB_RESETCONTENT);
@@ -13,7 +14,7 @@ struct Picker {
             if(pos>=0){send(h,PICKER_LIST,LB_SETITEMDATA,pos,i);++size;}
         }
         if(size)send(h,PICKER_LIST,LB_SETCURSEL,0);
-        set(h,INFO,size?((anchor==REPOSITORY || anchor==RECENT_LOCAL)?L"最近打开的仓库":L"本地分支"):L"没有匹配项");
+        set(h,INFO,size?((anchor==REPOSITORY || anchor==RECENT_LOCAL)?L"最近打开的仓库":hasRemote?L"本地分支与 origin 跟踪分支":L"本地分支"):L"没有匹配项");
         enabled(h,IDOK,size>0);
     }
 };
@@ -109,6 +110,11 @@ void pickLocal(HWND h,int id) {
         if(branch==desktop.version.at("branch"))picker.current=int(picker.entries.size());
         picker.entries.push_back(wide(branch.get<std::string>()));
     }
+    if(id==BRANCH_PICK && !desktop.remoteBranches.empty()) {
+        picker.hasRemote=true;
+        for(auto& branch:desktop.remoteBranches)
+            picker.entries.push_back(L"origin/"+wide(branch.value("name","")));
+    }
     auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
     if(answer!=IDOK && answer!=PICKER_ADD)return;
     bool add=answer==PICKER_ADD;
@@ -119,6 +125,9 @@ void pickLocal(HWND h,int id) {
         localView.compare=add?"":desktop.branches.at(picker.choice).get<std::string>();
         desktop.command(h,LOCAL_HISTORY,0);
     } else if(add)createBranch(h);
-    else if(picker.choice!=picker.current)
+    else if(size_t(picker.choice)>=desktop.branches.size()) {
+        auto& item=desktop.remoteBranches.at(size_t(picker.choice)-desktop.branches.size());
+        desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",item.at("name")},{"remoteTip",item.at("tip")}});
+    } else if(picker.choice!=picker.current)
         desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",desktop.branches.at(picker.choice)}});
 }

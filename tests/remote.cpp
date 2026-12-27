@@ -66,5 +66,13 @@ int main(int argc,char** argv) {
     if(!local(a,{{"op","createBranch"},{"version",status(a).at("version")},{"target","feature/topic"}}).at("ok"))return 10;
     run(a,"push");
     if(status(a).at("origin").value("ahead",-1)!=0)return 11;
+    run(b,"fetch");
+    auto state=status(b);
+    if(state.at("remoteBranches").size()!=1 || state.at("remoteBranches").at(0).at("name")!="feature/topic")return 12;
+    Json checkout={{"op","checkout"},{"target","feature/topic"},{"version",state.at("version")},{"remoteTip","obsolete"}};
+    if(local(b,checkout).at("ok"))return 13;
+    checkout["remoteTip"]=state.at("remoteBranches").at(0).at("tip");
+    if(!local(b,checkout).at("ok") || status(b).at("version").at("branch")!="feature/topic" ||
+       !status(b).at("remoteBranches").empty() || !status(b).at("rows").empty())return 14;
     return 0;
 }

@@ -119,7 +119,7 @@ int main() {
     call(hunk(0,false));
     if(preview(true).value("hunks",0)!=2)return 27;
     call(hunk(0,true));
-    if(preview(true).at("text")!=cached || preview(false).at("text").get<std::string>().find("+new top")==std::string::npos)return 28;
+    if(preview(true).at("text").get<std::string>()!=cached || preview(false).at("text").get<std::string>().find("+new top")==std::string::npos)return 28;
     call(hunk(0,true));
     if(changes().at("staged")!=0 || preview(false).value("hunks",0)!=2)return 29;
     std::cout<<"Local workflow passed\n";

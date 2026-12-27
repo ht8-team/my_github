@@ -4,6 +4,7 @@
 #include <git2.h>
 #include <memory>
 #include <map>
+#include <set>
 #include <stdexcept>
 
 namespace mygh {
@@ -92,7 +93,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
     }
     if(q.value("op","")=="applyHunk") {
         int selected=q.at("hunk").get<int>();
-        if(selected<0 || selected>=metadata.value("hunks",0) || result.text!=q.at("preview"))
+        if(selected<0 || selected>=metadata.value("hunks",0) || result.text!=q.at("preview").get_ref<const std::string&>())
             throw std::runtime_error("差异已变化或无法分块，请刷新后重新选择");
         Handle<git_diff,git_diff_free> frozen;
         if(q.value("staged",false)) {
@@ -293,14 +294,33 @@ Json run(const std::string& folder,const Json& q) {
     if(op=="checkout") {
         if(count || unborn)throw std::runtime_error("请先提交或移走本地变更，再切换分支");
         auto name=q.at("target").get<std::string>();
-        Ref target;
-        check(git_branch_lookup(target.out(),repo,name.c_str(),GIT_BRANCH_LOCAL),"本地分支不存在");
+        Ref target,source;
         Commit dest;
-        check(git_commit_lookup(dest.out(),repo,git_reference_target(target)));
+        bool track=q.contains("remoteTip");
+        if(track) {
+            if(name.empty() || name.front()=='-' || name=="HEAD" || name.find('\0')!=std::string::npos)
+                throw std::runtime_error("远程分支名无效");
+            auto remoteName="origin/"+name;
+            check(git_branch_lookup(source.out(),repo,remoteName.c_str(),GIT_BRANCH_REMOTE),"远程分支已移除，请重新抓取");
+            auto tipId=git_reference_target(source);
+            if(!tipId || q.at("remoteTip").get<std::string>()!=oid(tipId))throw std::runtime_error("远程跟踪分支已变化，请刷新");
+            check(git_commit_lookup(dest.out(),repo,tipId));
+            check(git_branch_create(target.out(),repo,name.c_str(),dest,0),"无法创建同名本地分支，请刷新");
+            if(git_branch_set_upstream(target,remoteName.c_str())<0) {
+                git_branch_delete(target);
+                throw std::runtime_error("无法设置 origin 上游，请核对远程配置");
+            }
+        } else {
+            check(git_branch_lookup(target.out(),repo,name.c_str(),GIT_BRANCH_LOCAL),"本地分支不存在");
+            check(git_commit_lookup(dest.out(),repo,git_reference_target(target)));
+            if(git_branch_is_checked_out(target)!=0)throw std::runtime_error("该分支已在工作区打开");
+        }
         git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
-        options.checkout_strategy=GIT_CHECKOUT_SAFE;
-        if(git_branch_is_checked_out(target)!=0)throw std::runtime_error("该分支已在工作区打开");
-        check(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options),"本地文件阻止切换分支");
+        options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
+        if(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options)<0) {
+            if(track)git_branch_delete(target);
+            throw std::runtime_error("本地文件阻止切换分支");
+        }
         if(git_repository_set_head(repo,git_reference_name(target))<0) {
             git_checkout_tree(repo,reinterpret_cast<git_object*>(tip.ptr),&options);
             throw std::runtime_error("无法切换 HEAD，请检查工作区");
@@ -339,7 +359,8 @@ Json run(const std::string& folder,const Json& q) {
         }
     }
     if(write)throw std::runtime_error("文件状态已改变，请刷新");
-    auto branches=Json::array();
+    auto branches=Json::array(),remoteBranches=Json::array();
+    std::set<std::string> localNames;
     Handle<git_branch_iterator,git_branch_iterator_free> iter;
     check(git_branch_iterator_new(iter.out(),repo,GIT_BRANCH_LOCAL));
     while(true) {
@@ -349,9 +370,25 @@ Json run(const std::string& folder,const Json& q) {
         if(rc==GIT_ITEROVER)break;
         check(rc);
         branches.push_back(git_reference_shorthand(item));
+        localNames.emplace(git_reference_shorthand(item));
+    }
+    Handle<git_branch_iterator,git_branch_iterator_free> tracking;
+    check(git_branch_iterator_new(tracking.out(),repo,GIT_BRANCH_REMOTE));
+    while(true) {
+        Ref item;
+        git_branch_t kind;
+        int rc=git_branch_next(item.out(),&kind,tracking);
+        if(rc==GIT_ITEROVER)break;
+        check(rc);
+        std::string name=git_reference_shorthand(item);
+        if(!name.starts_with("origin/") || !git_reference_target(item) || name=="origin/HEAD")continue;
+        name.erase(0,7);
+        if(!localNames.contains(name))
+            remoteBranches.push_back({{"name",name},{"tip",oid(git_reference_target(item))}});
     }
     Handle<git_signature,git_signature_free> signature;
     Json result={{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
+    result["remoteBranches"]=std::move(remoteBranches);
     result["origin"]=originState(repo,branch,sha);
     if(git_signature_default(signature.out(),repo)==0) {
         result["author"]=signature.ptr->name;

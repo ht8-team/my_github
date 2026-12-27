@@ -93,7 +93,7 @@ struct Desktop {
         if(id==GIT_CLONE)open(h,job.path);
         else start(h,{{"op","changes"}});
     }
-    Json version,branches=Json::array();
+    Json version,branches=Json::array(),remoteBranches=Json::array();
     int staged=0,cursor=0,deferred=0,fileIndex=0;
     void updateSelection(HWND h,int toggle=-1) {
         auto& view=localView;
@@ -177,6 +177,7 @@ struct Desktop {
         changeDraft(h,version);
         send(h,HEADING,WM_SETFONT,(WPARAM)compactBold,TRUE);
         if(!log) {
+            remoteBranches=result.at("remoteBranches");
             branches=result.at("branches");staged=result.value("staged",0);
             author=result.value("author","");email=result.value("email","");
         }

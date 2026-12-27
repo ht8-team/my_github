@@ -76,6 +76,11 @@ int captureWindows(bool night) {
     set(h,LOCAL_SUMMARY,L"调整仓库列表的显示顺序");
     set(h,LOCAL_BODY,L"先显示置顶项目，再显示最近访问。");
     if(!snapshot(h,L"changes"))return 29;
+    Json confirm={{"version",desktop.version},{"message","调整仓库列表的显示顺序"},{"count",1},
+        {"author","Lin Chen"},{"email","fixture@example.invalid"}};
+    auto check=CreateDialogParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&confirm);
+    if(!check || text(check,BODY_INPUT).find(L"src/workspace.cpp")==std::wstring::npos || !snapshot(check,L"commit"))return 35;
+    DestroyWindow(check);
     send(h,LOCAL_STAGE,BM_CLICK);
     if(!waitForGit() || desktop.staged!=0)return 33;
     send(h,LOCAL_STAGE,BM_CLICK);

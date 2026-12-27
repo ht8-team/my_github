@@ -69,6 +69,7 @@ void configureForm(HWND h,const Editor& e) {
 INT_PTR CALLBACK composeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
+        styleDialog(h);
         SetWindowLongPtrW(h,DWLP_USER,l);
         e=reinterpret_cast<Editor*>(l);
         configureForm(h,*e);

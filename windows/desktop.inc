@@ -1,7 +1,32 @@
+INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_INITDIALOG) {
+        styleDialog(h);
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        const auto& q=*reinterpret_cast<Json*>(l);
+        set(h,HEADING,wide(q.at("version").value("branch",""))+L"    ·    "+std::to_wstring(q.value("count",0))+L" 项已暂存");
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        auto note=wide(q.value("message",""))+L"\r\n\r\n";
+        for(const auto& row:rows)if(row.value("staged",false))note+=wide(row.value("path",""))+L"\r\n";
+        set(h,BODY_INPUT,note);
+        set(h,AUTHOR_NAME,wide(q.value("author","")));
+        set(h,AUTHOR_EMAIL,wide(q.value("email","")));
+        return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
+        auto& q=*reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(text(h,AUTHOR_NAME).empty() || text(h,AUTHOR_EMAIL).find(L'@')==std::wstring::npos) {
+            set(h,INFO,L"请核对提交姓名和邮箱。它们将随提交一起保存。");return TRUE;
+        }
+        q["author"]=readField(h,AUTHOR_NAME);q["email"]=readField(h,AUTHOR_EMAIL);
+        EndDialog(h,IDOK);return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    return FALSE;
+}
 // One background Git operation at a time. Coalesce file selections while a
 // preview is running, and never send the selected account to the local API.
 struct Desktop {
-    std::string path,pendingPath,operation;
+    std::string path,pendingPath,operation,author,email;
     std::vector<std::string> recent;
     Json version,branches=Json::array();
     int staged=0,cursor=0,deferred=0;
@@ -43,7 +68,10 @@ struct Desktop {
         localMode=true;localLog=log;
         reset(h);
         version=result.at("version");
-        if(!log){branches=result.at("branches");staged=result.value("staged",0);}
+        if(!log) {
+            branches=result.at("branches");staged=result.value("staged",0);
+            author=result.value("author","");email=result.value("email","");
+        }
         rows=result.at("rows");
         auto folder=wide(path);
         set(h,REPOSITORY,folder.substr(folder.find_last_of(L"\\/")+1));
@@ -80,6 +108,12 @@ struct Desktop {
             controls(h);return;
         }
         if(!result.value("ok",false)) {
+            if(result.value("missing",false) && operation=="changes" && !pendingPath.empty()) {
+                auto prompt=wide(pendingPath)+L"\n\n此目录没有本地 Git 仓库。要在这里初始化 main 分支吗？\n不会自动暂存、提交或上传文件。";
+                if(MessageBoxW(h,prompt.c_str(),L"创建本地仓库",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES) {
+                    start(h,{{"op","init"}});return;
+                }
+            }
             pendingPath.clear();
             set(h,STATUS,wide(result.value("error","操作失败")));
             controls(h);if(!localMode)syncToolbar(h);
@@ -105,7 +139,7 @@ struct Desktop {
                 set(h,STATUS,L"无法打开目录选择器");return;
             }
             dialog->SetOptions(FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST);
-            dialog->SetTitle(L"打开本地 Git 仓库");
+            dialog->SetTitle(L"打开仓库，或选择要初始化的文件夹");
             IShellItem* item=nullptr;
             if(SUCCEEDED(dialog->Show(h)) && SUCCEEDED(dialog->GetResult(&item))) {
                 PWSTR raw=nullptr;
@@ -140,10 +174,9 @@ struct Desktop {
         } else if(id==LOCAL_COMMIT && !localLog && staged) {
             auto message=readField(h,LOCAL_SUMMARY);
             if(!text(h,LOCAL_BODY).empty())message+="\n\n"+readField(h,LOCAL_BODY);
-            auto prompt=L"将 "+std::to_wstring(staged)+L" 项已暂存变更提交到 "+wide(version.value("branch",""))+
-                L"？\n\n"+wide(message)+L"\n\n使用本地 Git 身份。此操作不执行 Git 钩子，也不会推送。";
-            if(MessageBoxW(h,prompt.c_str(),L"确认本地提交",MB_OKCANCEL|MB_ICONQUESTION)==IDOK)
-                start(h,{{"op","commit"},{"version",version},{"message",message}});
+            Json q={{"op","commit"},{"message",message},{"version",version},{"count",staged},{"author",author},{"email",email}};
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&q)==IDOK)
+                start(h,std::move(q));
         }
         return true;
     }
@@ -160,6 +193,7 @@ std::wstring menuText(std::wstring name) {
 }
 INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
+        styleDialog(h);
         SetWindowLongPtrW(h,DWLP_USER,l);
         send(h,NEW_BRANCH,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 feature/navigation");
         return TRUE;

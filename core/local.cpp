@@ -75,8 +75,16 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
 Json run(const std::string& folder,const Json& q) {
     static Git runtime;
     Handle<git_repository,git_repository_free> repo;
-    check(git_repository_open_ext(repo.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr),
-          "请选择包含 .git 的本地仓库根目录");
+    if(q.value("op","")=="init") {
+        git_repository_init_options options=GIT_REPOSITORY_INIT_OPTIONS_INIT;
+        options.flags=GIT_REPOSITORY_INIT_NO_REINIT;
+        options.initial_head="main";
+        check(git_repository_init_ext(repo.out(),folder.c_str(),&options),"无法创建仓库，请检查目录是否已初始化和写权限");
+        return Json::object();
+    }
+    auto opened=git_repository_open_ext(repo.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr);
+    if(opened==GIT_ENOTFOUND)return {{"missing",true}};
+    check(opened,"无法读取本地仓库，请检查目录和权限");
     if(git_repository_is_bare(repo))throw std::runtime_error("裸仓库没有工作区");
     Handle<git_index,git_index_free> index;
     check(git_repository_index(index.out(),repo));
@@ -120,7 +128,13 @@ Json run(const std::string& folder,const Json& q) {
         auto message=q.at("message").get<std::string>();
         if(message.find_first_not_of(" \t\r\n")==std::string::npos)throw std::runtime_error("请填写提交摘要");
         Handle<git_signature,git_signature_free> author;
-        check(git_signature_default(author.out(),repo),"请先配置 Git user.name 和 user.email");
+        if(q.contains("author")) {
+            auto name=q.at("author").get<std::string>(),email=q.at("email").get<std::string>();
+            if(name.find_first_not_of(" \t")==std::string::npos || email.find('@')==std::string::npos ||
+                email.find_first_of(" \t\r\n<>")!=std::string::npos || name.find_first_of("\r\n<>")!=std::string::npos)
+                throw std::runtime_error("请填写有效的提交姓名和邮箱");
+            check(git_signature_now(author.out(),name.c_str(),email.c_str()),"提交身份无效");
+        } else check(git_signature_default(author.out(),repo),"请填写 Git 提交身份");
         Handle<git_config,git_config_free> config;
         check(git_repository_config_snapshot(config.out(),repo));
         int sign=0;
@@ -223,13 +237,20 @@ Json run(const std::string& folder,const Json& q) {
         check(rc);
         branches.push_back(git_reference_shorthand(item));
     }
-    return {{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
+    Handle<git_signature,git_signature_free> signature;
+    Json result={{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
+    if(git_signature_default(signature.out(),repo)==0) {
+        result["author"]=signature.ptr->name;
+        result["email"]=signature.ptr->email;
+    }
+    return result;
 }
 }
 Json local(const std::string& folder,const Json& request) {
     try {
         auto result=run(folder,request);
-        result["ok"]=true;
+        result["ok"]=!result.value("missing",false);
+        if(result.value("missing",false))result["error"]="请选择包含 .git 的仓库根目录";
         return result;
     } catch(const std::exception& e) {
         return {{"ok",false},{"error",e.what()}};

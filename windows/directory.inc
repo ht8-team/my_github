@@ -22,6 +22,7 @@ void fillRoute(HWND h,const Json& p,bool allowDirect) {
 INT_PTR CALLBACK routeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
+        styleDialog(h);
         SetWindowLongPtrW(h,DWLP_USER,l);
         e=reinterpret_cast<Editor*>(l);
         set(h,ROUTE_NAME,wide(e->data.value("name","")));
@@ -107,6 +108,7 @@ void filterDirectory(HWND h,Directory& d) {
 INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto d=reinterpret_cast<Directory*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
+        styleDialog(h);
         d=reinterpret_cast<Directory*>(l);
         SetWindowLongPtrW(h,DWLP_USER,l);
         ShowWindow(GetDlgItem(h,NEW_ROUTE),d->routes?SW_SHOW:SW_HIDE);

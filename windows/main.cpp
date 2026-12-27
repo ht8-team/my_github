@@ -87,6 +87,7 @@ std::string readField(HWND h,int id) {
 void set(HWND h,int id,const std::wstring& s){SetDlgItemTextW(h,id,s.c_str());}
 void enabled(HWND h,int id,bool on){ EnableWindow(GetDlgItem(h,id),on); }
 LRESULT send(HWND h,int id,UINT msg,WPARAM w=0,LPARAM l=0){return SendDlgItemMessageW(h,id,msg,w,l);}
+#include "dialogs.inc"
 #include "reader.inc"
 #include "workbench.inc"
 void arrange(HWND h);
@@ -103,6 +104,7 @@ std::string display(const Json& p) { return (p.contains("sshRepo")?"":"@")+p.val
 
 INT_PTR CALLBACK zipProc(HWND h,UINT msg,WPARAM w,LPARAM) {
     if(msg==WM_INITDIALOG) {
+        styleDialog(h);
         for(int id:{PASS_INPUT,ZIP_AGAIN}) send(h,id,EM_SETLIMITTEXT,0);
         return TRUE;
     }
@@ -173,6 +175,7 @@ void pickSsh(HWND h,Json& p,bool cert) {
 
 INT_PTR CALLBACK authorizeProc(HWND h,UINT msg,WPARAM w,LPARAM) {
     if(msg==WM_INITDIALOG){
+        styleDialog(h);
         for(size_t i=0;i<accounts.size();++i) {
             const auto& p=accounts.at(i);
             if(p.contains("sshRepo"))continue;
@@ -207,6 +210,7 @@ struct DeviceFlow {
 INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto state=reinterpret_cast<DeviceFlow*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG){
+        styleDialog(h);
         SetWindowLongPtrW(h,DWLP_USER,l);
         auto& flow=*reinterpret_cast<DeviceFlow*>(l);
         if(flow.web) {
@@ -320,8 +324,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if (msg==WM_INITDIALOG) {
         e=reinterpret_cast<Editor*>(l);
         SetWindowLongPtrW(h,DWLP_USER,l);
-        BOOL useDark=dark;
-        DwmSetWindowAttribute(h,20,&useDark,sizeof useDark);
+        styleDialog(h);
         for(int id:{LOGIN_TITLE,ROUTE_TITLE})send(h,id,WM_SETFONT,(WPARAM)heading,TRUE);
         const auto& p=e->data;
         CheckDlgButton(h,SSH_MODE,p.contains("sshRepo")?BST_CHECKED:BST_UNCHECKED);
@@ -341,13 +344,6 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(e->quick) PostMessageW(h,WM_COMMAND,OAUTH_LOGIN,0);
         if(e->index>=0) SetWindowTextW(h,(L"账号设置  ·  "+wide(display(p))).c_str());
         return TRUE;
-    }
-    if(msg==WM_CTLCOLORDLG)return (INT_PTR)paper;
-    if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN) {
-        int id=GetDlgCtrlID((HWND)l);
-        SetTextColor((HDC)w,id==LOGIN_TITLE || id==ROUTE_TITLE?accent:id==INFO?muted:ink);
-        SetBkColor((HDC)w,surface);
-        return (INT_PTR)paper;
     }
     if(!e) return FALSE;
     if (msg==WM_COMMAND) {
@@ -454,6 +450,7 @@ struct Import {
 };
 INT_PTR CALLBACK restoreProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
+        styleDialog(h);
         SetWindowLongPtrW(h,DWLP_USER,l);
         send(h,PASS_INPUT,EM_SETLIMITTEXT,0);
         enabled(h,ACCOUNTS,false);

@@ -15,7 +15,9 @@ int main() {
         ~Cleanup(){git_libgit2_shutdown();std::error_code ec;fs::remove_all(path,ec);}
     } cleanup{folder};
     git_repository* repo=nullptr;
-    if(git_repository_init(&repo,path.c_str(),0)<0)return 1;
+    fs::create_directories(folder);
+    if(!local(path,{{"op","changes"}}).value("missing",false) || !local(path,{{"op","init"}}).at("ok") ||
+       local(path,{{"op","init"}}).at("ok") || git_repository_open(&repo,path.c_str()))return 1;
     git_config* config=nullptr;
     if(git_repository_config(&config,repo) || git_config_set_string(config,"user.name","Local Fixture") ||
        git_config_set_string(config,"user.email","fixture@example.invalid") || git_config_set_bool(config,"commit.gpgsign",0))return 2;
@@ -37,7 +39,10 @@ int main() {
     write("unstage");
     if(changes().at("staged")!=0)return 6;
     write("stage");
-    auto first=write("commit").at("commit");
+    auto first=call({{"op","commit"},{"version",changes().at("version")},{"message","Initial change"},
+        {"author","Sample Author"},{"email","sample@example.invalid"}}).at("commit");
+    if(call({{"op","history"}}).at("rows").at(0).at("detail").get<std::string>().find("Sample Author")!=0 ||
+        changes().value("author","")!="Local Fixture")return 18;
     if(!changes().at("rows").empty())return 7;
     if(git_repository_open(&repo,path.c_str()))return 8;
     git_oid id{};

@@ -4,7 +4,7 @@ import android.app.*;
 import android.content.*;
 import android.os.Bundle;
 import android.view.*;
-import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.inspector.WindowInspector;
 import android.widget.*;
 import org.json.JSONObject;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -28,16 +28,20 @@ public final class DeviceChecks extends Instrumentation {
         }
         return null;
     }
-    private AccessibilityNodeInfo control(String label) {
-        long end=android.os.SystemClock.elapsedRealtime()+5000;
-        do {
-            AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
-            if(root!=null) for(AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText(label)) {
-                if(node.isVisibleToUser() && label.contentEquals(node.getText())) return node;
+    // The Actions emulator runs API 34. Inspect only the app's own dialog
+    // windows, independent of IME focus and accessibility service timing.
+    private void control(String label,boolean click) {
+        waitForIdleSync();
+        runOnMainSync(()->{
+            for(View window:WindowInspector.getGlobalWindowViews()) {
+                View view=find(window,label);
+                if(view==null || !view.isShown()) continue;
+                check(view.isEnabled() && view.isClickable(),"disabled: "+label);
+                if(click) check(view.performClick(),"cannot click: "+label);
+                return;
             }
-            android.os.SystemClock.sleep(100);
-        } while(android.os.SystemClock.elapsedRealtime()<end);
-        throw new AssertionError("Missing dialog control: "+label);
+            throw new AssertionError("Missing dialog control: "+label);
+        });
     }
     @Override public void onStart() {
         Bundle output=new Bundle();
@@ -54,13 +58,12 @@ public final class DeviceChecks extends Instrumentation {
             runOnMainSync(()->add.performClick());
             waitForIdleSync();
             check(!screen.hasWindowFocus(),"account editor");
-            check(control("用 GitHub 账号登录").isClickable(),"default browser login");
-            String switchLabel="通过 SSH 访问 Git 仓库";
-            check(control(switchLabel).performAction(AccessibilityNodeInfo.ACTION_CLICK),"select SSH");
-            check(control("选择 SSH 私钥").isClickable(),"pick key");
-            check(control("选择 SSH 证书（可选）").isClickable(),"pick cert");
-            check(control(switchLabel).performAction(AccessibilityNodeInfo.ACTION_CLICK),"select web");
-            check(control("用 GitHub 账号登录").isClickable(),"return to web");
+            control("用 GitHub 账号登录",false);
+            control("通过 SSH 访问 Git 仓库",true);
+            control("选择 SSH 私钥",false);
+            control("选择 SSH 证书（可选）",false);
+            control("通过 SSH 访问 Git 仓库",true);
+            control("用 GitHub 账号登录",false);
             byte[] invalid=MainActivity.call("{}".getBytes(UTF_8),"{\"op\":\"check\"}".getBytes(UTF_8),
                 Vault.roots(target).getBytes(UTF_8));
             JSONObject reply=new JSONObject(new String(invalid,UTF_8));

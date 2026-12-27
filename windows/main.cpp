@@ -18,6 +18,7 @@
 #include <cwctype>
 #include <string_view>
 #include "local.hpp"
+#include "remote.hpp"
 #include <objidl.h>
 using std::min;
 using std::max;
@@ -687,7 +688,7 @@ struct LocalView {
     int side=250,filesWidth=250,selection=0;
     Json files=Json::array();
     std::string compare;
-    std::wstring meta;
+    std::wstring meta,syncTitle;
     std::wstring author;
     std::map<std::string,bool> choices;
     bool selectable(const Json& row) const {
@@ -726,7 +727,12 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
+        bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
+        if(ctrl && shift && w=='O'){PostMessageW(h,WM_COMMAND,GIT_CLONE,0);return 0;}
         if(localMode) {
+            if(ctrl && (w=='P' || (shift && (w=='F' || w=='L')))) {
+                PostMessageW(h,WM_COMMAND,w=='P'?GIT_PUSH:w=='F'?GIT_FETCH:GIT_PULL,0);return 0;
+            }
             if(ctrl && w=='G' && !localLog){SetFocus(GetDlgItem(h,LOCAL_SUMMARY));return 0;}
             if(ctrl && w=='N' && (GetKeyState(VK_SHIFT)&0x8000) && !desktop.task.valid()){
                 createBranch(h);return 0;
@@ -892,6 +898,12 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
+        if(localMode && id==RELOAD && l && HIWORD(w)==BN_CLICKED)id=desktop.syncAction();
+        if(id>=GIT_CLONE && id<=GIT_PUSH) {
+            if(desktop.operation=="diff" && desktop.task.valid())desktop.deferred=id;
+            else desktop.sync(h,id);
+            return TRUE;
+        }
         if(localMode && desktop.task.valid() && desktop.operation=="diff" &&
             (id==REPOSITORY || id==BRANCH_PICK || id==LOCAL_OPEN || id==ACCOUNTS || (id>=MENU_FILE && id<=MENU_HELP))) {
             desktop.deferred=id;return TRUE;

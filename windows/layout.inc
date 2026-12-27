@@ -31,13 +31,15 @@ void arrange(HWND h) {
         int x=width*42/100, w=std::min(width-x-u(64),u(360));
         x+=(width-x-w)/2;
         int y=welcomeY(h)+u(92);
-        for(int id:{LOCAL_OPEN,QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP}) {
+        place(GIT_CLONE,x,y,w/2-u(4),u(43));
+        place(LOCAL_OPEN,x+w/2+u(4),y,w/2-u(4),u(43));y+=u(52);
+        for(int id:{QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP}) {
             place(id,x,y,w,u(43));y+=u(52);
         }
         place(ACCOUNT_CENTER,x,y+u(12),w/2-u(4),u(35));
         place(ROUTE_CENTER,x+w/2+u(4),y+u(12),w/2-u(4),u(35));
         if(!recentPaths.empty())place(RECENT_LOCAL,x,y+u(55),w,u(34));
-    } else for(int id:{LOCAL_OPEN,QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP,ACCOUNT_CENTER,ROUTE_CENTER})hide(id);
+    } else for(int id:{GIT_CLONE,LOCAL_OPEN,QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP,ACCOUNT_CENTER,ROUTE_CENTER})hide(id);
     splitStart=0;splitWidth=std::max(width,1);
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
     if(localMode) {

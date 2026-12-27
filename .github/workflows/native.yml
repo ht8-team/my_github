@@ -126,6 +126,7 @@ jobs:
           (
             cd sample-desktop
             git init -b main
+            git remote add origin https://github.com/octo-lab/desktop.git
             git config user.name "Lin Chen"
             git config user.email "fixture@example.invalid"
             echo '# MyGitHub' > README.md

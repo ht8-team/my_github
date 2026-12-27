@@ -1,3 +1,4 @@
+#include "sync.inc"
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -38,6 +39,59 @@ struct Desktop {
         draftKey=std::move(key);
         auto& draft=messages[draftKey];
         set(h,LOCAL_SUMMARY,draft.title);set(h,LOCAL_BODY,draft.body);
+    }
+    Json origin=Json::object();
+    std::wstring notice;
+    int syncAction() const {
+        if(!origin.contains("repo"))return RELOAD;
+        if(origin.value("behind",0))return GIT_PULL;
+        if(origin.value("ahead",0))return GIT_PUSH;
+        return GIT_FETCH;
+    }
+    void syncLabel(HWND h) {
+        auto action=syncAction();
+        auto ahead=origin.value("ahead",0),behind=origin.value("behind",0);
+        localView.syncTitle=action==RELOAD?L"本地 Git    ·    F5":wide(origin.value("repo",""));
+        auto value=action==GIT_FETCH?std::wstring(L"抓取 origin"):action==GIT_PUSH?L"推送 origin":action==GIT_PULL?L"拉取 origin":L"刷新工作区";
+        if(behind)value+=L"    ↓ "+std::to_wstring(behind);
+        if(ahead)value+=L"    ↑ "+std::to_wstring(ahead);
+        set(h,RELOAD,value);
+        InvalidateRect(GetDlgItem(h,RELOAD),nullptr,FALSE);
+    }
+    void sync(HWND h,int id) {
+        if(task.valid())return;
+        GitJob job;
+        if(selected>=0)job.account=accounts.at(selected);
+        if(job.account.contains("sshRepo")){
+            MessageBoxW(h,L"SSH 档案仅用于读取分支。请先切换到 OAuth 或 Token 账号。",L"GitHub HTTPS",MB_ICONINFORMATION);return;
+        }
+        if(id==GIT_CLONE) {
+            job.title=L"克隆";job.query["op"]="clone";
+            if(!localMode && selected>=0 && overviewIndex()>=0)job.query["repo"]=history.at(overviewIndex()).at("repo");
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(CLONE_DIALOG),h,cloneProc,(LPARAM)&job)!=IDOK)return;
+        } else {
+            if(!localMode || !origin.contains("repo")){set(h,STATUS,L"请配置 GitHub HTTPS 类型的 origin");return;}
+            job.path=path;
+            job.title=id==GIT_PUSH?L"推送":id==GIT_PULL?L"快进拉取":L"抓取";
+            job.query={{"op",id==GIT_PUSH?"push":id==GIT_PULL?"pull":"fetch"},{"repo",origin.at("repo")},{"version",version}};
+            if(id==GIT_PUSH) {
+                if(selected<0){MessageBoxW(h,L"请先登录有仓库写权限的 GitHub 账号。",L"推送",MB_ICONINFORMATION);return;}
+                auto prompt=job.route()+L"\n\n"+wide(origin.value("repo",""))+L"    →    "+wide(version.value("branch",""))+
+                    L"\n提交    "+wide(version.value("head",""))+L"\n\n推送当前分支的提交到 origin 同名分支？\n不会上传未提交的文件，也不会强制推送。";
+                if(MessageBoxW(h,prompt.c_str(),L"确认推送",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)return;
+                job.query["confirmedId"]=job.account.value("id","");
+            }
+        }
+        auto rc=DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job);
+        if(rc!=IDOK){set(h,STATUS,L"无法打开同步窗口");return;}
+        if(!job.result.value("ok",false)) {
+            auto error=wide(job.result.value("error","传输失败"));
+            MessageBoxW(h,error.c_str(),job.title.c_str(),MB_ICONWARNING);
+            if(id==GIT_CLONE){set(h,STATUS,error);return;}
+            notice=error;
+        } else notice=job.title+L"完成    ·    "+wide(job.query.value("repo",""));
+        if(id==GIT_CLONE)open(h,job.path);
+        else start(h,{{"op","changes"}});
     }
     Json version,branches=Json::array();
     int staged=0,cursor=0,deferred=0,fileIndex=0;
@@ -125,7 +179,8 @@ struct Desktop {
         auto folder=wide(path);
         set(h,REPOSITORY,folder.substr(folder.find_last_of(L"\\/")+1));
         set(h,BRANCH_PICK,wide(version.value("branch","")));
-        set(h,RELOAD,L"刷新工作区");
+        if(!log)origin=result.value("origin",Json::object());
+        syncLabel(h);
         set(h,ACCOUNTS,selected<0?L"登录与设置":wide(display(accounts.at(selected))));
         set(h,LOCAL_CHANGES,L"变更  "+std::to_wstring(log?changeCount:rows.size()));
         if(!log)changeCount=rows.size();
@@ -178,7 +233,7 @@ struct Desktop {
                     start(h,{{"op","init"}});return;
                 }
             }
-            pendingPath.clear();
+            pendingPath.clear();notice.clear();
             set(h,STATUS,wide(result.value("error","操作失败")));
             controls(h);if(!localMode)syncToolbar(h);
             return;
@@ -193,6 +248,7 @@ struct Desktop {
             }
             render(h,result,operation=="history");
             if(opened)saveRecent(h);
+            if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {
             if(operation=="commit") {
                 messages.erase(draftKey);
@@ -204,24 +260,7 @@ struct Desktop {
         }
     }
     void open(HWND h,std::string folder={}) {
-        if(folder.empty()) {
-            IFileOpenDialog* dialog=nullptr;
-            if(FAILED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&dialog)))) {
-                set(h,STATUS,L"无法打开目录选择器");return;
-            }
-            dialog->SetOptions(FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST);
-            dialog->SetTitle(L"打开仓库，或选择要初始化的文件夹");
-            IShellItem* item=nullptr;
-            if(SUCCEEDED(dialog->Show(h)) && SUCCEEDED(dialog->GetResult(&item))) {
-                PWSTR raw=nullptr;
-                if(SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH,&raw))) {
-                    auto utf=std::filesystem::path(raw).u8string();
-                    folder.assign(utf.begin(),utf.end());CoTaskMemFree(raw);
-                }
-                item->Release();
-            }
-            dialog->Release();
-        }
+        if(folder.empty())folder=utfPath(chooseDirectory(h,L"打开仓库，或选择要初始化的文件夹"));
         if(folder.empty())return;
         pendingPath=std::move(folder);
         start(h,{{"op","changes"}});
@@ -310,7 +349,7 @@ void toolbarMenu(HWND h,int id) {
     };
     auto separator=[&]{AppendMenuW(menu,MF_SEPARATOR,0,nullptr);};
     if(id==REPOSITORY) {
-        add(LOCAL_OPEN,L"打开本地仓库…");
+        add(GIT_CLONE,L"克隆仓库…");add(LOCAL_OPEN,L"打开本地仓库…");
         if(localMode)add(LOCAL_INFO,L"在资源管理器中查看");
         if(!recentPaths.empty())separator();
         int n=2000;
@@ -347,6 +386,7 @@ void mainMenu(HWND h,int id) {
     bool input=!localLog && edit && IsWindowVisible(edit);
     switch(id) {
         case MENU_FILE:
+            add(GIT_CLONE,L"克隆仓库…\tCtrl+Shift+O");
             add(LOCAL_OPEN,L"添加本地仓库…\tCtrl+O");add(REPOSITORY,L"切换仓库…\tCtrl+T");
             add(CLEAR_RECENT,L"清空最近打开的仓库",!recentPaths.empty());
             separator();add(WORKBENCH,selected<0?L"返回欢迎页":L"GitHub 工作台");
@@ -361,6 +401,10 @@ void mainMenu(HWND h,int id) {
             add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");
             separator();add(RELOAD,L"刷新\tF5");add(LOCAL_FILTER,L"重置侧栏宽度");break;
         case MENU_REPO:
+            add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+F",desktop.origin.contains("repo"));
+            add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+L",desktop.origin.contains("repo"));
+            add(GIT_PUSH,L"推送当前分支…\tCtrl+P",desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
+            separator();
             add(LOCAL_INFO,L"在资源管理器中显示");
             add(LOG_COPY,L"复制提交 ID",localLog && !rows.empty());
             add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),!localLog && !rows.empty());

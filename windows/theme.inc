@@ -53,7 +53,7 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         g.DrawEllipse(&p,3,3,18,18);line(12,6,12,12);line(12,12,16,15);
     } else if(id==LOCAL_CHANGES) {
         g.DrawRectangle(&p,4,3,16,18);line(8,9,16,9);line(12,6,12,12);line(8,16,16,16);
-    } else if(id==IMPORT_ZIP) {
+    } else if(id==IMPORT_ZIP || id==GIT_CLONE) {
         line(12,2,12,15);line(7,10,12,15);line(17,10,12,15);line(3,15,3,20);line(3,20,21,20);line(21,15,21,20);
     } else if(id==NEW_ACCOUNT) {
         g.DrawEllipse(&p,2,3,10,10);line(11,12,20,21);line(15,16,18,13);line(18,19,21,16);
@@ -146,7 +146,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         auto title=id==REPOSITORY?L"当前仓库":id==BRANCH_PICK?(localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
             id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";
         auto value=text(h,id);
-        label(dc,{u(38),u(5),r.right-u(14),mid},id==RELOAD && localMode?L"本地 Git    ·    F5":title,smallFont,RGB(183,193,205));
+        label(dc,{u(38),u(5),r.right-u(14),mid},id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,RGB(183,193,205));
         label(dc,{u(38),mid-u(2),r.right-u(24),r.bottom-u(5)},value,compactBold,white);
         if(id!=RELOAD && !disabled) {
             Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
@@ -158,8 +158,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         bool tab=(id>=NAV && id<NAV+5) || id==WORKBENCH || (id>=REPO_TAB && id<REPO_TAB+7) || id==LOCAL_HISTORY || id==LOCAL_CHANGES;
         bool active=tab && (id==nav || (id==LOCAL_HISTORY && localLog) || (id==LOCAL_CHANGES && !localLog) ||
             (id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0 && history.back().value("op","")==sections[id-REPO_TAB]));
-        bool primary=id==LOCAL_OPEN || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH;
-        bool welcomeAction=id==QUICK_LOGIN || id==NEW_ACCOUNT || id==LOCAL_OPEN || id==IMPORT_ZIP;
+        bool primary=id==GIT_CLONE || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH;
+        bool welcomeAction=id==GIT_CLONE || id==QUICK_LOGIN || id==NEW_ACCOUNT || id==LOCAL_OPEN || id==IMPORT_ZIP;
         fill(dc,r,id==LOCAL_COMMIT?canvas:surface);
         if(tab) {
             if(hot && !disabled)fill(dc,r,canvas);

@@ -61,12 +61,30 @@ int captureWindows(bool night) {
     reader.open(h,{{"text",md},{"runs",mygh::markdown(md)}});
     reader.active=false;arrange(h);
     if(!snapshot(h,L"repo"))return 27;
+    GitJob clone;
+    clone.account=accounts[0];clone.query["repo"]="ht8-team/my_github";
+    auto source=CreateDialogParamW(app,MAKEINTRESOURCEW(CLONE_DIALOG),h,cloneProc,(LPARAM)&clone);
+    if(!source)return 52;
+    set(source,CLONE_TARGET,std::filesystem::absolute(L"sample-desktop").wstring());
+    if(!IsWindowEnabled(GetDlgItem(source,IDOK)) || text(source,ROUTE_TITLE).find(L"SOCKS5")==std::wstring::npos ||
+       !snapshot(source,L"clone"))return 53;
+    set(source,CLONE_SOURCE,L"https://github.com.invalid/owner/repo");
+    if(IsWindowEnabled(GetDlgItem(source,IDOK)))return 54;
+    set(source,CLONE_SOURCE,L"owner/src");
+    if(IsWindowEnabled(GetDlgItem(source,IDOK)))return 55;
+    DestroyWindow(source);
     auto waitForGit=[&]() {
         for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
         return localMode && !desktop.task.valid() && !rows.empty();
     };
     desktop.open(h,"sample-desktop");
     if(!waitForGit() || localLog || patchView.lines.empty())return 28;
+    if(desktop.syncAction()!=GIT_FETCH || text(h,RELOAD)!=L"抓取 origin")return 56;
+    desktop.origin["ahead"]=1;
+    if(desktop.syncAction()!=GIT_PUSH)return 57;
+    desktop.origin["behind"]=1;
+    if(desktop.syncAction()!=GIT_PULL)return 58;
+    desktop.origin.erase("ahead");desktop.origin.erase("behind");
     send(h,ITEMS,LB_SETCURSEL,1);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
     if(!waitForGit() || !rows.at(desktop.cursor).value("staged",false))return 31;

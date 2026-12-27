@@ -74,6 +74,14 @@ class Proxy(socketserver.BaseRequestHandler):
                     assert form["device_code"] == ["local-example"]
                     assert form["grant_type"] == ["urn:ietf:params:oauth:grant-type:device_code"]
                     body = b'{"access_token":"test-only"}'
+            elif request[0].startswith(b"PATCH /notifications/threads/17 "):
+                body=b""
+            elif request[0].startswith(b"GET /repos/example/testing/pulls/8 "):
+                body=json.dumps({"state":"open","head":{"sha":"a"*40}}).encode()
+            elif request[0].startswith(b"PUT /repos/example/testing/pulls/8/merge "):
+                length=next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
+                assert json.loads(exact(tls,length))=={"sha":"a"*40}
+                body=b'{"merged":true}'
             elif request[0].startswith(b"POST /repos/example/testing/issues "):
                 length = next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
                 assert json.loads(exact(tls,length)) == {"title":"Fixture","body":"UI test"}
@@ -101,5 +109,5 @@ with tempfile.TemporaryDirectory() as tmp:
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.shutdown()
-        assert server.count == 5 + server.exchanges
+        assert server.count == 13 + server.exchanges
         if os.environ.get("MYGH_EXCHANGE_ORIGIN"): assert server.exchanges == (1 if server.account==1 else 0)

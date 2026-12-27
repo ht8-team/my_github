@@ -94,6 +94,14 @@ int main(int argc, char** argv) {
             require(!execute(p,draft,argv[3]).at("ok").get<bool>(), "missing confirmation");
             draft["confirmedId"] = p["id"];
             require(execute(p,draft,argv[3]).value("url","") == "fixture", "mock issue submission");
+            Json change={{"op","mutate"},{"action","read"},{"number","17"},{"confirmedId","wrong"}};
+            require(!execute(p,change,argv[3]).value("ok",true),"reject wrong account");
+            change["confirmedId"]=p.at("id");
+            require(execute(p,change,argv[3]).value("ok",false),"empty patch response");
+            change.update({{"action","merge"},{"repo","example/testing"},{"number","8"},{"sha",std::string(40,'b')}});
+            require(!execute(p,change,argv[3]).value("ok",true),"reject stale merge");
+            change["sha"]=std::string(40,'a');
+            require(execute(p,change,argv[3]).value("ok",false),"confirmed merge");
             p["id"] = "999";
             require(!execute(p, {{"op","check"}}, argv[3]).at("ok").get<bool>(), "mismatched id");
         };
@@ -128,5 +136,24 @@ int main(int argc, char** argv) {
     require(!execute(Json::object(),{{"op","repos"}}).at("ok").get<bool>(), "unverified account");
     auto list = render({{"op","repos"}}, Json::array({Json{{"full_name","a/b"},{"language",nullptr}}}));
     require(list["rows"][0]["next"]["repo"] == "a/b", "repo navigation");
+    require(list.at("rows")[0]["next"]["op"]=="repo","repository overview");
+    auto branch=render({{"op","branches"},{"repo","a/b"}},Json::parse(R"([{"name":"fix/a+b","commit":{"sha":"abc"}}])"));
+    auto overview=render(branch["rows"][0]["next"],Json::object());
+    require(endpoint(overview["rows"][2]["next"])=="/repos/a/b/readme?ref=fix%2Fa%2Bb","branch readme");
+    auto notification=Json::parse(R"([{"id":"7","repository":{"full_name":"a/b"},"subject":{"url":"https://api.github.com/repos/a/b/pulls/9"}}])");
+    auto target=render({{"op","inbox"}},notification)["rows"][1]["next"];
+    require(endpoint(target)=="/repos/a/b/pulls/9","inbox PR target");
+    auto issue=render(target,Json::parse(R"({"head":{"sha":"a"},"base":{},"state":"open"})"));
+    require(mutation(issue["rows"][0]["next"]).path=="/notifications/threads/7","read thread");
+    notification[0]["subject"]["url"]="https://example.test/repos/a/b/pulls/9";
+    require(render({{"op","inbox"}},notification)["rows"][1]["next"]["op"]=="repo","external URL ignored");
+    Json change={{"op","mutate"},{"action","reply"},{"repo","a/b"},{"number","9"},{"body","hello"}};
+    require(mutation(change).path=="/repos/a/b/issues/9/comments","PR conversation");
+    change["action"]="assign";
+    require(mutation(change).body["assignees"][0]=="hello","additive assignment");
+    change["action"]="rerun";
+    require(mutation(change).path=="/repos/a/b/actions/runs/9/rerun","rerun");
+    change["number"]="../10";
+    try { mutation(change);require(false,"invalid run ID"); } catch(const std::runtime_error&) {}
     std::cout << "Core checks passed\n";
 }

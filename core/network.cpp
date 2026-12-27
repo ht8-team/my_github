@@ -58,7 +58,8 @@ void proxy(CURL* c, const Json& p) {
 }
 
 struct Response { Json data; long ms; };
-Response fetch(const Json& p, const std::string& path, const std::string& caFile, const std::string& post, bool oauth=false,bool exchange=false) {
+Response fetch(const Json& p, const std::string& path, const std::string& caFile, const std::string& post, bool oauth=false,bool exchange=false,
+               std::string method="",bool logs=false,bool storage=false) {
     init();
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> easy(curl_easy_init(), curl_easy_cleanup);
     CURL* c = easy.get();
@@ -68,7 +69,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
         token.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos))
         throw std::runtime_error("请输入有效的 GitHub 访问令牌");
     std::string body;
-    const std::string url = (exchange ? exchangeOrigin() : oauth ? "https://github.com" : "https://api.github.com") + path;
+    const std::string url = storage ? path : (exchange ? exchangeOrigin() : oauth ? "https://github.com" : "https://api.github.com") + path;
     option(c, CURLOPT_URL, url.c_str());
     option(c, CURLOPT_FOLLOWLOCATION, 0L);
     option(c, CURLOPT_NETRC, static_cast<long>(CURL_NETRC_IGNORED));
@@ -90,6 +91,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
         if (!curl_slist_append(headers.get(), oauth && !exchange ? "Content-Type: application/x-www-form-urlencoded" : "Content-Type: application/json")) throw std::bad_alloc();
         option(c, CURLOPT_POSTFIELDS, post.c_str());
     }
+    if (!method.empty()) option(c,CURLOPT_CUSTOMREQUEST,method.c_str());
     option(c, CURLOPT_HTTPHEADER, headers.get());
     const auto start = std::chrono::steady_clock::now();
     const CURLcode rc = curl_easy_perform(c);
@@ -103,10 +105,31 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
     if (rc == CURLE_PEER_FAILED_VERIFICATION) throw std::runtime_error("TLS 证书验证失败");
     if (rc == CURLE_WRITE_ERROR) throw std::runtime_error("响应过大，无法预览");
     if (rc != CURLE_OK) throw std::runtime_error(std::string("连接失败 · ") + curl_easy_strerror(rc));
+    if(logs && !storage && status==302) {
+        char* raw=nullptr;
+        curl_easy_getinfo(c,CURLINFO_REDIRECT_URL,&raw);
+        const std::string location=raw?raw:"";
+        const auto end=location.find('/',8);
+        if(!location.starts_with("https://") || end==std::string::npos)throw std::runtime_error("日志地址无效");
+        const auto host=location.substr(8,end-8);
+        if(host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-")!=std::string::npos ||
+           !(host.ends_with(".blob.core.windows.net") || host.ends_with(".actions.githubusercontent.com")))
+            throw std::runtime_error("不支持此日志存储服务");
+        // Only a fresh, anonymous request may follow the short-lived storage link.
+        auto result=fetch(p,location,caFile,"",true,false,"",true,true);
+        result.ms+=ms;
+        return result;
+    }
+    if (status == 409) throw std::runtime_error("状态或提交已变化，请刷新后核对 (409)");
+    if (status == 422) throw std::runtime_error("操作不符合仓库规则或参数无效 (422)");
     if (status == 401) throw std::runtime_error("令牌无效或已过期 (401)");
     if (status == 403 || status == 429) throw std::runtime_error("权限不足或请求受限 (" + std::to_string(status) + ")");
     if (status < 200 || status >= 300) throw std::runtime_error("GitHub HTTP " + std::to_string(status));
-    return {Json::parse(body), ms};
+    if(logs) {
+        if(body.find('\0')!=std::string::npos)throw std::runtime_error("日志不是文本");
+        return {Json::parse(Json(body).dump(-1,' ',false,Json::error_handler_t::replace)),ms};
+    }
+    return {body.empty()?Json::object():Json::parse(body), ms};
 }
 } // namespace
 
@@ -166,6 +189,27 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             return out;
         }
         if (op != "check" && id.empty()) throw std::runtime_error("请先验证账号");
+        if(op=="mutate" || op=="createIssue") {
+            if(q.value("confirmedId","")!=id)throw std::runtime_error("请重新确认操作账号");
+            const auto user=fetch(p,"/user",caFile,"");
+            if(std::to_string(user.data.at("id").get<uint64_t>())!=id)
+                throw std::runtime_error("账号身份变化，已取消操作");
+        }
+        if(op=="mutate") {
+            const auto write=mutation(q);
+            const auto action=q.at("action").get<std::string>();
+            if(action=="approve" || action=="changes" || action=="merge") {
+                auto latest=q;
+                latest["op"]="pull";
+                auto pr=fetch(p,endpoint(latest),caFile,"").data;
+                if(pr.at("state")!="open" || pr.at("head").at("sha")!=q.at("sha"))
+                    throw std::runtime_error("PR 已更新或关闭，请刷新后重新审查");
+            }
+            auto result=fetch(p,write.path,caFile,write.body.is_null()?"":write.body.dump(),false,false,write.method);
+            if(action=="merge" && !result.data.value("merged",false))
+                throw std::runtime_error("未完成合并，请检查仓库规则");
+            return {{"ok",true},{"ms",result.ms}};
+        }
         std::string post;
         if (op == "createIssue") {
             if (q.value("confirmedId", "") != id) throw std::runtime_error("请确认发布账号");
@@ -174,7 +218,8 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
                 throw std::runtime_error("请检查标题和正文长度");
             post = Json{{"title", title}, {"body", body}}.dump();
         }
-        const auto res = fetch(p, endpoint(q), caFile, post);
+        const auto res = fetch(p, endpoint(q), caFile, post,false,false,"",op=="log");
+        if(op=="log")return {{"ok",true},{"text",res.data},{"ms",res.ms}};
         Json out;
         if (op == "check") {
             const auto actual = std::to_string(res.data.at("id").get<uint64_t>());

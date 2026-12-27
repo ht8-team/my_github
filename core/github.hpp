@@ -12,5 +12,7 @@ Json render(const Json& request, const Json& response);
 void checkClient(const std::string& id);
 std::string authorizationUrl(const std::string& link, const std::string& login);
 Json deviceResult(const Json& data, bool start, int interval);
+struct WriteRequest { std::string method, path; Json body; };
+WriteRequest mutation(const Json& request);
 std::string endpoint(const Json& request);
 }

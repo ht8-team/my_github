@@ -1,5 +1,7 @@
 #include "local.hpp"
 #include "backup.hpp"
+#include "webdav.hpp"
+#include <fcntl.h>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
@@ -26,6 +28,11 @@ void help() {
   history [目录]      显示最近 100 条提交，默认当前目录
   probe               测试 GitHub API，默认直连
   accounts            列出档案 ID、账号和代理类型
+  login               隐藏输入 PAT，验证后创建新档案
+  import 文件          读取加密 ZIP，保存为新的 --vault
+  export 文件          导出到新 ZIP，可指定 --account 仅导出一个账号
+  dav-push URL 用户    上传合并到 HTTPS .zip 文件，同 ID 以本机为准
+  dav-pull URL 用户    下载并解密核对，保存为新档案，不覆盖已有文件
   check | repos | stars | issues | pulls | inbox
                       验证账号或查看仓库、收藏、议题、拉取请求、未读通知
   --vault 文件        指定加密 ZIP，默认为 ~/.config/mygithub/profiles.zip
@@ -36,6 +43,7 @@ void help() {
   -color              终端彩色日志，默认关闭，遵守 NO_COLOR
 示例
   mygithub status
+  mygithub --vault ./new.zip dav-pull https://dav.example.org/team.zip alice
   mygithub -d -color --vault ./profiles.zip --account 123 repos
 密码从终端隐藏输入，管道按行读取。标准输出为 JSON，日志写入标准错误。
 )";
@@ -69,6 +77,38 @@ std::string readFile(const std::string& path) {
     return bytes;
 }
 
+void saveNew(const std::string& path,const Json& items,const std::string& password) {
+    auto zip=mygh::makeBackup(items,password);
+    auto parent=std::filesystem::path(path).parent_path();
+    if(!parent.empty())std::filesystem::create_directories(parent);
+    int fd=open(path.c_str(),O_CREAT|O_WRONLY|O_EXCL|O_CLOEXEC,0600);
+    if(fd<0)throw std::runtime_error("无法创建新档案，请检查权限并使用未占用的路径");
+    size_t pos=0;
+    while(pos<zip.size()) {
+        auto n=write(fd,zip.data()+pos,zip.size()-pos);
+        if(n<=0)break;
+        pos+=size_t(n);
+    }
+    bool ok=pos==zip.size() && fsync(fd)==0;
+    if(close(fd)!=0 || !ok) {
+        unlink(path.c_str());
+        throw std::runtime_error("备份写入失败");
+    }
+}
+std::string newPassword() {
+    auto pw=prompt("新备份密码");
+    if(pw!=prompt("再次输入"))throw std::runtime_error("两次密码不一致");
+    return pw;
+}
+void selectProfile(Json& profiles,const std::string& id) {
+    if(id.empty())return;
+    for(auto& p:profiles)if(p.value("id","")==id) {
+        auto selected=Json::array({p});
+        profiles=std::move(selected);
+        return;
+    }
+    throw std::runtime_error("档案 ID 不存在");
+}
 int run(int argc,char** argv) {
     std::vector<std::string> args;
     std::string path,id;
@@ -88,7 +128,11 @@ int run(int argc,char** argv) {
     if(args.empty()){help();return 0;}
     const auto& cmd=args.front();
     const bool local=cmd=="status" || cmd=="history";
-    if(args.size()>(local?2u:1u))throw std::runtime_error("参数过多，请查看 -h");
+    bool dav=cmd=="dav-push" || cmd=="dav-pull";
+    bool copy=cmd=="import" || cmd=="export";
+    if(local?args.size()>2:args.size()!=(dav?3u:copy?2u:1u))throw std::runtime_error("参数数量错误，请查看 -h");
+    if(!id.empty() && (dav || cmd=="login" || cmd=="import" || cmd=="accounts"))
+        throw std::runtime_error("该命令不支持 --account");
     logLine("INFO","开始处理请求");
     Json result;
     if(local) {
@@ -97,7 +141,7 @@ int run(int argc,char** argv) {
         auto folder=std::filesystem::canonical(args.size()==2?args[1]:".");
         result=mygh::local(folder.string(),{{"op",cmd=="status"?"changes":"history"}});
     } else {
-        if(cmd!="accounts" && cmd!="probe" && cmd!="check" && cmd!="repos" && cmd!="stars" &&
+        if(!copy && !dav && cmd!="login" && cmd!="accounts" && cmd!="probe" && cmd!="check" && cmd!="repos" && cmd!="stars" &&
             cmd!="issues" && cmd!="pulls" && cmd!="inbox")throw std::runtime_error("未知命令，请查看 -h");
         Json profile=Json::object();
         if(cmd!="probe" || !id.empty() || !path.empty()) {
@@ -106,16 +150,39 @@ int run(int argc,char** argv) {
                 if(!home || !*home)throw std::runtime_error("请指定 --vault");
                 path=std::string(home)+"/.config/mygithub/profiles.zip";
             }
-            if(debug)logLine("DEBUG","正在解锁加密 ZIP");
-            auto bytes=readFile(path);
-            auto profiles=mygh::readBackup(bytes,prompt("备份密码"));
-            if(cmd=="accounts") {
+            if(cmd=="login") {
+                Json p={{"token",prompt("GitHub PAT")},{"mode","direct"}};
+                auto who=mygh::execute(p,{{"op","check"}});
+                if(!who.value("ok",false))throw std::runtime_error(who.value("error","验证失败"));
+                p["id"]=who.at("id");p["login"]=who.at("login");
+                saveNew(path,Json::array({p}),newPassword());
+                std::cout<<who.dump()<<'\n';return 0;
+            }
+            Json profiles=nullptr;
+            std::string password;
+            if(cmd!="dav-pull") {
+                if(debug)logLine("DEBUG","正在解锁加密 ZIP");
+                auto bytes=readFile(cmd=="import"?args[1]:path);
+                password=prompt("备份密码");
+                profiles=mygh::readBackup(bytes,password);
+                selectProfile(profiles,id);
+            }
+            if(dav) {
+                if(debug)logLine("DEBUG","通过 HTTPS 直连 WebDAV");
+                if(password.empty())password=prompt("备份密码");
+                Json server={{"url",args[1]},{"user",args[2]},{"password",prompt("WebDAV 应用密码")}};
+                auto response=mygh::syncProfiles(server,password,profiles);
+                if(cmd=="dav-push"){std::cout<<response.dump()<<'\n';return 0;}
+                profiles=std::move(response);
+                saveNew(path,profiles,password);
+            } else if(copy)saveNew(cmd=="export"?args[1]:path,profiles,newPassword());
+            if(cmd=="accounts" || copy || dav) {
                 Json items=Json::array();
                 for(auto& p:profiles)items.push_back({{"id",p.at("id")},{"login",p.at("login")},{"mode",p.value("mode","direct")}});
                 std::cout<<items.dump(2)<<'\n';return 0;
             }
-            for(auto& p:profiles)if(id==p.at("id") || (id.empty() && profiles.size()==1))profile=p;
-            if(profile.empty())throw std::runtime_error("请使用 --account 指定有效的档案 ID");
+            if(profiles.size()!=1)throw std::runtime_error("请使用 --account 指定有效的档案 ID");
+            profile=profiles.front();
         }
         if(debug)logLine("DEBUG","连接方式 "+profile.value("mode","direct"));
         result=mygh::execute(profile,{{"op",cmd=="probe"?"routeCheck":cmd}});

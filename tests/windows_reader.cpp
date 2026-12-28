@@ -19,6 +19,14 @@ int main(int argc,char** argv) {
     auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,fixtureProc);
     if(!h)return failure(2);
     {
+        DavDialog state;
+        auto dav=CreateDialogParamW(app,MAKEINTRESOURCEW(DAV_DIALOG),h,davProc,(LPARAM)&state);
+        if(!dav || IsWindowEnabled(GetDlgItem(dav,DAV_UPLOAD)) || !IsWindowEnabled(GetDlgItem(dav,IDOK)) ||
+           !(GetWindowLongPtrW(GetDlgItem(dav,PASS_INPUT),GWL_STYLE)&ES_PASSWORD) ||
+           !(GetWindowLongPtrW(GetDlgItem(dav,ZIP_AGAIN),GWL_STYLE)&ES_PASSWORD))return failure(70);
+        DestroyWindow(dav);
+    }
+    {
         using syntax::Language;
         using syntax::Tone;
         std::vector<syntax::Span> tokens;

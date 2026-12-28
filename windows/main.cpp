@@ -2,6 +2,7 @@
 #include "preferences.hpp"
 #include "ui.h"
 #include "backup.hpp"
+#include "webdav.hpp"
 #include "login.hpp"
 #include <commdlg.h>
 #include <richedit.h>
@@ -418,7 +419,7 @@ struct Editor {
     Json data;
     std::future<Json> task;
     bool save=false,quick=false,forPublish=false,forClone=false;
-    bool full=false,notices=false,setup=false;
+    bool full=false,notices=false,setup=false,restoring=false;
     int index=-1;
 };
 #include "directory.inc"
@@ -472,7 +473,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,PROFILE_NOTE,wide(p.value("note","")));
         set(h,PROFILE_GROUP,wide(p.value("group","")));
         fillRoute(h,p,true);
-        ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->index<0?SW_HIDE:SW_SHOW);
+        ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->index<0 || e->restoring?SW_HIDE:SW_SHOW);
         enableFields(h,true);
         SetFocus(GetDlgItem(h,method));
         if(e->index>=0) SetWindowTextW(h,(L"账号设置  ·  "+wide(display(p))).c_str());
@@ -569,7 +570,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             p.update(route);
             p["group"]=compact?"":readField(h,PROFILE_GROUP);
             p["note"]=compact?"":readField(h,PROFILE_NOTE);
-            if(e->save && e->index>=0) {
+            if(e->save && e->index>=0 && !e->restoring) {
                 auto updated=accounts.at(e->index);
                 updated["group"]=p.at("group");updated["note"]=p.at("note");
                 if(p==updated) {
@@ -626,6 +627,7 @@ INT_PTR editAccount(HWND owner,Editor& editor) {
     }
     return DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),owner,editProc,(LPARAM)&editor);
 }
+#include "webdav.inc"
 struct Import {
     std::string bytes;
     std::vector<Json> available;
@@ -1352,7 +1354,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && id==DIFF_REVEAL && localView.ignoreWhitespace){diffCommand(h,DIFF_SPACE,0);return TRUE;}
         if(localMode && id>=DIFF_OPTIONS && id<=DIFF_CLOSE){diffCommand(h,id,HIWORD(w));return TRUE;}
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
-        if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
+        if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==DAV_SYNC || id==ACCOUNT_CENTER))return TRUE;
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
         if(localMode && localLog && id==LOG_MORE){desktop.loadOlder(h,true);return TRUE;}
         if(localMode && localLog && id==LOG_EXPAND) {
@@ -1463,6 +1465,28 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             }
             if(id==COPY_TEXT){reader.copy(h);return TRUE;}
             if(id==SOURCE_MODE){reader.display(h,!reader.source);arrange(h);return TRUE;}
+        }
+        if(id==IMPORT_ZIP && welcome() && l) {
+            HMENU menu=CreatePopupMenu();
+            AppendMenuW(menu,MF_STRING,IMPORT_ZIP,L"从本机 ZIP 恢复…");
+            AppendMenuW(menu,MF_STRING,DAV_SYNC,L"WebDAV 同步…");
+            id=popup(h,IMPORT_ZIP,menu);
+            if(!id)return TRUE;
+        }
+        if(id==DAV_SYNC) {
+            DavDialog state;
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(DAV_DIALOG),h,davProc,(LPARAM)&state)!=IDOK)return TRUE;
+            Editor e;e.restoring=true;e.data=std::move(state.chosen);
+            for(int i=0;i<int(accounts.size());++i)if(accounts[i].at("id")==e.data.at("id"))e.index=i;
+            if(e.index>=0 && MessageBoxW(h,L"核验并保存后将替换本机同一账号的登录信息和代理。继续？",
+                L"更新本机档案",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return TRUE;
+            remember(h);
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&e)==IDOK) {
+                if(e.index<0){e.index=int(accounts.size());accounts.push_back(e.data);}
+                else accounts[e.index]=e.data;
+                selectAccount(h,e.index);
+            }
+            return TRUE;
         }
         if(id==IMPORT_ZIP) {
             remember(h);

@@ -208,6 +208,11 @@ public final class DeviceChecks extends Instrumentation {
             check(Workspace.sameDirectory(folder,file) && !Workspace.sameDirectory(folder,file.put("ref","other")),"tablet directory identity");
             View root=screen.getWindow().getDecorView();
             check(find(root,"恢复加密 ZIP")!=null,"restore entry");
+            check(find(root,"WebDAV 同步")!=null,"WebDAV entry");
+            check(find(root,"v"+target.getPackageManager().getPackageInfo(target.getPackageName(),0).versionName)!=null,"visible version");
+            byte[] rejected=MainActivity.dav(new JSONObject().put("url","http://localhost/file.zip")
+                .toString().getBytes(UTF_8),"x".getBytes(UTF_8),null,new byte[0]);
+            check(new JSONObject(new String(rejected,UTF_8)).has("error"),"reject HTTP WebDAV before connecting");
             check(Preview.format("# Title\n- **item**","md",0).toString().equals("Title\n• item"),"markdown");
             check(Preview.format("+++\n-old\n+new","diff",0).toString().equals("+++\n-old\n+new"),"diff");
             View add=find(root,"添加 GitHub 账号");

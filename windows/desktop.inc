@@ -1319,6 +1319,7 @@ void toolbarMenu(HWND h,int id) {
         if(selected>=0 && !accounts.at(selected).contains("sshRepo"))add(AUTHORIZE,L"授权其他应用…");
         if(selected>=0)add(EXPORT_ZIP,L"导出加密 ZIP…");
         add(IMPORT_ZIP,L"从加密备份恢复…");
+        add(DAV_SYNC,L"WebDAV 同步…");
     }
     auto choice=popup(h,id,menu);
     if(choice>=2000) {

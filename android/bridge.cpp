@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "github.hpp"
 #include <jni.h>
 
@@ -82,4 +83,24 @@ Java_team_ht8_mygithub_MainActivity_download(JNIEnv* env,jclass,jbyteArray profi
     if(result)env->SetByteArrayRegion(result,0,static_cast<jsize>(out.size()),
         reinterpret_cast<const jbyte*>(out.data()));
     return result;
+}
+
+#include "webdav.hpp"
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_team_ht8_mygithub_MainActivity_dav(JNIEnv* env,jclass,jbyteArray config,jbyteArray pass,jbyteArray profiles,jbyteArray ca) {
+    using mygh::Json;
+    std::string out;
+    try {
+        auto result=mygh::syncProfiles(Json::parse(bytes(env,config)),bytes(env,pass),
+            profiles?Json::parse(bytes(env,profiles)):Json(nullptr),bytes(env,ca));
+        out=Json{{"result",std::move(result)}}.dump();
+    } catch(const Json::exception&) {
+        out=R"({"error":"无效的备份档案"})";
+    } catch(const std::runtime_error& e) {
+        out=Json{{"error",e.what()}}.dump();
+    } catch(...) {return nullptr;}
+    auto array=env->NewByteArray(static_cast<jsize>(out.size()));
+    if(array)env->SetByteArrayRegion(array,0,static_cast<jsize>(out.size()),reinterpret_cast<const jbyte*>(out.data()));
+    std::fill(out.begin(),out.end(),'\0');
+    return array;
 }

@@ -17,6 +17,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 public final class MainActivity extends Activity {
     static { System.loadLibrary("mygithub"); }
+    static native byte[] dav(byte[] server,byte[] pass,byte[] profiles,byte[] ca);
     static native byte[] restore(byte[] zip,byte[] password);
     static native byte[] backup(byte[] profiles,byte[] password);
     static native byte[] call(byte[] profile, byte[] request, byte[] roots);
@@ -239,6 +240,7 @@ public final class MainActivity extends Activity {
         paint(signIn,0xff1055b7);signIn.setTextColor(Color.WHITE);list.addView(signIn);
         list.addView(button("添加 GitHub 账号 · Token、SSH 或代理",()->edit(null)));
         list.addView(button("恢复加密 ZIP",this::importZip));
+        list.addView(button("WebDAV 同步",this::webdav));
         list.addView(button("代理管理",()->proxies.show(null)));
     }
     private static final int PICK_SSH=71, SAVE_ZIP=72, OPEN_ZIP=73, SAVE_ASSET=74;
@@ -283,6 +285,82 @@ public final class MainActivity extends Activity {
             String message=result;
             runOnUiThread(()->{if(!destroyed && owner==active)toast(message);});
         });
+    }
+    private void davPreview(JSONArray entries) {
+        String[] names=new String[entries.length()];
+        for(int i=0;i<names.length;i++) {
+            JSONObject p=entries.optJSONObject(i);
+            names[i]=display(p)+" · "+p.optString("mode","direct");
+        }
+        new AlertDialog.Builder(this).setTitle("选择要核验的账号").setItems(names,(dialog,index)->{
+            JSONObject p=entries.optJSONObject(index);
+            for(JSONObject old:profiles)if(old.optString("id").equals(p.optString("id"))) {
+                new AlertDialog.Builder(this).setTitle("更新 "+display(old)+"？")
+                    .setMessage("核验并保存后将替换本机同一账号的登录信息和代理。")
+                    .setNegativeButton("取消",null).setPositiveButton("核对账号",(d,i)->edit(old,false,p)).show();
+                return;
+            }
+            edit(null,false,p);
+        }).setNegativeButton("取消",null).show();
+    }
+    private void webdav() {
+        LinearLayout panel=box(false);panel.setPadding(dp(20),0,dp(20),0);
+        panel.addView(label("直连 HTTPS 文件地址。上传时保留远端独有账号，同一账号以本机为准。",14,INK,false));
+        EditText url=input(panel,"https://dav.example.com/backup.zip","",false);
+        EditText user=input(panel,"WebDAV 用户名","",false);
+        EditText secret=input(panel,"WebDAV 应用密码","",true);
+        EditText pass=input(panel,"独立备份密码","",true);
+        pass.setFilters(new InputFilter[0]);secret.setFilters(new InputFilter[0]);
+        TextView info=label("密码仅用于本次同步。",13,MUTED,false);panel.addView(info);
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("WebDAV 同步").setView(scroll)
+            .setPositiveButton("下载预览",null).setNegativeButton("取消",null)
+            .setNeutralButton(profiles.isEmpty()?null:"上传合并",null).create();
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        d.show();
+        for(int which:new int[]{-1,-3}) {
+            boolean upload=which==-3;
+            if(upload && profiles.isEmpty())continue;
+            Runnable start=()->{
+                if(!d.isShowing() || isDestroyed())return;
+                byte[] server=json("url",url.getText().toString().trim(),"user",user.getText().toString(),
+                    "password",secret.getText().toString()).toString().getBytes(UTF_8);
+                byte[] pw=pass.getText().toString().getBytes(UTF_8);
+                byte[] records=upload?new JSONArray(profiles).toString().getBytes(UTF_8):null;
+                pass.setText("");secret.setText("");info.setText("正在同步加密备份…");
+                View[] fields={url,user,secret,pass,d.getButton(-1),d.getButton(-2),d.getButton(-3)};
+                d.setCancelable(false);
+                for(View v:fields)if(v!=null)v.setEnabled(false);
+                worker.execute(()->{
+                    byte[] raw=null;
+                    JSONObject parsed;
+                    try {
+                        raw=dav(server,pw,records,Vault.roots(this).getBytes(UTF_8));
+                        parsed=new JSONObject(new String(raw,UTF_8));
+                    } catch(Exception e){parsed=json("error","无法同步，请检查网络和证书");}
+                    finally {
+                        for(byte[] data:new byte[][]{server,pw,records,raw})if(data!=null)Arrays.fill(data,(byte)0);
+                    }
+                    JSONObject response=parsed;
+                    runOnUiThread(()->{
+                        if(isDestroyed() || !d.isShowing())return;
+                        d.setCancelable(true);
+                        for(View v:fields)if(v!=null)v.setEnabled(true);
+                        if(response.has("error")){info.setText(response.optString("error"));return;}
+                        d.dismiss();
+                        if(upload)toast("已更新远端加密备份");
+                        else davPreview(response.optJSONArray("result"));
+                    });
+                });
+            };
+            d.getButton(which).setFilterTouchesWhenObscured(true);
+            d.getButton(which).setOnClickListener(v->{
+                if(!upload){start.run();return;}
+                new AlertDialog.Builder(this).setTitle("上传全部 "+profiles.size()+" 个档案？")
+                    .setMessage("将加密上传令牌、SSH 私钥、口令及代理配置。远端同一账号会更新。")
+                    .setNegativeButton("取消",null).setPositiveButton("上传合并",(x,i)->start.run()).show();
+            });
+        }
     }
     private void importZip() {
         try {
@@ -662,7 +740,7 @@ public final class MainActivity extends Activity {
         AlertDialog d=new AlertDialog.Builder(this).setTitle(restored!=null?"恢复 · "+display(p):adding?"添加账号":display(p))
             .setView(frame).setPositiveButton("保存",null).setNegativeButton("取消",null)
             .setNeutralButton("测试连接",null).create();
-        if(!adding) fields.addView(button("移除本机账号",()->new AlertDialog.Builder(this)
+        if(!adding && restored==null) fields.addView(button("移除本机账号",()->new AlertDialog.Builder(this)
             .setMessage("从本机移除 "+display(p)+"？").setNegativeButton("取消",null)
             .setPositiveButton("移除",(x,i)->{
                 if((places!=null && !places.remove(p.optString("id"))) || !vault.remove(p.optString("id"))) { info.setText("无法删除"); return; }
@@ -687,7 +765,7 @@ public final class MainActivity extends Activity {
                         .put("sshCert",files[1]).put("sshPass",phrase.getText().toString());
                 } catch(JSONException e) {info.setText("档案格式错误");return;}
             }
-            if(which==-1 && !adding && unchangedConnection(p,candidate)) {
+            if(which==-1 && !adding && restored==null && unchangedConnection(p,candidate)) {
                 try {
                     JSONObject updated=new JSONObject(old.toString()).put("note",candidate.optString("note"))
                         .put("group",candidate.optString("group"));
@@ -867,6 +945,7 @@ public final class MainActivity extends Activity {
             shortcut("账号设置","备注、分组、凭据与连接测试",()->edit(active));
             shortcut("代理管理","配置并单独测试 HTTP 和 SOCKS5",()->proxies.show(null));
             if(!git)shortcut("授权其他应用","在 GitHub 官网确认账号和权限",this::authorize);
+            shortcut("WebDAV 同步","上传合并或下载核对加密档案",this::webdav);
             shortcut("恢复加密 ZIP","选择档案并重新验证身份",this::importZip);
             shortcut("导出加密 ZIP","备份本机全部档案",()->exportZip(profiles,this::saveZip));
         }

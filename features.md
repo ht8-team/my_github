@@ -10,11 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.28 Windows 忽略规则 · in progress
+### v0.28 Windows 忽略规则 · implemented
 
 - windows/ignore_menu.inc 从变更列表的右键菜单进入文件、文件夹和扩展名规则预览。多选排除 .gitignore，保留可见顺序。
 - core/ignore.cpp 复核变更路径、工作区和用户确认的规则，保留既有 UTF-8 内容及换行方式。已跟踪文件、索引和提交历史保持不变。
-- tests/windows_ignore.inc 操作原生菜单和对话框。Actions 用 git check-ignore 及暂存区检查核对临时仓库，待复核双主题实图。
+- tests/windows_ignore.inc 操作原生菜单和对话框，检查短规则与长列表的滚动。tests/windows_ignore.cpp 覆盖文件占用、硬链接、删除、无效编码和暂存区变化。Actions 用 git check-ignore 核对临时仓库，双主题实图已复核。
 
 ### v0.27 Windows 变更列表 · implemented
 

@@ -141,13 +141,25 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 | `Shift` + 单击、方向键或 Home / End | 从起点连续选择一段 |
 | `Ctrl+A` | 高亮全部可见行，保留原有勾选 |
 | 空格或回车 | 逐项切换可提交行的勾选状态。部分勾选的文件会先取消勾选 |
-| 右键已高亮的行 | 统一勾选或取消勾选，也可复制完整路径或相对路径 |
+| 右键已高亮的行 | 批量勾选、取消勾选、添加忽略规则或复制路径 |
 | `Ctrl+C` | 按显示顺序复制相对路径，每行一条。同一路径的两个版本只复制一次 |
 | `Esc` 或单击文件名 | 回到单文件差异 |
 
 多选时点击某一行的复选框只切换该行。右键「勾选选中项」会包含对应文件的全部可提交更改，包括先前只勾选了部分行的文件。需要保留部分行时，请在提交前检查[带横线的复选框](docs/screenshots/dark-changes-multiple-lines.png)。
 
 [长路径和不同版本](docs/screenshots/light-changes-paths.png) · [窄栏下的匹配文字](docs/screenshots/dark-changes-paths-compact.png)
+
+### 忽略文件和文件夹
+
+在「变更」列表右击文件，或按 `Shift+F10`。选择操作后，先核对仓库名和准备写入的规则，再点「添加规则」。按 `Esc` 取消。
+
+| 想忽略的内容 | 选择的操作 | 写入仓库根目录 `.gitignore` 的示例 |
+| --- | --- | --- |
+| 一个或多个具体文件 | [忽略文件](docs/screenshots/light-ignore-files.png)，可先按 Ctrl 或 Shift 多选 | `/tmp/readme.txt` |
+| 某个目录下的所有文件 | 右击单个文件，展开[忽略文件夹](docs/screenshots/dark-ignore-folder.png)，选择对应层级 | `/tmp/cache/` |
+| 仓库各处的同扩展名文件 | [忽略所有 .log 文件](docs/screenshots/light-ignore-extension.png) | `*.log` |
+
+**忽略规则只影响未跟踪的文件。** 已跟踪的文件仍会显示变更。所有文件都留在磁盘上。多选时会跳过 `.gitignore` 自身。新增规则不会自动暂存或提交。要与协作者共享规则，请单独检查并勾选 `.gitignore`。要撤销，删除对应规则后按 `F5` 刷新。
 
 ### 筛选变更文件
 

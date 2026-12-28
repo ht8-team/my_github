@@ -278,7 +278,7 @@
 对照 Desktop 的[行选择与空格键](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/sidebar.tsx)、[多选预览](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/multiple-selection.tsx)和[文件行](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/changed-file.tsx)，多选时用 GDI+ 绘制文件插图和选中数量。单文件差异、暂存和按块操作会暂时隐藏，后台返回的旧预览无法覆盖多选页。
 
 - [鼠标和键盘](../windows/change_input.inc)保留原生列表的焦点行，在当前可见列表中记录额外高亮。筛选结果重排、仓库刷新或切换到历史时清除多选。勾选文件和部分行的记录单独管理。
-- [多选菜单](../windows/file_menu.inc)只操作选中项。右击范围外的文件时先恢复单行。复制路径按显示顺序去重，保留 Windows 分隔符。当前没有接入上游的批量丢弃或写入忽略规则。
+- [多选菜单](../windows/file_menu.inc)只操作选中项。右击范围外的文件时先恢复单行。复制路径按显示顺序去重，保留 Windows 分隔符。可为选中项添加忽略规则。批量丢弃仍未接入。
 - 对照[路径省略](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/lib/path-text.tsx)，[原生绘制](../windows/path_label.inc)用当前字体测宽，优先保留文件名和目录开头。文件名过长时保留两端。省略不改变提示、复制内容或 Git 操作使用的路径。
 - [Windows 用例](../tests/windows_paths.inc)检查中文和表情字符、不同宽度、右键选择与切换历史。[筛选用例](../tests/windows_filter.inc)验证剪贴板、键鼠选择、暂存和工作区并存、隐藏文件和部分行。[截图测试](../tests/windows_screens.inc)取样检查多选行与中间未选行的背景色。
 
@@ -297,6 +297,22 @@
 ## 文件右键菜单
 
 对照[上游文件操作](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx)，[原生菜单](../windows/file_menu.inc)支持定位工作区文件、复制完整或相对路径。指针右键按实际行定位，键盘菜单以当前行定位。路径使用 Windows 分隔符。已删除、缺失或经过重解析点的文件禁用定位。调用系统 Shell 选择文件，不执行文件。[测试](../tests/windows_file_menu.inc)核对菜单状态和 Unicode 剪贴板内容，未在无人值守环境中启动资源管理器。
+
+### 选择忽略范围
+
+| 多选文件 | 所有目录中的同扩展名文件 |
+| --- | --- |
+| ![核对两个文件的忽略规则](screenshots/light-ignore-files.png) | ![核对扩展名规则](screenshots/dark-ignore-extension.png) |
+
+参照[上游文件菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx#L692-L812)，[Win32 菜单](../windows/ignore_menu.inc)在单选时从近到远列出各级父目录。多选按行序合并重复路径，跳过 `.gitignore`。最多列出五种扩展名。历史和搁置预览不提供写入入口。MyGitHub 增加了[写入前预览](screenshots/light-ignore-folder.png)，便于核对整个目录或跨目录的匹配范围。
+
+- [规则生成与写入](../core/ignore.cpp)对具体文件和目录使用根路径，转义方括号等通配符。扩展名规则适用于仓库各层级。已有的反向规则和更深层的 `.gitignore` 仍按 Git 优先级生效。
+- 确认后重新检查分支、索引和选中路径。仅向仓库根目录的普通 UTF-8 文件追加，保留既有字节和换行风格。文件超过 8 MiB、带有多个硬链接、是重解析点或已跟踪但从工作区删除时停止写入。
+- 已暂存的 `.gitignore` 仍可按原选择提交暂存版本。仅工作区有改动时，追加后会取消该文件的提交勾选，请核对规则后再加入本次提交。
+
+[原生窗口测试](../tests/windows_ignore.inc)在两种主题下选择父目录、多选文件和扩展名，验证取消、重复添加、暂存内容及提交草稿。短规则按实际行数收紧，超过八行可滚动。[文件测试](../tests/windows_ignore.cpp)覆盖空仓库、新建文件、硬链接、占用和旧选择。[Actions](https://github.com/ht8-team/my_github/actions/runs/52278192313)用 Git 独立检查匹配结果和索引，并逐字节核对 CRLF、反向规则和无换行结尾的处理。
+
+[深色多选预览](screenshots/dark-ignore-files.png) · [深色目录预览](screenshots/dark-ignore-folder.png) · [浅色扩展名预览](screenshots/light-ignore-extension.png)
 
 ## 图片差异
 

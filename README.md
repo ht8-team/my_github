@@ -147,19 +147,26 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | 显示或隐藏变更筛选栏 | `Ctrl+L` |
 | 查找当前文件的差异 | `Ctrl+F` |
 | 下一处 / 上一处匹配 | `F3` / `Shift+F3` |
+| 缩窄或加宽当前栏 | `Ctrl+8` / `Ctrl+9` |
 | 聚焦变更页提交摘要 | `Ctrl+G` |
 
 [与 GitHub Desktop 的实现对照和限制](docs/github-desktop.md) · 本地仓库和索引由同一 Windows 用户共享，切换在线账号不会切换本地 Git 身份。当前的本地刷新不包含远程拉取。
 
 ## 登录与切换
 
-点击首页的 GitHub 登录按钮。需要先选代理或扩展权限时，在 Windows 点击「使用 Token 或 SSH」，在 Android 点击「添加 GitHub 账号 · Token、SSH 或代理」。
+Windows 在欢迎页点「登录 GitHub.com」，默认进入「账号密码」。先选择直连、HTTP 或 SOCKS5，再点「继续登录 GitHub.com」。账号密码、通行密钥和二次验证只在 GitHub 官网输入。Android 在首页点「用 GitHub 账号登录」，需要先设置代理时点「添加 GitHub 账号 · Token、SSH 或代理」。
+
+**首次使用**　当前公开版未预置 OAuth Client ID。首次用账号密码登录时，需要填写一个开启 Device Flow 的 GitHub OAuth App 的公开 Client ID。请勿填写 Client Secret。如果已有个人访问令牌，可直接选 Token。
+
+[欢迎页](docs/screenshots/light-welcome.png) · [账号密码入口](docs/screenshots/light-account.png) · [账号代理](docs/screenshots/dark-account-proxy.png) · [账号切换](docs/screenshots/light-account-switch.png) · [Token](docs/screenshots/light-account-token.png) · [SSH](docs/screenshots/dark-account-ssh.png)
 
 - **用 GitHub 账号登录**。已启用自动回调的版本会直接打开 GitHub。核对域名、账号、应用和权限，按官网提示使用密码、通行密钥或二次验证。已登录浏览器可能只需选择账号并授权。成功后客户端验证身份并加密保存令牌。若浏览器阻止自动切回，在完成页点「返回 MyGitHub」或手动切回。取消或超过 10 分钟需要重新发起。
 - **设备码登录**。没有换码服务时默认使用此方式。未预置公开 Client ID 的版本会提示首次设置。使用自己注册或信任的 OAuth App，开启 Device Flow，只填写公开 Client ID。获取设备码后点击「打开 GitHub」，在官网输入本次显示的设备码并确认。应用会自动核验账号。
-- **访问令牌登录**。填写 [个人访问令牌](https://github.com/settings/personal-access-tokens)，点击「测试连接」确认账号和耗时，再保存。按需给选定仓库授予 Contents 读取、Issues 读写、Actions 读取等权限。部分接口对细粒度令牌有限制。
-- **SSH 私钥与证书**。在 Windows 勾选「使用 SSH 私钥及证书」，在 Android 选择 SSH 模式，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。先测试，再保存。证书需由目标组织信任的 CA 签发。
-- **切换和移除**。Windows 使用右上角账号菜单，Android 点顶部用户名。进入「设置」可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
+- **访问令牌登录**。填写 [个人访问令牌](https://github.com/settings/personal-access-tokens)，Windows 点「验证身份」，Android 点「测试连接」，确认账号和耗时后保存。按需给选定仓库授予 Contents 读取、Issues 读写、Actions 读取等权限。部分接口对细粒度令牌有限制。
+- **SSH 私钥与证书**。在 Windows 选择「SSH」标签，在 Android 选择 SSH 模式，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。保存时验证访问权限。证书需由目标组织信任的 CA 签发。
+- **切换和移除**。Windows 使用右上角账号菜单，Android 长按底部「我的」或点顶部用户名。进入「设置」可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
+
+**保持登录**　Windows 使用 DPAPI，Android 使用 Keystore 保护已保存的授权。重新打开应用会按账号 ID 恢复上次选择。若该账号已移除或档案不可用，请在欢迎页选择其他已保存账号。令牌过期或被撤销后需要重新授权。
 
 OAuth 默认仅申请 `read:user`。只需收件箱时可勾选「仅追加通知权限」。GitHub 通知 API 不支持细粒度 PAT。勾选扩展权限会申请 `repo` 和 `notifications`，其中 `repo` 包含私有仓库读写权限。需要更细授权时建议选用细粒度 PAT。令牌失效后请重新登录。[GitHub REST API](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api) 不接受账号密码。客户端不保存网页密码，不内置 Client Secret。
 
@@ -167,9 +174,9 @@ OAuth 默认仅申请 `read:user`。只需收件箱时可勾选「仅追加通�
 
 ## 账号和代理管理
 
-- **Android** 点顶部账号名打开列表，按登录名、分组或备注搜索，点选切换，长按编辑。也可从「我的」进入账号设置。首次登录页和「我的」都提供代理管理。
+- **Android** 长按底部「我的」或点顶部账号名打开列表，按登录名、分组或备注搜索，点选切换，长按编辑。也可从「我的」进入账号设置。首次登录页和「我的」都提供代理管理。
 - **Windows** 欢迎页或右上角账号菜单中的「账号管理」提供搜索、分组筛选、切换和编辑。可在未登录时打开「代理管理」。
-- **代理模板** 在代理管理中新建 HTTP 或 SOCKS5 配置，先测试 GitHub 公共 API 是否可达。此测试不发送 GitHub 令牌，账号设置中的「测试连接」才会验证身份。打开账号设置，选择「从代理库选择」，核对连接信息并保存。每个账号保存独立副本，修改或删除模板不会更改现有账号。
+- **代理模板** 在代理管理中新建 HTTP 或 SOCKS5 配置，先测试 GitHub 公共 API 是否可达。Windows 登录窗口的「测试网络」和 Android 在 Token 留空时的「测试连接」也可匿名检查网络。此类探测不发送 GitHub 令牌，连通成功仅表示可以访问 GitHub API。打开账号设置，选择「从代理库选择」，核对连接信息并保存。每个账号保存独立副本，修改或删除模板不会更改现有账号。
 - **档案恢复** 本机档案逐条加载，无法读取的记录会跳过并提示。重新登录或导入同一 ID 并成功保存时，应用保留原加密记录。独立代理模板和异常档案不在导出的 ZIP 内，已保存账号内的代理信息仍会导出。
 - **草稿** 关闭编辑窗口后，在同一账号、仓库和目标下重新打开可继续编辑。应用只在内存中保留草稿，提交成功、移除账号或结束进程会清除。Android 界面重建时保留标签和导航，登录、系统文件选择等操作可能需要重试。
 

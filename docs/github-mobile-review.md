@@ -4,6 +4,14 @@
 
 > 本文记录评审时的历史基线。当前功能状态见 [features.md](../features.md)，使用方法见 [README](../README.md)。
 
+## 2026-12-28 登录与账号切换补充
+
+[GitHub Mobile 官方说明](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)确认可同时登录多个账号，长按底部个人页切换。使用 Google 或 Apple 创建的符合条件账号也能通过对应提供商登录。官方没有在该说明中公开移动端的令牌交换和存储实现。
+
+[GitHub Mobile 两步验证](https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/accessing-github-using-two-factor-authentication#verifying-with-github-mobile)要求手机已登录。浏览器发起登录后，手机可以批准或拒绝，有时还需核对两位数字。MyGitHub 使用 [GitHub 公开 OAuth 流程](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)，不会接收官方专属推送或获取网页密码。
+
+MyGitHub Android 已加入带图标的四栏导航和长按「我的」切换账号。手机与平板的 [Actions 用例](../android/app/src/androidTest/java/team/ht8/mygithub/DeviceChecks.java)覆盖切换、返回、界面重建和关闭后重新打开。用户名、分组和连接类型可在列表中查看。应用请求使用账号代理，系统浏览器的网络由浏览器管理。
+
 ## 最值得先补的操作
 
 如果同事在 PR 中请求审查，官方客户端可以从通知进入 PR，展开变更、逐行评论、查看失败的检查，并按权限提交审查或合并。MyGitHub 当前能显示通知标题、仓库及原因。点进去仍然是文字摘要，用户还要自己找 PR。即使找到了，也只能读正文。

@@ -64,11 +64,21 @@
 
 查找按显示顺序遍历增删和上下文行，圈定当前匹配，跳过差异块标题。切换文件重新定位，打开其他仓库时清空查找词。隐藏空白时，通过 libgit2 的 `GIT_DIFF_IGNORE_WHITESPACE` 重新生成预览，暂停行选择与块操作。已保留的部分提交仍按未过滤的原始补丁校验。预览上限和二进制限制保持不变。
 
+## 欢迎页与登录
+
+对照[欢迎页起始操作](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/welcome/start.tsx)与[布局](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_welcome.scss)，左侧约占 60%，右侧使用 [GDI+ 矢量插画](../windows/welcome.inc)。保留独立名称、中文界面、Token、SSH 和本地仓库入口。编辑框使用系统输入与选择行为，焦点和边框按当前主题绘制。
+
+登录窗口可先选择账号专用的连接方式。匿名探测只接收网络参数，测试成功不会保存账号。账号验证成功后，[凭据库](../windows/vault.hpp)以 DPAPI 加密保存档案，另存上次选择的账号 ID。启动时根据 ID 匹配，已选档案缺失或选择记录损坏时停留在欢迎页。首次升级且有多个账号时，请手动选择一次。
+
+[紧凑欢迎页](screenshots/dark-welcome-small.png) · [登录与代理](screenshots/dark-account-proxy.png) · [切换账号](screenshots/light-account-switch.png) · [提交输入框](screenshots/dark-commit-focus.png)
+
 ## 工作区栏宽
 
 对照[上游分隔线](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/resizable/resizable.tsx)和[视图菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts)，[Win32 实现](../windows/panes.inc)允许拖动和双击重置，Ctrl+8 和 Ctrl+9 每次调整 5 个逻辑像素。侧栏、历史和搁置文件栏默认均为 250。考虑中文差异工具栏与查找框，最小文件栏宽度为 145，侧栏最小宽度为 220。
 
 三项宽度按 Windows 用户保存在 HKCU\Software\MyGitHub\Layout。不同 GitHub 账号共用布局。窗口尺寸和 DPI 改变时重新计算可用空间，保留用户首选值。[原生测试](../tests/windows_panes.inc)使用单独的临时注册表项验证读写、取消拖动、键盘调整、窄窗口恢复与异常值回退。
+
+[搁置文件栏](screenshots/dark-stash-widths.png) · [窄窗口查找](screenshots/light-stash-search.png)
 
 ## 变更列表筛选
 
@@ -96,7 +106,7 @@
 
 ## 验证与剩余范围
 
-截图使用临时仓库与虚构账号，来自 [变更筛选与工作区](https://github.com/ht8-team/my_github/actions/runs/52208707624)、[图片差异](https://github.com/ht8-team/my_github/actions/runs/52204924830)、[标签与发布确认](https://github.com/ht8-team/my_github/actions/runs/52201781420)、[行内高亮与历史查找](https://github.com/ht8-team/my_github/actions/runs/52197434773)、[按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
+截图使用临时仓库与虚构账号，来自 [欢迎页、账号、筛选与工作区](https://github.com/ht8-team/my_github/actions/runs/52212852248)、[图片差异](https://github.com/ht8-team/my_github/actions/runs/52204924830)、[标签与发布确认](https://github.com/ht8-team/my_github/actions/runs/52201781420)、[行内高亮与历史查找](https://github.com/ht8-team/my_github/actions/runs/52197434773)、[按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
 
 [搁置回归](../tests/stash.cpp)覆盖跨分支记录、暂存状态、分支前进后的恢复和忽略文件碰撞。[合并回归](../tests/merge.cpp)覆盖快进、三方文本、二进制、删除、签名要求和压缩合并。Windows 使用真实 Rich Edit 和模态对话框处理临时仓库的分叉，先取消，再提交中文内容，通过 Git 独立核对两个父提交和干净的工作区。
 

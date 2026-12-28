@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.14 登录、账号恢复与网络 · implemented
+
+- windows/welcome.inc 与 dialogs.inc 重新布局首次登录、网络与本地仓库入口。账号密码由 GitHub 官网验证，Token 和 SSH 使用独立表单。windows/vault.hpp 单独加密保存上次选择的 ID，tests/windows_vault.cpp 覆盖档案顺序变化、缺失和损坏。
+- core/network.cpp 提供匿名网络测试。tests/core.cpp 与 tests/proxies.py 核对 HTTP 和 SOCKS5 下的探测请求不带 GitHub 令牌。登录网页仍使用系统浏览器网络。
+- Android 使用系统矢量图标，长按「我的」打开账号切换器。DeviceChecks.java 验证两个账号的独立标签、仓库和重新打开时的身份。官方 GitHub Mobile 的推送验证不在第三方客户端范围内。
+
 ### v0.14 Windows 工作区栏宽 · implemented
 
 - windows/panes.inc 与 windows/layout.inc 分别记住侧栏、历史和搁置文件栏的宽度。支持拖动、双击重置和 Ctrl+8、Ctrl+9。tests/windows_panes.inc 在临时注册表项中检查窄窗口恢复、拖动取消和偏好读写。
@@ -139,7 +145,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
-- 2026-12-28 v0.14.0 Windows 支持 Ctrl+L 打开变更筛选，按路径模糊匹配并高亮。全选作用于可见项，提交前可查看全部已选内容。
+- 2026-12-28 v0.14.0 Windows 重绘欢迎页、登录与账号切换窗口，记住上次选择的账号和工作区栏宽。Android 支持长按「我的」切换账号。两端均可在登录前测试网络。
+- Windows 支持 Ctrl+L 打开变更筛选，按路径模糊匹配并高亮。全选作用于可见项，提交前可查看全部已选内容。
 
 - 2026-12-28 v0.13.0 增加 Win32 图片对比、路径复制和资源管理器定位，覆盖变更、暂存、历史、搁置。支持直接拖动分隔线和键盘微调，快速切换时仅展示最后选择的文件。
 

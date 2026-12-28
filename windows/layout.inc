@@ -243,13 +243,14 @@ void arrange(HWND h) {
     if(!localMode || !localLog)for(int id:{LOG_COMPARE,LOG_COPY})hide(id);
     if(!stash && (!localMode || !localLog))hide(LOG_FILES);
     if(changes) {
+        place(COMMIT_IDENTITY,u(7),composeTop+u(9),u(25),u(25));
         place(LOCAL_SUMMARY,u(36),composeTop+u(9),split-u(44)-(localView.longSummary?u(22):0),u(25));
         if(localView.longSummary)place(SUMMARY_HINT,split-u(31),composeTop+u(11),u(20),u(21));
         else hide(SUMMARY_HINT);
         place(LOCAL_BODY,u(8),composeTop+u(42),split-u(16),composeBottom-composeTop-u(112));
         place(CREDIT_EDIT,u(12),composeBottom-u(69),split-u(24),u(24));
         place(LOCAL_COMMIT,u(8),composeBottom-u(34),split-u(16),u(26));
-    } else for(int id:{LOCAL_STAGE,LOCAL_SUMMARY,SUMMARY_HINT,LOCAL_BODY,CREDIT_EDIT,LOCAL_COMMIT})hide(id);
+    } else for(int id:{LOCAL_STAGE,COMMIT_IDENTITY,LOCAL_SUMMARY,SUMMARY_HINT,LOCAL_BODY,CREDIT_EDIT,LOCAL_COMMIT})hide(id);
     divider={};
     if(!diff)hide(PATCH_VIEW);
     if(start){hide(ITEMS);hide(DETAIL);hide(GUTTER);}

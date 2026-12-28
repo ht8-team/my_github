@@ -216,7 +216,6 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         int composeTop=composeBottom-composerHeight(h);
         fill(dc,{0,composeTop,split,ft},canvas);
         fill(dc,{0,composeTop,split,composeTop+1},border());
-        avatar(h,dc,u(8),composeTop+u(10),u(23),localView.author);
         if(localView.undo.is_object()) {
             fill(dc,{0,composeBottom,split,composeBottom+1},border());
             bool editing=!localView.amendSha.empty();

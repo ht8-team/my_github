@@ -321,9 +321,9 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return TRUE;
 }
 
-int openPreferences(HWND h,int& account,bool tools=false) {
+int openPreferences(HWND h,int& account,int page) {
     OptionsForm form;
-    if(tools)form.page=4;
+    form.page=page;
     int width=preferences.tabs;
     bool split=localView.splitDiff;
     int action=int(DialogBoxParamW(app,MAKEINTRESOURCEW(OPTIONS_DIALOG),h,optionsProc,(LPARAM)&form));

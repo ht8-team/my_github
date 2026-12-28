@@ -16,7 +16,15 @@ struct CreditDriver {
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
         self->seen=true;
         auto active=[&](int id){return IsWindowEnabled(GetDlgItem(dlg,id))!=FALSE;};
-        if(self->pass<2) {
+        if(self->pass==4) {
+            check(text(dlg,AUTHOR_NAME)==L"Lin Chen" && text(dlg,AUTHOR_EMAIL)==L"fixture@example.invalid" &&
+                text(dlg,COMMIT_SOURCE).find(L"Git 配置")!=std::wstring::npos && snapshot(dlg,L"commit-identity"),__LINE__);
+            self->pass=5;self->seen=false;
+            send(dlg,COMMIT_GIT_OPTIONS,BM_CLICK);
+        } else if(self->pass==5) {
+            check(send(dlg,OPT_NAV,LB_GETCURSEL)==1 && IsWindowVisible(GetDlgItem(dlg,AUTHOR_EMAIL)),__LINE__);
+            send(dlg,IDCANCEL,BM_CLICK);
+        } else if(self->pass<2) {
             check(IsWindowVisible(GetDlgItem(dlg,CREDIT_COUNT)),__LINE__);
             if(!self->pass) {
                 check(!active(CREDIT_ADD) && !active(CREDIT_REMOVE) && active(IDOK) &&
@@ -49,7 +57,7 @@ struct CreditDriver {
                 check(IsWindow(dlg) && text(dlg,INFO).find(L"重复")!=note.npos,__LINE__);
                 send(dlg,IDCANCEL,BM_CLICK);
             } else {
-                check(snapshot(dlg,L"co-authors-confirm"),__LINE__);
+                check(!(GetWindowLongPtrW(GetDlgItem(dlg,BODY_INPUT),GWL_STYLE)&WS_VSCROLL) && snapshot(dlg,L"co-authors-confirm"),__LINE__);
                 send(dlg,IDOK,BM_CLICK);
             }
         }
@@ -57,7 +65,7 @@ struct CreditDriver {
     void run(HWND h,int index) {
         pass=index;seen=false;deadline=GetTickCount64()+12000;
         check(SetPropW(h,L"CreditDriver",this) && SetTimer(h,97,40,tick),__LINE__);
-        send(h,index<2?CREDIT_EDIT:LOCAL_COMMIT,BM_CLICK);
+        send(h,index==4?COMMIT_IDENTITY:index<2?CREDIT_EDIT:LOCAL_COMMIT,BM_CLICK);
         KillTimer(h,97);RemovePropW(h,L"CreditDriver");
         check(seen,__LINE__);
     }
@@ -83,6 +91,8 @@ void commitWindows(HWND h,bool night,Settle settle) {
     check(draft.people.size()==2 && text(h,CREDIT_EDIT)==L"李琳  +1",__LINE__);
     driver.run(h,1);
     check(desktop.draft(h)==draft,__LINE__);
+    driver.run(h,4);
+    check(driver.pass==5 && desktop.draft(h)==draft,__LINE__);
     desktop.changeDraft(h,{{"branch","other"}});
     check(desktop.draft(h).empty(),__LINE__);
     desktop.changeDraft(h,desktop.version);
@@ -101,7 +111,9 @@ void commitWindows(HWND h,bool night,Settle settle) {
     check(credited(text(h,LOCAL_BODY),desktop.people.at(1)),__LINE__);
     send(h,LOCAL_COMMIT,BM_CLICK);
     check(!desktop.task.valid() && text(h,STATUS).find(L"重复")!=std::wstring::npos,__LINE__);
-    set(h,LOCAL_BODY,L"记录快捷键和菜单入口。");
+    send(h,LOCAL_BODY,EM_SETSEL,0,-1);
+    send(h,LOCAL_BODY,EM_REPLACESEL,TRUE,(LPARAM)L"记录快捷键和菜单入口。");
+    check(text(h,STATUS)!=Desktop::duplicateNotice,__LINE__);
     auto before=desktop.version;
     SetWindowPos(h,nullptr,0,0,820,530,SWP_NOZORDER);
     check(snapshot(h,L"commit-small"),__LINE__);

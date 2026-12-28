@@ -146,3 +146,44 @@ INT_PTR CALLBACK creditProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     else return FALSE;
     return TRUE;
 }
+
+// The effective Git identity is separate from the account used for network
+// requests. Keep the draft intact while inspecting it or opening Git options.
+struct CommitIdentity {
+    std::wstring name,email;
+    bool custom,amend;
+};
+INT_PTR CALLBACK identityProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_INITDIALOG) {
+        auto& identity=*reinterpret_cast<const CommitIdentity*>(l);
+        styleDialog(h);
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        send(h,AUTHOR_NAME,WM_SETFONT,(WPARAM)compactBold,TRUE);
+        for(int id:{COMMIT_SOURCE,COMMIT_PROFILE})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        set(h,HEADING,identity.amend?L"本次提交者 · 保留原作者":L"提交身份");
+        set(h,AUTHOR_NAME,identity.name.empty()?L"尚未设置姓名":identity.name);
+        set(h,AUTHOR_EMAIL,identity.email.empty()?L"确认提交时可填写邮箱":identity.email);
+        set(h,COMMIT_SOURCE,identity.custom?L"来自 MyGitHub 的 Git 选项":L"使用仓库读取到的 Git 配置");
+        set(h,COMMIT_PROFILE,selected<0?L"当前使用本地档案":L"当前账号    "+wide(display(accounts.at(selected))));
+        RECT anchor{},box{};
+        GetWindowRect(GetDlgItem(GetParent(h),COMMIT_IDENTITY),&anchor);
+        GetWindowRect(h,&box);
+        MONITORINFO monitor{sizeof monitor};
+        if(GetMonitorInfoW(MonitorFromRect(&anchor,MONITOR_DEFAULTTONEAREST),&monitor)) {
+            auto work=monitor.rcWork;
+            int width=box.right-box.left,height=box.bottom-box.top,gap=px(h,6);
+            int x=std::max<LONG>(work.left,std::min(anchor.left,work.right-width));
+            int y=anchor.top-height-gap;
+            if(y<work.top)y=anchor.bottom+gap;
+            y=std::clamp<int>(y,work.top,std::max(work.top,work.bottom-height));
+            SetWindowPos(h,nullptr,x,y,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+        }
+        SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
+    }
+    if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}
+    if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
+    if(msg==WM_COMMAND && (LOWORD(w)==IDCANCEL || LOWORD(w)==COMMIT_GIT_OPTIONS)) {
+        EndDialog(h,LOWORD(w));return TRUE;
+    }
+    return FALSE;
+}

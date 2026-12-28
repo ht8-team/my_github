@@ -39,7 +39,9 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 L" / "+std::to_wstring(row.value("lineTotal",0))+L" 行";
             note+=L"\r\n";
         }
+        if(note.ends_with(L"\r\n"))note.resize(note.size()-2);
         set(h,BODY_INPUT,note);
+        updateBodyScroll(h,BODY_INPUT);
         send(h,BODY_INPUT,EM_SETSEL,0,0);
         send(h,BODY_INPUT,EM_SCROLLCARET);
         if(text(h,BODY_INPUT)!=note) {
@@ -104,6 +106,10 @@ struct Desktop {
     CommitDraft beforeAmend,originalAmend;
     CoAuthors people;
     std::wstring suggestion;
+    static constexpr auto duplicateNotice=L"说明中已包含同一共同作者，请移除重复署名。";
+    void clearCreditNotice(HWND h) {
+        if(text(h,STATUS)==duplicateNotice)set(h,STATUS,L"请在确认窗口核对提交身份和共同作者。");
+    }
     CommitDraft draft(HWND h) const {return {text(h,LOCAL_SUMMARY),text(h,LOCAL_BODY),people};}
     void showCredits(HWND h) const {
         std::wstring caption=people.empty()?L"添加共同作者":people.front().name;
@@ -629,6 +635,7 @@ struct Desktop {
         enabled(h,LOG_UNDO,ready && localView.undo.is_object() && localView.amendSha.empty());
         enabled(h,LOG_AMEND,ready && localView.undo.contains("message"));
         enabled(h,LOG_COMPARE,ready && !task.valid());
+        enabled(h,COMMIT_IDENTITY,ready && !localLog);
         enabled(h,CREDIT_EDIT,ready && !localLog && !localView.stash);
         enabled(h,LOCAL_COMMIT,ready && !localLog && !localView.stash && !task.valid() &&
             (localView.selection || (!localView.amendSha.empty() && messageChanged(h))) &&
@@ -970,7 +977,7 @@ struct Desktop {
         if(id==CREDIT_EDIT && !localLog && !localView.stash && !busy()) {
             CreditForm form{people,text(h,LOCAL_BODY)};
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(CREDIT_DIALOG),h,creditProc,(LPARAM)&form)==IDOK) {
-                people=std::move(form.people);showCredits(h);controls(h);
+                people=std::move(form.people);showCredits(h);clearCreditNotice(h);controls(h);
             }
             return true;
         }
@@ -981,6 +988,7 @@ struct Desktop {
         }
         if(id==PATCH_VIEW && notification==LBN_SELCHANGE){controls(h);return true;}
         if((id==LOCAL_SUMMARY || id==LOCAL_BODY) && notification==EN_CHANGE) {
+            if(id==LOCAL_BODY)clearCreditNotice(h);
             if(id==LOCAL_SUMMARY) {
                 auto value=text(h,id);
                 auto n=std::count_if(value.begin(),value.end(),[](wchar_t c){return !IS_LOW_SURROGATE(c);});
@@ -1042,7 +1050,7 @@ struct Desktop {
             }
             for(auto& person:people) {
                 if(credited(body,person)) {
-                    set(h,STATUS,L"说明中已包含同一共同作者，请移除重复署名。");SetFocus(GetDlgItem(h,CREDIT_EDIT));return true;
+                    set(h,STATUS,duplicateNotice);SetFocus(GetDlgItem(h,CREDIT_EDIT));return true;
                 }
                 q["creditEmails"].push_back(toUtf8(person.email));
             }

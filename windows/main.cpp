@@ -921,15 +921,16 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "layout.inc"
 #include "list_tips.inc"
 #include "theme.inc"
+void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
 #include "line_input.inc"
 #include "preferences.inc"
 
-void updateBodyScroll(HWND h,int id=LOCAL_BODY) {
+void updateBodyScroll(HWND h,int id) {
     auto body=GetDlgItem(h,id);
     RECT r{};GetClientRect(body,&r);
     if(!r.bottom)return;
-    auto dc=GetDC(body);auto previous=SelectObject(dc,compactFont);
+    auto dc=GetDC(body);auto previous=SelectObject(dc,(HFONT)send(h,id,WM_GETFONT));
     TEXTMETRICW metrics{};GetTextMetricsW(dc,&metrics);
     SelectObject(dc,previous);ReleaseDC(body,dc);
     if(!metrics.tmHeight)return;
@@ -1173,6 +1174,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,DIFF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"在差异中查找");
         send(h,FIND_TERM,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入文字或行号");
         EnumChildWindows(h,installKeys,0);
+        for(int field:{LOCAL_SUMMARY,CF_QUERY,DIFF_QUERY})
+            SetWindowSubclass(GetDlgItem(h,field),darkCue,1,0);
         listTips.init(h);
         int initial=-1;
 #ifndef MYGH_SCREEN_FIXTURE
@@ -1385,12 +1388,17 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(id==RECENT_LOCAL && !desktop.task.valid()){pickLocal(h,id);return TRUE;}
         int editIndex=selected;
-        if(id==APP_OPTIONS || id==TOOL_SETTINGS) {
+        if(id==APP_OPTIONS || id==TOOL_SETTINGS || (id==COMMIT_IDENTITY && localMode && !localLog)) {
             if(desktop.task.valid()) {
                 if(desktop.operation=="diff")desktop.deferred=id;
                 return TRUE;
             }
-            id=openPreferences(h,editIndex,id==TOOL_SETTINGS);
+            if(id==COMMIT_IDENTITY) {
+                CommitIdentity identity{wide(desktop.author),wide(desktop.email),gitSettings().custom(),!localView.amendSha.empty()};
+                if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_ID_DIALOG),h,identityProc,(LPARAM)&identity)!=COMMIT_GIT_OPTIONS)
+                    return TRUE;
+            }
+            id=openPreferences(h,editIndex,id==TOOL_SETTINGS?4:id==COMMIT_IDENTITY?1:0);
             if(id==OPT_SWITCH){remember(h);selectAccount(h,editIndex);return TRUE;}
             if(id!=EDIT_ACCOUNT && id!=NEW_ACCOUNT && id!=QUICK_LOGIN && id!=ROUTE_CENTER)return TRUE;
         }

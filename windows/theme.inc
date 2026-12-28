@@ -190,6 +190,9 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,{0,0,1,r.bottom},line);
         if(id==PIC_DIFF)fill(dc,{r.right-1,0,r.right,r.bottom},line);
         label(dc,r,text(h,id),compactFont,active?white:ink,DT_CENTER);
+    } else if(id==COMMIT_IDENTITY) {
+        fill(dc,r,hot || hit?highlight:canvas);
+        avatar(h,dc,u(1),u(1),u(23),localView.author);
     } else if(id==CREDIT_EDIT || id==SUMMARY_HINT) {
         bool hint=id==SUMMARY_HINT;
         auto fg=disabled?muted:hot || hit?accent:hint?(dark?RGB(227,179,65):RGB(154,103,0)):muted;

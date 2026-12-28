@@ -52,10 +52,14 @@ std::string originName(git_repository* repo,bool push) {
     }
     return name;
 }
-void verify(const std::string& folder,const Json& version,bool clean) {
+void verify(const std::string& folder,const Json& version,bool clean,bool publishing=false) {
     auto current=local(folder,{{"op","changes"}});
     if(!current.value("ok",false) || current.at("version")!=version)
         throw std::runtime_error("工作区、分支或索引已变化，请刷新后重试");
+    // local() opened a fresh repository after the network request. Do not
+    // rely exclusively on the configuration cached by the original handle.
+    if(publishing && !current.at("origin").value("canPublish",false))
+        throw std::runtime_error("远程配置或仓库状态已变化，请刷新后核对");
     if(clean && !current.at("rows").empty())throw std::runtime_error("存在本地变更，请先提交或移走文件再拉取");
 }
 // Download only the GitHub PR head into the object database. Do not accept
@@ -193,9 +197,21 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                    p.value("login","")!=login || ownerId.empty() || ownerId.find_first_not_of("0123456789")!=ownerId.npos ||
                    (personal?(owner!=login || ownerId!=p.value("id","")):(owner==login || ownerId==p.value("id",""))))
                     throw std::runtime_error("请重新确认发布账号、所有者和仓库名称");
+                // A previously selected organization may have been renamed, or
+                // the account may no longer see it. Resolve the numeric ID again
+                // before issuing any write under that organization name.
+                if(!personal) {
+                    http.check(0,"");
+                    auto owners=execute(p,{{"op","publishOwners"}},caFile);
+                    if(!owners.value("ok",false))return owners;
+                    bool matches=false;
+                    for(const auto& org:owners.at("orgs"))
+                        if(org.at("login")==owner && org.at("id")==ownerId){matches=true;break;}
+                    if(!matches)throw std::runtime_error("组织身份或访问权限已变化，请重新选择");
+                }
                 auto preflight=[&]{
                     http.check(0,"");
-                    verify(folder,q.at("version"),false);
+                    verify(folder,q.at("version"),false,true);
                     if(!noOrigin(repo) || git_repository_head_detached(repo)!=0 ||
                        git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
                         throw std::runtime_error("仓库状态或 origin 配置已变化");

@@ -66,7 +66,11 @@ int main(int argc,char** argv) {
         publish(path,{{"confirmed",false}},"");
         publish(path,{{"confirmedId","different"}},"");
         publish(path,{{"version",Json::object()}},"");
+        if(i==2)publish(path,{{"ownerId","777"}},"");
         if(i==1) {
+            auto race=std::string(argv[4])+"/race";
+            publish(race,{{"repo","user1/race"}},"created");
+            if(status(race).at("origin").value("repo","")!="example/intervening")return 33;
             publish(path,{{"repo","other/demo"}},"");
             publish(path,{{"ownerId","2"}},"");
             for(auto folder:{"pushonly","ssh-origin"})publish(std::string(argv[4])+"/"+folder,Json::object(),"");

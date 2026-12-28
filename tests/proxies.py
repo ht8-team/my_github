@@ -91,7 +91,7 @@ class Proxy(socketserver.BaseRequestHandler):
                 length=next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
                 params=json.loads(exact(tls,length))
                 name=params["name"]
-                assert name in ("demo","denied","wrong","taken","changed","existing")
+                assert name in ("demo","denied","wrong","taken","changed","existing","race")
                 personal=i==1
                 assert request[0].split()[1]==(b"/user/repos" if personal else b"/orgs/org2/repos")
                 assert params==dict(name=name,description="Publish fixture",private=personal,auto_init=False)
@@ -107,6 +107,8 @@ class Proxy(socketserver.BaseRequestHandler):
                     published[full]=data
                     status,body=b"201 Created",json.dumps(data).encode()
                     if name=="changed": data["id"]+=999
+                    if name=="race":
+                        git("remote","add","origin","https://github.com/example/intervening.git",cwd=tmp+"/race")
                     if name=="existing":
                         git("clone","--bare","seed",full+".git")
                     elif name in ("demo","denied"):
@@ -258,7 +260,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(hook, "w") as script:
         script.write('#!/bin/sh\n[ "$1" != "refs/heads/protected" ] && [ "$1" != "refs/tags/protected" ]\n')
     os.chmod(hook, 0o700)
-    for name in ("publish1","publish2","denied","existing","pushonly","ssh-origin"):
+    for name in ("publish1","publish2","denied","existing","pushonly","ssh-origin","race"):
         git("clone","seed",name)
         git("remote","remove","origin",cwd=tmp+"/"+name)
     git("config","remote.origin.pushurl","https://github.com/example/other.git",cwd=tmp+"/pushonly")
@@ -268,7 +270,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for server in servers:
         server.shutdown()
         assert server.git_count >= 4
-    assert set(published)=={"user1/demo","org2/demo","user1/denied","user1/wrong","user1/changed","user1/existing"}
+    assert set(published)=={"user1/demo","org2/demo","user1/denied","user1/wrong","user1/changed","user1/existing","user1/race"}
     for i,owner in enumerate(("user1","org2"),1):
         path=tmp+f"/publish{i}"
         assert git("rev-parse","@{upstream}",cwd=path)==git("rev-parse","main",cwd=tmp+"/"+owner+"/demo.git")
@@ -276,6 +278,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert git("ls-tree","--name-only","main",cwd=tmp+"/"+owner+"/demo.git")==b"test.txt\n"
     assert git("rev-parse","main",cwd=tmp+"/user1/existing.git").decode().strip()==pull_sha
     assert not git("branch","--list",cwd=tmp+"/user1/denied.git")
+    assert git("remote","get-url","origin",cwd=tmp+"/race").strip()==b"https://github.com/example/intervening.git"
     for folder in ("alice", "bob", "publish1", "publish2", "denied", "existing"):
         with open(tmp+"/"+folder+"/.git/config") as config:
             contents = config.read()

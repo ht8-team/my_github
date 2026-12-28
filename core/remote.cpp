@@ -71,10 +71,10 @@ Json fetchPull(git_repository* repo,git_remote* server,git_fetch_options& fetch,
     check(git_commit_lookup(commit.out(),repo,&expected),"未获取到对应的 PR 提交");
     auto latest=execute(http.profile,{{"op","reviewPull"},{"repo",q.at("repo")},{"number",number}},http.caFile);
     if(!latest.value("ok",false))return latest;
-    if(latest.at("pull").at("sha")!=sha)throw std::runtime_error("PR 已更新，请刷新后重新选择");
+    if(latest.at("pull").value("sha","")!=sha)throw std::runtime_error("PR 已更新，请刷新后重新选择");
     http.check(0,"");
     verify(folder,q.at("version"),false);
-    if(originName(repo,false)!=q.at("repo"))throw std::runtime_error("origin 已发生变化");
+    if(originName(repo,false)!=q.value("repo",""))throw std::runtime_error("origin 已发生变化");
     Ref ref;
     check(git_reference_create(ref.out(),repo,cache.c_str(),&expected,1,"fetch pull request"),"无法保存 PR 引用");
     return {{"ok",true},{"sha",sha}};

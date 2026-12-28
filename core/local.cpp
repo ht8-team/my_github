@@ -551,11 +551,11 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         if(review) {
             auto cache=pullCacheRef(q.at("number").get<std::string>());
             if(track || fromCommit || !q.value("confirmed",false) || !validBranchName(name) ||
-               originState(repo,branch,sha).value("repo","")!=q.at("repo") || q.value("repo","").empty())
+               originState(repo,branch,sha).value("repo","")!=q.value("repo","") || q.value("repo","").empty())
                 throw std::runtime_error("请重新核对 PR 仓库与本地分支");
             check(git_reference_lookup(source.out(),repo,cache.c_str()),"请重新抓取拉取请求");
             auto id=git_reference_target(source);
-            if(!id || oid(id)!=q.at("pullTip"))throw std::runtime_error("本地 PR 引用已变化，请重新抓取");
+            if(!id || oid(id)!=q.value("pullTip",""))throw std::runtime_error("本地 PR 引用已变化，请重新抓取");
             check(git_commit_lookup(dest.out(),repo,id));
             check(git_branch_create(target.out(),repo,name.c_str(),dest,0),"本地已有同名分支或名称无效，未覆盖");
         } else if(fromCommit) {

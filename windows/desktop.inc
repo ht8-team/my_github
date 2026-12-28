@@ -48,6 +48,11 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     return FALSE;
 }
+// A discarded preview releases its pixels with the corresponding Git result.
+struct LocalResult {
+    Json data;
+    Pictures pictures;
+};
 // Serialize worktree operations and coalesce file selections during previews.
 // Read-only history prefetch runs separately and never receives an account.
 struct Desktop {
@@ -432,9 +437,7 @@ struct Desktop {
         if(!localView.more)arrange(h);
     }
     bool previewQueued=false;
-    // The worker owns pendingPictures until task.get() synchronizes its return.
-    Pictures pendingPictures;
-    std::future<Json> task;
+    std::future<LocalResult> task;
     bool busy() const {return task.valid() && operation!="diff";}
     void controls(HWND h) {
         bool ready=!busy();
@@ -478,16 +481,16 @@ struct Desktop {
         if(operation=="mergePreview")pendingMerge=request;
         if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
             L"正在恢复搁置记录…":L"正在读取本地仓库…");
-        task=std::async(std::launch::async,[this,folder=pendingPath.empty()?path:pendingPath,q=std::move(request)]{
+        task=std::async(std::launch::async,[folder=pendingPath.empty()?path:pendingPath,q=std::move(request)]{
             mygh::ImageDiff raw;
-            auto result=mygh::local(folder,q,&raw);
-            if(raw.oversized)result["text"]="图片文件超过 16 MiB，已跳过预览。仍可整文件暂存和提交。";
+            LocalResult result{mygh::local(folder,q,&raw),{}};
+            if(raw.oversized)result.data["text"]="图片文件超过 16 MiB，已跳过预览。仍可整文件暂存和提交。";
             if(!raw.before.empty() || !raw.after.empty()) {
                 try {
-                    if(pendingPictures.decode(raw))return result;
+                    if(result.pictures.decode(raw))return result;
                 } catch(const std::bad_alloc&) {}
-                pendingPictures={};
-                result["text"]="无法解码图片。请检查系统解码器和文件内容。\n单边最多 8192 像素，整张图片最多 1200 万像素。";
+                result.pictures={};
+                result.data["text"]="无法解码图片。请检查系统解码器和文件内容。\n单边最多 8192 像素，整张图片最多 1200 万像素。";
             }
             return result;
         });
@@ -581,11 +584,10 @@ struct Desktop {
     void poll(HWND h) {
         pollOlder(h);
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
-        auto result=task.get();
-        auto pictures=std::exchange(pendingPictures,Pictures{});
+        auto [result,pictures]=task.get();
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
-            if(!localMode)return;
+            if(!localMode){previewQueued=false;deferred=0;return;}
             if(previewQueued && historyCommand(deferred)){previewQueued=false;preview(h);return;}
             if(deferred) {
                 int id=deferred;deferred=0;previewQueued=false;

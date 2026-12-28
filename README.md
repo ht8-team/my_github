@@ -80,6 +80,21 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [分栏查找](docs/screenshots/light-split-search.png) · [历史查找](docs/screenshots/dark-history-search.png) · [按行勾选](docs/screenshots/light-line-selection.png) · [部分提交确认](docs/screenshots/dark-line-confirm.png)
 
+### 比较图片
+
+在「变更」、暂存版本、历史或搁置记录中选中图片。新增和删除只显示现有的一侧。修改过的图片有四种查看方式。
+
+| 模式 | 适合检查什么 |
+| --- | --- |
+| [并排](docs/screenshots/light-picture-two.png) | 左边红框是旧版，右边绿框是新版。核对尺寸、文件大小和体积变化。 |
+| [滑动](docs/screenshots/dark-picture-swipe.png) | 在图上左右拖动分隔线，比较同一位置的细节。 |
+| [叠加](docs/screenshots/light-picture-blend.png) | 拖动下方滑块改变新版的不透明度，查看轮廓或位置偏移。 |
+| [差值](docs/screenshots/dark-picture-difference.png) | 相同的显示颜色呈黑色。图片缩小时，差值取自缩放后的画面。 |
+
+滑块获得焦点后，用左右键每次调整 1 个百分点，按 `Home` 或 `End` 跳到两端。透明区域以棋盘格显示。窗口较小时图片会[等比例缩小](docs/screenshots/light-picture-compact.png)。查看方式不影响 Git 内容，图片按整文件暂存和提交。
+
+支持 PNG、JPEG、BMP、GIF、TIFF、ICO。WebP、AVIF 和 DDS 还取决于 Windows 已安装的解码器和具体编码。只显示第一帧，每个版本限 16 MiB、单边 8192 像素、总计 1200 万像素。Git LFS 指针保留文本预览，不自动下载原图。
+
 ### 按行选择、暂存与提交
 
 - 对普通文本的增删行，蓝色行号表示已选中。单击行号切换一行，拖动选择连续范围，单击块标题左侧切换整块。方向键移动后按空格切换，按住 Shift 可从上个选择位置扩展范围。`Ctrl+A` 选中所有变更行，`Ctrl+Shift+A` 清空行选择。
@@ -229,7 +244,7 @@ Windows 在右上角账号菜单选「导出加密 ZIP」，Android 在顶部账
 
 维护者发布时，先同步 `CMakeLists.txt` 与 `android/app/build.gradle` 的版本号，推送到 `main`，再为同一提交创建并推送 `vX.Y.Z` 注解标签。发布流程等待该提交的 Native CI 成功，核对产物及包内文件的 SHA-256，优先选用正式签名 APK。发布页自动追加 GitHub 更新记录。发布后工作流会匿名下载并逐一校验附件。
 
-在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台、本地仓库、整文件和分块暂存、搁置恢复、原生冲突编辑与合并、分支管理、原生阅读器，并用虚构账号采集浅色和深色窗口截图，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Windows 主分支构建还会用原生窗口匿名克隆公开仓库。Linux 在本地回环模拟网络上通过两种代理访问临时 Git 服务，验证克隆、抓取、快进拉取、推送和远程检出，另验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
+在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台、本地仓库、整文件和分块暂存、图片解码和差异像素、搁置恢复、原生冲突编辑与合并、分支管理、原生阅读器，并用虚构账号采集浅色和深色窗口截图，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Windows 主分支构建还会用原生窗口匿名克隆公开仓库。Linux 在本地回环模拟网络上通过两种代理访问临时 Git 服务，验证克隆、抓取、快进拉取、推送和远程检出，另验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
 
 参考 [GitHub Mobile 账号管理](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)、[GitHub OAuth 官方协议](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) 和 [OAuth App 注册指引](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)。本项目独立开发，与 GitHub 官方无隶属关系。
 

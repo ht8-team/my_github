@@ -7,7 +7,7 @@ struct Picker {
     size_t localCount=0;
     int requested=-1,running=-1;
     ULONGLONG due=0;
-    std::future<Json> task;
+    std::future<LocalResult> task;
     Json request,plan;
     int selectedRow(HWND h) const {
         auto pos=send(h,PICKER_LIST,LB_GETCURSEL);
@@ -26,7 +26,7 @@ struct Picker {
             if(task.wait_for(0s)!=std::future_status::ready)return;
             auto result=task.get();
             if(running==requested && requested==selectedRow(h)) {
-                plan=std::move(result);
+                plan=std::move(result.data);
                 if(!plan.value("ok",false)){set(h,INFO,wide(plan.value("error","无法预览合并")));return;}
                 if(plan.value("mode","")=="current"){set(h,INFO,L"当前分支已包含该来源的全部提交。");return;}
                 auto count=std::to_wstring(plan.value("commits",0));
@@ -43,7 +43,7 @@ struct Picker {
         running=requested;
         request={{"op","mergePreview"},{"target",sources.at(running)},{"remote",size_t(running)>=localCount},
             {"squash",squash},{"version",desktop.version},{"author",desktop.author},{"email",desktop.email}};
-        task=std::async(std::launch::async,[folder=desktop.path,q=request]{return mygh::local(folder,q);});
+        task=std::async(std::launch::async,[folder=desktop.path,q=request]{return LocalResult{mygh::local(folder,q),{}};});
     }
     void filter(HWND h) {
         auto term=text(h,QUERY);

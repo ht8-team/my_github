@@ -124,13 +124,38 @@ int imageWindows(HWND h,bool night) {
     send(h,PIC_VIEW,WM_MOUSEMOVE,MK_LBUTTON,point(255));
     send(h,PIC_VIEW,WM_LBUTTONUP,0,point(270));
     if(GetCapture()==GetDlgItem(h,PIC_VIEW) || review.position!=750 || send(h,PIC_RANGE,TBM_GETPOS)!=750)return 207;
+    auto press=[&](WPARAM key,int expected) {
+        send(h,PIC_RANGE,WM_KEYDOWN,key);
+        send(h,PIC_RANGE,WM_KEYUP,key);
+        return review.position==expected && send(h,PIC_RANGE,TBM_GETPOS)==expected;
+    };
+    if(!press(VK_LEFT,740) || !press(VK_RIGHT,750) || !press(VK_HOME,0) || !press(VK_END,1000))return 231;
+    send(h,PIC_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,point(100));
+    send(h,PIC_VIEW,WM_MOUSEMOVE,MK_LBUTTON,point(-40));
+    if(review.position!=0 || GetCapture()!=GetDlgItem(h,PIC_VIEW))return 232;
     send(h,PIC_BLEND,BM_CLICK);
+    if(GetCapture()==GetDlgItem(h,PIC_VIEW))return 233;
     send(h,PIC_RANGE,TBM_SETPOS,TRUE,400);
     SendMessageW(h,WM_HSCROLL,TB_THUMBTRACK,(LPARAM)GetDlgItem(h,PIC_RANGE));
     if(review.position!=400 || !snapshot(h,L"picture-blend"))return 208;
     send(h,PIC_DIFF,BM_CLICK);
     if(visible(PIC_RANGE) || !snapshot(h,L"picture-difference") || desktop.version!=saved)return 209;
     send(h,PIC_TWO,BM_CLICK);
+    auto notes=path.parent_path()/"notes.txt";
+    std::ofstream(notes)<<"Review the illustration.\n";
+    if(!reload() || rows.size()!=2)return 234;
+    int photo=rows.at(0).value("path","")=="assets/lake.png"?0:1;
+    auto selectFile=[&](int index) {
+        send(h,ITEMS,LB_SETCURSEL,index);
+        SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+    };
+    // Queue a text selection before polling the image worker, then reverse it.
+    selectFile(photo);selectFile(1-photo);
+    if(!desktop.previewQueued || !settle() || pair.ready() || visible(PIC_VIEW) || !visible(PATCH_VIEW) ||
+       patchView.preview.find("Review the illustration.")==std::string::npos)return 235;
+    selectFile(1-photo);selectFile(photo);
+    if(!settle() || !pair.paired() || !visible(PIC_VIEW) || visible(PATCH_VIEW) || review.position!=500)return 236;
+    if(!std::filesystem::remove(notes) || !reload() || rows.size()!=1 || desktop.version!=saved)return 237;
     send(h,LOCAL_STAGE,BM_CLICK);
     if(!settle() || desktop.staged!=1 || !pair.paired() || !commit("加入落日与帆船"))return 210;
     send(h,LOCAL_HISTORY,BM_CLICK);
@@ -152,5 +177,13 @@ int imageWindows(HWND h,bool night) {
     if(!reload() || pair.ready() || !visible(PATCH_VIEW) || patchView.lines.empty() ||
        patchView.lines.front().value.find(L"无法解码")==std::wstring::npos)return 217;
     if(!writeLandscape(path,true) || !reload() || !rows.empty())return 218;
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!settle() || rows.size()!=2 || !pair.paired())return 238;
+    selectFile(1);selectFile(0);
+    desktop.command(h,RELOAD,0);
+    if(!desktop.previewQueued || desktop.deferred!=RELOAD)return 239;
+    selectAccount(h,1);
+    if(!settle() || localMode || pair.ready() || visible(PIC_VIEW) || desktop.previewQueued || desktop.deferred)return 240;
+    selectAccount(h,0);
     return 0;
 }

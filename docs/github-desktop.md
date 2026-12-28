@@ -39,7 +39,7 @@
 ## 数据和写入边界
 
 - 在本机选择已有工作区的根目录，或确认在普通文件夹中初始化 main 分支。最近 10 个路径按账号通过 DPAPI 在本机保存，可在文件菜单清空。提交说明草稿按账号、仓库、分支在进程内保存。Windows 同一系统用户可从不同在线账号访问同一工作区。Git 索引和文件由该工作区共享。
-- 仓库操作在后台串行执行。预览期间连续选择多个文件会合并请求。预览最多显示约 256 KiB，超过 2 MiB 的文件按二进制处理。大于一万项的变更列表会提示缩小范围。
+- 仓库操作在后台串行执行。预览期间连续选择多个文件会合并请求。文字补丁最多显示约 256 KiB，超过 2 MiB 的文件按二进制处理。图片采用独立的预览上限。大于一万项的变更列表会提示缩小范围。
 - 写入前核对当前分支、HEAD 和索引校验值。暂存采用操作时磁盘上的文件内容。取消暂存只更新索引，不改工作区文件。检测到冲突、分离 HEAD 或未完成的操作时拒绝写入。
 - 分支切换使用安全检出。可以携带未提交的更改，或将它们搁置在原分支。提交默认采用本机 Git 身份，已配置强制签名的仓库会拒绝创建提交。需要钩子、LFS 过滤器或签名的工作流，请用原有 Git 工具完成写入。
 
@@ -64,9 +64,19 @@
 
 查找按显示顺序遍历增删和上下文行，圈定当前匹配，跳过差异块标题。切换文件重新定位，打开其他仓库时清空查找词。隐藏空白时，通过 libgit2 的 `GIT_DIFF_IGNORE_WHITESPACE` 重新生成预览，暂停行选择与块操作。已保留的部分提交仍按未过滤的原始补丁校验。预览上限和二进制限制保持不变。
 
+## 图片差异
+
+对照[上游四种图片视图](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/image-diffs)，[核心](../core/image_diff.cpp)只为选中的文件取图。工作区比较索引与磁盘，暂存版本比较 HEAD 与索引，历史比较第一父提交与目标提交。搁置按暂存、工作区、未跟踪三个来源取值。单侧最多读取 16 MiB，工作区跳过符号链接，Git LFS 指针可按文本查看。
+
+[后台解码](../windows/image_decode.inc)通过 Windows Imaging Component 读取第一帧，尺寸上限为每边 8192 像素和总计 1200 万像素。图片与 Git 结果由同一后台任务返回。快速切换时丢弃过期结果。[原生绘制](../windows/image_draw.inc)使用 GDI+ 等比缩小并缓存，滑动、叠加和差值按屏幕上的像素计算。滑动和叠加默认从 50% 开始。当前不播放动画，DDS、WebP 和 AVIF 依赖系统解码器。
+
+[核心测试](../tests/images.cpp)逐字节核对 Git 版本。[原生控件测试](../tests/windows_images.inc)使用两张带透明区域的 PNG 以及内存编码样本，覆盖图片与文本连续切换、拖动、方向键、紧凑窗口和损坏图片。截图测试从实际窗口取样验证分隔线两侧、混合色和差值，工作流再用 Git 核对提交和搁置内容。
+
+[并排](screenshots/light-picture-two.png) · [滑动](screenshots/dark-picture-swipe.png) · [叠加](screenshots/light-picture-blend.png) · [差值](screenshots/dark-picture-difference.png) · [紧凑历史](screenshots/light-picture-compact.png)
+
 ## 验证与剩余范围
 
-截图使用临时仓库与虚构账号，来自 [标签与发布确认](https://github.com/ht8-team/my_github/actions/runs/52201781420)、[行内高亮与历史查找](https://github.com/ht8-team/my_github/actions/runs/52197434773)、[按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
+截图使用临时仓库与虚构账号，来自 [图片差异](https://github.com/ht8-team/my_github/actions/runs/52204924830)、[标签与发布确认](https://github.com/ht8-team/my_github/actions/runs/52201781420)、[行内高亮与历史查找](https://github.com/ht8-team/my_github/actions/runs/52197434773)、[按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
 
 [搁置回归](../tests/stash.cpp)覆盖跨分支记录、暂存状态、分支前进后的恢复和忽略文件碰撞。[合并回归](../tests/merge.cpp)覆盖快进、三方文本、二进制、删除、签名要求和压缩合并。Windows 使用真实 Rich Edit 和模态对话框处理临时仓库的分叉，先取消，再提交中文内容，通过 Git 独立核对两个父提交和干净的工作区。
 

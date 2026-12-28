@@ -988,7 +988,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_COMMAND: {
         int id=LOWORD(w);
         if(localMode && id>=PIC_TWO && id<=PIC_DIFF && imageReview.pair.paired()) {
+            if(GetCapture()==GetDlgItem(h,PIC_VIEW))ReleaseCapture();
             imageReview.mode=id;
+            imageReview.bounds={};
             arrange(h);
             for(int i=PIC_VIEW;i<=PIC_DIFF;++i)InvalidateRect(GetDlgItem(h,i),nullptr,FALSE);
             return TRUE;

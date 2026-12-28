@@ -1,0 +1,12 @@
+#pragma once
+#include "github.hpp"
+#include <array>
+#include <string_view>
+
+namespace mygh::gitdetail {
+inline constexpr std::array<std::string_view,8> ignorePresets{
+    "", "C++", "Visual Studio", "Android", "Java", "Node", "Python", "Rust"};
+inline constexpr std::array<std::string_view,3> licensePresets{"", "MIT", "ISC"};
+Json repositoryDefaults();
+Json newRepository(const std::string& parent,const Json& request);
+}

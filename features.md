@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.20 Windows 新建本地仓库 · in progress
+
+- core/new_repository.cpp 预览新目录，按选择写入模板和首次提交，以不覆盖方式放入目标位置。tests/new_repository.cpp 覆盖中文路径、并发创建、模板和未提交状态。下一步接入欢迎页、文件菜单和原生窗口。
+
 ### v0.19 Windows 创建 PR 前预览 · implemented
 
 - core/pull_preview.cpp 按已抓取的 origin 分支和当前 HEAD 计算共同祖先、提交数与本地合并状态。core/local.cpp 复用文件差异与统计，tests/pull_preview.cpp 核对分叉、过期引用、脏工作区及内存合并。

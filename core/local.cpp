@@ -1,3 +1,4 @@
+#include "new_repository.hpp"
 #include "git_handles.hpp"
 #include "git_http.hpp"
 #include "local.hpp"
@@ -320,6 +321,8 @@ void readIdentity(git_repository* repo,Json& result) {
 }
 Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     ensureGit();
+    if(q.value("op","")=="repositoryDefaults")return repositoryDefaults();
+    if(q.value("op","")=="newRepository")return newRepository(folder,q);
     Handle<git_repository,git_repository_free> repo;
     if(q.value("op","")=="init") {
         git_repository_init_options options=GIT_REPOSITORY_INIT_OPTIONS_INIT;

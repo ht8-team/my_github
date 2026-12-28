@@ -1,0 +1,83 @@
+#include "git_handles.hpp"
+#include "new_repository.hpp"
+#include "local.hpp"
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <future>
+#include <iostream>
+
+using namespace mygh;
+using namespace mygh::gitdetail;
+namespace fs=std::filesystem;
+std::string pathText(const fs::path& p) {
+    auto text=p.u8string();return {text.begin(),text.end()};
+}
+std::string bytes(const fs::path& p) {
+    std::ifstream in(p,std::ios::binary);
+    return {std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>()};
+}
+int main() {
+    auto root=fs::temp_directory_path()/("mygh-create-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    if(!fs::create_directory(root))return 1;
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup(){std::error_code ec;fs::remove_all(path,ec);}
+    } cleanup{root};
+    auto parent=pathText(root);
+    auto request=[&](Json q,bool expected=true) {
+        auto result=local(parent,q);
+        if(result.value("ok",false)!=expected)throw std::runtime_error(q.dump()+" => "+result.dump());
+        return result;
+    };
+    Json q={{"op","newRepository"},{"name","示例 workspace"},{"description","本地项目"},
+        {"author","Lin Chen"},{"email","lin@example.invalid"},{"commit",true},
+        {"readme",true},{"ignore","C++"},{"license","MIT"}};
+    auto dest=root/fs::u8path("示例 workspace");
+    auto preview=request(q);
+    if(preview.value("path","")!=pathText(dest) || preview.at("count")!=4 || !fs::is_empty(root))return 2;
+    q["confirmed"]=true;
+    for(auto invalid:{"",".","..","../escape","d:repo","a/b","a\\b","name.","name "," .git",".GiT","con","prn.txt","Lpt2",".git","nul.abc","a\nb"}) {
+        auto bad=q;bad["name"]=invalid;request(bad,false);
+    }
+    for(auto field:{"license","ignore","email","author","description","name"}) {
+        auto bad=q;bad[field]=std::string("x\0y",3);request(bad,false);
+    }
+    if(!fs::is_empty(root) || local(".",q).value("ok",false))return 3;
+    fs::create_directory(dest);request(q,false);
+    if(!fs::is_empty(dest))return 4;
+    std::ofstream(dest/"marker")<<"retain";request(q,false);
+    if(bytes(dest/"marker")!="retain")return 5;
+    fs::remove_all(dest);
+    auto first=std::async(std::launch::async,[&]{return local(parent,q);});
+    auto second=local(parent,q);
+    if(first.get().value("ok",false)==second.value("ok",false))return 6;
+    if(bytes(dest/"README.md")!="# 示例 workspace\n\n本地项目\n" ||
+       bytes(dest/".gitignore").find("CMakeFiles/")==std::string::npos ||
+       !bytes(dest/"LICENSE").starts_with("MIT License") ||
+       bytes(dest/"LICENSE").find("Lin Chen")==std::string::npos ||
+       bytes(dest/".gitattributes")!="* text=auto\n")return 7;
+    auto state=local(pathText(dest),{{"op","changes"}});
+    if(!state.value("ok",false) || state.at("version").at("branch")!="main" ||
+       state.at("version").value("head","").size()!=40 || !state.at("rows").empty())return 8;
+    Handle<git_repository,git_repository_free> repo;
+    check(git_repository_open(repo.out(),pathText(dest).c_str()));
+    git_oid id{};check(git_reference_name_to_id(&id,repo,"HEAD"));
+    Commit tip;check(git_commit_lookup(tip.out(),repo,&id));
+    if(git_commit_parentcount(tip)!=0 || std::string(git_commit_author(tip)->email)!="lin@example.invalid" ||
+       std::string(git_commit_summary(tip))!="Initial commit")return 9;
+    q["commit"]=false;q["readme"]=false;q["license"]="ISC";q.erase("email");
+    for(auto preset:ignorePresets) {
+        auto leaf=preset.empty()?std::string("defaults"):std::string(preset);
+        q["name"]=leaf;q["ignore"]=std::string(preset);
+        auto result=request(q);
+        auto path=root/leaf;
+        if(fs::exists(path/"README.md") || fs::exists(path/".gitignore")==preset.empty() ||
+           !bytes(path/"LICENSE").starts_with("ISC License"))return 10;
+        auto pending=local(pathText(path),{{"op","changes"}});
+        if(!pending.at("version").value("head","").empty() || pending.at("staged")!=0 ||
+           pending.at("rows").size()!=result.at("count").get<size_t>())return 11;
+    }
+    for(auto& item:fs::directory_iterator(root))if(pathText(item.path().filename()).starts_with(".mygithub-new-"))return 12;
+    std::cout<<"New repository preview, templates, initial commit and concurrent destination checks passed\n";
+}

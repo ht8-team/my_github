@@ -214,6 +214,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_picker.inc"
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
+#include "windows_clone.inc"
 #include "windows_preferences.inc"
 #include "windows_panes.inc"
 #include "windows_filter.inc"
@@ -325,18 +326,7 @@ int captureWindows(bool night) {
     reader.open(h,{{"text",md},{"runs",mygh::markdown(md)}});
     reader.active=false;arrange(h);
     if(!snapshot(h,L"repo"))return 27;
-    GitJob clone;
-    clone.account=accounts[0];clone.query["repo"]="ht8-team/my_github";
-    auto source=CreateDialogParamW(app,MAKEINTRESOURCEW(CLONE_DIALOG),h,cloneProc,(LPARAM)&clone);
-    if(!source)return 52;
-    set(source,CLONE_TARGET,std::filesystem::absolute(L"sample-desktop").wstring());
-    if(!IsWindowEnabled(GetDlgItem(source,IDOK)) || text(source,ROUTE_TITLE).find(L"SOCKS5")==std::wstring::npos ||
-       !snapshot(source,L"clone"))return 53;
-    set(source,CLONE_SOURCE,L"https://github.com.invalid/owner/repo");
-    if(IsWindowEnabled(GetDlgItem(source,IDOK)))return 54;
-    set(source,CLONE_SOURCE,L"owner/src");
-    if(IsWindowEnabled(GetDlgItem(source,IDOK)))return 55;
-    DestroyWindow(source);
+    cloneWindows(h);
     auto settle=[&] {
         for(int i=0;i<500 && desktop.task.valid();++i){pumpFixturePaint();Sleep(10);desktop.poll(h);}
         return !desktop.task.valid();

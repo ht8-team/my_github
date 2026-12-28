@@ -40,7 +40,13 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     Gdiplus::Pen p(rgb(color),1.8f);
     p.SetLineJoin(Gdiplus::LineJoinRound);p.SetStartCap(Gdiplus::LineCapRound);p.SetEndCap(Gdiplus::LineCapRound);
     auto line=[&](int x1,int y1,int x2,int y2){g.DrawLine(&p,x1,y1,x2,y2);};
-    if(id==OPT_LIGHT) {
+    if(id==CLONE_LOCK) {
+        g.DrawRectangle(&p,4,10,16,11);g.DrawArc(&p,7,2,10,10,180,180);
+        line(7,7,7,10);line(17,7,17,10);line(12,14,12,17);
+    } else if(id==CLONE_FORK) {
+        g.DrawEllipse(&p,2,2,6,6);g.DrawEllipse(&p,16,2,6,6);g.DrawEllipse(&p,9,16,6,6);
+        line(5,8,5,11);line(19,8,19,11);line(5,11,19,11);line(12,11,12,16);
+    } else if(id==OPT_LIGHT) {
         g.DrawEllipse(&p,7,7,10,10);line(12,1,12,4);line(12,20,12,23);line(1,12,4,12);line(20,12,23,12);
         line(4,4,6,6);line(18,18,20,20);line(4,20,6,18);line(18,6,20,4);
     } else if(id==OPT_ACCOUNT) {

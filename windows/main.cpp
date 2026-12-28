@@ -414,7 +414,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
 struct Editor {
     Json data;
     std::future<Json> task;
-    bool save=false,quick=false,forPublish=false;
+    bool save=false,quick=false,forPublish=false,forClone=false;
     int index=-1;
 };
 #include "directory.inc"
@@ -432,7 +432,7 @@ void enableFields(HWND h, bool ready) {
     auto editor=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
     bool savedSsh=editor->index>=0 && editor->data.contains("sshRepo");
     enabled(h,AUTH_WEB,ready && !savedSsh);enabled(h,AUTH_TOKEN,ready && !savedSsh);
-    enabled(h,SSH_MODE,ready && (editor->index<0 || savedSsh));
+    enabled(h,SSH_MODE,ready && !editor->forClone && !editor->forPublish && (editor->index<0 || savedSsh));
     enabled(h,NOTICE_SCOPE,ready && IsDlgButtonChecked(h,WEB_SCOPE)!=BST_CHECKED);
 }
 INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
@@ -454,6 +454,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,SSH_PHRASE,wide(p.value("sshPass","")));
         set(h,TOKEN_INPUT,wide(p.value("token","")));
         updateMode(h,p);
+        if(e->forClone)set(h,INFO,L"克隆私有仓库时，请授予仓库读取权限。");
         if(e->forPublish)set(h,INFO,L"发布仓库需勾选「仓库读写和通知」，或使用具备建仓和推送权限的 Token。");
         set(h,PROFILE_NOTE,wide(p.value("note","")));
         set(h,PROFILE_GROUP,wide(p.value("group","")));

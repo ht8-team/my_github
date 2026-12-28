@@ -4,6 +4,7 @@
 #include "history.inc"
 #include "tags.inc"
 int popup(HWND h,int id,HMENU menu);
+#include "clone.inc"
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -177,13 +178,16 @@ struct Desktop {
         if(task.valid())return;
         GitJob job;
         if(selected>=0)job.account=accounts.at(selected);
-        if(job.account.contains("sshRepo")){
+        int cloneOwner=selected;
+        if(id!=GIT_CLONE && job.account.contains("sshRepo")){
             MessageBoxW(h,L"SSH 档案仅用于读取分支。请先切换到 OAuth 或 Token 账号。",L"GitHub HTTPS",MB_ICONINFORMATION);return;
         }
         if(id==GIT_CLONE) {
             job.title=L"克隆";job.query["op"]="clone";
             if(!localMode && selected>=0 && overviewIndex()>=0)job.query["repo"]=history.at(overviewIndex()).at("repo");
-            if(DialogBoxParamW(app,MAKEINTRESOURCEW(CLONE_DIALOG),h,cloneProc,(LPARAM)&job)!=IDOK)return;
+            CloneForm form{job};
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(CLONE_DIALOG),h,cloneProc,(LPARAM)&form)!=IDOK)return;
+            cloneOwner=form.profile;
         } else {
             if(!localMode || !origin.contains("repo")){set(h,STATUS,L"请配置 GitHub HTTPS 类型的 origin");return;}
             job.path=path;
@@ -206,7 +210,12 @@ struct Desktop {
             notice=error;
         } else if(job.result.contains("warning"))notice=wide(job.result.value("warning",""));
         else notice=job.title+L"完成    ·    "+wide(job.query.value("repo",""));
-        if(id==GIT_CLONE)open(h,job.path);
+        if(id==GIT_CLONE) {
+            // The new repository and all subsequent sync operations must use
+            // the profile shown in the clone window. Cancellation never switches.
+            if(cloneOwner!=selected){remember(h);selectAccount(h,cloneOwner);}
+            open(h,job.path);
+        }
         else start(h,{{"op",localLog?"history":"changes"},{"compare",localView.compare}});
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();

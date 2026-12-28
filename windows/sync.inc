@@ -33,51 +33,6 @@ struct GitJob {
             L"    ·    "+(mode=="http"?L"HTTP 代理":mode=="socks5"?L"SOCKS5 代理":L"直连");
     }
 };
-void clonePreview(HWND h,GitJob& job) {
-    enabled(h,IDOK,false);
-    try {
-        auto name=mygh::githubRepository(readField(h,CLONE_SOURCE));
-        auto folder=std::filesystem::path(text(h,CLONE_TARGET));
-        if(!folder.is_absolute()){set(h,INFO,L"请选择本地父目录");return;}
-        auto leaf=name.substr(name.find('/')+1);
-        auto dest=folder/wide(leaf);
-        if(leaf.ends_with('.') || !std::filesystem::is_directory(folder) || std::filesystem::exists(dest)) {
-            set(h,INFO,L"请检查父目录，并确保同名文件夹尚不存在。");return;
-        }
-        job.query["repo"]=name;job.path=utfPath(dest);
-        set(h,INFO,L"克隆到    "+dest.wstring());enabled(h,IDOK,true);
-    } catch(const std::filesystem::filesystem_error&){set(h,INFO,L"无法访问目标目录");}
-      catch(const std::exception&){set(h,INFO,L"请输入 owner/repo 或 GitHub HTTPS 地址。");}
-}
-INT_PTR CALLBACK cloneProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
-    auto job=reinterpret_cast<GitJob*>(GetWindowLongPtrW(h,DWLP_USER));
-    if(msg==WM_INITDIALOG) {
-        job=reinterpret_cast<GitJob*>(l);SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
-        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
-        set(h,ROUTE_TITLE,job->route());
-        send(h,CLONE_SOURCE,EM_SETCUEBANNER,TRUE,(LPARAM)L"https://github.com/owner/repo.git");
-        set(h,CLONE_SOURCE,wide(job->query.value("repo","")));
-        PWSTR docs=nullptr;
-        if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents,0,nullptr,&docs))) {
-            set(h,CLONE_TARGET,docs);CoTaskMemFree(docs);
-        }
-        clonePreview(h,*job);return TRUE;
-    }
-    if(!job || msg!=WM_COMMAND)return FALSE;
-    int id=LOWORD(w);
-    if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
-    if(id==CLONE_PICK){
-        auto folder=chooseDirectory(h,L"选择父目录，克隆时会创建同名子目录");
-        if(!folder.empty())set(h,CLONE_TARGET,folder);
-        return TRUE;
-    }
-    if(id==IDOK || ((id==CLONE_SOURCE || id==CLONE_TARGET) && HIWORD(w)==EN_CHANGE)) {
-        clonePreview(h,*job);
-        if(id==IDOK && IsWindowEnabled(GetDlgItem(h,IDOK)))EndDialog(h,IDOK);
-        return TRUE;
-    }
-    return FALSE;
-}
 INT_PTR CALLBACK syncProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto job=reinterpret_cast<GitJob*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {

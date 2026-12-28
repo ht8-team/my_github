@@ -1,6 +1,7 @@
 #include "git_http.hpp"
 #include "git_handles.hpp"
 #include "local.hpp"
+#include "tags.hpp"
 #include <filesystem>
 
 namespace mygh {
@@ -92,7 +93,8 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
     try {
         initializeNetwork();
         auto op=q.at("op").get<std::string>();
-        bool clone=op=="clone",push=op=="push",pull=op=="pull";
+        bool tag=op=="pushTag";
+        bool clone=op=="clone",push=op=="push" || tag,pull=op=="pull";
         if(!clone && !push && !pull && op!="fetch")throw std::runtime_error("未知 Git 操作");
         if(p.contains("sshRepo"))throw std::runtime_error("请切换到 GitHub OAuth 或 Token 账号");
         auto name=githubRepository(q.at("repo").get<std::string>());
@@ -111,6 +113,12 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 throw std::runtime_error("请在正常分支上完成首次提交或处理未完成的 Git 操作");
         }
         if(push) {
+            if(tag) {
+                if(!q.value("confirmed",false))throw std::runtime_error("请确认要发布的本地标签");
+                verifyTag(repo,q);
+                http.ref="refs/tags/"+q.at("name").get<std::string>();
+                http.head=q.at("target").get<std::string>();
+            }
             if(p.value("id","").empty() || p.value("id","")!=q.value("confirmedId",""))
                 throw std::runtime_error("推送前请核对账号");
             auto identity=execute(p,{{"op","check"}},caFile);
@@ -142,7 +150,11 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 options.callbacks=http.callbacks();
                 auto spec=http.ref+":"+http.ref;
                 char* raw=spec.data();git_strarray specs{&raw,1};
-                http.check(git_remote_push(server,&specs,&options),"推送未确认，请抓取并核对远程分支");
+                http.check(git_remote_push(server,&specs,&options),tag?"未确认标签发布，请核对远程同名标签和权限":"推送未确认，请抓取并核对远程分支");
+                if(tag) {
+                    if(!http.accepted)throw std::runtime_error("未收到新建标签确认，请核对远程同名标签");
+                    return {{"ok",true}};
+                }
                 if(!http.accepted)throw std::runtime_error("未收到远程确认，请抓取并核对分支");
                 // Publish new branches without changing any existing upstream configuration.
                 auto branch=http.ref.substr(11);

@@ -47,6 +47,22 @@ int main(int argc,char** argv) {
     if(status(a).at("origin").value("ahead",0)!=1)return 5;
     run(a,"push");
     if(status(a).at("origin").value("ahead",-1)!=0)return 6;
+    auto tag=[&](const std::string& path,const std::string& name) {
+        auto version=status(path).at("version");
+        auto r=local(path,{{"op","createTag"},{"name",name},{"sha",version.at("head")},{"version",version},{"confirmed",true}});
+        if(!r.value("ok",false))throw std::runtime_error(r.dump());
+        auto request=r.at("tag");request["confirmed"]=true;return request;
+    };
+    auto release=tag(a,"release/v1");
+    auto stale=release;stale["target"]=original.at("head");run(a,"pushTag",false,stale);
+    stale=release;stale["confirmed"]=false;run(a,"pushTag",false,stale);
+    stale=release;stale["confirmedId"]="2";run(a,"pushTag",false,stale);
+    run(a,"pushTag",true,release);
+    auto previous=tag(b,"old-tip");
+    run(b,"pushTag",true,previous);
+    run(a,"pushTag",false,tag(a,"old-tip"));
+    run(b,"pushTag",false,tag(b,"release/v1"));
+    run(a,"pushTag",false,tag(a,"protected"));
     run(b,"fetch");
     if(status(b).at("origin").value("behind",0)!=1)return 7;
     std::ofstream(b+"/local.txt")<<"keep";

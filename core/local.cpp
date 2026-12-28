@@ -5,6 +5,7 @@
 #include "stash.hpp"
 #include "merge.hpp"
 #include "history.hpp"
+#include "tags.hpp"
 #include <git2.h>
 #include <memory>
 #include <map>
@@ -267,7 +268,8 @@ Json run(const std::string& folder,const Json& q) {
         result["text"]=patch(repo,base,index,q,result);
         return result;
     }
-    bool write=op=="amend" || op=="undo" || op=="replayPreview" || op=="replay" ||
+    bool tag=op=="createTag" || op=="deleteTag";
+    bool write=tag || op=="amend" || op=="undo" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
@@ -275,6 +277,11 @@ Json run(const std::string& folder,const Json& q) {
         if(q.at("version")!=version)throw std::runtime_error("当前分支或暂存区已改变，请刷新后重试");
         if(detached || git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
             throw std::runtime_error("分离头、冲突或未完成的 Git 操作期间仅支持查看");
+    }
+    if(tag) {
+        auto result=changeTag(repo,tip,version,q);
+        result["undo"]=undoCandidate(repo,tip,index);
+        return result;
     }
     if(op=="undo")return undoCommit(repo,tip,index,version,q);
     if(op=="applyLines") {
@@ -418,7 +425,7 @@ Json run(const std::string& folder,const Json& q) {
             }
         }
         if(append)return {{"rows",std::move(rows)},{"page",std::move(next)}};
-        return {{"version",version},{"rows",std::move(rows)},{"page",std::move(next)},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
+        return {{"version",version},{"rows",std::move(rows)},{"page",std::move(next)},{"tags",localTags(repo)},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
             {"origin",originState(repo,branch,sha)}};
     }
     git_status_options opts=GIT_STATUS_OPTIONS_INIT;
@@ -583,6 +590,12 @@ Json run(const std::string& folder,const Json& q) {
     }
     return result;
 }
+}
+bool validTagName(const std::string& name) {
+    ensureGit();
+    int valid=0;
+    if(name.empty() || name.front()=='-' || name.find('\0')!=std::string::npos)return false;
+    return git_reference_name_is_valid(&valid,("refs/tags/"+name).c_str())==0 && valid;
 }
 bool validBranchName(const std::string& name) {
     ensureGit();

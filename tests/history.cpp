@@ -75,7 +75,52 @@ int main() {
     auto base=commit("base");
     action("createBranch",{{"target","source"}});
     auto feature=commit("topic");
+    check(git_config_set_string(config,"user.name","Tag Fixture"));
+    check(git_config_set_string(config,"user.email","tag@example.invalid"));
+    check(git_config_set_bool(config,"tag.gpgsign",0));
     auto id=getId(feature);
+    {
+        auto snapshot=status().at("version");
+        auto query=Json{{"op","createTag"},{"name","release/测试"},{"sha",base},{"version",snapshot},{"confirmed",true}};
+        auto tags=[&]{return call({{"op","history"}}).at("tags");};
+        for(auto invalid:{"","-x","foo..bar","bad name","a.lock","/x","one:two","tip@{2}"}) {
+            auto bad=query;bad["name"]=invalid;call(bad,false);
+        }
+        auto bad=query;bad["sha"]=first;call(bad,false);
+        bad=query;bad["sha"]=base.substr(0,8);call(bad,false);
+        bad=query;bad["confirmed"]=false;call(bad,false);
+        bad=query;bad["version"]["head"]=base;call(bad,false);
+        check(git_config_set_bool(config,"tag.gpgsign",1));call(query,false);
+        check(git_config_set_bool(config,"tag.gpgsign",0));
+        if(!tags().empty())return 22;
+        auto light=call(query).at("tag");
+        call(query,false);
+        if(light.at("target")!=base || light.at("annotated") || tags()!=Json::array({light}) ||
+           !status().at("undo").is_object())return 23;
+        query["name"]="v1.0.0";query["sha"]=feature;query["message"]="第一次发布";
+        auto annotated=call(query).at("tag");
+        if(annotated.at("target")==feature || !annotated.at("annotated") || !status().at("undo").is_null() ||
+           tags()!=Json::array({light,annotated}))return 24;
+        call(undo(),false);call(amend("blocked"),false);
+        auto remove=[&](Json tag,bool ok=true) {
+            tag["op"]="deleteTag";tag["version"]=snapshot;tag["confirmed"]=true;return call(tag,ok);
+        };
+        auto wrong=annotated;wrong["sha"]=base;remove(wrong,false);
+        wrong=annotated;wrong["target"]=feature;remove(wrong,false);
+        auto unconfirmed=annotated;
+        unconfirmed.update({{"op","deleteTag"},{"version",snapshot},{"confirmed",false}});
+        call(unconfirmed,false);
+        remove(annotated);
+        query["message"]="另一条说明";
+        auto replaced=call(query).at("tag");
+        remove(annotated,false);
+        if(tags()!=Json::array({light,replaced}))return 25;
+        remove(replaced);
+        remove(light);
+        remove(light,false);
+        if(!tags().empty() || status().at("version")!=snapshot || read()!="topic" ||
+           !status().at("undo").is_object())return 26;
+    }
     {
         Commit target;
         check(git_commit_lookup(target.out(),repo,&id));

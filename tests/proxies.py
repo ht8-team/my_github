@@ -197,7 +197,7 @@ with tempfile.TemporaryDirectory() as tmp:
     git("clone", "--bare", "seed", "example/testing.git")
     hook = tmp+"/example/testing.git/hooks/update"
     with open(hook, "w") as script:
-        script.write('#!/bin/sh\n[ "$1" != "refs/heads/protected" ]\n')
+        script.write('#!/bin/sh\n[ "$1" != "refs/heads/protected" ] && [ "$1" != "refs/tags/protected" ]\n')
     os.chmod(hook, 0o700)
     subprocess.run([sys.argv[2], *(str(s.server_address[1]) for s in servers), crt, tmp],
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=45)
@@ -211,6 +211,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert git("show", "main:test.txt", cwd=tmp+"/example/testing.git") == b"second\n"
     assert git("rev-parse", "feature/topic", cwd=tmp+"/example/testing.git") == git("rev-parse", "HEAD", cwd=tmp+"/alice")
     assert not git("branch", "--list", "protected", cwd=tmp+"/example/testing.git")
+    assert git("show", "refs/tags/release/v1:test.txt", cwd=tmp+"/example/testing.git") == b"first\n"
+    assert git("show", "refs/tags/old-tip:test.txt", cwd=tmp+"/example/testing.git") == b"original\n"
+    assert not git("tag", "--list", "protected", cwd=tmp+"/example/testing.git")
     for folder in ("alice", "bob"):
         assert git("config", "branch.feature/topic.remote", cwd=tmp+"/"+folder).strip() == b"origin"
         assert git("config", "branch.feature/topic.merge", cwd=tmp+"/"+folder).strip() == b"refs/heads/feature/topic"

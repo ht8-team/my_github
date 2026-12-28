@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### Windows 历史标签 · in progress
+
+- core/tags.cpp 支持列出指向提交的本地标签、创建轻量和附注标签、核对对象后删除本地引用。core/remote.cpp 通过账号独立的 HTTPS 传输单独发布指定标签，禁止覆盖远程已有同名标签。tests/history.cpp 与 tests/remote.cpp 覆盖标签保护、重建同名附注和远程拒绝。Win32 历史菜单与交互验证正在接入。
+
 ### v0.11 Windows 差异显示 · implemented
 
 - core/local.cpp 和 core/stash.cpp 提供忽略空白的只读预览。过滤时不返回可写行号和块编号，拒绝用过滤请求修改索引或提交，tests/lines.cpp 覆盖工作区、暂存区、历史和搁置。

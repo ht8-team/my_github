@@ -165,7 +165,13 @@ git_remote_callbacks GitHttp::callbacks() {
         git_oid expected{};
         if(count!=1 || h.ref!=updates[0]->dst_refname || git_oid_fromstr(&expected,h.head.c_str()) ||
            !git_oid_equal(&expected,&updates[0]->dst)) {
-            h.failure="待推送的提交或目标分支已变化，请刷新";
+            h.failure="待推送的对象或目标引用已变化，请刷新";
+            return -1;
+        }
+        // The remote must advertise a missing target. Even an apparent
+        // fast-forward of a lightweight tag must not replace a release.
+        if(h.ref.starts_with("refs/tags/") && !git_oid_is_zero(&updates[0]->src)) {
+            h.failure="远程已有同名标签，未覆盖";
             return -1;
         }
         return 0;
@@ -173,7 +179,7 @@ git_remote_callbacks GitHttp::callbacks() {
     cb.push_update_reference=[](const char* name,const char* status,void* data){
         auto& h=*static_cast<GitHttp*>(data);
         h.accepted=!status && name && h.ref==name;
-        if(!h.accepted)h.failure="远程拒绝了推送，请检查分支保护规则和写权限";
+        if(!h.accepted)h.failure="远程拒绝了推送，请检查保护规则和写权限";
         return 0;
     };
     return cb;
@@ -181,6 +187,7 @@ git_remote_callbacks GitHttp::callbacks() {
 void GitHttp::check(int rc,const char* fallback) const {
     if(progress.cancel)throw std::runtime_error("传输已取消。如果正在推送，请重新抓取确认远程状态");
     if(failure)throw std::runtime_error(failure);
+    if(rc==GIT_ENONFASTFORWARD && ref.starts_with("refs/tags/"))throw std::runtime_error("远程已有同名标签，未覆盖");
     if(rc==GIT_ENONFASTFORWARD)throw std::runtime_error("远程分支已更新，请先抓取并合并。本次没有强制推送");
     if(rc<0)throw std::runtime_error(fallback);
 }

@@ -34,6 +34,8 @@ int main(int argc,char** argv) {
     reject(url,second,"wrong","密码");
     reject(root+"/conflict.zip",second,password,"变化");
     reject(root+"/missing-etag.zip",second,password,"ETag");
+    check(sync(root+"/weak.zip",nullptr,password)==first);
+    reject(root+"/weak.zip",second,password,"ETag");
     check(sync(url,second,password).at("count")==2);
     first[0]["note"]="更新";
     check(sync(url,first,password).at("count")==2);

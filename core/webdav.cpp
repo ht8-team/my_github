@@ -12,6 +12,7 @@ namespace {
 struct Response {
     std::string body,etag;
     long status=0;
+    bool sawTag=false;
 };
 size_t receive(char* data,size_t size,size_t count,void* context) noexcept {
     auto& body=static_cast<Response*>(context)->body;
@@ -21,15 +22,19 @@ size_t receive(char* data,size_t size,size_t count,void* context) noexcept {
 }
 size_t header(char* data,size_t size,size_t count,void* context) noexcept {
     std::string_view line(data,size*count);
-    auto& etag=static_cast<Response*>(context)->etag;
-    if(line.starts_with("HTTP/"))etag.clear();
+    auto& response=*static_cast<Response*>(context);
+    auto& etag=response.etag;
+    if(line.starts_with("HTTP/")){etag.clear();response.sawTag=false;}
     if(line.size()>5 && curl_strnequal(data,"ETag:",5)) {
         line.remove_prefix(5);
         while(!line.empty() && (line.front()==' ' || line.front()=='\t'))line.remove_prefix(1);
         while(!line.empty() && std::string_view(" \r\n\t").find(line.back())!=line.npos)line.remove_suffix(1);
         // Only a single, strong, printable entity tag may enter If-Match.
-        if(line.size()<2 || line.size()>512 || line.front()!='"' || line.back()!='"' || !etag.empty())return 0;
-        for(unsigned char c:line.substr(1,line.size()-2))if(c<33 || c>126 || c=='"')return 0;
+        bool duplicate=response.sawTag;
+        response.sawTag=true;
+        etag.clear();
+        if(duplicate || line.size()<2 || line.size()>512 || line.front()!='"' || line.back()!='"')return size*count;
+        for(unsigned char c:line.substr(1,line.size()-2))if(c<33 || c>126 || c=='"')return size*count;
         try {etag.assign(line);}catch(...){return 0;}
     }
     return size*count;

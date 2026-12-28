@@ -49,6 +49,8 @@ jobs:
         with:
           path: vendor/cache
           key: v1-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', format('cmake/triplets/{0}.cmake', matrix.triplet)) }}
+          restore-keys: |
+            v1-${{ matrix.triplet }}-
       - name: Prepare Android NDK
         if: matrix.abi != ''
         run: |
@@ -70,6 +72,8 @@ jobs:
         with:
           path: vendor/cache
           key: ${{ steps.binary-cache.outputs.cache-primary-key }}
+      - name: Check reviewed packages and license notices
+        run: python .github/check-dependencies.py "$TRIPLET"
       - name: Configure and compile
         run: |
           opts=()
@@ -114,6 +118,12 @@ jobs:
           name: MyGitHub-x64-linux
           path: dist
           if-no-files-found: error
+      - name: Check Android JNI system imports
+        if: matrix.abi != ''
+        run: |
+          readelf -d build/libmygithub.so > dynamic.txt
+          grep NEEDED dynamic.txt
+          if grep NEEDED dynamic.txt | grep -Ev '\[lib(c|dl|m|log|android|z)\.so\]'; then exit 1; fi
       - name: Verify the native Windows executable imports
         if: runner.os == 'Windows'
         shell: pwsh
@@ -127,6 +137,11 @@ jobs:
           $dlls
           foreach ($dll in @('USER32.dll','GDI32.dll','GDIPLUS.dll')) {
             if ($dll -notin $dlls) { throw "Missing Windows GUI import $dll" }
+          }
+          foreach ($dll in $dlls) {
+            if ($dll -notmatch '^(api-ms-|ext-ms-)' -and !(Test-Path -LiteralPath "$env:SystemRoot\System32\$dll")) {
+              throw "Non-system DLL dependency $dll"
+            }
           }
           $runtime = $dlls | Where-Object { $_ -match '^(electron|node|libcef|chrome_elf|webview2loader|qt[56]|mscoree|vcruntime|msvcp[0-9]|wxmsw)' }
           if ($runtime) { throw "Unexpected external GUI or runtime dependency $runtime" }
@@ -143,12 +158,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $version = (Get-Content build/CMakeCache.txt | Select-String '^CMAKE_PROJECT_VERSION:STATIC=').Line.Split('=')[1]
           $app = Start-Process build/Release/MyGitHub.exe -PassThru
           try {
             if (!$app.WaitForInputIdle(15000)) { throw "Window failed to initialize" }
             Start-Sleep -Seconds 2
             $app.Refresh()
-            if ($app.HasExited -or $app.MainWindowTitle -notmatch '^MyGitHub v\d+\.\d+\.\d+$') { throw "No MyGitHub window" }
+            if ($app.HasExited -or $app.MainWindowTitle -ne "MyGitHub v$version") { throw "No MyGitHub window" }
             & ./tests/windows-ui.ps1 -App $app
             if (!$app.WaitForExit(5000) -or $app.ExitCode -ne 0) { throw "Title bar close did not exit cleanly" }
           } finally { if (!$app.HasExited) { $app.Kill() } }
@@ -501,6 +517,10 @@ jobs:
           mkdir -p android/app/src/main/jniLibs/$ABI
           cp build/libmygithub.so android/app/src/main/jniLibs/$ABI/
           gradle -p android :app:assembleDebug
+          version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt)
+          grep -Fq "versionName \"$version\"" android/app/build.gradle
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          [[ "$(unzip -Z1 "$apk" | grep -E '^lib/.+\.so$')" == "lib/$ABI/libmygithub.so" ]]
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/MyGitHub-arm64-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify dist/*.apk

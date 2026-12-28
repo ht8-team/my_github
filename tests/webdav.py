@@ -17,7 +17,9 @@ class Dav(http.server.BaseHTTPRequestHandler):
         self.send_response(status)
         if self.path=="/redirect.zip":
             self.send_header("Location","/forbidden.zip")
-        if data and self.path!="/missing-etag.zip":
+        if data and self.path=="/weak.zip":
+            self.send_header("ETag",'W/"weak"')
+        elif data and self.path!="/missing-etag.zip":
             self.send_header("ETag",f'"{self.server.revision}"')
         self.send_header("Content-Length",str(len(data)))
         self.end_headers()

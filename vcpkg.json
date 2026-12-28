@@ -1,10 +1,10 @@
 {
   "name": "mygithub",
-  "version-string": "0.1.0",
+  "version-string": "0.34.0",
   "builtin-baseline": "cc45850c99c93a2e423e923cd99a14096f242258",
   "dependencies": [
     "curl",
-    "libgit2",
+    { "name": "libgit2", "default-features": false, "features": ["pcre2", "ssl"] },
     { "name": "libzip", "default-features": false, "features": ["default-aes"] },
     { "name": "libssh", "default-features": false },
     "nlohmann-json"

@@ -60,13 +60,14 @@ struct IgnoreFile {
         std::string_view eol=first!=body.npos && first && body[first-1]=='\r'?"\r\n":"\n";
         // Only deduplicate after the last negation. An earlier rule may have
         // been overridden by a later '!pattern' and must be appended again.
-        std::set<std::string_view> active;
+        // Bound memory by the selection, even for a long generated ignore file.
+        std::set<std::string_view> wanted(rules.begin(),rules.end()),active;
         for(auto left=body;!left.empty();) {
             auto pos=left.find('\n');
             auto line=left.substr(0,pos);
             if(line.ends_with('\r'))line.remove_suffix(1);
             if(line.starts_with('!'))active.clear();
-            else if(!line.empty() && !line.starts_with('#'))active.insert(line);
+            else if(wanted.contains(line))active.insert(line);
             if(pos==left.npos)break;
             left.remove_prefix(pos+1);
         }

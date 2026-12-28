@@ -107,7 +107,7 @@ LRESULT CALLBACK dialogColors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_CTLCOLORDLG)return (LRESULT)paper;
     if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN || msg==WM_CTLCOLORLISTBOX) {
         int id=GetDlgCtrlID((HWND)l);
-        bool hint=id==COMMIT_SOURCE || id==COMMIT_PROFILE || id==TOOL_PATH || id==OPT_EDITOR_NOTE || id==OPT_SHELL_NOTE || id==CLONE_NOTE || id==CLONE_EMPTY || id==CLONE_STATUS || id==OPT_ACCOUNT_HINT || id==OPT_EMPTY || id==OPT_ABOUT || id==OPT_GIT_HINT || id==OPT_NETWORK_HINT || (id==INFO && !GetDlgItem(h,PR_FOOTNOTE)) || id==PR_FOOTNOTE || id==PULL_META ||
+        bool hint=id==IGNORE_SCOPE || id==COMMIT_SOURCE || id==COMMIT_PROFILE || id==TOOL_PATH || id==OPT_EDITOR_NOTE || id==OPT_SHELL_NOTE || id==CLONE_NOTE || id==CLONE_EMPTY || id==CLONE_STATUS || id==OPT_ACCOUNT_HINT || id==OPT_EMPTY || id==OPT_ABOUT || id==OPT_GIT_HINT || id==OPT_NETWORK_HINT || (id==INFO && !GetDlgItem(h,PR_FOOTNOTE)) || id==PR_FOOTNOTE || id==PULL_META ||
             id==PULL_ROUTE || id==NETWORK_HINT || id==WEB_HINT || id==WEB_SETUP_HINT || id==REPO_GUIDE || id==PUBLISH_HINT || id==DEVICE_STEP || id==DEVICE_TIME;
         SetTextColor((HDC)w,id==VERIFY_CODE?accent:hint?muted:ink);
         SetBkColor((HDC)w,surface);

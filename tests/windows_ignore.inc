@@ -14,7 +14,8 @@ struct IgnoreDriver {
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowVisible(dlg) || !GetDlgItem(dlg,IGNORE_RULES))return;
         test->seen=true;
-        check(text(dlg,IGNORE_RULES)==test->expected && IsWindowEnabled(GetDlgItem(dlg,IDOK)) &&
+        check(!(GetWindowLongPtrW(GetDlgItem(dlg,IGNORE_RULES),GWL_STYLE)&WS_VSCROLL) &&
+            text(dlg,IGNORE_RULES)==test->expected && IsWindowEnabled(GetDlgItem(dlg,IDOK)) &&
             text(dlg,IGNORE_SCOPE).ends_with(L".gitignore") && (GetWindowLongPtrW(GetDlgItem(dlg,IGNORE_RULES),GWL_STYLE)&ES_READONLY) &&
             (!test->capture || snapshot(dlg,test->capture)),__LINE__);
         send(dlg,test->cancel?IDCANCEL:IDOK,BM_CLICK);
@@ -24,6 +25,15 @@ template<class Settle>
 void ignoreWindows(HWND h,bool night,Settle settle) {
     auto check=IgnoreDriver::check;
     std::string folder=night?"ignore-dark":"ignore-light";
+    IgnoreOption many{IgnoreOption::files,"",{}};
+    for(int i=1;i<=20;++i)many.rules.push_back("/build/messages-"+std::to_string(i)+".txt");
+    IgnoreReview review{many,folder};
+    auto dialog=CreateDialogParamW(app,MAKEINTRESOURCEW(IGNORE_DIALOG),h,IgnoreReview::proc,(LPARAM)&review);
+    check(dialog && send(dialog,IGNORE_RULES,EM_GETLINECOUNT)==20 &&
+        (GetWindowLongPtrW(GetDlgItem(dialog,IGNORE_RULES),GWL_STYLE)&WS_VSCROLL),__LINE__);
+    send(dialog,IGNORE_RULES,EM_LINESCROLL,0,20);
+    check(send(dialog,IGNORE_RULES,EM_GETFIRSTVISIBLELINE)>0,__LINE__);
+    DestroyWindow(dialog);
     desktop.open(h,folder);
     check(settle() && desktop.path==folder && rows.size()==8 && desktop.staged==1,__LINE__);
     auto initial=desktop.version;

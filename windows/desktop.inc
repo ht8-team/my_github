@@ -4,6 +4,7 @@
 #include "tags.inc"
 int popup(HWND h,int id,HMENU menu);
 #include "clone.inc"
+#include "add_local.inc"
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -81,7 +82,7 @@ std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) 
 // Serialize worktree operations and coalesce file selections during previews.
 // Read-only history prefetch runs separately and never receives an account.
 struct Desktop {
-    std::string path,pendingPath,operation,author,email,gitAuthor,gitEmail;
+    std::string path,pendingPath,relocating,operation,author,email,gitAuthor,gitEmail;
     void applyIdentity() {
         auto profile=gitSettings();
         author=profile.custom()?profile.name:gitAuthor;
@@ -791,14 +792,19 @@ struct Desktop {
                 notice=wide(result.value("error","操作失败"));
                 start(h,{{"op","changes"}});return;
             }
-            if(result.value("missing",false) && operation=="changes" && !pendingPath.empty()) {
-                auto branch=gitSettings().branch;
-                auto prompt=wide(pendingPath)+L"\n\n此目录没有本地 Git 仓库。要在这里初始化 "+wide(branch)+L" 分支吗？\n不会自动暂存、提交或上传文件。";
-                if(MessageBoxW(h,prompt.c_str(),L"创建本地仓库",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES) {
-                    start(h,{{"op","init"},{"initialBranch",branch}});return;
+            auto attempted=std::exchange(pendingPath,{});
+            auto old=std::exchange(relocating,{});
+            notice.clear();
+            if(operation=="changes" && result.value("missing",false)) {
+                if(attempted.empty() && localMode)attempted=path;
+                if(!attempted.empty()) {
+                    if(old.empty() && repoLibrary.contains(attempted))old=attempted;
+                    controls(h);if(!localMode)syncToolbar(h);
+                    set(h,STATUS,L"找不到仓库，请核对本地路径");
+                    promptFolder(h,attempted,old);
+                    return;
                 }
             }
-            pendingPath.clear();notice.clear();
             set(h,STATUS,wide(result.value("error","操作失败")));
             controls(h);if(!localMode)syncToolbar(h);
             return;
@@ -836,13 +842,20 @@ struct Desktop {
         if(operation=="changes" || operation=="history") {
             bool opened=!pendingPath.empty();
             if(opened) {
+                auto target=std::exchange(pendingPath,{});
+                auto old=std::exchange(relocating,{});
+                auto source=result.value("origin",Json::object());
+                if(!editLibrary(h,[&](auto& list){
+                    if(!old.empty())list.relocate(old,target,source);
+                    else list.remember(target,source);
+                })) {
+                    if(!old.empty()){controls(h);if(!localMode)syncToolbar(h);return;}
+                    notice=L"已打开仓库，但无法保存本机仓库列表。原记录已保留。";
+                }
                 localView.compare.clear();localView.clearChoices();
                 changeList.open=false;changeList.clear(h);
                 localView.findDiff=false;set(h,DIFF_QUERY,L"");
-                path=std::move(pendingPath);pendingPath.clear();cursor=0;
-                auto source=result.value("origin",Json::object());
-                if(!editLibrary(h,[&](auto& list){list.remember(path,source);}))
-                    notice=L"已打开仓库，但无法保存本机仓库列表。原记录已保留。";
+                path=std::move(target);cursor=0;
             }
             render(h,result,operation=="history");
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
@@ -902,9 +915,20 @@ struct Desktop {
             start(h,{{"op","changes"}});
         }
     }
+    void promptFolder(HWND h,std::string initial={},std::string old={}) {
+        LocalFolder form{old,std::move(initial)};
+        auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(form.repair()?LOCATE_REPO_DIALOG:ADD_LOCAL_DIALOG),
+            h,localFolderProc,(LPARAM)&form);
+        if(result==LIB_REMOVE){repositoryCommand(h,LIB_REMOVE,old);return;}
+        if(result!=IDOK || form.path.empty() || task.valid())return;
+        relocating=std::move(old);pendingPath=std::move(form.path);
+        if(form.kind=="plain")start(h,{{"op","init"},{"initialBranch",gitSettings().branch},{"checked",true}});
+        else start(h,{{"op","changes"}});
+    }
     void open(HWND h,std::string folder={}) {
-        if(folder.empty())folder=utfPath(chooseDirectory(h,L"打开仓库，或选择要初始化的文件夹"));
-        if(folder.empty())return;
+        if(task.valid())return;
+        if(folder.empty()){promptFolder(h);return;}
+        relocating.clear();
         pendingPath=std::move(folder);
         start(h,{{"op","changes"}});
     }

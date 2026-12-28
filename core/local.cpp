@@ -358,6 +358,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     if(q.value("op","")=="newRepository")return newRepository(folder,q);
     Handle<git_repository,git_repository_free> repo;
     if(q.value("op","")=="init") {
+        if(q.value("checked",false) && inspectRepository(folder).value("kind","")!="plain")
+            throw std::runtime_error("目录已变化，请重新选择普通文件夹");
         git_repository_init_options options=GIT_REPOSITORY_INIT_OPTIONS_INIT;
         options.flags=GIT_REPOSITORY_INIT_NO_REINIT;
         auto branch=initialBranch(q);

@@ -25,11 +25,12 @@ int main() {
     git_repository_free(repo);repo=nullptr;
     if(inspect(folder/"bare.git")!="bare")return 86;
     fs::remove_all(folder/"bare.git");
-    if(!local(path,{{"op","changes"}}).value("missing",false) || !local(path,{{"op","init"}}).at("ok") ||
+    if(!local(path,{{"op","changes"}}).value("missing",false) || !local(path,{{"op","init"},{"checked",true}}).at("ok") ||
        local(path,{{"op","init"}}).at("ok") || git_repository_open(&repo,path.c_str()))return 1;
     fs::create_directory(folder/"subfolder");
     if(inspect(folder)!="worktree" || inspect(folder/"subfolder")!="nested" ||
-       inspect(folder/".git")=="worktree" || fs::exists(folder/"subfolder"/".git"))return 87;
+       inspect(folder/".git")=="worktree" ||
+       local((folder/"subfolder").string(),{{"op","init"},{"checked",true}}).at("ok") || fs::exists(folder/"subfolder"/".git"))return 87;
     fs::remove(folder/"subfolder");
     git_config* config=nullptr;
     if(git_repository_config(&config,repo) || git_config_set_string(config,"user.name","Local Fixture") ||

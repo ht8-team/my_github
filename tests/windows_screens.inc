@@ -217,6 +217,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 }
 
 #include "windows_picker.inc"
+#include "windows_add_local.inc"
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
 #include "windows_clone.inc"
@@ -520,6 +521,7 @@ int captureWindows(bool night) {
     if(!snapshot(h,L"history-small"))return 47;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     if(auto error=pickerWindows(h))return error;
+    if(auto error=localFolderWindows(h))return error;
     desktop.open(h,"clean-desktop");
     if(!settle() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
        !text(h,LOCAL_SUMMARY).empty() || !snapshot(h,L"clean"))return 48;

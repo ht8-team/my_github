@@ -10,11 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.25 Windows 外部工具与工作区 · in progress
+### v0.25 Windows 外部工具与工作区 · implemented
 
 - windows/integrations.hpp 从常见安装目录查找编辑器，使用绝对路径启动应用。外部编辑器只收到目标路径。系统终端通过工作目录定位仓库，不解析仓库名为命令。
 - windows/preferences.hpp 将编辑器和终端选择保存在本机 DPAPI 选项中，兼容没有这些字段的旧记录。tests/windows_integrations.cpp 验证真实子进程的 Unicode 参数、含空格路径、盘符根目录和不可用程序。
-- 待接入选项、仓库菜单、文件列表、工作区建议和快捷键。
+- windows/external_tools.inc 接入集成选项、默认和单次编辑器、终端、仓库和文件菜单。tests/windows_tools.inc 使用虚构程序验证取消、缺失文件、快捷键和从外部应用返回原变更页后的刷新。
+- windows/clean_view.inc 绘制顶部对齐的空工作区。上方按分支状态显示建议，下方提供编辑器、资源管理器和 GitHub 入口。tests/windows_screens.inc 覆盖双主题、820 × 530 窗口和差异行选择快捷键。
 
 ### v0.24 Windows 本地仓库管理 · implemented
 
@@ -33,9 +34,9 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.22 Windows 选项 · implemented
 
 - core/new_repository.cpp 和 core/local.cpp 对新建目录、模板预览和已有目录初始化使用相同的初始分支校验。tests/new_repository.cpp 覆盖多级分支、无效引用、首次提交与未提交目录。
-- windows/preferences.inc 提供账号、Git、外观和网络四页。Ctrl+, 打开选项，网络测试只读取所选账号的连接参数。浅色、深色和系统主题可预览并撤销。
+- windows/preferences.inc 提供账号、Git、外观和网络页，v0.25 增加集成页。Ctrl+, 打开选项，网络测试只读取所选账号的连接参数。浅色、深色和系统主题可预览并撤销。
 - windows/preferences.hpp 使用独立的 DPAPI 文件存放本机选项。提交身份和初始分支按账号隔离，制表符宽度、默认分栏和历史日期格式由本机用户共享。设置不写入全局 Git 配置或账号备份。
-- tests/windows_preferences.inc 与 tests/windows_vault.cpp 检查快捷键、双主题、逐行选择、账号切换、存储损坏及并发保存。后续补充编辑器集成和日期格式选择。
+- tests/windows_preferences.inc 与 tests/windows_vault.cpp 检查快捷键、双主题、逐行选择、账号切换、存储损坏及并发保存。后续补充自选日期格式。
 
 ### v0.21 Windows 发布仓库与设备码登录 · implemented
 
@@ -53,7 +54,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - core/pull_preview.cpp 按已抓取的 origin 分支和当前 HEAD 计算共同祖先、提交数与本地合并状态。core/local.cpp 复用文件差异与统计，tests/pull_preview.cpp 核对分叉、过期引用、脏工作区及内存合并。
 - windows/pull_preview.inc 通过 Ctrl+Alt+P 打开可调整大小的窗口，搜索远程目标、浏览文件、切换分栏及空白选项。切换文件或目标分支时合并排队请求，创建前重新核对来源、提交及跟踪分支。暂不计算跨 fork 的比较结果。
-- windows/desktop.inc、layout.inc 和 local_draw.inc 在工作区没有本地更改时按搁置、同步、预览或新建分支提供建议。tests/windows_preview.inc 使用临时分支验证原生控件和取消路径。
+- windows/desktop.inc、layout.inc 和 local_draw.inc 在工作区没有本地更改时按搁置、同步和预览状态提供建议。tests/windows_preview.inc 使用临时分支验证原生控件和取消路径。
 
 ### v0.18 Windows PR 检查和快速预览 · implemented
 
@@ -219,6 +220,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.25.0 Windows 重排无本地更改时的工作区，支持默认和单次编辑器、终端、返回后刷新及快捷键。
 
 - 2026-12-28 v0.24.0 Windows 重构本地仓库列表，支持别名、独立的最近记录、路径检查、移除与重新定位。
 

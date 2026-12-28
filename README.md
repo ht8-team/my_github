@@ -43,8 +43,20 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | [Git](docs/screenshots/dark-options-git.png) | 为当前账号设置提交姓名、邮箱及初始分支。默认沿用 Git 身份和 `main`。未登录时单独保存本地档案。 |
 | [外观](docs/screenshots/light-options-appearance.png) | 预览浅色、深色或跟随系统。选择制表符宽度、默认分栏和历史日期格式。点「取消」或按 Esc 恢复原主题。 |
 | [网络](docs/screenshots/dark-options-network.png) | 选择任一已保存账号测试 GitHub API 连通性。测试不会切换账号，也不会发送 GitHub 令牌。要改连接方式，点「编辑代理」。 |
+| [集成](docs/screenshots/light-options-tools.png) | 选择默认编辑器和终端。此 Windows 用户下的所有账号共用这两个选项。 |
 
-Git 和外观选项点「保存」后生效，保存在这台电脑的 Windows 用户档案中，不随账号 ZIP 导出。姓名和邮箱会写入提交历史，提交前可以再次核对。选项不会修改全局 Git 配置、重命名已有分支或更改附注标签使用的 Git 身份。
+Git、外观和集成选项点「保存」后生效，保存在这台电脑的 Windows 用户档案中，不随账号 ZIP 导出。姓名和邮箱会写入提交历史，提交前可以再次核对。选项不会修改全局 Git 配置、重命名已有分支或更改附注标签使用的 Git 身份。
+
+### 在外部工具中打开工作区
+
+[没有本地更改](docs/screenshots/dark-clean-small.png)时，顶部会按仓库状态推荐发布、同步、查看搁置或预览拉取请求。下方可直接打开编辑器、资源管理器，或在浏览器中查看关联的 GitHub 仓库。
+
+- 按 `Ctrl+Shift+A` 打开整个仓库。要临时换一个编辑器，按 `Ctrl+Alt+Shift+A`，在[打开方式](docs/screenshots/dark-open-with.png)中选择程序。要更改默认值，点编辑器旁的「选项」。
+- 自动检测常见安装位置中的 Visual Studio Code、VS Code Insiders、Cursor、Sublime Text、Zed 和 Notepad++。如果[未找到编辑器](docs/screenshots/light-open-with-missing.png)，可浏览选择可信的本机 `.exe`。打开整个仓库需要编辑器支持文件夹参数。
+- 右键单击变更、历史或搁置列表中的文件可单独打开。**打开的是工作区磁盘上的当前文件**，历史版本和搁置内容仍在应用中预览。已删除或路径不可用的文件无法打开。
+- 按 Ctrl + 反引号，在仓库根目录启动 Windows PowerShell 或命令提示符。从变更页打开编辑器或终端后，切回原工作区会自动刷新一次。也可以按 `F5` 手动刷新。
+
+从旧版本升级时请留意，`Ctrl+Shift+F` 现在打开资源管理器，抓取改用 `Ctrl+Shift+T`。差异页改用 `Ctrl+Shift+Space` 清空行选择。
 
 ### 新建本地仓库
 
@@ -84,7 +96,7 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 3. 点击文件查看差异，可切换[左右分栏](docs/screenshots/dark-preview-pull-split.png)或隐藏空白。顶部显示提交数量，较大的变更可能省略增删统计。底部显示本地合并预检结果、目标提交短 ID 和分支名。即使存在冲突，也可以先在 GitHub 发起讨论。
 4. 「在 GitHub 创建」会复核分支后打开浏览器，在官网核对账号和分支并提交。若按钮不可用，请检查当前分支是否有独有提交、是否已推送并与 origin 同步。
 
-预览从本地读取，不会自动联网、切换分支或上传文件。若列表缺少远程分支或数据过旧，关闭预览，按 `Ctrl+Shift+F` 抓取 origin 后再打开。窗口内的「刷新」只重新读取本地记录。最终合并状态和分支保护规则以 GitHub 为准。
+预览从本地读取，不会自动联网、切换分支或上传文件。若列表缺少远程分支或数据过旧，关闭预览，按 `Ctrl+Shift+T` 抓取 origin 后再打开。窗口内的「刷新」只重新读取本地记录。最终合并状态和分支保护规则以 GitHub 为准。
 
 ### 在本地查看拉取请求
 
@@ -185,7 +197,7 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 ### 按行选择、暂存与提交
 
-- 对普通文本的增删行，蓝色行号表示已选中。单击行号切换一行，拖动选择连续范围，单击块标题左侧切换整块。方向键移动后按空格切换，按住 Shift 可从上个选择位置扩展范围。`Ctrl+A` 选中所有变更行，`Ctrl+Shift+A` 清空行选择。
+- 对普通文本的增删行，蓝色行号表示已选中。单击行号切换一行，拖动选择连续范围，单击块标题左侧切换整块。方向键移动后按空格切换，按住 Shift 可从上个选择位置扩展范围。`Ctrl+A` 选中所有变更行，`Ctrl+Shift+Space` 清空行选择。
 - **直接提交部分内容**　左侧勾选框显示横线时，确认窗口会标出所选行数。只勾选部分行不会写入暂存区。确认提交后未选的更改留在原处。替换一行时，同时选择旧行的删除和新行的新增。
 - **单独更新暂存区**　选中部分行后，使用右上角「暂存 N 行」或「取消暂存 N 行」。同一文件同时有暂存和工作区版本时，两个版本的勾选分别保留。工作区行选择仅供暂存，索引变化后需重新选择。提交前请核对暂存版本。
 - 写入前会再次核对原始补丁。文件或索引已变化时请刷新重选。二进制、模式变化和预览截断的文件需整文件处理。
@@ -214,8 +226,10 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 | 打开选项 | `Ctrl+,` |
 | 新建本地仓库 / 打开本地仓库 | `Ctrl+N` / `Ctrl+O` |
 | 克隆 GitHub 仓库 | `Ctrl+Shift+O` |
-| 抓取 origin | `Ctrl+Shift+F` |
-| 快进拉取 | `Ctrl+Shift+L` |
+| 在默认编辑器中打开 / 仅本次选择编辑器 | `Ctrl+Shift+A` / `Ctrl+Alt+Shift+A` |
+| 在终端中打开 / 在资源管理器中显示 | Ctrl + 反引号 / `Ctrl+Shift+F` |
+| 抓取 origin | `Ctrl+Shift+T` |
+| 快进拉取 | `Ctrl+Shift+P`，兼容原来的 `Ctrl+Shift+L` |
 | 发布新仓库或推送当前分支 | `Ctrl+P` |
 | 切换到变更或历史 | `Ctrl+1` / `Ctrl+2` |
 | 搜索本地仓库或分支 | `Ctrl+T` / `Ctrl+B` |
@@ -366,7 +380,7 @@ Windows 在右上角账号菜单选「导出加密 ZIP」，Android 在「我的
 
 维护者发布时，先同步 `CMakeLists.txt` 与 `android/app/build.gradle` 的版本号，推送到 `main`，再为同一提交创建并推送 `vX.Y.Z` 注解标签。发布流程等待该提交的 Native CI 成功，核对产物及包内文件的 SHA-256，优先选用正式签名 APK。发布页自动追加 GitHub 更新记录。发布后工作流会匿名下载并逐一校验附件。
 
-在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台、本地仓库、整文件和分块暂存、图片解码和差异像素、搁置恢复、原生冲突编辑与合并、分支管理、原生阅读器，并用虚构账号采集浅色和深色窗口截图，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Windows 主分支构建还会用原生窗口匿名克隆公开仓库。Linux 在本地回环模拟网络上通过两种代理访问临时 Git 服务，验证克隆、抓取、快进拉取、推送和远程检出，另验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
+在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台、本地仓库、整文件和分块暂存、图片解码和差异像素、搁置恢复、原生冲突编辑与合并、分支管理、外部编辑器参数传递和返回工作区后的刷新、原生阅读器，并用虚构账号采集浅色和深色窗口截图，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Windows 主分支构建还会用原生窗口匿名克隆公开仓库。Linux 在本地回环模拟网络上通过两种代理访问临时 Git 服务，验证克隆、抓取、快进拉取、推送和远程检出，另验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
 
 参考 [GitHub Mobile 账号管理](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)、[GitHub OAuth 官方协议](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) 和 [OAuth App 注册指引](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)。本项目独立开发，与 GitHub 官方无隶属关系。
 

@@ -56,7 +56,7 @@
 
 - 参照[上游账号页](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/accounts.tsx)，[未登录](screenshots/light-options-empty.png)时右上角可添加账号。登录后可通过行末菜单编辑或切换，保留本机头像缩写和连接类型。切换账号会退出选项窗口。网络页选择测试账号只改变测试对象。「编辑代理」打开该账号的设置，代理库中的模板不会自动覆盖已有账号。测试只访问 GitHub API，不校验令牌或 SSH 仓库权限。
 - [本机选项](../windows/preferences.hpp)与凭据分开加密存放。提交身份和初始分支按账号 ID 保存，未登录时使用独立档案。外观由同一 Windows 用户共享。保存时检查其他进程是否修改了选项，写入失败时保留原记录。
-- 外观页在保存前预览主题。制表符重排沿用原始补丁和 Git 行号，保留逐行选择。完整日期按本地时区显示到分钟。尚未实现上游的自选日期格式、编辑器集成和 Git 钩子设置。
+- 外观页在保存前预览主题。制表符重排沿用原始补丁和 Git 行号，保留逐行选择。完整日期按本地时区显示到分钟。尚未实现上游的自选日期格式和 Git 钩子设置。
 - [窗口测试](../tests/windows_preferences.inc)在 [GitHub Actions](https://github.com/ht8-team/my_github/actions/runs/52244951285) 的两个主题下打开真实选项窗口，使用临时 DPAPI 目录、虚构账号和模拟网络响应。[连接结果](screenshots/dark-options-connected.png)中的耗时来自模拟响应。[存储测试](../tests/windows_vault.cpp)验证并发修改及损坏记录保护。
 
 ## 新建本地仓库
@@ -123,7 +123,19 @@
 | --- | --- |
 | ![没有本地更改](screenshots/light-clean.png) | ![预览拉取请求入口](screenshots/light-clean-pull.png) |
 
-对照 [Desktop 工作区建议](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/no-changes.tsx)。[工作区](../windows/desktop.inc)优先显示当前分支的搁置记录，其次按分叉、领先、落后和发布状态提供操作。已同步的非默认分支可进入本地 PR 预览。按钮复用原有命令，推送仍有确认步骤。暂未接入外部编辑器选择与新建远程仓库。
+对照 [Desktop 工作区建议](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/no-changes.tsx)。[工作区](../windows/desktop.inc)优先显示当前分支的搁置记录，其次按分叉、领先、落后和发布状态提供操作。已同步的非默认分支可进入本地 PR 预览。[发布仓库](screenshots/light-publish-repo.png)和推送仍有确认步骤。新建分支和历史记录可从菜单或通过 `Ctrl+Shift+N` 和 `Ctrl+2` 进入。
+
+参照[上游建议操作样式](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/suggested-actions)，[原生绘制](../windows/clean_view.inc)使用上对齐的 600 像素内容区、轻字重标题和独立绘制的纸叠插图。推荐操作单独显示。下方的工具按编辑器、资源管理器和 GitHub 排列。[820 × 530 窗口](screenshots/dark-clean-small.png)缩减外边距与行高。
+
+### 编辑器与终端
+
+| [选项 → 集成](screenshots/dark-options-tools.png) | [仅本次选择编辑器](screenshots/light-open-with.png) |
+| --- | --- |
+| ![本机默认编辑器和终端](screenshots/light-options-tools.png) | ![打开方式和目标路径](screenshots/dark-open-with.png) |
+
+- 对照[集成选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/integrations.tsx)和[单次打开](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/open-with-external-editor/open-with-external-editor.tsx)。[程序选择](../windows/external_tools.inc)支持自动检测和本机浏览。只在选项中保存默认值，所有账号共用。历史和搁置的右键菜单打开磁盘上的当前文件，不提取旧版本。
+- [Windows 启动逻辑](../windows/integrations.hpp)向指定编辑器传一个路径参数。终端只使用系统目录下的 Windows PowerShell 或命令提示符，通过工作目录定位仓库。未提供自定义参数模板、自定义终端或 Copilot。外部工具自行管理账号与网络。
+- [窗口测试](../tests/windows_tools.inc)在 [GitHub Actions](https://github.com/ht8-team/my_github/actions/runs/52261611567) 中用虚构的编辑器路径记录启动请求，检查快捷键、取消、[缺失程序](screenshots/light-open-with-missing.png)和文件删除。测试在临时工作区写入文件，确认返回原变更页后列表刷新，手动刷新后不再重复加载。[进程测试](../tests/windows_integrations.cpp)启动真实测试子进程，核对 Unicode、空格、特殊字符和盘符根目录。测试没有启动第三方编辑器。
 
 ## 创建 PR 前的本地预览
 

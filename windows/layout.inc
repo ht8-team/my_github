@@ -12,11 +12,15 @@ WelcomeLayout welcomeLayout(HWND h,RECT r) {
     return {split,margin,std::max(px(h,18),int(r.bottom-px(h,347))/2),
             std::min(px(h,500),split-2*margin)};
 }
-RECT emptyPanel(HWND h,int split,int width,int bar,int bottom) {
-    int w=std::min(px(h,600),width-split-px(h,68));
+struct SuggestionLayout {int left,right,top,first,height;};
+SuggestionLayout emptyPanel(HWND h,int split,int width,int bar,int bottom) {
+    int w=std::min(px(h,640),width-split-px(h,56));
     int x=split+(width-split-w)/2;
-    int y=bar+std::max(px(h,14),(bottom-bar-px(h,260))/2);
-    return {x,y,x+w,y+px(h,260)};
+    int count=std::max(1,int(localView.suggestions.size()));
+    int header=px(h,92);
+    int height=std::clamp((bottom-bar-header-px(h,24))/count,px(h,48),px(h,74));
+    int y=bar+std::max(px(h,10),(bottom-bar-header-height*count)/2);
+    return {x,x+w,y,y+header,height};
 }
 bool workspaceInput(int id) {
     return id==LOCAL_SUMMARY || id==LOCAL_BODY || id==CF_QUERY || id==DIFF_QUERY;
@@ -132,7 +136,7 @@ void arrange(HWND h) {
     if(reading) {
         place(FIND_TERM,u(14),top+u(5),x-u(20),u(28));top+=u(40);
     } else hide(FIND_TERM);
-    for(int id:{LOCAL_INFO,EMPTY_LOG,EMPTY_NEW})hide(id);
+    for(int id:{LOCAL_INFO,EMPTY_LOG,EMPTY_NEW,EMPTY_ACTION,EMPTY_WEB})hide(id);
     int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
     hide(LOCAL_HUNK);hide(DIFF_REVEAL);
     bool noMatch=changes && !stash && changeList.emptyResult();
@@ -274,10 +278,11 @@ void arrange(HWND h) {
         } else if(changes) {
             hide(DETAIL);
             auto panel=emptyPanel(h,split,width,bar,bottom);
-            int x=panel.right-u(147);
-            place(LOCAL_INFO,x,panel.top+u(104),u(142),u(27));
-            place(EMPTY_LOG,x,panel.top+u(160),u(142),u(27));
-            place(EMPTY_NEW,x,panel.top+u(216),u(142),u(27));
+            int y=panel.first+(panel.height-u(29))/2;
+            for(const auto& row:localView.suggestions) {
+                place(row.button,panel.right-u(152),y,u(136),u(29));
+                y+=panel.height;
+            }
         } else {
             if(localMode){left=patchLeft;top=patchTop;}
             place(DETAIL,left+gutter+u(14),top+u(12),width-left-gutter-u(14),bottom-top-u(16));

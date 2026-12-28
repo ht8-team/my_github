@@ -227,9 +227,9 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         bool tab=(id>=NAV && id<NAV+5) || id==WORKBENCH || (id>=REPO_TAB && id<REPO_TAB+7) || id==LOCAL_HISTORY || id==LOCAL_CHANGES;
         bool active=tab && (id==nav || (id==LOCAL_HISTORY && localLog) || (id==LOCAL_CHANGES && !localLog) ||
             (id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0 && history.back().value("op","")==sections[id-REPO_TAB]));
-        bool primary=id==STASH_RESTORE || id==QUICK_LOGIN || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH;
+        bool primary=id==STASH_RESTORE || id==QUICK_LOGIN || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH || id==EMPTY_ACTION;
         bool welcomeAction=id==GIT_CLONE || id==QUICK_LOGIN || id==NEW_ACCOUNT || id==LOCAL_OPEN || id==IMPORT_ZIP;
-        fill(dc,r,id==LOCAL_COMMIT?canvas:surface);
+        fill(dc,r,id==LOCAL_COMMIT?canvas:id==EMPTY_ACTION?highlight:surface);
         if(tab) {
             if(hot && !disabled)fill(dc,r,canvas);
             fill(dc,{0,r.bottom-(active?u(3):1),r.right,r.bottom},active?blue:border());

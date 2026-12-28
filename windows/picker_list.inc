@@ -43,11 +43,11 @@ void prepare() {
             if(anchor==LOG_COMPARE && name==desktop.version.value("branch",""))continue;
             tip=desktop.branchTips.value(name,"");
             auto it=std::find(desktop.recentBranches.begin(),desktop.recentBranches.end(),name);
-            if(name==desktop.displayDefault)defaults.push_back(i);
+            if(name==(anchor==PR_BASE?desktop.defaultBranch:desktop.displayDefault))defaults.push_back(i);
             else if(it!=desktop.recentBranches.end())recent[size_t(it-desktop.recentBranches.begin())]=i;
             else other.push_back(i);
         }
-        if(desktop.tipDates.contains(tip))
+        if(anchor!=PR_BASE && desktop.tipDates.contains(tip))
             item.description=relativeTime(Json{{"time",desktop.tipDates.at(tip)}});
     }
     auto append=[&](const std::vector<int>& group,const std::wstring& caption){
@@ -63,7 +63,7 @@ void prepare() {
     } else if(!merge) {
         append(defaults,L"默认分支");
         append(recent,L"最近使用");
-        append(other,L"其他分支");
+        append(other,anchor==PR_BASE?L"远程分支 · origin":L"其他分支");
         append(remote,L"远程分支 · origin");
     }
 }
@@ -112,7 +112,7 @@ void layout(HWND h) const {
     int bottom=r.bottom-u(49);
     place(PICKER_LIST,0,top+u(49),r.right,bottom-top-u(49));
     place(INFO,u(12),(r.bottom+top-u(36))/2,r.right-u(24),u(50));
-    if(anchor==LOG_COMPARE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
+    if(anchor==LOG_COMPARE || anchor==PR_BASE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
     else if(pullTab) {
         place(PICKER_EXTRA,u(10),bottom+u(10),u(116),u(28));
         place(PULL_MORE,u(134),bottom+u(10),u(87),u(28));
@@ -167,7 +167,7 @@ void filter(HWND h) {
     set(h,INFO,repository()?L"没有匹配的仓库":create?L"没有匹配的分支\r\n按 Enter 继续新建分支":L"没有匹配的分支");
     ShowWindow(GetDlgItem(h,INFO),count?SW_HIDE:SW_SHOWNA);
     ShowWindow(GetDlgItem(h,PICKER_LIST),count?SW_SHOWNA:SW_HIDE);
-    set(h,IDOK,create?L"新建分支…":deleting?L"核对删除…":repository()?L"打开":anchor==LOG_COMPARE?L"比较":L"切换");
+    set(h,IDOK,create?L"新建分支…":deleting?L"核对删除…":anchor==PR_BASE?L"选择目标":repository()?L"打开":anchor==LOG_COMPARE?L"比较":L"切换");
     enabled(h,IDOK,count || create);
 }
 int hitRow(HWND h,LPARAM point) const {

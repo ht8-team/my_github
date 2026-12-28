@@ -147,6 +147,25 @@ jobs:
             echo 'void testPinnedOrder();' > tests/workspace.cpp
           )
           git clone --local sample-desktop clean-desktop
+          (
+            git clone --local -c core.autocrlf=false sample-desktop preview-desktop
+            cd preview-desktop
+            git config user.name "Lin Chen"
+            git config user.email "fixture@example.invalid"
+            git remote set-url origin https://github.com/octo-lab/desktop.git
+            git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+            git switch -c feature/navigation
+            sed -i '/loadRecent/i\    loadPinned();' src/workspace.cpp
+            echo 'void loadPinned();' >> src/workspace.hpp
+            git commit -am "优先加载置顶仓库"
+            mkdir -p tests
+            echo 'void testPinnedOrder();' > tests/workspace.cpp
+            git add tests
+            git commit -m "核对置顶顺序"
+            git update-ref refs/remotes/origin/feature/navigation HEAD
+            git update-ref refs/remotes/origin/release/current HEAD
+            git update-ref refs/remotes/origin/release/next HEAD^
+          )
           git init -b main long-history
           for i in {1..205}; do
             title="Revision $i"
@@ -241,6 +260,10 @@ jobs:
             git -C "pictures-$theme" config user.email "fixture@example.invalid"
             git -C "pictures-$theme" config commit.gpgSign false
             build/Release/windows_reader_tests.exe "--$theme"
+            test -z "$(git -C preview-desktop status --porcelain)"
+            test "$(git -C preview-desktop branch --show-current)" = feature/navigation
+            test "$(git -C preview-desktop rev-parse HEAD)" = "$(git -C preview-desktop rev-parse origin/feature/navigation)"
+            test "$(git -C preview-desktop rev-list --count main..HEAD)" = 2
             (
               cd "filter-$theme"
               test "$(git rev-list --count HEAD)" = 2

@@ -42,7 +42,7 @@ void alignRows() {
         while(i<n && lines[i].kind==L'+')++i;
         for(int j=0;j<std::min(updated-old,i-updated);++j)
             markReplacement(lines[old+j],lines[updated+j]);
-        if(!localView.splitDiff) {
+        if(!split()) {
             for(int j=old;j<i;++j)add(j,j);
             continue;
         }
@@ -50,9 +50,9 @@ void alignRows() {
             add(old+j<updated?old+j:-1,updated+j<i?updated+j:-1);
     }
 }
-bool compactColumns(HWND h) const {return localView.splitDiff && width(h)<px(h,480);}
+bool compactColumns(HWND h) const {return split() && width(h)<px(h,480);}
 int gutter(HWND h) const {
-    int base=!localView.splitDiff?91:compactColumns(h) && maxNumber<=9999?37:47;
+    int base=!split()?91:compactColumns(h) && maxNumber<=9999?37:47;
     return px(h,base+(total?20:0));
 }
 int codePadding(HWND h) const {return px(h,compactColumns(h)?17:25);}
@@ -62,7 +62,7 @@ int width(HWND h) const {
 }
 int longest=0,maxNumber=0;
 void extent(HWND h) const {
-    int extra=localView.splitDiff?width(h)/2:0;
+    int extra=split()?width(h)/2:0;
     send(h,PATCH_VIEW,LB_SETHORIZONTALEXTENT,lines.empty()?0:extra+gutter(h)+codePadding(h)+px(h,4)+longest);
 }
 struct Hit {int line,offset;};
@@ -74,7 +74,7 @@ void locate(HWND h,int step=0) {
         currentHit=(currentHit+step+n)%n;
         auto hit=hits[currentHit];
         int row=rowOf[hit.line];
-        side(localView.splitDiff && display[row].left!=hit.line);
+        side(split() && display[row].left!=hit.line);
         auto list=GetDlgItem(h,PATCH_VIEW);
         send(h,PATCH_VIEW,LB_SETCURSEL,row);
         RECT area{};GetClientRect(list,&area);
@@ -88,7 +88,7 @@ void locate(HWND h,int step=0) {
         GetTextExtentPoint32W(dc,value,hit.offset,&left);
         GetTextExtentPoint32W(dc,value,hit.offset+matchSize,&end);
         SelectObject(dc,old);ReleaseDC(list,dc);
-        int visible=std::max(1,width(h)/(localView.splitDiff?2:1)-gutter(h)-codePadding(h)-px(h,2));
+        int visible=std::max(1,width(h)/(split()?2:1)-gutter(h)-codePadding(h)-px(h,2));
         int scroll=GetScrollPos(list,SB_HORZ);
         if(left.cx<scroll || end.cx>scroll+visible) {
             // Leave a margin only if it will not push the match off the right edge.
@@ -103,7 +103,7 @@ void locate(HWND h,int step=0) {
 }
 void search(HWND h,int keep=-1,int offset=-1) {
     hits.clear();currentHit=-1;
-    auto term=localView.findDiff?text(h,DIFF_QUERY):std::wstring();
+    auto term=(!independent && localView.findDiff)?text(h,DIFF_QUERY):std::wstring();
     matchSize=int(term.size());
     if(matchSize)for(auto row:display) {
         auto visit=[&](int index) {

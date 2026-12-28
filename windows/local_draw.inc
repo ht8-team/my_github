@@ -104,11 +104,11 @@ int lineCounts(HWND h,HDC dc,RECT area,const Json& counts) {
     label(dc,{middle+gap,area.top,area.right,area.bottom},removed,compactBold,dark?RGB(255,123,114):RGB(207,34,46));
     return left-gap;
 }
-void localRow(HWND h,const DRAWITEMSTRUCT& d) {
+void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     auto dc=d.hDC;auto r=d.rcItem;int mid=(r.top+r.bottom)/2;
     auto u=[&](int n){return px(h,n);};
     bool files=d.CtlID==LOG_FILES;
-    const auto& data=files?localView.files:rows;
+    const auto& data=preview?*preview:files?localView.files:rows;
     bool picked=(d.itemState&ODS_SELECTED)!=0;
     bool selected=picked && GetFocus()==d.hwndItem;
     auto fg=selected?white:ink,secondary=selected?white:muted;
@@ -139,7 +139,7 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d) {
     std::wstring name=wide(row.value("title",""));
     if(row.value("partial",false))name+=row.value("staged",false)?L"  (暂存)":L"  (工作区)";
     RECT box{u(files?10:34),r.top,r.right-u(32),r.bottom};
-    if(files && localView.stash) {
+    if(files && !preview && localView.stash) {
         auto group=wide(row.value("group",""))+L"  ·  ";
         int width=labelWidth(dc,group,compactFont);
         label(dc,{box.left,box.top,box.left+width,box.bottom},group,compactFont,secondary);
@@ -239,16 +239,37 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             auto panel=emptyPanel(h,split,r.right,bar,ft);
             int x=panel.left,y=panel.top;
             bool editing=!localView.amendSha.empty();
-            label(dc,{x,y,panel.right-u(78),y+u(44)},editing?L"修改最近提交":L"没有本地更改",brandFont,ink);
-            label(dc,{x,y+u(46),panel.right-u(72),y+u(72)},editing?L"在左侧编辑提交说明，本次不会改动文件。":
+            label(dc,{x,y,panel.right-u(112),y+u(43)},editing?L"修改最近提交":L"没有本地更改",brandFont,ink);
+            label(dc,{x,y+u(44),panel.right-u(110),y+u(69)},editing?L"在左侧编辑提交说明，本次不会改动文件。":
                 L"编辑仓库中的文件后，按 F5 查看变更。",bodyFont,muted);
-            glyph(dc,BRANCH_PICK,panel.right-u(64),y+u(4),u(58),accent);
-            const wchar_t* names[]={L"在资源管理器中打开工作目录",L"查看最近的提交和文件差异",L"从当前提交开始新的工作"};
-            for(int i=0;i<3;++i) {
-                int row=y+u(90+i*56);
-                fill(dc,{x,row,panel.right,row+1},border());
-                label(dc,{x,row,panel.right-u(154),row+u(56)},names[i],compactFont,ink);
+            {
+                Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                g.TranslateTransform(float(panel.right-u(104)),float(y+u(1)));
+                g.ScaleTransform(u(100)/100.f,u(100)/100.f);
+                Gdiplus::Pen track(rgb(dark?RGB(75,95,122):RGB(181,198,217)),2.5f);
+                Gdiplus::Pen fork(rgb(accent),2.5f),tick(rgb(white),2.2f);
+                Gdiplus::SolidBrush paperFill(rgb(surface)),dot(rgb(dark?RGB(35,134,54):RGB(26,127,55)));
+                g.DrawLine(&track,2,46,101,46);
+                g.DrawBezier(&fork,21,46,38,46,27,15,47,15);
+                g.DrawBezier(&fork,47,15,78,15,59,46,83,46);
+                for(int at:{20,51}){g.FillEllipse(&paperFill,at-5,41,10,10);g.DrawEllipse(&track,at-5,41,10,10);}
+                g.FillEllipse(&paperFill,42,10,10,10);g.DrawEllipse(&fork,42,10,10,10);
+                g.FillEllipse(&dot,71,34,24,24);g.DrawLine(&tick,77,46,81,50);g.DrawLine(&tick,81,50,89,41);
             }
+            int row=panel.first;
+            for(const auto& item:localView.suggestions) {
+                bool primary=item.button==EMPTY_ACTION;
+                int mid=row+panel.height/2;
+                fill(dc,{x,row,panel.right,row+panel.height},primary?highlight:surface);
+                fill(dc,{x,row,panel.right,row+1},border());
+                fill(dc,{x,row,x+1,row+panel.height},border());
+                fill(dc,{panel.right-1,row,panel.right,row+panel.height},border());
+                glyph(dc,item.icon,x+u(16),mid-u(11),u(22),primary?accent:muted);
+                label(dc,{x+u(52),mid-u(21),panel.right-u(163),mid},item.title,compactBold,ink);
+                label(dc,{x+u(52),mid,panel.right-u(163),mid+u(21)},item.subtitle,compactFont,muted);
+                row+=panel.height;
+            }
+            fill(dc,{x,row,panel.right,row+1},border());
         }
     }
 }

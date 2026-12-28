@@ -100,8 +100,8 @@ void imageArea(HWND h,HDC dc,RECT area,Picture& a,Picture& b,int mode,COLORREF f
         }
     }
 }
-void paintPictures(HWND h,const DRAWITEMSTRUCT& d) {
-    auto& review=imageReview;auto& pair=review.pair;
+void paintPictures(HWND h,const DRAWITEMSTRUCT& d,ImageReview& review=imageReview) {
+    auto& pair=review.pair;
     auto u=[&](int n){return px(h,n);};
     int w=d.rcItem.right,ht=d.rcItem.bottom;
     if(w<2 || ht<2)return;

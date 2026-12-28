@@ -63,6 +63,21 @@ struct LocalResult {
     Json data;
     Pictures pictures;
 };
+std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) {
+    return std::async(std::launch::async,[folder,q=std::move(request)]{
+        mygh::ImageDiff raw;
+        LocalResult result{mygh::local(folder,q,&raw),{}};
+        if(raw.oversized)result.data["text"]="图片文件超过 16 MiB，已跳过预览。";
+        if(!raw.before.empty() || !raw.after.empty()) {
+            try {
+                if(result.pictures.decode(raw))return result;
+            } catch(const std::bad_alloc&) {}
+            result.pictures={};
+            result.data["text"]="无法解码图片。请检查系统解码器和文件内容。\n单边最多 8192 像素，整张图片最多 1200 万像素。";
+        }
+        return result;
+    });
+}
 // Serialize worktree operations and coalesce file selections during previews.
 // Read-only history prefetch runs separately and never receives an account.
 struct Desktop {
@@ -103,7 +118,38 @@ struct Desktop {
         if(origin.value("ahead",0) || origin.value("publish",false))return GIT_PUSH;
         return GIT_FETCH;
     }
+    void suggest(HWND h) {
+        auto& list=localView.suggestions;
+        list.clear();
+        auto branch=version.value("branch","");
+        bool github=origin.contains("repo"),onBranch=branchTips.contains(branch);
+        auto suggest=[&](int command,int icon,const std::wstring& title,const std::wstring& note,const std::wstring& button){
+            list.push_back({EMPTY_ACTION,command,icon,title,note,button});
+        };
+        if(!localView.stashes.empty())
+            suggest(STASH_VIEW,REPOSITORY,L"查看此分支上搁置的更改",L"分支  ›  查看已搁置的更改    Ctrl+H",L"查看搁置");
+        else if(onBranch && syncAction()==MERGE_ORIGIN)
+            suggest(MERGE_ORIGIN,BRANCH_PICK,L"本地和远程分支各有新提交",L"先预览差异和冲突，再决定是否合并。",L"预览合并");
+        else if(onBranch && syncAction()==GIT_PUSH)
+            suggest(GIT_PUSH,RELOAD,origin.value("publish",false)?L"将当前分支发布到 GitHub":
+                L"推送 "+std::to_wstring(origin.value("ahead",0))+L" 个本地提交",L"仓库  ›  推送当前分支    Ctrl+P",L"推送到 origin…");
+        else if(onBranch && syncAction()==GIT_PULL)
+            suggest(GIT_PULL,RELOAD,L"从 origin 拉取 "+std::to_wstring(origin.value("behind",0))+L" 个新提交",
+                L"仓库  ›  快进拉取    Ctrl+Shift+L",L"拉取 origin");
+        else if(github && onBranch && branch!=defaultBranch && !trackingNames.empty())
+            suggest(PR_PREVIEW,PICKER_PULLS,L"预览当前分支的拉取请求",L"分支  ›  预览拉取请求    Ctrl+Alt+P",L"预览拉取请求");
+        else if(github && onBranch && trackingNames.empty())
+            suggest(GIT_FETCH,RELOAD,L"获取 origin 的分支和提交",L"仓库  ›  抓取 origin    Ctrl+Shift+F",L"抓取 origin");
+        if(list.empty() && onBranch)
+            list.push_back({EMPTY_NEW,EMPTY_NEW,BRANCH_PICK,L"从当前提交开始新的工作",L"分支  ›  新建分支    Ctrl+Shift+N",L"新建分支…"});
+        list.push_back({LOCAL_INFO,LOCAL_INFO,LOCAL_OPEN,L"在资源管理器中打开仓库",L"仓库  ›  在资源管理器中显示",L"打开工作目录"});
+        if(!version.value("head","").empty())
+            list.push_back({EMPTY_LOG,EMPTY_LOG,LOCAL_HISTORY,L"浏览最近的提交和文件差异",L"视图  ›  历史记录    Ctrl+2",L"查看历史记录"});
+        if(github)list.push_back({EMPTY_WEB,EMPTY_WEB,BRAND,L"在 GitHub 上查看仓库",wide(origin.value("repo","")),L"在 GitHub 查看 ↗"});
+        for(auto& row:list)set(h,row.button,row.caption);
+    }
     void syncLabel(HWND h) {
+        suggest(h);
         auto action=syncAction();
         auto ahead=origin.value("ahead",0),behind=origin.value("behind",0);
         localView.syncTitle=action==RELOAD?L"本地 Git    ·    F5":wide(origin.value("repo",""));
@@ -508,6 +554,7 @@ struct Desktop {
             enabled(h,id,ready);
         enabled(h,BRANCH_PICK,ready);
         enabled(h,EMPTY_NEW,ready && !branches.empty());
+        for(int id:{EMPTY_ACTION,EMPTY_LOG,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
         enabled(h,LOG_FILES,ready);
         enabled(h,STASH_VIEW,ready);
@@ -547,19 +594,7 @@ struct Desktop {
         if(operation=="mergePreview")pendingMerge=request;
         if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
             L"正在恢复搁置记录…":L"正在读取本地仓库…");
-        task=std::async(std::launch::async,[folder=pendingPath.empty()?path:pendingPath,q=std::move(request)]{
-            mygh::ImageDiff raw;
-            LocalResult result{mygh::local(folder,q,&raw),{}};
-            if(raw.oversized)result.data["text"]="图片文件超过 16 MiB，已跳过预览。仍可整文件暂存和提交。";
-            if(!raw.before.empty() || !raw.after.empty()) {
-                try {
-                    if(result.pictures.decode(raw))return result;
-                } catch(const std::bad_alloc&) {}
-                result.pictures={};
-                result.data["text"]="无法解码图片。请检查系统解码器和文件内容。\n单边最多 8192 像素，整张图片最多 1200 万像素。";
-            }
-            return result;
-        });
+        task=readLocalAsync(pendingPath.empty()?path:pendingPath,std::move(request));
         controls(h);
     }
     void preview(HWND h) {
@@ -1043,6 +1078,7 @@ void branchFromHistory(HWND h,const Json& row) {
             {"startPoint",form.startPoint},{"confirmed",true}});
 }
 #include "picker.inc"
+#include "pull_preview.inc"
 void toolbarMenu(HWND h,int id) {
     if(desktop.task.valid())return;
     if(id==BRANCH_PICK && !localMode) {
@@ -1139,6 +1175,7 @@ void mainMenu(HWND h,int id) {
             separator();
             add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
             add(LOG_COMPARE,L"选择比较分支…\tCtrl+Shift+B",!desktop.branches.empty());
+            add(PR_PREVIEW,L"预览拉取请求…\tCtrl+Alt+P",canPreviewPull());
             add(PULL_COMPARE,L"在 GitHub 比较并创建拉取请求…\tCtrl+R",!pullCompareUrl().empty());
             separator();
             add(BRANCH_MERGE,L"合并到当前分支…\tCtrl+Shift+M",!desktop.branches.empty());

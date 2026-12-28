@@ -202,6 +202,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 }
 
 #include "windows_picker.inc"
+#include "windows_preview.inc"
 #include "windows_panes.inc"
 #include "windows_filter.inc"
 #include "windows_file_menu.inc"
@@ -498,6 +499,9 @@ int captureWindows(bool night) {
        !text(h,LOCAL_SUMMARY).empty() || !snapshot(h,L"clean"))return 48;
     desktop.open(h,"sample-desktop");
     if(!waitForGit() || text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序" || recentPaths.size()!=2)return 49;
+    desktop.open(h,"preview-desktop");
+    if(!settle() || !rows.empty() || !canPreviewPull() || !snapshot(h,L"clean-pull"))return 230;
+    if(auto error=previewWindows(h))return error;
     const std::string folder=night?"merge-dark":"merge-light";
     desktop.open(h,folder);
     if(!settle() || !rows.empty() || desktop.syncAction()!=MERGE_ORIGIN)return 77;

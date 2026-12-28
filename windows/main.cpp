@@ -784,6 +784,11 @@ struct LineChoice {
     bool staged;
 };
 struct LocalView {
+    struct Suggestion {
+        int button,command,icon;
+        std::wstring title,subtitle,caption;
+    };
+    std::vector<Suggestion> suggestions;
     HWND lastEdit=nullptr;
     int filesWidth=250,selection=0;
     bool expanded=false,more=false;
@@ -944,6 +949,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                     diffCommand(h,!localView.findDiff?DIFF_FIND:shift?DIFF_PREV:DIFF_NEXT,0);return 0;
                 }
                 if(w==VK_ESCAPE && localView.findDiff){diffCommand(h,DIFF_CLOSE,0);return 0;}
+            }
+            if(ctrl && !shift && w=='P' && GetKeyState(VK_MENU)<0){
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,PR_PREVIEW,0);
+                return 0;
             }
             if(ctrl && !shift && w=='R' && GetKeyState(VK_MENU)>=0){
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,PULL_COMPARE,0);
@@ -1176,6 +1185,22 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && historyCommand(id)) {
             if(id==LOG_ACTIONS)showCommitMenu(h,0,true);
             else desktop.historyAction(h,id);
+            return TRUE;
+        }
+        if(localMode && id==EMPTY_ACTION) {
+            if(!desktop.task.valid() && rows.empty() && !localLog && !localView.stash &&
+               !localView.suggestions.empty() && localView.suggestions.front().button==id)
+                SendMessageW(h,WM_COMMAND,localView.suggestions.front().command,0);
+            return TRUE;
+        }
+        if(localMode && id==EMPTY_WEB) {
+            if(!desktop.busy() && desktop.origin.contains("repo"))
+                browser(h,"https://github.com/"+desktop.origin.value("repo",""));
+            return TRUE;
+        }
+        if(localMode && id==PR_PREVIEW) {
+            if(!desktop.task.valid())previewPull(h);
+            else if(desktop.operation=="diff")desktop.deferred=id;
             return TRUE;
         }
         if(localMode && id==PULL_COMPARE) {

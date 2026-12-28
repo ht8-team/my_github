@@ -1,6 +1,8 @@
 // Native, virtual list. The two columns count original and updated lines
 // independently across hunks. Binary, mode-only and truncated patches keep a label.
 struct PatchView {
+    bool independent=false,sideBySide=false;
+    bool split() const {return independent?sideBySide:localView.splitDiff;}
     struct Line {int oldLine,newLine;wchar_t kind;std::wstring value;
         int key=0;
         bool included=false;
@@ -46,7 +48,7 @@ struct PatchView {
     bool toggle(int visual,bool extend) {
         int row=logical(visual,rightSide,true);
         if(!total || size_t(row)>=lines.size())return false;
-        side(localView.splitDiff && display[visual].left!=row);
+        side(split() && display[visual].left!=row);
         if(lines[row].kind==L'@') {
             int end=row;
             bool all=true;
@@ -205,7 +207,7 @@ struct PatchView {
         auto number=[&](int n,int offset) {
             if(n)label(dc,{std::max(int(r.left),edge-px(h,offset+42)),r.top,edge-px(h,offset),r.bottom},std::to_wstring(n),mono,included?white:muted,DT_RIGHT);
         };
-        if(localView.splitDiff)number(right?line.newLine:line.oldLine,5);
+        if(split())number(right?line.newLine:line.oldLine,5);
         else {number(line.oldLine,51);number(line.newLine,6);}
         fill(dc,{edge,r.top,edge+1,r.bottom},border());
         code(dc,line,{edge+(hunk?px(h,9):codePadding(h)),r.top,r.right,r.bottom},hunk || !line.kind?0:scroll);
@@ -221,7 +223,7 @@ struct PatchView {
         int client=width(h);
         r.left=scroll;r.right=scroll+client;
         int mid=scroll+client/2;
-        bool pair=localView.splitDiff && (row.left!=row.right || lines[row.left].kind==L' ');
+        bool pair=split() && (row.left!=row.right || lines[row.left].kind==L' ');
         if(pair) {
             cell(h,dc,row.left,{r.left,r.top,mid,r.bottom},false,scroll);
             cell(h,dc,row.right,{mid,r.top,r.right,r.bottom},true,scroll);

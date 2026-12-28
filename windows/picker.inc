@@ -175,7 +175,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);state->bindRepo();state->prepare();
         bool repo=state->repository(),compare=state->anchor==LOG_COMPARE;
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(repo?L"筛选仓库":state->deleting?L"筛选要删除的分支":
-            compare?L"筛选比较分支":L"筛选分支"));
+            compare?L"筛选比较分支":state->anchor==PR_BASE?L"筛选 origin 目标分支":L"筛选分支"));
         if(state->merge) {
             send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,state->rowHeight(h));
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
@@ -189,8 +189,8 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             }
             state->layout(h);
             SetWindowSubclass(GetDlgItem(h,QUERY),darkCue,1,0);
-            set(h,PICKER_ADD,state->deleting?L"取消":repo?L"添加仓库…":compare?L"结束比较":L"新建分支…");
-            if(!compare && !state->deleting) {
+            set(h,PICKER_ADD,(state->deleting || state->anchor==PR_BASE)?L"取消":repo?L"添加仓库…":compare?L"结束比较":L"新建分支…");
+            if(!compare && !state->deleting && state->anchor!=PR_BASE) {
                 if(repo)set(h,PICKER_EXTRA,L"克隆仓库…");
                 else {
                     set(h,PICKER_EXTRA,L"选择分支合并到 "+wide(desktop.version.value("branch",""))+L"…");
@@ -256,7 +256,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
     }
     if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE){state->selectSource(h);return TRUE;}
-    if(id==IDCANCEL || (id==PICKER_ADD && state->deleting)){EndDialog(h,IDCANCEL);return TRUE;}
+    if(id==IDCANCEL || (id==PICKER_ADD && (state->deleting || state->anchor==PR_BASE))){EndDialog(h,IDCANCEL);return TRUE;}
     if(id==PICKER_EXTRA && !state->merge && !state->deleting && state->anchor!=LOG_COMPARE &&
        IsWindowEnabled(GetDlgItem(h,id))) {EndDialog(h,id);return TRUE;}
     if(id==PICKER_ADD && !state->merge && IsWindowEnabled(GetDlgItem(h,id))) {

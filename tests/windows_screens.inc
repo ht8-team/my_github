@@ -92,6 +92,17 @@ struct HistoryDriver {
                text(dlg,BODY_INPUT).find(L"Lin Chen")==std::wstring::npos ||
                !IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !snapshot(dlg,L"amend-confirm"))std::exit(106);
             ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
+        } else if(state->command==LOG_CHECKOUT && GetDlgItem(dlg,RESET_RANGE)) {
+            if(text(dlg,HEADING).find(L"检出")==std::wstring::npos ||
+               text(dlg,RESET_RANGE).find(L"初始化工作区")==std::wstring::npos ||
+               text(dlg,INFO).find(L"分离 HEAD")==std::wstring::npos ||
+               GetFocus()!=GetDlgItem(dlg,IDCANCEL) || !snapshot(dlg,L"checkout-confirm"))std::exit(304);
+            ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
+        } else if(state->command==LOCAL_COMMIT && GetDlgItem(dlg,NEW_BRANCH)) {
+            if(!localView.detached || text(dlg,HEADING).find(L"HEAD")==std::wstring::npos)std::exit(305);
+            set(dlg,NEW_BRANCH,L"review/old");
+            if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !snapshot(dlg,L"checkout-create"))std::exit(306);
+            ++state->step;send(dlg,IDOK,BM_CLICK);
         } else if(state->command==LOG_RESET && GetDlgItem(dlg,RESET_RANGE)) {
             if(text(dlg,HEADING).find(L"2 个提交")==std::wstring::npos ||
                text(dlg,RESET_RANGE).find(L"初始化工作区")==std::wstring::npos ||
@@ -868,6 +879,37 @@ int captureWindows(bool night) {
     if(!runHistory(LOG_RESET) || localLog || desktop.version.at("head")!=resetTo ||
        desktop.staged || rows.size()!=1 || text(h,LOCAL_SUMMARY)!=L"保留这份草稿" ||
        !snapshot(h,L"reset-changes"))return 279;
+    desktop.open(h,night?"checkout-dark":"checkout-light");
+    if(!settle() || localLog || !rows.empty())return 307;
+    set(h,LOCAL_SUMMARY,L"当前分支的草稿");
+    auto originalHead=desktop.version.at("head");
+    auto selectOld=[&] {
+        send(h,LOCAL_HISTORY,BM_CLICK);
+        if(!waitForGit() || rows.size()!=2)return false;
+        for(size_t i:{0,1}) {
+            auto menu=commitMenu(i);
+            auto state=GetMenuState(menu,LOG_CHECKOUT,MF_BYCOMMAND);
+            DestroyMenu(menu);
+            if(state==UINT(-1) || bool(state&MF_GRAYED)!=(i==0))return false;
+        }
+        send(h,ITEMS,LB_SETCURSEL,1);
+        SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+        return waitForGit() && desktop.cursor==1;
+    };
+    if(!selectOld() || !runHistory(LOG_CHECKOUT,true) || !localLog || desktop.version.at("head")!=originalHead)return 308;
+    auto historicalHead=rows.at(1).value("sha","");
+    if(!runHistory(LOG_CHECKOUT) || localLog || !localView.detached || desktop.version.at("head")!=historicalHead ||
+       desktop.branchTips.at("main")!=originalHead || text(h,BRANCH_PICK)!=wide(historicalHead.substr(0,8)) ||
+       desktop.returnBranch!="main" || !rows.empty() || !text(h,LOCAL_SUMMARY).empty() ||
+       IsWindowEnabled(GetDlgItem(h,LOCAL_SUMMARY)) || !snapshot(h,L"checkout-detached"))return 309;
+    SendMessageW(h,WM_COMMAND,RELOAD,0);
+    if(!settle() || desktop.returnBranch!="main" || !IsWindowVisible(GetDlgItem(h,EMPTY_ACTION)))return 310;
+    send(h,EMPTY_ACTION,BM_CLICK);
+    if(!settle() || localView.detached || desktop.version.at("branch")!="main" ||
+       desktop.version.at("head")!=originalHead || text(h,LOCAL_SUMMARY)!=L"当前分支的草稿")return 311;
+    if(!selectOld() || !runHistory(LOG_CHECKOUT) || !localView.detached || !runHistory(LOCAL_COMMIT) ||
+       localView.detached || desktop.version.at("branch")!="review/old" ||
+       desktop.version.at("head")!=historicalHead || desktop.branchTips.at("main")!=originalHead)return 312;
     desktop.open(h,night?"branch-dark":"branch-light");
     if(!settle() || localLog || !rows.empty())return 126;
     send(h,LOCAL_HISTORY,BM_CLICK);

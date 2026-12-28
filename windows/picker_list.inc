@@ -33,7 +33,7 @@ bool toolbar() const {
 }
 bool branchPanel() const {return toolbar() && anchor==BRANCH_PICK && !pullTab;}
 bool repository() const {return anchor==REPOSITORY || anchor==RECENT_LOCAL;}
-bool canCreate() const {return anchor==BRANCH_PICK && !merge && !deleting && desktop.branchTips.contains(desktop.version.value("branch",""));}
+bool canCreate() const {return anchor==BRANCH_PICK && !merge && !deleting && (localView.detached || desktop.branchTips.contains(desktop.version.value("branch","")));}
 int rowHeight(HWND h) const {return px(h,repository()?29:30);}
 int headerHeight(HWND h) const {return px(h,26);}
 void prepare() {

@@ -285,14 +285,29 @@ void branchActivity(git_repository* repo,const std::set<std::string>& names,Json
     Handle<git_reflog,git_reflog_free> log;
     if(git_reference_has_log(repo,"HEAD")==1 && git_reflog_read(log.out(),repo,"HEAD")==0) {
         std::set<std::string> seen{fallback};
+        const auto& version=result.at("version");
+        auto lookingFor=version.value("detached",false)?version.value("head",""):std::string();
         for(size_t i=0;i<std::min<size_t>(git_reflog_entrycount(log),2500) && recent.size()<5;++i) {
-            auto message=git_reflog_entry_message(git_reflog_entry_byindex(log,i));
+            auto entry=git_reflog_entry_byindex(log,i);
+            auto message=git_reflog_entry_message(entry);
             if(!message)continue;
             std::string_view note=message;
             bool rename=note.starts_with("Branch: renamed ") || note.starts_with("branch: renamed ");
             if(!rename && !note.starts_with("checkout: moving from "))continue;
             auto sep=note.rfind(" to ");
             if(sep==note.npos)continue;
+            // Follow only consecutive checkouts ending at this detached tip.
+            // A missing reflog is fine: the normal branch picker stays available.
+            constexpr std::string_view prefix="checkout: moving from ";
+            if(!lookingFor.empty() && !rename && sep>prefix.size() &&
+               oid(git_reflog_entry_id_new(entry))==lookingFor) {
+                std::string from(note.substr(prefix.size(),sep-prefix.size()));
+                if(from.starts_with("refs/heads/"))from.erase(0,11);
+                if(names.contains(from)) {
+                    result["returnBranch"]=from;
+                    lookingFor.clear();
+                } else lookingFor=from==oid(git_reflog_entry_id_old(entry))?from:std::string();
+            }
             auto name=note.substr(sep+4);
             if(name.starts_with("refs/heads/"))name.remove_prefix(11);
             if(rename && sep>16) {
@@ -436,6 +451,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     }
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
+    if(detached)version["detached"]=true;
     if(op=="branchCounts") {
         // One bounded batch per visible slice. Count each immutable tip only
         // once, including local and remote refs pointing at the same commit.
@@ -476,11 +492,13 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     bool write=tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
-        op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
+        op=="stage" || op=="unstage" || op=="checkout" || op=="checkoutCommit" || op=="createBranch";
     if(write) {
         if(q.at("version")!=version)throw std::runtime_error("当前分支或暂存区已改变，请刷新后重试");
-        if(detached || git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
-            throw std::runtime_error("分离头、冲突或未完成的 Git 操作期间仅支持查看");
+        if(git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
+            throw std::runtime_error("冲突或未完成的 Git 操作期间仅支持查看");
+        if(detached && op!="checkoutCommit" && op!="checkout" && op!="createBranch")
+            throw std::runtime_error("当前正在查看历史版本，请先新建或切换到本地分支");
     }
     if(tag) {
         auto result=changeTag(repo,tip,version,q);
@@ -533,6 +551,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
             check(git_branch_move(created.out(),head,name.c_str(),0),"重命名失败，请刷新检查分支名和仓库权限");
             return {{"renamed",name}};
         }
+        if(detached && !q.value("confirmed",false))throw std::runtime_error("请确认从当前提交新建分支");
         check(git_branch_create(created.out(),repo,name.c_str(),tip,0),"请检查分支名是否有效或已存在");
         check(git_repository_set_head(repo,git_reference_name(created)),"已创建分支，但切换失败，请刷新");
         return Json::object();
@@ -681,8 +700,16 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         if(unborn || !count)throw std::runtime_error("首次提交后，有本地变更时才能搁置");
         return {{"stash",stashAll(repo,branch)}};
     }
-    if(op=="checkout") {
+    if(op=="checkout" || op=="checkoutCommit") {
+        bool historical=op=="checkoutCommit";
         if(unborn)throw std::runtime_error("首次提交后才能切换分支");
+        if(detached && (q.contains("pullTip") || q.contains("startPoint")))
+            throw std::runtime_error("请先切换到本地分支");
+        if(detached && q.value("strategy","")=="leave")
+            throw std::runtime_error("历史版本没有所属分支，请先新建分支保存更改");
+        if(historical && (!q.value("confirmed",false) || q.contains("startPoint") ||
+           q.contains("remoteTip") || q.contains("pullTip")))
+            throw std::runtime_error("请确认要检出的历史提交");
         auto strategy=q.value("strategy","");
         if(count && strategy!="leave" && strategy!="bring")
             return {{"chooseStrategy",true},{"count",count},{"target",q.at("target")}};
@@ -693,7 +720,13 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         bool review=q.contains("pullTip");
         bool reuse=review && q.value("reuseBranch",false);
         bool creating=track || fromCommit || (review && !reuse);
-        if(review) {
+        if(historical) {
+            git_oid id{};
+            if(name.size()!=GIT_OID_HEXSZ || git_oid_fromstrn(&id,name.data(),name.size())<0 ||
+               oid(&id)!=name || name==sha || git_graph_descendant_of(repo,git_commit_id(tip),&id)!=1)
+                throw std::runtime_error("请选择当前历史中更早的提交，请勿使用缩写 ID");
+            check(git_commit_lookup(dest.out(),repo,&id),"找不到所选提交");
+        } else if(review) {
             auto cache=pullCacheRef(q.at("number").get<std::string>());
             if(track || fromCommit || !q.value("confirmed",false) || !validBranchName(name) ||
                originState(repo,branch,sha).value("repo","")!=q.value("repo","") || q.value("repo","").empty())
@@ -750,6 +783,30 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
                 throw;
             }
         }
+        // Detaching changes HEAD itself. Lock it before touching the worktree,
+        // then recheck the selected branch or the branch we are returning to.
+        Handle<git_transaction,git_transaction_free> tx;
+        if(historical || (detached && !creating)) {
+            check(git_transaction_new(tx.out(),repo));
+            check(git_transaction_lock_ref(tx,"HEAD"),"其他程序正在切换分支，请刷新后再试");
+            if(!detached)check(git_transaction_lock_ref(tx,git_reference_name(head)),"当前分支正在使用");
+            if(!historical) {
+                check(git_transaction_lock_ref(tx,git_reference_name(target)),"目标分支正在使用");
+                git_oid now{};
+                check(git_reference_name_to_id(&now,repo,git_reference_name(target)));
+                if(!git_oid_equal(&now,git_commit_id(dest)) || git_branch_is_checked_out(target)!=0)
+                    throw std::runtime_error("目标分支已更新或被其他工作区占用，请刷新");
+            }
+            auto current=local(folder,{{"op","changes"}});
+            if(!current.value("ok",false) || current.at("version").at("head")!=sha ||
+               current.at("version").at("branch")!=branch || (count && strategy=="leave"?
+               !current.at("rows").empty():current.at("version")!=version) ||
+               git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
+                throw std::runtime_error("仓库状态已变化，请重新核对工作区与搁置记录");
+            auto message="checkout: moving from "+(detached?sha:branch)+" to "+name;
+            if(historical)check(git_transaction_set_target(tx,"HEAD",git_commit_id(dest),nullptr,message.c_str()));
+            else check(git_transaction_set_symbolic_target(tx,"HEAD",git_reference_name(target),nullptr,message.c_str()));
+        }
         git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
         options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
         if(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options)<0) {
@@ -757,10 +814,12 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
             throw std::runtime_error(count && strategy=="leave"?"切换失败，更改已搁置在原分支":
                 "本地文件阻止切换分支，请先提交或搁置后再试");
         }
-        if(git_repository_set_head(repo,git_reference_name(target))<0) {
-            git_checkout_tree(repo,reinterpret_cast<git_object*>(tip.ptr),&options);
+        if((tx.ptr?git_transaction_commit(tx):git_repository_set_head(repo,git_reference_name(target)))<0) {
+            if(git_checkout_tree(repo,reinterpret_cast<git_object*>(tip.ptr),&options)<0)
+                throw std::runtime_error("更新 HEAD 和恢复文件均未完成，请核对工作区及暂存区");
             throw std::runtime_error("无法切换 HEAD，请检查工作区");
         }
+        if(historical)return {{"checkedOut",name},{"stashed",bool(count && strategy=="leave")}};
         return Json::object();
     }
     if(count>10000)throw std::runtime_error("变更超过一万项，请检查 .gitignore");

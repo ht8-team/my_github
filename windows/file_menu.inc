@@ -44,7 +44,7 @@ struct FileTarget {
     std::string gitPath() const {return toUtf8(relative.generic_wstring());}
     HMENU menu(IgnoreMenu* ignore=nullptr) const {
         auto result=CreatePopupMenu();
-        if(ignore && fileList(ITEMS)) {
+        if(ignore && !localView.detached && fileList(ITEMS)) {
             AppendMenuW(result,MF_STRING,DISCARD_SELECTED,L"丢弃变更…\tDel");
             AppendMenuW(result,MF_SEPARATOR,0,nullptr);
             ignore->paths={gitPath()};
@@ -119,7 +119,7 @@ struct FileBatch {
     }
     HMENU menu(IgnoreMenu* ignore=nullptr) const {
         auto menu=CreatePopupMenu();
-        if(ignore && canCopy && fileList(ITEMS)) {
+        if(ignore && !localView.detached && canCopy && fileList(ITEMS)) {
             auto label=L"丢弃选中 "+std::to_wstring(targets.size())+L" 个文件的变更…\tDel";
             AppendMenuW(menu,MF_STRING,DISCARD_SELECTED,label.c_str());
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);

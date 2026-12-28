@@ -75,7 +75,7 @@ struct DiscardForm {
     }
 };
 void discardCommand(HWND h,int id) {
-    if(!fileList(ITEMS) || desktop.busy())return;
+    if(localView.detached || !fileList(ITEMS) || desktop.busy())return;
     DiscardForm form;
     form.restore=id==DISCARD_RESTORE;form.all=id==DISCARD_ALL;
     std::vector<std::string> paths;
@@ -115,6 +115,9 @@ void discardCommand(HWND h,int id) {
 }
 HMENU backgroundFileMenu() {
     auto menu=CreatePopupMenu();
+    if(localView.detached) {
+        AppendMenuW(menu,MF_STRING,BRANCH_PICK,L"选择分支…\tCtrl+B");return menu;
+    }
     AppendMenuW(menu,MF_STRING|(rows.empty()?MF_GRAYED:MF_ENABLED),DISCARD_ALL,L"丢弃全部变更…");
     AppendMenuW(menu,MF_STRING|(rows.empty() || desktop.version.value("head","").empty()?MF_GRAYED:MF_ENABLED),
         STASH_SAVE,L"搁置全部更改…");

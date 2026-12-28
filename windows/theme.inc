@@ -306,7 +306,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         if(!open)fill(dc,{0,0,1,r.bottom},RGB(67,74,83));
         if(localMode && id==RELOAD)fill(dc,{r.right-1,0,r.right,r.bottom},RGB(67,74,83));
         glyph(dc,id==RELOAD && localMode?localView.syncIcon:id,u(10),mid-u(8),u(16),fg);
-        auto title=id==REPOSITORY?L"当前仓库":id==BRANCH_PICK?(localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
+        auto title=id==REPOSITORY?L"当前仓库":id==BRANCH_PICK?(localMode && localView.detached?L"分离 HEAD":localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
             id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";
         auto value=text(h,id);
         label(dc,{u(36),u(5),r.right-u(14),mid},id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,open?muted:RGB(183,193,205));

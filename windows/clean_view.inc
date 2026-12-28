@@ -42,8 +42,8 @@ void drawCleanView(HWND h,HDC dc,const SuggestionLayout& panel) {
     auto u=[&](int n){return px(h,n);};
     int x=panel.left,y=panel.top,end=panel.right;
     bool editing=!localView.amendSha.empty();
-    label(dc,{x,y,end-u(90),y+u(35)},editing?L"修改最近提交":L"没有本地更改",cleanFont,ink);
-    label(dc,{x,y+u(36),end-u(80),y+u(60)},editing?L"在左侧编辑提交说明，本次不会改动文件。":
+    label(dc,{x,y,end-u(90),y+u(35)},localView.detached?L"正在查看历史版本":editing?L"修改最近提交":L"没有本地更改",cleanFont,ink);
+    label(dc,{x,y+u(36),end-u(80),y+u(60)},localView.detached?L"当前不在分支上。要继续开发，请从此提交新建分支。":editing?L"在左侧编辑提交说明，本次不会改动文件。":
         L"此仓库没有未提交的更改。接下来，你可以执行以下操作。",compactFont,muted);
     drawPaperStack(h,dc,end-u(73),y);
     int row=panel.first;

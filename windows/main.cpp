@@ -889,7 +889,7 @@ struct LocalView {
     int syncIcon=RELOAD;
     HWND lastEdit=nullptr;
     int filesWidth=250,selection=0;
-    bool expanded=false,more=false;
+    bool expanded=false,more=false,detached=false;
     bool splitDiff=false,ignoreWhitespace=false,findDiff=false;
     int historyUnits() const {return expanded?169:64;}
     Json files=Json::array(),stashes=Json::array(),undo;
@@ -899,7 +899,7 @@ struct LocalView {
     bool choosingBranch() const {return localMode && localLog && choosing;}
     size_t ahead=0,behind=0;
     bool comparing() const {return localMode && localLog && !compare.empty();}
-    bool mergeOffer() const {return comparing() && incoming && behind>0;}
+    bool mergeOffer() const {return !detached && comparing() && incoming && behind>0;}
     Json historyRequest() const {
         return {{"op","history"},{"compare",compare},{"incoming",incoming},{"compareRemote",compareRemote}};
     }
@@ -1413,6 +1413,17 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && id>=DIFF_OPTIONS && id<=DIFF_CLOSE){diffCommand(h,id,HIWORD(w));return TRUE;}
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==DAV_SYNC || id==ACCOUNT_CENTER))return TRUE;
+        if(localMode && localView.detached && id==RETURN_BRANCH) {
+            desktop.returnToBranch(h);return TRUE;
+        }
+        if(localMode && localView.detached && id==LOCAL_COMMIT && !localLog) {
+            if(!desktop.task.valid())createBranch(h);
+            return TRUE;
+        }
+        if(localMode && localView.detached && (id==BRANCH_RENAME || id==BRANCH_DELETE || id==BRANCH_MERGE ||
+           id==BRANCH_SQUASH || id==STASH_SAVE || id==GIT_PULL || id==GIT_PUSH)) {
+            set(h,STATUS,L"正在查看历史版本，请先切换或新建分支");return TRUE;
+        }
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
         if(id==COMPARE_QUERY) {
             if(HIWORD(w)==EN_SETFOCUS)compareSearch.begin(h);

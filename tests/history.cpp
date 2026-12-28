@@ -331,5 +331,48 @@ int main() {
        status().at("version").at("index")!=keep.at("version").at("index") ||
        status().at("version").at("head")!=boundary || status().at("staged")!=1)return 65;
     call(keep,false);
-    std::cout<<"Reset range, merge protection, undo, amend, protected refs, draft restoration, cherry-pick, revert and historical branch passed\n";
+    auto one=commit("first old version");
+    auto two=commit("current branch version");
+    auto inspect=[&](const std::string& target) {
+        return Json{{"op","checkoutCommit"},{"target",target},{"confirmed",true},{"version",status().at("version")}};
+    };
+    auto active=[&]{return call({{"op","changes"},{"branchActivity",true}});};
+    auto visit=inspect(one);
+    auto unconfirmed=visit;unconfirmed.erase("confirmed");call(unconfirmed,false);
+    call(inspect(two),false);call(inspect(one.substr(0,8)),false);call(inspect(end),false);
+    write(".git/HEAD.lock","locked");call(visit,false);fs::remove(folder/".git/HEAD.lock");
+    if(read()!="current branch version" || status().at("version")!=visit.at("version"))return 66;
+    write("file.txt","work in progress");
+    if(!call(visit,false).value("chooseStrategy",false))return 67;
+    visit["strategy"]="bring";call(visit,false);
+    if(read()!="work in progress" || status().at("version")!=visit.at("version"))return 68;
+    visit["strategy"]="leave";
+    if(!call(visit).value("stashed",false))return 69;
+    auto oldView=active();
+    if(!oldView.at("version").value("detached",false) || oldView.at("version").at("head")!=one ||
+       oldView.at("branchTips").at("main")!=two || oldView.value("returnBranch","")!="main" ||
+       !oldView.at("undo").is_null() || read()!="first old version")return 70;
+    call(visit,false);
+    call({{"op","stage"},{"path","file.txt"},{"version",oldView.at("version")}},false);
+    call(inspect(boundary));
+    if(active().value("returnBranch","")!="main")return 71;
+    auto back=Json{{"op","checkout"},{"target","main"},{"expectedTip",one},{"version",status().at("version")}};
+    call(back,false);
+    back["expectedTip"]=two;
+    write("portable.txt","keep local file");
+    if(!call(back,false).value("chooseStrategy",false))return 72;
+    back["strategy"]="leave";call(back,false);
+    back["strategy"]="bring";call(back);
+    if(status().at("version").at("branch")!="main" || !fs::exists(folder/"portable.txt") ||
+       status().at("stashes").size()!=2 || read()!="current branch version")return 73;
+    fs::remove(folder/"portable.txt");
+    call(inspect(one));
+    write("file.txt","edit at old revision");
+    auto fork=Json{{"op","createBranch"},{"target","review/old"},{"version",status().at("version")}};
+    call(fork,false);fork["confirmed"]=true;call(fork);
+    auto continued=active();
+    if(continued.at("version").at("branch")!="review/old" || continued.at("version").at("head")!=one ||
+       continued.at("branchTips").at("main")!=two || continued.contains("returnBranch") ||
+       read()!="edit at old revision" || continued.at("rows").size()!=1)return 74;
+    std::cout<<"Detached checkout, branch return, reset range, merge protection, undo, amend, protected refs, draft restoration, cherry-pick, revert and historical branch passed\n";
 }

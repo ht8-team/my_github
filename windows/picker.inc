@@ -279,7 +279,10 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 else {
                     set(h,PICKER_EXTRA,L"选择分支合并到 "+wide(desktop.version.value("branch",""))+L"…");
                     enabled(h,PICKER_ADD,state->canCreate());
-                    enabled(h,PICKER_EXTRA,state->canCreate() && (desktop.branches.size()>1 || !desktop.trackingNames.empty()));
+                    if(localView.detached) {
+                        set(h,PICKER_EXTRA,desktop.returnBranch.empty()?L"从此提交新建分支…":L"返回 "+wide(desktop.returnBranch));
+                        enabled(h,PICKER_EXTRA,true);
+                    } else enabled(h,PICKER_EXTRA,state->canCreate() && (desktop.branches.size()>1 || !desktop.trackingNames.empty()));
                 }
             }
         }
@@ -390,7 +393,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
 }
 void createBranch(HWND h,bool rename=false,std::string proposed={}) {
     auto current=desktop.version.value("branch","");
-    if(!desktop.branchTips.contains(current)){set(h,STATUS,L"请先在本地分支上完成首次提交");return;}
+    if(!(localView.detached && !rename) && !desktop.branchTips.contains(current)){set(h,STATUS,L"请先在本地分支上完成首次提交");return;}
     if(rename && !localView.stashes.empty()){set(h,STATUS,L"请先处理当前分支的搁置记录，再进行重命名");return;}
     BranchForm form{rename,current,std::move(proposed)};
     if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&form)==IDOK)
@@ -465,7 +468,11 @@ void pickLocal(HWND h,int id) {
         }
         return;
     }
-    if(answer==PICKER_EXTRA){SendMessageW(h,WM_COMMAND,BRANCH_MERGE,0);return;}
+    if(answer==PICKER_EXTRA) {
+        if(localView.detached && desktop.returnBranch.empty())createBranch(h);
+        else SendMessageW(h,WM_COMMAND,localView.detached?RETURN_BRANCH:BRANCH_MERGE,0);
+        return;
+    }
     if(answer!=IDOK && answer!=PICKER_ADD)return;
     bool add=answer==PICKER_ADD;
     if(add)createBranch(h,false,std::move(picker.proposed));

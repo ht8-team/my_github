@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.43 Windows 检出历史提交 · implemented
+
+- core/local.cpp 校验完整提交 ID、祖先关系和工作区快照，锁定 HEAD 与相关分支后安全检出。分离状态允许检出更早版本、返回本地分支和从当前提交新建分支。通过 HEAD 引用日志识别原分支，缺失时仍可手动切换。
+- windows/history.inc、desktop.inc、picker.inc 和 clean_view.inc 提供确认、切换策略、分离状态提示和返回操作。tests/history.cpp 覆盖冲突、搁置、锁、分离状态和工作区保留。tests/windows_screens.inc 驱动真实窗口在两种主题下检出、取消、刷新、返回原分支及新建分支。
+
 ### v0.42 Windows 重置到历史提交 · implemented
 
 - windows/desktop.inc 和 history.inc 在普通历史中预览回退数量、当前分支、目标和暂存处理，默认取消。确认后回到变更页，保留普通草稿和工作区。
@@ -318,6 +323,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.43.0 Windows 可检出早期提交、返回原分支或基于旧版本新建分支。
 - 2026-12-29 v0.42.0 Windows 新增历史重置，支持多次本地提交回退和合并范围检查。
 - 2026-12-29 v0.41.0 备份密码可保存在本机，核验失败后允许重输。
 - 2026-12-29 v0.40.0 增加便携数据目录、设备码复制、跨端档案验证和 15 套配色。

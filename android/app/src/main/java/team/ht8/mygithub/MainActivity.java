@@ -578,7 +578,7 @@ public final class MainActivity extends Activity {
             JSONObject p=web.get(index);
             LinearLayout form=box(false);form.setPadding(dp(16),0,dp(16),0);
             form.addView(label("请在 GitHub 页面核对 "+names[index]+"、应用名和权限。浏览器使用自己的登录状态与网络。",15,INK,false));
-            form.addView(label("网页 OAuth 请粘贴原始授权链接。使用设备码时留空，在官网输入你本人刚发起的设备码。",14,MUTED,false));
+            form.addView(label("请粘贴原始 GitHub 授权链接。设备码方式请留空，并在网页手动核对账号。需要原浏览器会话时请在原窗口完成。",14,MUTED,false));
             EditText link=input(form,"https://github.com/login/oauth/authorize?…",sharedLink,false);
             TextView hint=label("",13,MUTED,false);form.addView(hint);
             AlertDialog d=new AlertDialog.Builder(this).setTitle("授权其他应用").setView(form)
@@ -588,7 +588,7 @@ public final class MainActivity extends Activity {
                 run(json("login",p.optString("login")),json("op","authorize","link",raw),r->{
                     if(!d.isShowing())return;
                     if(!r.optBoolean("ok")){hint.setText(r.optString("error"));return;}
-                    d.dismiss();browser(r.optString("url"));
+                    d.dismiss();chooseLoginBrowser(r.optString("url"));
                 });
             });
         }).show();
@@ -671,7 +671,7 @@ public final class MainActivity extends Activity {
                     device=r.optString("device");delay=r.optInt("interval");end=android.os.SystemClock.elapsedRealtime()+r.optLong("expires")*1000;
                     if(!quick)getPreferences(0).edit().putString("client",id).apply();
                     code.setText(r.optString("code"));
-                    info.setText("可在任意浏览器打开 github.com/login/device，核对账号并输入上方设备码。请勿转发。");
+                    info.setText("客户端连接："+AccountPicker.route(route)+"。浏览器使用自己的代理。请在 github.com/login/device 核对账号后输入设备码，勿转发。");
                     d.getButton(-1).setText("打开 GitHub");d.getButton(-1).setEnabled(true);
                     code.postDelayed(this,delay*1000L);
                 });

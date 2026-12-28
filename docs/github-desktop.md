@@ -55,7 +55,7 @@
 | --- | --- |
 | ![目标分支选择器](screenshots/dark-pick-incoming.png) | ![按分支名筛选](screenshots/light-pick-filtered.png) |
 
-[确认拣选](screenshots/dark-pick-confirm.png) · [编辑新分支冲突](screenshots/light-pick-new-conflict.png) · [确认新分支和起点](screenshots/dark-pick-new-confirm.png) · [双主题 Actions 记录](https://github.com/ht8-team/my_github/actions/runs/52334327522)
+[新分支起点](screenshots/dark-pick-new.png) · [合并主线](screenshots/light-pick-new-parent.png) · [确认拣选](screenshots/dark-pick-confirm.png) · [编辑新分支冲突](screenshots/light-pick-new-conflict.png) · [确认新分支和起点](screenshots/dark-pick-new-confirm.png) · [双主题 Actions 记录](https://github.com/ht8-team/my_github/actions/runs/52336181121)
 
 对照上游的[提交菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx)和[拣选目标窗口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/choose-target-branch.tsx)。[原生目标窗口](../windows/pick_destination.inc)按分组展示可用分支，支持筛选、方向键和回车预览。单击只选择目标。普通历史排除当前分支。上游目标窗口禁用当前分支，本项目在「落后」列表以比较分支为来源，因此允许直接拣选到当前分支。
 

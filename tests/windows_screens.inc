@@ -407,6 +407,7 @@ int captureWindows(bool night) {
     if(!IsWindowEnabled(GetDlgItem(setupDialog,IDOK)) || setupFlow.task.valid())return 228;
     // Switch to the preset view without actually posting the automatic network request.
     setupFlow.automatic=true;
+    setupFlow.route={{"mode","socks5"}};
     setupFlow.devicePage(setupDialog,false);
     if(IsWindowVisible(GetDlgItem(setupDialog,OAUTH_FIELD)) || IsWindowVisible(GetDlgItem(setupDialog,REGISTER_APP)) ||
        !IsWindowVisible(GetDlgItem(setupDialog,DEVICE_TIME)) || IsWindowVisible(GetDlgItem(setupDialog,LOGIN_LINK)))return 293;
@@ -417,6 +418,7 @@ int captureWindows(bool night) {
     if(IsWindowVisible(GetDlgItem(setupDialog,OAUTH_FIELD)) || IsWindowVisible(GetDlgItem(setupDialog,REGISTER_APP)) ||
        !IsWindowVisible(GetDlgItem(setupDialog,VERIFY_CODE)) || text(setupDialog,VERIFY_CODE)!=L"DEMO-CODE" ||
        text(setupDialog,DEVICE_TIME).find(L"10:00")==std::wstring::npos ||
+       text(setupDialog,INFO).find(L"SOCKS5")==std::wstring::npos ||
        !snapshot(setupDialog,L"oauth-code"))return 248;
     if(!IsWindowVisible(GetDlgItem(setupDialog,LOGIN_LINK)))return 292;
     send(setupDialog,LOGIN_LINK,BM_CLICK);

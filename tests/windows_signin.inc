@@ -90,6 +90,33 @@ void signInWindows(HWND owner) {
         !IsWindowVisible(GetDlgItem(h,REGISTER_APP)) && IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
     DestroyWindow(h);
     accounts={Json{{"id","101"},{"login","first"}},Json{{"id","102"},{"login","second"}}};
+    accounts[1].update({{"mode","socks5"},{"group","研发"},{"token","fixture-only"}});
+    accounts.push_back({{"id","103"},{"login","ssh-only"},{"sshRepo","demo/test"}});
+    selected=0;
+    Directory choices;
+    auto auth=CreateDialogParamW(app,MAKEINTRESOURCEW(AUTHORIZE_DIALOG),owner,authorizeProc,(LPARAM)&choices);
+    require(auth && choices.visible.size()==2 && authorizationChoice(auth,choices)==0 &&
+        snapshot(auth,L"authorize-device"),__LINE__);
+    set(auth,QUERY,L"ssh-only");
+    require(choices.visible.empty() && !IsWindowEnabled(GetDlgItem(auth,LOGIN_LINK)) &&
+        !IsWindowEnabled(GetDlgItem(auth,IDOK)),__LINE__);
+    set(auth,QUERY,L"研发");
+    require(authorizationChoice(auth,choices)==1 && text(auth,INFO).find(L"@second")!=std::wstring::npos,__LINE__);
+    send(auth,LOGIN_LINK,BM_CLICK);
+    checkLoginClipboard(auth,L"https://github.com/login/device");
+    set(auth,OAUTH_FIELD,L"https://example.invalid/login/oauth/authorize?client_id=localfixture");
+    send(auth,LOGIN_LINK,BM_CLICK);
+    require(text(auth,INFO).find(L"仅接受")!=std::wstring::npos,__LINE__);
+    set(auth,QUERY,L"");
+    send(auth,ITEMS,LB_SETCURSEL,1);
+    SendMessageW(auth,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+    std::wstring example=L"https://github.com/login/oauth/authorize?client_id=localfixture&state=a%2Bb&code_challenge=fixture";
+    set(auth,OAUTH_FIELD,example+L"&login=old&prompt=none");
+    require(text(auth,INFO).find(L"@second")!=std::wstring::npos && snapshot(auth,L"authorize-account"),__LINE__);
+    send(auth,LOGIN_LINK,BM_CLICK);
+    checkLoginClipboard(auth,example+L"&prompt=select_account&login=second");
+    require(selected==0 && accounts.at(1).at("token")=="fixture-only",__LINE__);
+    DestroyWindow(auth);selected=-1;accounts.pop_back();
     Editor existing;existing.index=0;existing.data=accounts.front();existing.save=true;
     h=CreateDialogParamW(app,MAKEINTRESOURCEW(ACCOUNT),owner,editProc,(LPARAM)&existing);
     std::promise<Json> reply;existing.task=reply.get_future();

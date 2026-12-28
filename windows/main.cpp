@@ -237,33 +237,9 @@ void pickSsh(HWND h,Json& p,bool cert) {
     } catch (...) {set(h,INFO,L"请选择 64 KiB 以内的私钥或证书文件");}
 }
 
-INT_PTR CALLBACK authorizeProc(HWND h,UINT msg,WPARAM w,LPARAM) {
-    if(msg==WM_INITDIALOG){
-        styleDialog(h);
-        for(size_t i=0;i<accounts.size();++i) {
-            const auto& p=accounts.at(i);
-            if(p.contains("sshRepo"))continue;
-            auto pos=send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)wide(display(p)).c_str());
-            send(h,ACCOUNTS,CB_SETITEMDATA,pos,i);
-            if(i==selected)send(h,ACCOUNTS,CB_SETCURSEL,pos);
-        }
-        send(h,OAUTH_FIELD,EM_SETCUEBANNER,TRUE,(LPARAM)L"https://github.com/login/oauth/authorize?…");
-        return TRUE;
-    }
-    if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
-        auto index=send(h,ACCOUNTS,CB_GETITEMDATA,send(h,ACCOUNTS,CB_GETCURSEL));
-        if(index<0 || (size_t)index>=accounts.size())return TRUE;
-        auto login=accounts.at(index).value("login","");
-        auto r=mygh::execute({{"login",login}},{{"op","authorize"},{"link",readField(h,OAUTH_FIELD)}});
-        if(!r.value("ok",false))set(h,INFO,wide(r.value("error","")));
-        else if(browser(h,r.value("url","")))EndDialog(h,IDOK);
-        return TRUE;
-    }
-    if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
-    return FALSE;
-}
+std::wstring routeName(const Json& profile);
 struct DeviceFlow {
-    Json route;
+    Json route=Json::object();
     std::string client, device, token, session, url, service;
     bool web=false,full=false,notices=false,automatic=false;
     ~DeviceFlow() { if(!session.empty())mygh::cancelBrowserLogin(session); }
@@ -417,7 +393,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             f.end=now+r.value("expires",900)*1000ULL;
             set(h,VERIFY_CODE,wide(r.value("code","")));
             f.devicePage(h,true);f.countdown(h,now);
-            set(h,INFO,L"可复制网址到其他浏览器或用户配置中。请勿转发设备码。");
+            set(h,INFO,L"客户端连接："+routeName(f.route)+L"。浏览器使用自己的代理，请核对账号，勿转发设备码。");
             set(h,IDOK,L"打开 GitHub");enabled(h,IDOK,true);SetFocus(GetDlgItem(h,IDOK));
         }
         f.delay=r.value("interval",5);f.next=now+f.delay*1000ULL;
@@ -435,6 +411,7 @@ struct Editor {
     int index=-1;
 };
 #include "directory.inc"
+#include "authorize.inc"
 #include "signin.inc"
 
 void enableFields(HWND h, bool ready) {
@@ -1578,7 +1555,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(DialogBoxW(app,MAKEINTRESOURCEW(ZIP_DIALOG),h,zipProc)==IDOK)set(h,STATUS,L"已保存加密 ZIP，请妥善保管密码");
             return TRUE;
         }
-        if(id==AUTHORIZE && selected>=0){DialogBoxW(app,MAKEINTRESOURCEW(AUTHORIZE_DIALOG),h,authorizeProc);return TRUE;}
+        if(id==AUTHORIZE && selected>=0) {
+            Directory chooser;
+            DialogBoxParamW(app,MAKEINTRESOURCEW(AUTHORIZE_DIALOG),h,authorizeProc,(LPARAM)&chooser);
+            return TRUE;
+        }
         if(id==ROUTE_CENTER){openRoutes(h,false);return TRUE;}
         if(id==ACCOUNT_CENTER) {
             Directory d;

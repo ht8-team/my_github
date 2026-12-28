@@ -1,6 +1,6 @@
 // Native modal controllers. Dialog state belongs to the invoking window.
 struct Directory {
-    bool routes=false,pick=false;
+    bool routes=false,pick=false,forAuthorization=false;
     int choice=-1;
     std::vector<Json> library;
     std::vector<vault::fs::path> failed;
@@ -91,10 +91,11 @@ INT_PTR CALLBACK routeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
 
 void filterDirectory(HWND h,Directory& d) {
     auto search=text(h,QUERY);
-    auto group=send(h,FILTER_GROUP,CB_GETCURSEL)>0?readField(h,FILTER_GROUP):"";
+    auto group=!d.forAuthorization && send(h,FILTER_GROUP,CB_GETCURSEL)>0?readField(h,FILTER_GROUP):"";
     send(h,ITEMS,LB_RESETCONTENT);d.visible.clear();
     for(int i=0;i<static_cast<int>(d.items().size());++i) {
         const auto& p=d.items()[i];
+        if(d.forAuthorization && (p.contains("sshRepo") || p.value("login","").empty()))continue;
         if(!group.empty() && p.value("group","")!=group)continue;
         std::string name;
         if(d.routes)name=p.value("name","")+"   ·   "+p.value("host","")+":"+std::to_string(p.value("port",0));

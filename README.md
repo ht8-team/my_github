@@ -395,7 +395,7 @@ Android 在首页点「用 GitHub 账号登录」，需要先设置代理时点�
 - **SSH 私钥与证书**。在 Windows 选择「SSH」标签，在 Android 选择 SSH 模式，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。保存时验证访问权限。证书需由目标组织信任的 CA 签发。
 - **切换和移除**。Windows 使用右上角账号菜单，Android 长按底部「我的」或点顶部用户名。进入账号设置可以调整代理、重新登录或移除该账号。Windows 重新授权时会核对账号 ID，若官网选错账号，原档案会保留。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
 
-**保持登录**　Windows 使用 DPAPI，Android 使用 Keystore 保护已保存的授权。重新打开应用会按账号 ID 恢复上次选择。若该账号已移除或档案不可用，请在欢迎页选择其他已保存账号。令牌过期或被撤销后需要重新授权。
+**保持登录**　Windows 使用 DPAPI，Android 使用 Keystore 保护已保存的授权。重新打开应用会按账号 ID 恢复上次选择。若该账号已移除或档案不可用，请在欢迎页选择其他已保存账号。令牌过期或被撤销后需要重新授权。设备码通常 15 分钟有效，只用于当前这次登录。开启过期令牌的 OAuth App 通常签发 8 小时访问令牌。本版本不自动续期。[有效期说明](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#expiring-access-tokens)。
 
 OAuth 默认仅申请 `read:user`。只需收件箱时可勾选「仅追加通知权限」。GitHub 通知 API 不支持细粒度 PAT。勾选扩展权限会申请 `repo` 和 `notifications`，其中 `repo` 包含私有仓库读写权限。需要更细授权时建议选用细粒度 PAT。令牌失效后请重新登录。[GitHub REST API](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api) 不接受账号密码。客户端不保存网页密码，不内置 Client Secret。
 
@@ -411,9 +411,9 @@ OAuth 默认仅申请 `read:user`。只需收件箱时可勾选「仅追加通�
 
 ## 给其他应用授权
 
-从 Windows 右上角账号菜单的「授权其他应用」或 Android 右上角「更多选项 → 授权其他应用」进入，选择希望使用的账号。
+从 Windows 右上角账号菜单的「授权其他应用」或 Android 右上角「更多选项 → 授权其他应用」进入。Windows 可以按账号、分组或备注查找。选择其他账号不会切换 MyGitHub 工作区。列表里的代理仅供辨认档案，浏览器仍需单独配置。
 
-1. **其他应用提供了网页 OAuth 链接**。粘贴原始的 `https://github.com/login/oauth/authorize?…` 链接。Android 也可从系统分享菜单分享纯文本授权链接。程序保留原始回调、state 和 PKCE 等参数，按所选账号设置 login 提示及 prompt=select_account。
+1. **其他应用提供了网页 OAuth 链接**。粘贴原始的 `https://github.com/login/oauth/authorize?…` 链接。Android 也可从系统分享菜单分享纯文本授权链接。程序保留原始回调、state 和 PKCE 等参数，按所选账号设置 login 提示及 prompt=select_account。Windows 可打开默认浏览器，或点击「复制授权链接」并粘贴到本机的指定浏览器配置。Android 使用系统应用选择器。授权链接可能包含一次性状态，请勿发送给他人。
 2. **其他应用显示了设备码**。链接留空，前往 [GitHub 设备授权页](https://github.com/login/device)。请在网页切换至目标账号，仅输入自己刚在目标应用中发起的设备码。
 3. 在 GitHub 官方页面检查实际账号、应用和权限，确认后返回发起授权的应用。若发起应用依赖原浏览器会话，请在原浏览器中完成。
 

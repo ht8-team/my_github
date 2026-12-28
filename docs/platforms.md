@@ -11,7 +11,7 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
-Windows 和 Android 发行包通过构建变量 MYGH_CLIENT_ID 预置公开应用标识。Native CI 在压缩前检查 EXE，并读取 ARM64 APK 中的 JNI 库核对配置。模拟器与集成测试单独使用模拟应用和换码地址。设备码登录不依赖换码服务，令牌过期需重新登录。
+Windows 和 Android 发行包通过构建变量 MYGH_CLIENT_ID 预置公开应用标识。Native CI 在压缩前检查 EXE，并读取 ARM64 APK 中的 JNI 库核对配置。模拟器与集成测试单独使用模拟应用和换码地址。设备码登录不依赖换码服务，令牌过期需重新登录。第三方授权由浏览器完成，Windows 可将链接复制到指定窗口，Android 请求系统选择浏览器。浏览器网络和 MyGitHub 档案代理相互独立。
 
 平台 SDK、编译器、系统组件和 GitHub 服务不属于随程序交付的第三方库。Windows 依赖微软系统 API，无法将整个 Windows 环境静态并入 EXE。Android 需要系统加载器和 ART。独立 EXE 和 ELF **超过 20 MiB** 时，工作流按 SHA-256 核对上游 [UPX 5.3.1](https://github.com/upx/upx/releases/tag/v5.3.1)，压缩后执行完整性检查和启动测试。APK 和 JNI 动态库不使用 UPX。Android 在签名前用固定 NDK 的 llvm-strip 去除调试符号，再通过 APK 标准 ZIP 压缩打包原生库。系统安装时解压，需额外的安装空间。
 

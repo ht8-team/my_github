@@ -46,6 +46,46 @@ final class LoginChecks {
         throw new AssertionError("Missing login dialog "+label);
     }
 
+    static void otherApp(Instrumentation runner,Activity screen,String name) {
+        String base="https://github.com/login/oauth/authorize?client_id=example-client&state=a%2Bb&code_challenge=fixture";
+        AtomicReference<Uri> chosen=new AtomicReference<>();
+        Instrumentation.ActivityMonitor monitor=new Instrumentation.ActivityMonitor(){
+            @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                if(!Intent.ACTION_CHOOSER.equals(intent.getAction()))return null;
+                Intent view=intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                if(view!=null && Intent.ACTION_VIEW.equals(view.getAction()) && view.hasCategory(Intent.CATEGORY_BROWSABLE))
+                    chosen.set(view.getData());
+                return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null);
+            }
+        };
+        runner.addMonitor(monitor);
+        try {
+            runner.runOnMainSync(()->runner.callActivityOnNewIntent(screen,new Intent(Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(Intent.EXTRA_TEXT,base+"&login=old&prompt=none")));
+            runner.waitForIdleSync();
+            runner.runOnMainSync(()->{
+                for(View window:WindowInspector.getGlobalWindowViews()) {
+                    if(find(window,"用哪个账号授权其他应用")==null)continue;
+                    View row=find(window,name);
+                    if(row==null)continue;
+                    ViewParent parent=row.getParent();
+                    while(parent!=null && !(parent instanceof android.widget.ListView))parent=parent.getParent();
+                    if(parent==null)continue;
+                    android.widget.ListView list=(android.widget.ListView)parent;
+                    int position=list.getPositionForView(row);
+                    if(position>=0 && list.performItemClick(row,position,list.getItemIdAtPosition(position)))return;
+                }
+                throw new AssertionError("missing third-party account choice");
+            });
+            runner.waitForIdleSync();
+            dismiss(runner,"请在 GitHub 页面核对 "+name,android.R.id.button1);
+            long end=SystemClock.elapsedRealtime()+12000;
+            while(chosen.get()==null && SystemClock.elapsedRealtime()<end)SystemClock.sleep(80);
+            if(!(base+"&prompt=select_account&login="+name.substring(1)).equals(String.valueOf(chosen.get())))
+                throw new AssertionError("unexpected authorization handoff");
+        } finally {runner.removeMonitor(monitor);}
+    }
+
     // The emulator uses a test-only configuration. Intercept the external
     // browser launch, then send an OAuth denial to the real native listener.
     static void exercise(Instrumentation runner,MainActivity screen) throws Exception {

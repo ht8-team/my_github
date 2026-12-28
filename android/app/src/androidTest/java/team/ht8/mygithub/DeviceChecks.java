@@ -319,6 +319,8 @@ public final class DeviceChecks extends Instrumentation {
             waitForIdleSync();
             check(find(work,"搜索 GitHub")!=null,"explore");
             String first=find(work,"@fixture-one")!=null?"@fixture-one":"@fixture-two";
+            LoginChecks.otherApp(this,dashboard,first.equals("@fixture-one")?"@fixture-two":"@fixture-one");
+            check(find(work,first)!=null,"external authorization preserves current account");
             switchProfile(work,first.equals("@fixture-one")?"@fixture-two":"@fixture-one",true);
             check(find(work,"我的工作")!=null && find(work,"搜索 GitHub")==null,"independent workspace");
             switchProfile(work,first,false);

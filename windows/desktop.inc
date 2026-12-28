@@ -22,10 +22,8 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localView.ignoreWhitespace && q.value("count",0))
             note+=L"当前预览隐藏了空白变更。整文件提交包含空白，部分提交沿用原先选中的行。\r\n\r\n";
         if(changeList.hidden) {
-            auto summary=std::to_wstring(changeList.hidden)+L" 项已选文件被筛选隐藏";
-            set(h,HEADING,L"共 "+std::to_wstring(localView.selection)+L" 项待提交，"+summary);
             ShowWindow(GetDlgItem(h,CF_REVIEW),SW_SHOWNA);
-            note=summary+L"，仍会一起提交。\r\n\r\n"+note;
+            note=L"本次提交包含 "+std::to_wstring(changeList.hidden)+L" 项筛选外的文件，已在下方标明。\r\n\r\n"+note;
         }
         for(size_t i=0;i<rows.size();++i) {
             const auto& row=rows.at(i);
@@ -395,7 +393,7 @@ struct Desktop {
     void updateSelection(HWND h,int toggle=-1,bool initial=false) {
         auto& view=localView;
         bool all=!changeList.all();
-        view.selection=0;view.eligible=0;view.mixed=false;
+        view.selection=0;view.mixed=false;
         for(size_t i=0;i<rows.size();++i) {
             auto& row=rows.at(i);
             if(!view.selectable(row))continue;
@@ -417,7 +415,6 @@ struct Desktop {
             }
             row["included"]=item->second;
             if(item->second)++view.selection;
-            ++view.eligible;
         }
         if(toggle!=-1 && !task.valid() && !view.stash && size_t(cursor)<rows.size() &&
            (toggle==-2 || toggle==cursor) && view.selectable(rows.at(cursor))) {
@@ -641,7 +638,7 @@ struct Desktop {
             if(log)send(h,ITEMS,LB_SETCURSEL,std::clamp(cursor,0,int(rows.size()-1)));
             preview(h);
         } else {
-            set(h,HEADING,log?L"暂无提交":L"工作区干净");
+            set(h,HEADING,log?L"暂无提交":changeList.emptyResult()?L"没有匹配的文件":L"工作区干净");
             if(log)detail(h,localView.compare.empty()?"首次提交后，历史记录会显示在这里。":"当前分支没有独有提交。");
         }
         if(revealStash){revealStash=false;set(h,STATUS,L"当前分支没有搁置记录");}

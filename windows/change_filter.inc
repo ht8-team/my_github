@@ -151,11 +151,12 @@ struct ChangeList {
             send(h,ITEMS,WM_SETREDRAW,TRUE);
         }
         auto count=std::to_wstring(rows.size());
-        if(indices.size()!=rows.size())count=std::to_wstring(indices.size())+L" / "+count;
-        set(h,PICK_ALL,count+L" 项变更   ·   已选 "+std::to_wstring(localView.selection));
+        if(indices.size()!=rows.size())count=L"显示 "+std::to_wstring(indices.size())+L" / "+count;
+        else count+=L" 项变更";
+        set(h,PICK_ALL,count+L"   ·   共选 "+std::to_wstring(localView.selection));
         auto categories=caption();
         set(h,CF_OPTIONS,(categories.empty()?std::wstring(L"筛选"):categories)+L" ▾");
-        set(h,CF_REVIEW,std::to_wstring(hidden)+L" 项已选文件被隐藏    查看全部 ›");
+        set(h,CF_REVIEW,L"另有 "+std::to_wstring(hidden)+L" 项将提交    查看全部已选 ›");
         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
         InvalidateRect(GetDlgItem(h,PICK_ALL),nullptr,FALSE);
         return changed;

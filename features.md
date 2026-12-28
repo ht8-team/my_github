@@ -10,9 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### Windows 变更筛选 · in progress
+### v0.14 Windows 变更筛选 · implemented
 
-- windows/change_filter.inc 建立可见行与原始变更的一一映射。按路径、勾选状态、变更类型和暂存状态筛选。windows/desktop.inc 保留筛选外的选择，确认提交时标记隐藏文件。待核对原生窗口截图及实际提交树。
+- windows/change_filter.inc 建立可见行与原始变更的一一映射。按路径、勾选状态、变更类型和暂存状态筛选。windows/desktop.inc 保留筛选外的选择，确认提交时标记隐藏文件。
+- tests/windows_filter.inc 覆盖快速筛选、中文路径、按行选择、筛选后暂存和提交复核。工作流 `.github/workflows/native.yml` 独立核对提交树、索引与磁盘内容。
 
 ### v0.13 Windows 图片差异与文件菜单 · implemented
 
@@ -133,6 +134,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.14.0 Windows 支持 Ctrl+L 打开变更筛选，按路径模糊匹配并高亮。全选作用于可见项，提交前可查看全部已选内容。
 
 - 2026-12-28 v0.13.0 增加 Win32 图片对比、路径复制和资源管理器定位，覆盖变更、暂存、历史、搁置。支持直接拖动分隔线和键盘微调，快速切换时仅展示最后选择的文件。
 

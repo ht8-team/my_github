@@ -11,7 +11,8 @@ struct FilterCommit {
         if(!dialog || dialog==owner || !IsWindowVisible(dialog) || !GetDlgItem(dialog,BODY_INPUT))return;
         auto note=text(dialog,BODY_INPUT);
         if(!IsWindowVisible(GetDlgItem(dialog,CF_REVIEW)) || !IsWindowEnabled(GetDlgItem(dialog,IDOK)) ||
-           note.find(L"[筛选外]  README.md  ·  暂存版本")==note.npos ||
+           text(dialog,HEADING).find(L"main")==note.npos || text(dialog,HEADING).find(L"3 项待提交")==note.npos ||
+           note.find(L"包含 2 项筛选外")==note.npos || note.find(L"[筛选外]  README.md  ·  暂存版本")==note.npos ||
            note.find(L"[筛选外]  src/cache.cpp")==note.npos || note.find(L"仅选 1 / 2 行")==note.npos ||
            note.find(L"src/palette.hpp")==note.npos || note.find(L"old.cpp")!=note.npos ||
            note.find(L"使用说明")!=note.npos || !snapshot(dialog,L"filter-confirm"))std::exit(250);
@@ -128,5 +129,18 @@ int filterWindows(HWND h,bool night) {
     query(L"palette");
     if(!settle() || list.hidden!=2 || !submit(false) || desktop.version.at("head")==original.at("head") ||
        !list.emptyResult() || !visible(CF_RESET))return fail(__LINE__);
+    // Exercise the mapped staging command after the commit, when the only
+    // visible item is not the first row in the complete worktree.
+    query(L"cch");
+    if(!settle() || !current("src/cache.cpp") || desktop.cursor<=0 || list.indices.size()!=1)return fail(__LINE__);
+    send(h,LOCAL_STAGE,BM_CLICK);
+    if(!settle() || !current("src/cache.cpp") || !rows.at(desktop.cursor).value("staged",false) ||
+       desktop.staged!=1 || patchView.preview.find("debugCache")==std::string::npos)return fail(__LINE__);
+    command(CF_WORKTREE);
+    if(!settle() || !list.emptyResult() || IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)))return fail(__LINE__);
+    command(CF_STAGED);
+    if(!settle() || !current("src/cache.cpp") || !list.all())return fail(__LINE__);
+    send(h,LOCAL_STAGE,BM_CLICK);
+    if(!settle() || desktop.staged || !list.emptyResult() || !visible(CF_RESET))return fail(__LINE__);
     return 0;
 }

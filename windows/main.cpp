@@ -744,7 +744,6 @@ struct LocalView {
         return (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
     }
     bool chosen(const Json& row) const {return row.value("included",false);}
-    int eligible=0;
 } localView;
 #include "change_filter.inc"
 int tagWidth(HWND h,HDC dc,const std::wstring& value);

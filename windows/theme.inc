@@ -239,6 +239,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         label(dc,{u(30),0,r.right-u(4),r.bottom},text(h,id),compactFont,ink,changeList.open?DT_LEFT:DT_CENTER);
         fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
     } else if(localMode && ((id>=MENU_FILE && id<=MENU_HELP) || id==ACCOUNTS)) {
+        bool menuFocus=TitleBar::menu(id) && TitleBar::menuFocused(h);
+        if(menuFocus && GetFocus()==d.hwndItem)hot=true;
         auto color=hot || hit || titleBar.active?white:RGB(164,170,178);
         fill(dc,r,hot || hit?RGB(62,68,76):toolbar);
         fill(dc,{0,r.bottom-1,r.right,r.bottom},RGB(0,0,0));
@@ -248,6 +250,12 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             glyph(dc,id,left-u(22),mid-u(8),u(16),color);
             label(dc,{left,0,r.right-u(28),r.bottom},name,compactFont,color);
             label(dc,{r.right-u(24),0,r.right-u(8),r.bottom},L"▾",compactFont,color,DT_CENTER);
+        } else if(menuFocus) {
+            auto name=text(h,id)+L"(&"+TitleBar::accessKeys[id-MENU_FILE]+L")";
+            auto old=SelectObject(dc,compactFont);
+            SetBkMode(dc,TRANSPARENT);SetTextColor(dc,color);
+            DrawTextW(dc,name.c_str(),-1,&r,DT_SINGLELINE|DT_VCENTER|DT_CENTER);
+            SelectObject(dc,old);
         } else label(dc,r,text(h,id),compactFont,color,DT_CENTER);
     } else if(id==ITEMS) {
         fill(dc,r,hit?highlight:surface);

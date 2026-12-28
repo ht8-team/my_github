@@ -60,6 +60,35 @@ bool titleWindows(HWND h,bool workspace) {
     RECT after{};GetWindowRect(h,&after);
     if(IsZoomed(h) || !EqualRect(&outer,&after) || draft!=text(h,LOCAL_SUMMARY) ||
        checked!=patchView.picked())return fail(__LINE__);
+    SetActiveWindow(h);
+    SetFocus(GetDlgItem(h,LOCAL_SUMMARY));
+    auto focused=[&](int id){return GetFocus()==GetDlgItem(h,id);};
+    auto queued=[&](int id) {
+        MSG msg{};
+        return PeekMessageW(&msg,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) && LOWORD(msg.wParam)==id;
+    };
+    SendMessageW(h,WM_SYSCOMMAND,SC_KEYMENU,0);
+    if(!focused(MENU_FILE) || !(send(h,MENU_FILE,WM_GETDLGCODE,VK_LEFT)&DLGC_WANTMESSAGE))return fail(__LINE__);
+    send(h,MENU_FILE,WM_KEYDOWN,VK_LEFT);
+    if(!focused(MENU_HELP))return fail(__LINE__);
+    send(h,MENU_HELP,WM_KEYDOWN,VK_RIGHT);
+    if(!focused(MENU_FILE))return fail(__LINE__);
+    send(h,MENU_FILE,WM_KEYDOWN,VK_RIGHT);
+    if(!focused(MENU_EDIT) || !snapshot(h,L"title-keys"))return fail(__LINE__);
+    send(h,MENU_EDIT,WM_KEYDOWN,VK_DOWN);
+    if(!queued(MENU_EDIT))return fail(__LINE__);
+    send(h,MENU_EDIT,WM_KEYDOWN,VK_ESCAPE);
+    if(!focused(LOCAL_SUMMARY))return fail(__LINE__);
+    send(h,LOCAL_SUMMARY,WM_KEYDOWN,VK_F10);
+    if(!focused(MENU_FILE))return fail(__LINE__);
+    send(h,MENU_FILE,WM_KEYDOWN,'B');
+    if(!focused(MENU_BRANCH) || !queued(MENU_BRANCH))return fail(__LINE__);
+    send(h,MENU_BRANCH,WM_KEYDOWN,VK_F10);
+    if(!focused(LOCAL_SUMMARY))return fail(__LINE__);
+    send(h,LOCAL_SUMMARY,WM_SYSCHAR,'r',1L<<29);
+    if(!focused(MENU_REPO) || !queued(MENU_REPO))return fail(__LINE__);
+    send(h,MENU_REPO,WM_KEYDOWN,VK_ESCAPE);
+    if(!focused(LOCAL_SUMMARY) || text(h,LOCAL_SUMMARY)!=draft || checked!=patchView.picked())return fail(__LINE__);
     SetFocus(GetDlgItem(h,ITEMS));
     return true;
 }

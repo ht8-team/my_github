@@ -1409,6 +1409,7 @@ void mainMenu(HWND h,int id) {
     }
     int choice=popup(h,id,menu);
     if(!choice)return;
+    titleBar.exitMenu(h);
     if(choice==WORKBENCH)selectAccount(h,selected);
     else if(choice==LOCAL_INFO)repositoryCommand(h,LIB_REVEAL,desktop.path);
     else if(choice==MENU_HELP)browser(h,"https://github.com/ht8-team/my_github#readme");

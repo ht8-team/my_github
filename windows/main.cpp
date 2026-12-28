@@ -949,6 +949,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(msg==WM_LBUTTONDOWN)titleBar.priorFocus=GetFocus();
         if(msg==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,IDC_ARROW));return TRUE;}
     }
+    if(titleBar.input(h,id,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(cloning.job) {
         // The workspace is hidden. Its accelerators must not change a draft,
         // resize a pane or queue another operation behind the progress view.
@@ -1150,6 +1152,7 @@ bool overDivider(HWND h,const RECT& area=divider) {
 }
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_SYSCOMMAND && (w&0xfff0)==SC_KEYMENU && titleBar.activate(h,l))return TRUE;
     if(msg==WM_COMMAND && titleBar.enabled && TitleBar::control(LOWORD(w)) && HIWORD(w)==BN_CLICKED) {
         titleBar.invoke(h,LOWORD(w));return TRUE;
     }

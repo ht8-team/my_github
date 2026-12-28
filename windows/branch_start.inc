@@ -115,6 +115,7 @@ INT_PTR CALLBACK branchStartProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             auto text=choice.title+L"    "+choice.role;
             send(h,PICK_START,LB_ADDSTRING,0,(LPARAM)text.c_str());
         }
+        fitDialogRows(h,PICK_START,view->choices.size());
         send(h,PICK_START,LB_SETCURSEL,0);
         if(!view->name.empty())set(h,NEW_BRANCH,wide(view->name));
         view->update(h);SetFocus(GetDlgItem(h,NEW_BRANCH));return FALSE;

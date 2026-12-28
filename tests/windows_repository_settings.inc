@@ -207,7 +207,8 @@ bool repositorySettingsWindows(HWND h,bool night,const auto& settle) {
         BranchStart start("feature/notes");
         auto create=CreateDialogParamW(app,MAKEINTRESOURCEW(BRANCH_BASE_DIALOG),h,branchStartProc,(LPARAM)&start);
         if(!create || !start.needsFetch() || start.choices.front().base.at("name")!="release/stable" ||
-           text(create,IDOK)!=L"抓取上游…" || !snapshot(create,L"branch-upstream"))return fail(__LINE__);
+           text(create,IDOK)!=L"抓取上游…" || text(create,INFO).find(L"\r\n")==std::wstring::npos ||
+           !snapshot(create,L"branch-upstream"))return fail(__LINE__);
         DestroyWindow(create);
         Picker picker{BRANCH_PICK,{L"main"},0};
         auto popup=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);

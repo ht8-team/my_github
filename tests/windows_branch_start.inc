@@ -17,6 +17,8 @@ struct BranchStartDriver {
             set(h,NEW_BRANCH,L"trunk");
             check(ready() && snapshot(h,L"branch-initial"),__LINE__);
         } else {
+            RECT bounds{};GetClientRect(GetDlgItem(h,PICK_START),&bounds);
+            check(bounds.bottom==3*send(h,PICK_START,LB_GETITEMHEIGHT),__LINE__);
             auto view=reinterpret_cast<BranchStart*>(GetWindowLongPtrW(h,DWLP_USER));
             check(view && view->choices.size()==3 && view->index==0 &&
                   view->choices.at(0).base.at("name")=="main" && view->choices.at(1).base.at("name")=="work/topic",__LINE__);

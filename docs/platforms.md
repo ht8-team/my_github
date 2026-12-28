@@ -11,7 +11,7 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
-平台 SDK、编译器、系统组件和 GitHub 服务不属于随程序交付的第三方库。Windows 依赖微软系统 API，无法将整个 Windows 环境静态并入 EXE。Android 需要系统加载器和 ART。独立 EXE 和 ELF **超过 20 MiB** 时，工作流按 SHA-256 核对上游 [UPX 5.3.1](https://github.com/upx/upx/releases/tag/v5.3.1)，压缩后执行完整性检查和启动测试。APK 和 JNI 动态库不使用 UPX。
+平台 SDK、编译器、系统组件和 GitHub 服务不属于随程序交付的第三方库。Windows 依赖微软系统 API，无法将整个 Windows 环境静态并入 EXE。Android 需要系统加载器和 ART。独立 EXE 和 ELF **超过 20 MiB** 时，工作流按 SHA-256 核对上游 [UPX 5.3.1](https://github.com/upx/upx/releases/tag/v5.3.1)，压缩后执行完整性检查和启动测试。APK 和 JNI 动态库不使用 UPX。Android 在签名前用固定 NDK 的 llvm-strip 去除调试符号，再通过 APK 标准 ZIP 压缩打包原生库。系统安装时解压，需额外的安装空间。
 
 ## 随包开源依赖
 

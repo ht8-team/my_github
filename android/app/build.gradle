@@ -3,6 +3,11 @@ plugins { id 'com.android.application' version '8.9.2' }
 android {
     namespace 'team.ht8.mygithub'
     compileSdk 35
+    ndkVersion "28.2.13676358"
+    // Compress the single JNI library in the APK. Android extracts it at install.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
     defaultConfig {
         testInstrumentationRunner "team.ht8.mygithub.DeviceChecks"
         applicationId 'team.ht8.mygithub'
@@ -13,7 +18,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
-        versionName "0.34.0"
+        versionName "0.34.1"
     }
     buildFeatures { buildConfig true }
     compileOptions {

@@ -31,6 +31,12 @@
 
 ## 仓库与分支下拉菜单
 
+| 当前仓库 | 当前分支 |
+| --- | --- |
+| ![按所有者分组的仓库](screenshots/light-repositories.png) | ![带有最近分支和合并入口的分支面板](screenshots/dark-branches.png) |
+
+以上为 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52218754177) 从原生窗口获取的截图。示例使用虚构路径和临时仓库。
+
 对照 [Desktop 分支分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/group-branches.ts)和[仓库分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repositories-list/group-repositories.ts)。[Win32 选择器](../windows/picker_list.inc)使用原生可变行高列表，组标题和首条记录共享一行，点击标题或空白处不执行操作。筛选结果与分组前的原始下标对应。
 
 - [本地核心](../core/local.cpp)从 HEAD 日志的最近 2500 条记录中寻找至多 5 个仍存在的非默认分支，按提交 ID 去重读取至多 256 个分支尖端的作者时间。日志缺失时仍可选分支。没有 origin/HEAD 时，main 或 master 仅用作界面展示的默认分支。

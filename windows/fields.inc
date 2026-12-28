@@ -1,5 +1,23 @@
 // Native edit controls keep focus, keyboard navigation, accessibility and IME.
-// Only the frame in the surrounding padding is painted by the parent.
+// Draw empty cues in our secondary text color when Windows uses its low-contrast
+// default gray over dark dialog backgrounds. Never cover entered text.
+LRESULT CALLBACK darkCue(HWND field,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
+    auto result=DefSubclassProc(field,msg,w,l);
+    if(!dark || (msg!=WM_PAINT && msg!=WM_PRINTCLIENT) || GetWindowTextLengthW(field))return result;
+    wchar_t cue[128]{};
+    if(!SendMessageW(field,EM_GETCUEBANNER,(WPARAM)cue,128) || !cue[0])return result;
+    auto dc=msg==WM_PAINT?GetDC(field):(HDC)w;
+    if(!dc)return result;
+    auto saved=SaveDC(dc);
+    RECT r{};GetClientRect(field,&r);FillRect(dc,&r,paper);
+    r.left+=MulDiv(2,GetDpiForWindow(field),96);
+    SelectObject(dc,(HFONT)SendMessageW(field,WM_GETFONT,0,0));
+    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,muted);
+    DrawTextW(dc,cue,-1,&r,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+    RestoreDC(dc,saved);
+    if(msg==WM_PAINT)ReleaseDC(field,dc);
+    return result;
+}
 void inputFrame(HWND owner,HDC dc,RECT rect,bool focus) {
     int dpi=GetDpiForWindow(owner);
     auto brush=CreateSolidBrush(surface);
@@ -38,6 +56,7 @@ void insetField(HWND owner,HWND field) {
         SWP_NOZORDER|SWP_FRAMECHANGED|SWP_NOACTIVATE);
     SendMessageW(field,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
     SetWindowSubclass(field,fieldFocus,1,MAKELONG(dx,dy));
+    SetWindowSubclass(field,darkCue,1,0);
 }
 LRESULT CALLBACK dialogFields(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     if(msg==WM_ERASEBKGND || msg==WM_PRINTCLIENT) {

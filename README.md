@@ -35,8 +35,10 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 ### 切换仓库与分支
 
+[按所有者查看仓库](docs/screenshots/light-repositories.png) · [最近使用](docs/screenshots/dark-repositories-recent.png) · [分支分组](docs/screenshots/dark-branches.png) · [模糊搜索](docs/screenshots/dark-branches-filter.png) · [合并预检](docs/screenshots/dark-merge-source.png)
+
 - 点「当前仓库」按 GitHub 所有者查找最近打开的仓库。超过 7 个时，顶部还会列出最近用过的 3 个其他仓库。同名项目可按完整路径区分，也能直接添加本地仓库或克隆。没有可识别的 GitHub HTTPS 来源时会归入「本地仓库」。
-- 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选，用上下键选择，按 Enter 确认，Esc 关闭。没有匹配项时按 Enter 会把输入内容带入新建分支窗口，取消不会创建分支。
+- 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选，用上下键选择，按 Enter 确认，Esc 关闭。[没有匹配项](docs/screenshots/light-branches-empty.png)时按 Enter 会把输入内容带入[新建分支窗口](docs/screenshots/light-branch-proposed.png)，取消不会创建分支。
 - 需要合并时，在列表底部选「选择分支合并到…」，核对目标分支和冲突预览。
 
 ### 查看提交和文件统计
@@ -171,7 +173,7 @@ Windows 在欢迎页点「登录 GitHub.com」，默认进入「账号密码」�
 
 **首次使用**　当前公开版未预置 OAuth Client ID。首次用账号密码登录时，需要填写一个开启 Device Flow 的 GitHub OAuth App 的公开 Client ID。请勿填写 Client Secret。如果已有个人访问令牌，可直接选 Token。
 
-[欢迎页](docs/screenshots/light-welcome.png) · [账号密码入口](docs/screenshots/light-account.png) · [账号代理](docs/screenshots/dark-account-proxy.png) · [账号切换](docs/screenshots/light-account-switch.png) · [Token](docs/screenshots/light-account-token.png) · [SSH](docs/screenshots/dark-account-ssh.png)
+[欢迎页](docs/screenshots/light-welcome.png) · [账号密码入口](docs/screenshots/light-account.png) · [首次设置](docs/screenshots/light-oauth-setup.png) · [账号代理](docs/screenshots/dark-account-proxy.png) · [账号切换](docs/screenshots/light-account-switch.png) · [Token](docs/screenshots/light-account-token.png) · [SSH](docs/screenshots/dark-account-ssh.png)
 
 - **用 GitHub 账号登录**。已启用自动回调的版本会直接打开 GitHub。核对域名、账号、应用和权限，按官网提示使用密码、通行密钥或二次验证。已登录浏览器可能只需选择账号并授权。成功后客户端验证身份并加密保存令牌。若浏览器阻止自动切回，在完成页点「返回 MyGitHub」或手动切回。取消或超过 10 分钟需要重新发起。
 - **设备码登录**。没有换码服务时默认使用此方式。未预置公开 Client ID 的版本会提示首次设置。使用自己注册或信任的 OAuth App，开启 Device Flow，只填写公开 Client ID。获取设备码后点击「打开 GitHub」，在官网输入本次显示的设备码并确认。应用会自动核验账号。

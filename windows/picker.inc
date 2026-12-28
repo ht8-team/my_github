@@ -52,19 +52,6 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(dialog,DWLP_USER));
     if(!state)return DefSubclassProc(item,msg,w,l);
     bool search=GetDlgCtrlID(item)==QUERY;
-    if(search && dark && (msg==WM_PAINT || msg==WM_PRINTCLIENT) && !GetWindowTextLengthW(item)) {
-        auto result=DefSubclassProc(item,msg,w,l);
-        wchar_t hint[64]{};
-        if(SendMessageW(item,EM_GETCUEBANNER,(WPARAM)hint,64)) {
-            auto dc=msg==WM_PAINT?GetDC(item):(HDC)w;
-            RECT r{};GetClientRect(item,&r);
-            fill(dc,r,surface);
-            r.left+=px(dialog,2);
-            label(dc,r,hint,(HFONT)SendMessageW(item,WM_GETFONT,0,0),muted);
-            if(msg==WM_PAINT)ReleaseDC(item,dc);
-        }
-        return result;
-    }
     if(search && (w==VK_DOWN || w==VK_UP)) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(msg==WM_KEYDOWN) {
@@ -132,6 +119,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(!SetTimer(h,1,50,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
         } else {
             state->layout(h);
+            SetWindowSubclass(GetDlgItem(h,QUERY),darkCue,1,0);
             set(h,PICKER_ADD,state->deleting?L"取消":repo?L"添加仓库…":compare?L"结束比较":L"新建分支…");
             if(!compare && !state->deleting) {
                 if(repo)set(h,PICKER_EXTRA,L"克隆仓库…");

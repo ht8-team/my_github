@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.29 Windows 丢弃与恢复 · in progress
+
+- core/discard.cpp 分别保存选中文件的工作区和暂存版本，按账号、工作区和分支隔离 Windows DPAPI 恢复记录。写入前复核内容与索引，遇到新编辑停止。
+- tests/windows_discard.cpp 验证空仓库、暂存与工作区版本、部分失败回滚和同名文件保护。待接入原生菜单并验证双主题操作。
+
 ### v0.28 Windows 忽略规则 · implemented
 
 - windows/ignore_menu.inc 从变更列表的右键菜单进入文件、文件夹和扩展名规则预览。多选排除 .gitignore，保留可见顺序。
@@ -238,6 +243,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.29.0 开始接入按路径丢弃变更与本机加密恢复。
 
 - 2026-12-28 v0.28.0 增加从 Windows 变更列表预览并追加 .gitignore 规则的操作。
 

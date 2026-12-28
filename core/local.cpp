@@ -1,6 +1,7 @@
 #include "new_repository.hpp"
 #include "git_handles.hpp"
 #include "ignore.hpp"
+#include "discard.hpp"
 #include "git_http.hpp"
 #include "local.hpp"
 #include "lines.hpp"
@@ -409,7 +410,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         return result;
     }
     bool tag=op=="createTag" || op=="deleteTag";
-    bool write=tag || op=="appendIgnore" || op=="amend" || op=="undo" || op=="replayPreview" || op=="replay" ||
+    bool write=tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="amend" || op=="undo" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
@@ -576,6 +577,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     check(git_status_list_new(list.out(),repo,&opts));
     auto count=git_status_list_entrycount(list);
 #ifdef _WIN32
+    if(op=="previewFiles" || op=="changeFiles")return changeFiles(repo,index,base,list,folder,q);
     if(op=="appendIgnore")return appendIgnore(repo,index,base,list,folder,q);
 #endif
     if(op=="replayPreview" || op=="replay") {

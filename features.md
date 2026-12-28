@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.45 Windows 历史提交与文件链接 · implemented
+
+- core/history.cpp 按页判断提交是否已包含在 origin 跟踪分支，生成提交链接与文件差异锚点。windows/desktop.inc、file_menu.inc 支持打开及复制链接，历史行绘制向上箭头并在 F1 提示中说明状态。没有本地依据时禁用链接。
+- tests/history.cpp 覆盖分叉、合并、不同远程及路径摘要。tests/windows_file_menu.inc 和 windows_history_range.inc 覆盖双向比较、剪贴板和多选菜单。暂不支持 GitHub Enterprise 或仅存在于远程标签的提交。
+
 ### v0.44 Windows 历史多选与范围差异 · implemented
 
 - windows/history_input.inc 和 history_range.inc 处理 Shift 连选、Ctrl 增减、跨页全选、复制完整 ID、补齐中间提交和展开列表。非连续选择不显示差异，多选时屏蔽单条历史写操作。
@@ -328,6 +333,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.45.0 Windows 历史新增未推送标记、提交链接和文件差异链接。
 - 2026-12-29 v0.44.0 Windows 增加多提交范围差异、非连续选择提示和批量复制提交 ID。
 - 2026-12-29 v0.43.0 Windows 可检出早期提交、返回原分支或基于旧版本新建分支。
 - 2026-12-29 v0.42.0 Windows 新增历史重置，支持多次本地提交回退和合并范围检查。

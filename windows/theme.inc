@@ -87,6 +87,8 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     } else if(id==LOG_TAGS) {
         Gdiplus::Point points[]={{3,3},{12,3},{22,13},{13,22},{3,12},{3,3}};
         g.DrawLines(&p,points,6);g.DrawEllipse(&p,7,7,3,3);
+    } else if(id==LOG_WEB) {
+        line(12,21,12,3);line(4,11,12,3);line(20,11,12,3);
     } else if(id==PUBLISH_REPO || id==GIT_PUSH || id==GIT_PULL) {
         int from=id==GIT_PULL?3:15,to=id==GIT_PULL?15:3;
         line(12,from,12,to);line(7,to+(from-to)/2,12,to);line(17,to+(from-to)/2,12,to);

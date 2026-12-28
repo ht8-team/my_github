@@ -39,6 +39,8 @@ struct ListTips {
             if(when>=0 && when<=32503679999LL && _localtime64_s(&tm,&when)==0)
                 std::wcsftime(date,std::size(date),L"%Y-%m-%d %H:%M:%S",&tm);
             value+=L"\r\n"+wide(row.value("author",""))+L"    "+date+L"\r\n"+wide(row.value("sha",""));
+            if(row.contains("onOrigin"))value+=row.at("onOrigin").get<bool>()?
+                L"\r\n已包含在 origin 跟踪分支中":L"\r\n未包含在 origin 跟踪分支中，请先抓取或推送";
             auto tag=localView.tagLabel(row);
             if(!tag.empty())value+=L"\r\n标签  "+tag;
         } else {

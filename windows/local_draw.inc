@@ -121,7 +121,12 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     if(!selected)fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
     if(localLog && !files) {
         auto author=wide(row.value("author",""));
-        label(dc,{u(10),r.top+u(4),r.right-u(8),mid},wide(row.value("title","")),compactBold,fg);
+        int titleRight=r.right-u(8);
+        if(!row.value("onOrigin",true)) {
+            glyph(dc,LOG_WEB,titleRight-u(16),r.top+u(7),u(16),secondary);
+            titleRight-=u(21);
+        }
+        label(dc,{u(10),r.top+u(4),titleRight,mid},wide(row.value("title","")),compactBold,fg);
         avatar(h,dc,u(10),mid+u(2),u(16),author);
         int right=r.right-u(8);
         auto tag=localView.tagLabel(row);

@@ -29,6 +29,13 @@ bool historyRangeWindows(HWND h,const auto& wait) {
         GetMenuState(menu,LOG_RESET,MF_BYCOMMAND)==UINT(-1) &&
         GetMenuState(menu,LOG_REVERT,MF_BYCOMMAND)==UINT(-1);
     DestroyMenu(menu);
+    auto file=fileTarget(LOG_FILES,0);
+    menu=file.menu();
+    for(int id:{LOG_WEB,LOG_COPY_WEB}) {
+        auto state=GetMenuState(menu,id,MF_BYCOMMAND);
+        safe=safe && file.web.empty() && state!=UINT(-1) && (state&MF_GRAYED);
+    }
+    DestroyMenu(menu);
     if(!safe || !historyKey(h,VK_CONTROL,'C') || !OpenClipboard(h))return fail(__LINE__);
     auto data=GetClipboardData(CF_UNICODETEXT);
     auto copied=data?static_cast<const wchar_t*>(GlobalLock(data)):nullptr;

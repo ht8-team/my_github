@@ -375,6 +375,11 @@ struct Desktop {
     }
     void historyAction(HWND h,int id) {
         if(localLog && localView.commits.multiple())return;
+        if(id==LOG_WEB || id==LOG_COPY_WEB) {
+            if(localLog && !busy() && size_t(cursor)<rows.size())
+                useHistoryLink(h,id,mygh::historyUrl(origin.value("repo",""),rows.at(cursor)));
+            return;
+        }
         if(localView.detached && (id==LOG_REVERT || id==LOG_PICK || id==LOG_BRANCH || id==TAG_CREATE ||
            id==TAG_DELETE || id==TAG_PUSH))return;
         if(localView.comparing() && localView.incoming &&
@@ -436,10 +441,6 @@ struct Desktop {
             return;
         }
         if(id==LOG_BRANCH){branchFromHistory(h,row);return;}
-        if(id==LOG_WEB) {
-            if(origin.contains("repo"))browser(h,"https://github.com/"+origin.value("repo","")+"/commit/"+row.value("sha",""));
-            return;
-        }
         bool pick=id==LOG_PICK;
         auto branch=version.value("branch","");
         Json q={{"op","replayPreview"},{"action",pick?"pick":"revert"},{"version",version},
@@ -1363,7 +1364,7 @@ HMENU commitMenu(size_t row) {
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     add(LOG_COPY,L"复制提交 ID\tCtrl+C");
     add(LOG_COPY_TAGS,tagged && group->second.size()>1?L"复制全部标签名":L"复制标签名",tagged);
-    add(LOG_WEB,L"在 GitHub 上查看",desktop.origin.contains("repo"));
+    historyLinkMenu(menu,!mygh::historyUrl(desktop.origin.value("repo",""),rows.at(row)).empty(),false);
     return menu;
 }
 #include "file_menu.inc"
@@ -1378,10 +1379,12 @@ void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     } else row=contextRow(h,ITEMS,point,pt);
     if(row<0 || size_t(row)>=rows.size())return;
     auto sha=rows.at(row).at("sha");
+    auto opened=generation;
     auto menu=commitMenu(row);
     auto command=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON|(toolbar?TPM_RIGHTALIGN:0),pt.x,pt.y,0,h,nullptr);
     DestroyMenu(menu);
-    if(!command || !localLog || size_t(row)>=rows.size() || rows.at(row).at("sha")!=sha)return;
+    if(!command || opened!=generation || !localLog || size_t(row)>=rows.size() || rows.at(row).at("sha")!=sha)return;
+    if((command==LOG_WEB || command==LOG_COPY_WEB) && row!=desktop.cursor)return;
     if(command==LOG_COPY)desktop.copyCommits(h);
     else if(command==LOG_ONLY)desktop.selectCommits(h,row,{},row);
     else if(command==LOG_FILL)desktop.fillCommitRange(h);

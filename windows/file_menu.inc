@@ -30,6 +30,7 @@ bool fileList(int id) {
 struct FileTarget {
     std::filesystem::path relative,root;
     bool deleted=false;
+    std::string web;
     bool operator==(const FileTarget&) const=default;
     bool valid() const {return !relative.empty() && !root.empty();}
     bool available() const {
@@ -59,10 +60,15 @@ struct FileTarget {
         AppendMenuW(result,option,FILE_REVEAL,L"在资源管理器中显示");
         AppendMenuW(result,option,FILE_EDITOR,menuText(current+externalTools.editorCaption()).c_str());
         AppendMenuW(result,option,FILE_EDITOR_ONCE,(std::wstring(current)+L"打开方式…").c_str());
+        if(localLog && !localView.stash) {
+            AppendMenuW(result,MF_SEPARATOR,0,nullptr);
+            historyLinkMenu(result,!web.empty(),true);
+        }
         return result;
     }
     void perform(HWND h,int command) const {
         if(!valid()){set(h,STATUS,L"无法将该文件名转换为 Windows 路径");return;}
+        if(command==LOG_WEB || command==LOG_COPY_WEB){useHistoryLink(h,command,web);return;}
         if(command==DISCARD_SELECTED){SendMessageW(h,WM_COMMAND,command,0);return;}
         if(command==FILE_COPY_FULL || command==FILE_COPY_RELATIVE) {
             Reader copy;
@@ -98,7 +104,11 @@ FileTarget fileTarget(int id,int row) {
     std::error_code error;
     auto root=std::filesystem::absolute(wide(desktop.path),error);
     if(error)return {};
-    return {relative.make_preferred(),root.lexically_normal(),entry.value("kind","")=="删除"};
+    FileTarget target{relative.make_preferred(),root.lexically_normal(),entry.value("kind","")=="删除",{}};
+    if(id==LOG_FILES && localLog && !localView.stash && !localView.commits.multiple() &&
+       size_t(desktop.cursor)<rows.size() && localView.summary.sha==rows.at(desktop.cursor).value("sha",""))
+        target.web=mygh::historyUrl(desktop.origin.value("repo",""),rows.at(desktop.cursor),name);
+    return target;
 }
 // A staged/worktree pair has two rows but only one Windows path. Keep the
 // displayed order when copying, including under a ranked path filter.
@@ -179,9 +189,10 @@ void showFileMenu(HWND h,int id,LPARAM point) {
     }
     auto target=fileTarget(id,row);
     if(!target.valid()){set(h,STATUS,L"无法将该文件名转换为 Windows 路径");return;}
+    auto opened=generation;
     auto menu=target.menu(&ignore);
     auto command=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,pt.x,pt.y,0,h,nullptr);
     DestroyMenu(menu);
-    if(command && row==send(h,id,LB_GETCURSEL) && target==fileTarget(id,row) &&
+    if(command && opened==generation && !desktop.busy() && row==send(h,id,LB_GETCURSEL) && target==fileTarget(id,row) &&
        !ignore.perform(h,command))target.perform(h,command);
 }

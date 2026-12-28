@@ -337,6 +337,39 @@ int main() {
     if(full.at("count")!=4)return 64;
     Ref side;
     check(git_reference_create(side.out(),repo,"refs/remotes/other/side",&middleId,0,nullptr));
+    {
+        auto log=[&]{return call({{"op","history"}}).at("rows");};
+        if(log().front().contains("onOrigin"))return 78;
+        check(git_config_set_string(config,"remote.origin.url","https://github.com/sample/project.git"));
+        auto localOnly=log();
+        if(localOnly.front().at("onOrigin") || !historyUrl("sample/project",localOnly.front()).empty())return 79;
+        for(auto& row:localOnly)if(row.at("sha")==middle && row.at("onOrigin"))return 80;
+        Ref published;
+        check(git_reference_create(published.out(),repo,"refs/remotes/origin/topic/side",&rightId,0,nullptr));
+        auto mixed=log();
+        size_t checked=0;
+        for(auto& row:mixed) {
+            auto sha=row.value("sha","");
+            bool expected=sha!=mergedId && sha!=left;
+            if(row.at("onOrigin")!=expected)return 81;
+            if(sha==middle || sha==end || sha==boundary)++checked;
+        }
+        if(checked!=3)return 82;
+        Ref publishedMerge;
+        check(git_reference_create(publishedMerge.out(),repo,"refs/remotes/origin/merged",&merge,0,nullptr));
+        auto pushed=log();
+        for(auto& row:pushed)if(!row.value("onOrigin",false))return 83;
+        auto url="https://github.com/sample/project/commit/"+mergedId;
+        if(historyUrl("sample/project",pushed.front())!=url ||
+           historyUrl("sample/project",pushed.front(),"abc")!=url+
+            "#diff-ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" ||
+           !historyUrl("sample/project?bad",pushed.front()).empty())return 84;
+        auto bad=pushed.front();bad["sha"]="short";
+        if(!historyUrl("sample/project",bad).empty())return 85;
+        check(git_reference_delete(publishedMerge));
+        check(git_reference_delete(published));
+        check(git_config_delete_entry(config,"remote.origin.url"));
+    }
     call(full,false);
     check(git_reference_delete(side));
     write("file.txt","saved only in index");action("stage",{{"path","file.txt"}});

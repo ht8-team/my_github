@@ -20,6 +20,10 @@
 | [创建标签](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/create-tag)与[历史菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx) | [本地引用](../core/tags.cpp)、[原生窗口](../windows/tags.inc)、[单标签发布](../core/remote.cpp) | 支持轻量和附注标签。上游按待推送集合限制删除，本客户端明确区分单独发布和本地删除，不推断远程状态。 |
 | GitHub 服务 | [网络层](../core/network.cpp)、[业务视图](../core/views.cpp) | 保留多账号、代理、Issues、PR、Actions 和在线文件编辑。在线账号不会自动成为本地提交身份。 |
 
+## 历史中的 GitHub 链接
+
+对照上游的[文件菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/selected-commits.tsx)和[提交链接](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/commit-url.ts)，单选时支持在 GitHub 打开整次提交或指定文件的差异。额外提供复制链接，工作区文件已删除时仍允许查看历史网页。当前只使用 GitHub.com 的 HTTPS origin，依据上次同步的跟踪分支显示未推送箭头，不判断远程标签。网页可能折叠大型差异或合并重命名的文件，能否滚动到对应位置取决于 GitHub 页面。
+
 ## 三轮复核
 
 | 范围 | 官方依据 | 原生实现及验证 |

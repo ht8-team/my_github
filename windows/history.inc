@@ -1,6 +1,18 @@
 bool historyCommand(int id) {
-    return (id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_AMEND || id==LOG_BRANCH || id==LOG_RESET || id==LOG_CHECKOUT ||
+    return (id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_COPY_WEB || id==LOG_AMEND || id==LOG_BRANCH || id==LOG_RESET || id==LOG_CHECKOUT ||
            (id>=LOG_TAGS && id<=TAG_PUSH) || id==LOG_COPY_TAGS;
+}
+void historyLinkMenu(HMENU menu,bool available,bool file) {
+    auto flags=MF_STRING|(available?MF_ENABLED:MF_GRAYED);
+    AppendMenuW(menu,flags,LOG_WEB,L"在 GitHub 上查看");
+    AppendMenuW(menu,flags,LOG_COPY_WEB,file?L"复制文件差异链接":L"复制提交链接");
+}
+void useHistoryLink(HWND h,int command,const std::string& url) {
+    if(url.empty()){set(h,STATUS,L"无法确认此提交在 origin 上，请先抓取并刷新历史");return;}
+    if(command==LOG_COPY_WEB) {
+        Reader copy;copy.original=url;
+        copy.copy(h,url.find("#diff-")==url.npos?L"已复制提交链接":L"已复制文件差异链接");
+    } else if(command==LOG_WEB && !browser(h,url))set(h,STATUS,L"无法打开默认浏览器，请复制链接");
 }
 void branchFromHistory(HWND h,const Json& row);
 std::wstring commitText(const std::string& raw) {

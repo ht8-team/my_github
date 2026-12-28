@@ -613,8 +613,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         std::string compareHead,mergeStatus;
         const auto page=q.value("page",Json::object());
         const bool append=q.contains("page");
+        auto origin=originState(repo,branch,append?"":sha);
+        auto repository=origin.value("repo","");
         if(append && (unborn || page.at("head")!=sha || page.at("branch")!=branch || page.at("compare")!=compare ||
-                      page.at("incoming")!=incoming || page.at("compareRemote")!=remote))
+                      page.at("incoming")!=incoming || page.at("compareRemote")!=remote || page.value("repo","")!=repository))
             throw std::runtime_error("历史记录已变化，请按 F5 刷新");
         if(!unborn) {
             Handle<git_revwalk,git_revwalk_free> walk;
@@ -665,15 +667,16 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
                 auto rc=git_revwalk_next(&id,walk);
                 if(rc!=GIT_ITEROVER) {
                     check(rc);
-                    next={{"head",sha},{"branch",branch},{"compare",compare},{"compareHead",compareHead},
+                    next={{"head",sha},{"branch",branch},{"repo",repository},{"compare",compare},{"compareHead",compareHead},
                           {"incoming",incoming},{"compareRemote",remote},{"offset",offset+rows.size()},{"after",rows.back().at("sha")}};
                 }
             }
         }
+        if(!repository.empty())markOriginCommits(repo,rows);
         if(append)return {{"rows",std::move(rows)},{"page",std::move(next)}};
         Json result={{"version",version},{"rows",std::move(rows)},{"page",std::move(next)},{"tags",localTags(repo)},
             {"compare",compare},{"compareHead",compareHead},{"incoming",incoming},{"compareRemote",remote},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
-            {"origin",originState(repo,branch,sha)}};
+            {"origin",std::move(origin)}};
         if(q.value("branchActivity",false))readBranches(repo,result,true);
         if(!mergeStatus.empty())result["mergeStatus"]=mergeStatus;
         readIdentity(repo,result);

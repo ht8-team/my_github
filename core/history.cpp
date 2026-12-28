@@ -1,9 +1,33 @@
 #include "history.hpp"
 #include "git_handles.hpp"
 #include "local.hpp"
+#include <openssl/sha.h>
 #include <vector>
 #include <unordered_set>
 #include <string_view>
+
+namespace mygh {
+std::string historyUrl(const std::string& repository,const Json& row,const std::string& gitPath) {
+    if(repository.empty() || !row.value("onOrigin",false))return {};
+    auto sha=row.value("sha","");
+    if(sha.size()!=GIT_OID_HEXSZ || sha.find_first_not_of("0123456789abcdef")!=sha.npos)return {};
+    try {
+        if(githubRepository(repository)!=repository)return {};
+    } catch(const std::runtime_error&) {return {};}
+    auto url="https://github.com/"+repository+"/commit/"+sha;
+    if(gitPath.empty())return url;
+    // GitHub identifies a file diff by the exact UTF-8 Git path, with '/' separators.
+    unsigned char digest[SHA256_DIGEST_LENGTH];
+    if(!SHA256(reinterpret_cast<const unsigned char*>(gitPath.data()),gitPath.size(),digest))return {};
+    url+="#diff-";
+    constexpr char digits[]="0123456789abcdef";
+    for(auto byte:digest) {
+        url+=digits[byte>>4];
+        url+=digits[byte&15];
+    }
+    return url;
+}
+}
 
 namespace mygh::gitdetail {
 namespace {
@@ -83,6 +107,45 @@ void moveBack(git_repository* repo,git_transaction* tx,const std::string& ref,gi
             result["warning"]="分支已移动，但暂存区没有重置，请核对文件后再提交";
     }
 }
+}
+// Subtract the union of origin's tracking branches from the entire page.
+// A partial walk must never turn an unvisited local commit into a web link.
+void markOriginCommits(git_repository* repo,Json& rows) {
+    if(rows.empty())return;
+    Handle<git_revwalk,git_revwalk_free> walk;
+    Handle<git_branch_iterator,git_branch_iterator_free> branches;
+    if(git_revwalk_new(walk.out(),repo)<0 ||
+       git_branch_iterator_new(branches.out(),repo,GIT_BRANCH_REMOTE)<0)return;
+    std::unordered_set<std::string> pending;
+    git_oid id{};
+    for(const auto& row:rows) {
+        const auto& sha=row.at("sha").get_ref<const std::string&>();
+        if(git_oid_fromstr(&id,sha.c_str())<0 || git_revwalk_push(walk,&id)<0)return;
+        pending.insert(sha);
+    }
+    bool tracked=false;
+    for(;;) {
+        Ref ref;
+        git_branch_t type{};
+        int rc=git_branch_next(ref.out(),&type,branches);
+        if(rc==GIT_ITEROVER)break;
+        if(rc<0)return;
+        std::string_view name=git_reference_name(ref);
+        if(!name.starts_with("refs/remotes/origin/") || name=="refs/remotes/origin/HEAD")continue;
+        auto target=git_reference_target(ref);
+        if(!target)continue;
+        if(git_revwalk_hide(walk,target)<0)return;
+        tracked=true;
+    }
+    if(!tracked)return;
+    for(size_t count=0;!pending.empty();++count) {
+        if(count==4096)return;
+        auto rc=git_revwalk_next(&id,walk);
+        if(rc==GIT_ITEROVER)break;
+        if(rc<0)return;
+        pending.erase(oid(&id));
+    }
+    for(auto& row:rows)row["onOrigin"]=pending.contains(row.at("sha").get_ref<const std::string&>());
 }
 // A history selection is in display order (newest first). Compute one
 // tree-to-tree diff, including the oldest row's changes. A merge can put

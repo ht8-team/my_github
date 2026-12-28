@@ -742,8 +742,10 @@ int captureWindows(bool night) {
     for(int cmd:{LOG_REVERT,LOG_BRANCH,TAG_CREATE})
         if(!(GetMenuState(incomingMenu,cmd,MF_BYCOMMAND)&MF_GRAYED))return 260;
     DestroyMenu(incomingMenu);
+    if(!historyLinkChecks(h,true))return 315;
     send(h,COMPARE_AHEAD,BM_CLICK);
     if(!waitForGit() || rows.front().at("title")!="current" || localView.mergeOffer())return 261;
+    if(!historyLinkChecks(h,false))return 316;
     send(h,COMPARE_AHEAD,WM_KEYDOWN,VK_LEFT);
     if(!waitForGit() || !localView.mergeOffer())return 262;
     desktop.command(h,RELOAD,0);

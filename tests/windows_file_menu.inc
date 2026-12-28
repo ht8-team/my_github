@@ -1,3 +1,39 @@
+// Exercise the two sides of a diverged branch. The published file and
+// outgoing one have identical paths, but only one may expose web actions.
+bool historyLinkChecks(HWND h,bool published) {
+    if(rows.size()!=1 || localView.files.size()!=1 || rows.front().at("onOrigin")!=published)return false;
+    auto target=fileTarget(LOG_FILES,0);
+    if(!target.valid() || target.gitPath()!="file.txt")return false;
+    auto file=target.menu(),commit=commitMenu(0);
+    bool ok=true;
+    for(auto menu:{file,commit}) {
+        for(int id:{LOG_WEB,LOG_COPY_WEB}) {
+            auto state=GetMenuState(menu,id,MF_BYCOMMAND);
+            if(state==UINT(-1) || bool(state&MF_GRAYED)==published)ok=false;
+        }
+        DestroyMenu(menu);
+    }
+    if(!ok)return false;
+    auto hint=ListTips::describe(ITEMS,0);
+    if(!published)return target.web.empty() && hint.find(L"未包含在 origin")!=hint.npos &&
+        snapshot(h,L"history-outgoing");
+    auto url="https://github.com/octo-lab/desktop/commit/"+rows.front().value("sha","");
+    if(!target.web.starts_with(url+"#diff-") || target.web.size()!=url.size()+70 ||
+       hint.find(L"已包含在 origin")==hint.npos)return false;
+    auto matches=[&](const std::string& expected) {
+        if(!OpenClipboard(h))return false;
+        auto data=GetClipboardData(CF_UNICODETEXT);
+        auto str=data?static_cast<const wchar_t*>(GlobalLock(data)):nullptr;
+        bool same=str && wide(expected)==str;
+        if(str)GlobalUnlock(data);
+        CloseClipboard();
+        return same;
+    };
+    SendMessageW(h,WM_COMMAND,LOG_COPY_WEB,0);
+    if(!matches(url))return false;
+    target.perform(h,LOG_COPY_WEB);
+    return matches(target.web) && snapshot(h,L"history-web");
+}
 // Check native menus and the actual Unicode clipboard on the synthetic repo.
 // Do not launch Explorer on the unattended runner.
 bool fileMenuChecks(HWND h,int id,const std::filesystem::path& file,bool deleted) {

@@ -3,6 +3,7 @@
 #include <git2.h>
 
 namespace mygh::gitdetail {
+void markOriginCommits(git_repository* repo,Json& rows);
 void historyRange(git_repository* repo,git_commit* newest,git_tree** base,const Json& request,Json& metadata);
 Json undoCandidate(git_repository* repo,git_commit* tip,git_index* index);
 Json resetCommit(git_repository* repo,git_commit* tip,git_index* index,const Json& version,const Json& request);

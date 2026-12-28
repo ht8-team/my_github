@@ -1157,6 +1157,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,GIT_PUSH,0);
                 return 0;
             }
+            if(ctrl && shift && w=='E' && GetKeyState(VK_MENU)>=0) {
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,BRANCH_REBASE,0);
+                return 0;
+            }
             if(ctrl && shift && (w=='M' || w=='H' || w=='B')) {
                 PostMessageW(h,WM_COMMAND,w=='M'?BRANCH_MERGE:w=='H'?BRANCH_SQUASH:LOG_COMPARE,0);return 0;
             }
@@ -1437,7 +1441,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && localView.detached && (id==BRANCH_RENAME || id==BRANCH_DELETE || id==BRANCH_MERGE ||
-           id==BRANCH_SQUASH || id==STASH_SAVE || id==GIT_PULL || id==GIT_PUSH)) {
+           id==BRANCH_SQUASH || id==BRANCH_REBASE || id==UNDO_REBASE || id==STASH_SAVE || id==GIT_PULL || id==GIT_PUSH)) {
             set(h,STATUS,L"正在查看历史版本，请先切换或新建分支");return TRUE;
         }
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
@@ -1449,7 +1453,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && localLog && id==COMPARE_END && localView.choosing) {
             compareSearch.clear(h);return TRUE;
         }
-        if(localMode && localLog && id>=COMPARE_END && id<=COMPARE_SQUASH) {
+        if(localMode && localLog && ((id>=COMPARE_END && id<=COMPARE_SQUASH) || id==COMPARE_REBASE)) {
             desktop.compareAction(h,id);return TRUE;
         }
         if(localMode && localLog && id==LOG_FILL){desktop.fillCommitRange(h);return TRUE;}
@@ -1492,7 +1496,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && id==RELOAD && l && HIWORD(w)==BN_CLICKED)id=desktop.syncAction();
-        if(localMode && (id==BRANCH_MERGE || id==BRANCH_SQUASH || id==MERGE_ORIGIN)){
+        if(localMode && id==UNDO_REBASE){desktop.undoRebase(h);return TRUE;}
+        if(localMode && (id==BRANCH_MERGE || id==BRANCH_SQUASH || id==BRANCH_REBASE || id==MERGE_ORIGIN)){
             if(desktop.operation=="diff" && desktop.task.valid())desktop.deferred=id;
             else chooseMerge(h,id);
             return TRUE;

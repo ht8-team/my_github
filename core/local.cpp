@@ -497,7 +497,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     bool tag=op=="createTag" || op=="deleteTag";
     bool rewriting=op=="squashPreview" || op=="squash" || op=="undoSquash" ||
         op=="reorderPreview" || op=="reorder" || op=="undoReorder";
-    bool write=rewriting || tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
+    bool rebasing=op=="rebasePreview" || op=="rebase" || op=="undoRebase";
+    bool write=rebasing || rewriting || tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="checkoutCommit" || op=="createBranch";
@@ -699,6 +700,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         if(unborn || (count && touchesWorktree))
             throw std::runtime_error("请先完成首次提交，并在更新工作区前提交或搁置当前更改");
         return replayCommit(repo,tip,version,q);
+    }
+    if(rebasing) {
+        if(count || unborn)throw std::runtime_error("变基需要干净的工作区，请先提交或搁置所有更改");
+        return branchRebase(repo,tip,version,q);
     }
     if(op=="mergePreview" || op=="merge") {
         if(count || unborn)throw std::runtime_error("请先完成首次提交，并提交或搁置本地更改后再合并");

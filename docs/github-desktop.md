@@ -56,6 +56,14 @@
 - [历史读取](../core/local.cpp)对当前分支和所选分支分别计算独有提交。首屏在后台检查已提交的树，给出快进、无冲突、有冲突或待确认提示。与[拉取请求预览](../core/pull_preview.cpp)共用[合并检查](../core/merge.cpp)，中间对象留在本次请求的内存中。预检不包含工作区改动，执行前仍需通过索引、工作区和来源提交校验。
 - [窗口回归](../tests/windows_screens.inc)从分叉仓库选择与当前分支同名的 origin 跟踪分支，切换方向后预览合并，在冲突编辑后取消，检查工作区和分支保持原状。另用 205 条提交覆盖并发分页和切换。首轮[双主题检查](https://github.com/ht8-team/my_github/actions/runs/52315976150)覆盖新导航和取消操作。
 
+## 变基当前分支
+
+对照 [Desktop 分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L478)、[变基基底选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/rebase-choose-branch-dialog.tsx)和[比较页的操作选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/merge-call-to-action-with-conflicts.tsx)。[原生选择器](../windows/picker.inc)异步预览，按 Ctrl+Shift+E 选择本地或 origin 基底，也可直接从比较历史发起。[确认流程](../windows/rebase.inc)区分无需变基、快进与逐条重放，冲突窗口标出新基底和重放侧。
+
+[核心](../core/rebase.cpp)读取整个当前分支独有的线性范围，按旧到新重放，保留原作者、说明和空提交。最终确认时核对冲突基准、结果树、索引及两端引用。拒绝浅仓库、已有工作区变更、带标签或签名、已知已发布及合并历史的改写。撤销会检查分支日志与 ORIG_HEAD，并恢复原文件。暂不支持保留合并拓扑、强推或接管外部变基。
+
+[核心用例](../tests/rebase.cpp)覆盖快进、重复冲突、过期请求、引用锁和撤销保护。[原生窗口](../tests/windows_rebase.inc)走快捷键、预览取消、远程比较、编辑冲突和撤销。Actions 用 Git 读取中间引用日志，核对基底、作者、提交正文、文件内容及恢复后的工作区。
+
 ## 拖到分支拣选
 
 参照 [Desktop 分支按钮悬停](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L289)和[分支落点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx#L466)。[原生面板](../windows/drop_branches.inc)由历史列表保留鼠标捕获，按 DPI 计算分支行与滚动位置。默认留在来源分支，按住 Shift 松开可在完成后切换。普通历史排除当前分支，比较历史允许将对方独有的提交拣选到当前分支。
@@ -460,4 +468,4 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补外部冲突接管、rebase、拖到拉取请求拣选、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。
+后续优先补外部冲突接管、变基中断续作、拖到拉取请求拣选、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

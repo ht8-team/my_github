@@ -5,6 +5,13 @@
 #include <string_view>
 
 namespace mygh::gitdetail {
+void checkRewriteCommit(git_commit* item) {
+    if(git_commit_parentcount(item)>1)throw std::runtime_error("改写范围包含合并提交，已停止操作");
+    auto header=std::string_view(git_commit_raw_header(item));
+    if(header.find("\ngpgsig")!=header.npos || header.find("\nmergetag ")!=header.npos ||
+       git_commit_message_encoding(item) || !git_commit_message_raw(item) || !git_commit_author(item))
+        throw std::runtime_error("无法无损改写包含签名、特殊编码或缺失作者的提交");
+}
 namespace {
 using Chain=std::vector<git_oid>;
 using Transaction=Handle<git_transaction,git_transaction_free>;
@@ -16,11 +23,7 @@ Chain linearRange(git_repository* repo,git_commit* tip,const std::string& oldest
     for(;;) {
         Commit item;
         check(git_commit_lookup(item.out(),repo,&id),"历史不完整，无法改写");
-        if(git_commit_parentcount(item)>1)throw std::runtime_error("改写范围包含合并提交，已停止操作");
-        auto header=std::string_view(git_commit_raw_header(item));
-        if(header.find("\ngpgsig")!=header.npos || header.find("\nmergetag ")!=header.npos ||
-           git_commit_message_encoding(item) || !git_commit_message_raw(item) || !git_commit_author(item))
-            throw std::runtime_error("无法无损改写包含签名、特殊编码或缺失作者的提交");
+        checkRewriteCommit(item);
         ids.push_back(id);
         auto key=oid(&id);
         if(key==oldest)found=true;

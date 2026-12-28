@@ -46,7 +46,7 @@ void displayConflict(HWND h,const Json& file) {
     SendMessageW(edit,EM_EMPTYUNDOBUFFER,0,0);SendMessageW(edit,EM_SETREADONLY,!writable,0);
     enabled(h,IDOK,writable);
     set(h,INFO,writable?L"编辑三方文本并移除所有冲突标记，或直接采用一侧的完整文件。选择只在最终确认后写入。":
-        L"请选择一侧的完整版本。取消将放弃此次合并，不改动工作区。");
+        L"请选择一侧的完整版本。取消将放弃此次操作，不改动工作区。");
 }
 INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto item=reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
@@ -55,8 +55,12 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,HEADING,wide(item->value("path","")));
         set(h,ROUTE_TITLE,wide(item->value("caption","")));
-        if(!item->value("ours",false))set(h,CHOOSE_OURS,L"当前侧已删除");
-        if(!item->value("theirs",false))set(h,CHOOSE_THEIRS,L"来源侧已删除");
+        if(item->value("rebase",false)) {
+            SetWindowTextW(h,L"解决变基冲突");
+            set(h,CHOOSE_OURS,item->value("ours",false)?L"使用新基底版本":L"保留基底删除");
+            set(h,CHOOSE_THEIRS,item->value("theirs",false)?L"使用重放版本":L"保留提交删除");
+        } else if(!item->value("ours",false))set(h,CHOOSE_OURS,L"当前侧已删除");
+        if(!item->value("rebase",false) && !item->value("theirs",false))set(h,CHOOSE_THEIRS,L"来源侧已删除");
         // Keep the caret at the first conflict. The dialog manager would
         // otherwise select the whole file when assigning initial focus.
         SetFocus(GetDlgItem(h,CONFLICT_EDITOR));
@@ -139,8 +143,13 @@ bool resolveFiles(HWND h,Json& request,Json& plan) {
         if(request.contains("compare"))incoming=request.value("compare","")+"  "+incoming;
         auto side=request.contains("createBase")?"新分支 "+current+"（基于 "+request.value("createBase","")+"）":"当前 "+current;
         if(request.contains("createBase") && request.value("createBase","").empty())side="新分支 "+current;
+        if(action=="rebase") {
+            item["rebase"]=true;
+            side="新基底 "+request.value("target","");
+            incoming=current+"  "+incoming;
+        }
         std::string prefix;
-        if(plan.contains("position"))prefix=std::string(action=="squash"?"压缩重放 ":action=="reorder"?"重排 ":"拣选 ")+
+        if(plan.contains("position"))prefix=std::string(action=="rebase"?"变基 ":action=="squash"?"压缩重放 ":action=="reorder"?"重排 ":"拣选 ")+
             std::to_string(plan.value("position",0))+" / "+
             std::to_string(plan.contains("total")?plan.at("total").get<size_t>():request.at("picks").size())+"    ·    ";
         item["caption"]=prefix+"冲突 "+std::to_string(++position)+" / "+std::to_string(conflicts.size())+

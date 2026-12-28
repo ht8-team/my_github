@@ -55,7 +55,14 @@ INT_PTR CALLBACK seriesProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,MERGE_NOTE,WM_SETFONT,(WPARAM)smallFont,TRUE);
         bool reorder=q->value("action","")=="reorder";
-        if(reorder) {
+        bool rebase=q->value("action","")=="rebase";
+        if(rebase) {
+            SetWindowTextW(h,L"确认变基");
+            set(h,HEADING,L"将 "+wide(branch)+L" 变基到 "+wide(q->value("target","")));
+            set(h,ROUTE_TITLE,L"当前  "+wide(q->at("version").value("head","").substr(0,8))+
+                L"    ·    新基底  "+wide(q->value("targetHead","").substr(0,8)));
+            set(h,MERGE_NOTE,L"从旧到新重放 "+count+L" 个提交，保留原作者和完整说明");
+        } else if(reorder) {
             SetWindowTextW(h,L"确认提交顺序");
             set(h,HEADING,L"重新排列提交    ·    "+wide(branch));
             set(h,ROUTE_TITLE,L"移动 "+std::to_wstring(q->at("selection").size())+L" 个提交    ·    将改写 "+count+L" 个提交");
@@ -78,10 +85,10 @@ INT_PTR CALLBACK seriesProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(reorder)while(focus<steps.size() && !steps.at(focus).value("moved",false))++focus;
         send(h,SERIES_LIST,LB_SETCURSEL,focus);
         set(h,AUTHOR_NAME,wide(q->value("author","")));set(h,AUTHOR_EMAIL,wide(q->value("email","")));
-        set(h,INFO,reorder?L"只改写本地历史。文件和暂存区保持不变，可在最新提交的菜单中撤销。":
+        set(h,INFO,rebase?L"将改写当前分支并更新工作区，不会推送。可在分支菜单中撤销。":reorder?L"只改写本地历史。文件和暂存区保持不变，可在最新提交的菜单中撤销。":
             q->at("target")==branch?L"更新当前分支和工作区。不会推送。":
             q->value("switch",true)?L"完成后切换到目标分支。不会推送。":L"保留当前分支和工作区。不会推送。");
-        set(h,IDOK,reorder?L"确认重排":L"拣选 "+count+L" 个提交");
+        set(h,IDOK,rebase?L"确认变基":reorder?L"确认重排":L"拣选 "+count+L" 个提交");
         SetFocus(GetDlgItem(h,SERIES_LIST));return FALSE;
     }
     if(msg==WM_DRAWITEM) {
@@ -97,7 +104,7 @@ INT_PTR CALLBACK seriesProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     CoAuthor identity{trimCommitField(text(h,AUTHOR_NAME)),trimCommitField(text(h,AUTHOR_EMAIL))};
     if(!identity.valid()){set(h,INFO,L"请核对提交者姓名和邮箱。");return TRUE;}
     (*q)["author"]=toUtf8(identity.name);(*q)["email"]=toUtf8(identity.email);
-    (*q)["op"]=q->value("action","")=="reorder"?"reorder":"replay";(*q)["confirmed"]=true;
+    (*q)["op"]=q->value("action","")=="rebase"?"rebase":q->value("action","")=="reorder"?"reorder":"replay";(*q)["confirmed"]=true;
     EndDialog(h,IDOK);return TRUE;
 }
 bool reviewSeries(HWND h,Json& q,Json& plan) {

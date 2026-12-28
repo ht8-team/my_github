@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.50 Windows 变基当前分支 · implemented
+
+- windows/picker.inc、windows/rebase.inc 和 windows/desktop.inc 支持分支菜单、Ctrl+Shift+E 及比较页。可预览本地或 origin 基底，处理重复冲突，核对完整重放列表，确认快进或变基并在会话内撤销。
+- core/rebase.cpp 从共同祖先计算当前分支独有的线性提交，复用 core/merge.cpp 内存预演与安全检出。按分支、索引、基底、每步文件树检查预览，撤销核对引用日志和 ORIG_HEAD。tests/rebase.cpp、tests/windows_rebase.inc 和 Actions 独立 Git 检查覆盖核心与窗口。暂无已发布历史改写、合并拓扑保留和中断续作。
+
 ### v0.49 Windows 拖到分支拣选 · implemented
 
 - windows/drop_branches.inc 在拖动提交经过分支按钮时展开本地分支，保留捕获并显示落点。默认留在原分支，支持 Shift 切换。比较历史允许将对方独有的提交拖到当前分支。
@@ -286,7 +291,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.6 Win32 本地 Git 工作区 · implemented
 
 - 参照 GitHub Desktop 的工作流，core/local.cpp 通过 libgit2 初始化或打开本地仓库、查看按文件划分的差异和最近 100 次提交、暂存与取消暂存、提交暂存区、切换干净工作区的本地分支。tests/local.cpp 使用临时仓库覆盖首次提交、部分暂存、过期快照和分支切换。
-- Windows 端已接入仓库菜单、本地分支创建与切换、变更和历史双栏、虚拟列表差异、核对暂存清单和本次提交身份、独立欢迎页、账号和代理双栏设置。签名、钩子与变基仍待实现。
+- Windows 端已接入仓库菜单、本地分支创建与切换、变更和历史双栏、虚拟列表差异、核对暂存清单和本次提交身份、独立欢迎页、账号和代理双栏设置。签名与钩子仍待实现，变基见 v0.50。
 
 ### v0.5 协作与在线编辑 · implemented
 
@@ -340,7 +345,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 - deferred · [macOS](macos/README.md) 预留 mygh、Keychain、文件权限和界面接入边界，暂不构建。
 
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
-- planned · 增加外部冲突接管、变基和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
+- planned · 增加外部冲突接管、变基中断续作和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
@@ -353,6 +358,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.50.0 Windows 支持本地与 origin 基底的变基预览、冲突处理、快进、重放与撤销。
 - 2026-12-29 v0.49.0 Windows 支持从普通历史和比较历史拖动提交到本地分支，预览后确认拣选。
 - 2026-12-29 v0.48.0 Windows 支持拖放和键盘重排、拖动压缩、预览新顺序及撤销重排。
 - 2026-12-29 v0.47.0 Windows 支持连续和跳选压缩、编辑共同作者、恢复压缩前的历史。

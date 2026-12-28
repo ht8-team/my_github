@@ -353,6 +353,7 @@ struct Desktop {
         if(task.valid()){queuedComparison=std::move(q);deferred=COMPARE_ACCEPT;return;}
         start(h,std::move(q));
     }
+    #include "rebase.inc"
     void compareAction(HWND h,int id) {
         if(!localView.comparing())return;
         if(task.valid()) {
@@ -370,7 +371,14 @@ struct Desktop {
             auto menu=CreatePopupMenu();
             AppendMenuW(menu,MF_STRING,COMPARE_MERGE,L"预览合并…");
             AppendMenuW(menu,MF_STRING,COMPARE_SQUASH,L"预览压缩合并…");
+            AppendMenuW(menu,MF_STRING,COMPARE_REBASE,L"将当前分支变基到此分支…");
             id=popup(h,id,menu);
+        }
+        if(id==COMPARE_REBASE) {
+            if(!localView.amendSha.empty()){set(h,STATUS,L"请先结束修改提交");return;}
+            start(h,{{"op","rebasePreview"},{"action","rebase"},{"target",localView.compare},
+                {"targetHead",localView.compareHead},{"remote",localView.compareRemote},{"version",version},
+                {"author",author},{"email",email}});return;
         }
         if(id!=COMPARE_MERGE && id!=COMPARE_SQUASH)return;
         start(h,{{"op","mergePreview"},{"target",localView.compare},{"targetHead",localView.compareHead},
@@ -437,7 +445,7 @@ struct Desktop {
             if(!localLog || localView.detached || localView.comparing() || !localView.amendSha.empty() ||
                !localView.undo.is_object() || size_t(cursor)>=rows.size())return;
             if(id==LOG_UNDO_REWRITE) {
-                if(series || !rewriteReceipt.is_object() || rows.at(cursor).at("sha")!=version.at("head"))return;
+                if(series || !rewriteReceipt.is_object() || rewriteReceipt.value("rebase",false) || rows.at(cursor).at("sha")!=version.at("head"))return;
                 auto q=rewriteReceipt;
                 q["version"]=version;q["op"]=q.value("reorder",false)?"undoReorder":"undoSquash";
                 if(DialogBoxParamW(app,MAKEINTRESOURCEW(RESET_DIALOG),h,historyMoveProc,(LPARAM)&q)==IDOK) {
@@ -840,7 +848,10 @@ struct Desktop {
         if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
         if(operation=="checkout" || operation=="checkoutCommit")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
-        if(request.contains("picks"))set(h,STATUS,(operation=="replay"?L"正在拣选 ":L"正在预览 ")+
+        if(operation=="rebasePreview") {
+            pendingReplay=request;set(h,STATUS,L"正在检查变基范围并预览重放结果…");
+        } else if(operation=="rebase" || operation=="undoRebase")set(h,STATUS,L"正在更新当前分支和工作区…");
+        else if(request.contains("picks"))set(h,STATUS,(operation=="replay"?L"正在拣选 ":L"正在预览 ")+
             std::to_wstring(request.at("picks").size())+L" 个提交…");
         else if(operation=="squashPreview")set(h,STATUS,L"正在核对提交范围并预览压缩…");
         else if(operation=="reorderPreview")set(h,STATUS,L"正在核对提交并预览新顺序…");
@@ -1088,11 +1099,11 @@ struct Desktop {
             return;
         }
         if(!result.value("ok",false)) {
-            if(operation=="replayPreview" || operation=="squashPreview" || operation=="reorderPreview")pendingReplay=nullptr;
+            if(operation=="rebasePreview" || operation=="replayPreview" || operation=="squashPreview" || operation=="reorderPreview")pendingReplay=nullptr;
             searchAfterHistory=false;
             revealStash=false;
             if(operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
-               operation=="stashPreview" || operation=="checkout" || operation=="checkoutCommit" || operation=="merge" ||
+               operation=="stashPreview" || operation=="checkout" || operation=="checkoutCommit" || operation=="merge" || operation=="rebase" || operation=="undoRebase" ||
                operation=="renameBranch" || operation=="deleteBranch" || operation=="reset" || operation=="undo" || operation=="replay" ||
                operation=="squash" || operation=="undoSquash" || operation=="reorder" || operation=="undoReorder") {
                 notice=wide(result.value("error","操作失败"));
@@ -1127,6 +1138,19 @@ struct Desktop {
             if(!localView.undo.contains("message"))stopAmend(h);
             updateTagTitle(h);controls(h);
             InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);return;
+        }
+        if(operation=="rebasePreview"){reviewRebase(h,std::move(pendingReplay),result);return;}
+        if(operation=="rebase" || operation=="undoRebase") {
+            localView.clearCompare();cursor=0;
+            if(operation=="undoRebase") {
+                rewriteReceipt=nullptr;notice=L"已撤销变基并恢复原工作区";
+            } else {
+                rewriteReceipt=result;rewriteReceipt["path"]=path;rewriteReceipt["branch"]=version.at("branch");
+                int count=result.value("count",0);
+                notice=count?L"已变基并重放 "+std::to_wstring(count)+L" 个提交":L"已快进到 "+wide(result.value("base","").substr(0,8));
+                notice+=L"    ·    可在「分支」菜单中撤销";
+            }
+            start(h,{{"op","history"}});return;
         }
         if(operation=="mergePreview") {
             if(result.value("mode","")=="current")set(h,STATUS,L"当前分支已经包含所有来源提交");
@@ -1461,8 +1485,10 @@ HMENU commitMenu(size_t row) {
         if(!localView.commits.contiguous())add(LOG_FILL,L"补齐中间提交");
         add(LOG_ONLY,L"仅选择此提交");return menu;
     }
+    if(desktop.canUndoRebase() && rows.at(row).at("sha")==desktop.version.at("head"))
+        add(UNDO_REBASE,L"撤销上次变基…");
     if(localView.undo.is_object() && rows.at(row).at("sha")==localView.undo.at("sha")) {
-        if(desktop.rewriteReceipt.is_object() && !localView.comparing() && localView.amendSha.empty())
+        if(desktop.rewriteReceipt.is_object() && !desktop.rewriteReceipt.value("rebase",false) && !localView.comparing() && localView.amendSha.empty())
             add(LOG_UNDO_REWRITE,desktop.rewriteReceipt.value("reorder",false)?L"撤销上次重排…":L"撤销上次压缩…");
         if(localView.undo.contains("message"))add(LOG_AMEND,localView.amendSha.empty()?L"修改最近提交…":L"取消修改");
         if(localView.amendSha.empty())add(LOG_UNDO,L"撤销最近提交…");
@@ -1513,6 +1539,7 @@ void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     if(command==LOG_COPY)desktop.copyCommits(h);
     else if(command==LOG_ONLY)desktop.selectCommits(h,row,{},row);
     else if(command==LOG_FILL)desktop.fillCommitRange(h);
+    else if(command==UNDO_REBASE)desktop.undoRebase(h);
     else desktop.historyAction(h,command);
 }
 
@@ -1711,6 +1738,8 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             separator();
             add(BRANCH_MERGE,L"合并到当前分支…\tCtrl+Shift+M",!localView.detached && !desktop.branches.empty());
             add(BRANCH_SQUASH,L"压缩合并到当前分支…\tCtrl+Shift+H",!localView.detached && !desktop.branches.empty());
+            add(BRANCH_REBASE,L"变基当前分支…\tCtrl+Shift+E",!localView.detached && localView.amendSha.empty() && localView.canCompare);
+            if(desktop.canUndoRebase())add(UNDO_REBASE,L"撤销上次变基…");
             separator();add(STASH_SAVE,L"搁置全部更改…\tCtrl+Shift+S",!localView.detached && desktop.changeCount && !desktop.version.value("head","").empty());break;
         case MENU_HELP:
             add(MENU_HELP,L"使用说明");add(BRAND,L"关于 MyGitHub");break;

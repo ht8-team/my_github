@@ -29,6 +29,21 @@ INT_PTR CALLBACK historyMoveProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         const auto& version=plan.at("version");
         styleDialog(h);
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        if(plan.value("op","")=="undoRebase" || plan.value("mode","")=="fastForward") {
+            bool undo=plan.value("op","")=="undoRebase";
+            SetWindowTextW(h,undo?L"撤销变基":L"快进当前分支");
+            auto branch=wide(version.value("branch",""));
+            set(h,HEADING,undo?L"恢复变基前的 "+branch+L"？":L"快进 "+branch+L" 到 "+wide(plan.value("target",""))+L"？");
+            set(h,ROUTE_TITLE,wide(version.value("head","").substr(0,8))+L"    →    "+
+                wide(plan.value(undo?"previous":"targetHead","").substr(0,8)));
+            send(h,RESET_RANGE,WM_SETFONT,(WPARAM)compactBold,TRUE);
+            set(h,RESET_RANGE,undo?L"将恢复原来的提交历史、工作区和暂存区。":
+                L"引入 "+std::to_wstring(plan.value("commits",0))+L" 个提交，无需重放本地提交。");
+            set(h,INFO,undo?L"仅在工作区干净且恢复记录仍匹配时执行。不会更新其他分支或推送。":
+                L"仅更新当前分支和工作区，不会推送。可在分支菜单中撤销。");
+            set(h,IDOK,undo?L"撤销变基":L"确认快进");
+            SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
+        }
         if(plan.value("op","")=="undoSquash" || plan.value("op","")=="undoReorder") {
             bool reorder=plan.at("op")=="undoReorder";
             SetWindowTextW(h,reorder?L"撤销重排":L"撤销压缩");

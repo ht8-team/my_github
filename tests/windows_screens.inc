@@ -383,6 +383,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_squash.inc"
 #include "windows_reorder.inc"
 #include "windows_drop.inc"
+#include "windows_rebase.inc"
 #include "windows_picker.inc"
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
@@ -840,6 +841,7 @@ int captureWindows(bool night) {
     if(!squashWindows(h,settle))return 331;
     if(!reorderWindows(h,settle))return 337;
     if(!dropWindows(h,night,settle))return 346;
+    if(!rebaseWindows(h,night,settle))return 349;
     desktop.open(h,night?"history-dark":"history-light");
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
     auto runHistory=[&](int command,bool cancel=false) {

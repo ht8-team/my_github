@@ -268,6 +268,31 @@ jobs:
           )
           for theme in light dark; do
             (
+              git init -b main "rebase-$theme"
+              cd "rebase-$theme"
+              git config user.name "Review Fixture"
+              git config user.email "review@example.invalid"
+              git config core.autocrlf false
+              echo base > layout.txt
+              git add layout.txt
+              git commit -m '创建工作区'
+              git switch -c integration
+              echo upstream > layout.txt
+              echo new > upstream.txt
+              git add .
+              git commit -m '调整侧栏宽度'
+              git update-ref refs/remotes/origin/integration HEAD
+              git switch main
+              echo settings > settings.txt
+              git add settings.txt
+              git commit --author='Alice <alice@example.invalid>' -m '新增布局选项' -m '保留窗口大小'
+              echo local > layout.txt
+              git commit --author='Bob <bob@example.invalid>' -am '提高紧凑视图可读性'
+              git switch -c future
+              git commit --allow-empty -m '预览下一版本'
+              git switch main
+            )
+            (
               git init -b main "drop-$theme"
               cd "drop-$theme"
               git config user.name "Review Fixture"
@@ -594,6 +619,25 @@ jobs:
               test "$(git rev-parse origin/incoming)" = "$(git -C "../merge-$theme" rev-parse refs/remotes/origin/main)"
               test "$(git log -1 --format='%an|%cn|%s')" = 'Lin Chen|Review Fixture|incoming'
               test "$(git show HEAD:file.txt)" = '已合并两侧内容'
+              test -z "$(git status --porcelain)"
+            )
+            (
+              cd "rebase-$theme"
+              test "$(git branch --show-current)" = main
+              test "$(git rev-parse main)" = "$(git rev-parse future^)"
+              test "$(git rev-parse ORIG_HEAD)" = "$(git rev-parse main)"
+              test "$(git rev-parse 'main@{2}')" = "$(git rev-parse main)"
+              rebased=$(git rev-parse 'main@{1}')
+              test "$(git rev-parse "$rebased~2")" = "$(git rev-parse integration)"
+              test "$(git rev-parse integration)" = "$(git rev-parse refs/remotes/origin/integration)"
+              test "$(git log -1 --format='%an|%cn|%s' "$rebased~1")" = 'Alice|Review Fixture|新增布局选项'
+              test "$(git log -1 --format=%b "$rebased~1")" = '保留窗口大小'
+              test "$(git log -1 --format='%an|%cn|%s' "$rebased")" = 'Bob|Review Fixture|提高紧凑视图可读性'
+              test "$(git show "$rebased:layout.txt")" = combined
+              test "$(git show "$rebased:upstream.txt")" = new
+              test "$(git show "$rebased:settings.txt")" = settings
+              test "$(cat layout.txt)" = local
+              test ! -e upstream.txt
               test -z "$(git status --porcelain)"
             )
             (

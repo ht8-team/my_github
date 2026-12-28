@@ -123,8 +123,9 @@ void lockSource(git_repository* repo,git_transaction* tx,git_reference* source) 
        !git_oid_equal(git_reference_target(latest),git_reference_target(source)))
         throw std::runtime_error("来源分支已变化，请重新比较");
 }
-void install(git_repository* repo,const Json& version,const std::string& ref,const git_oid* updated,
-             const char* log,git_reference* source=nullptr) {
+}
+void installWorktree(git_repository* repo,const Json& version,const std::string& ref,const git_oid* updated,
+             const char* log,git_reference* source,const std::function<void(git_transaction*)>& prepare) {
     Handle<git_transaction,git_transaction_free> tx;
     check(git_transaction_new(tx.out(),repo));
     check(git_transaction_lock_ref(tx,"HEAD"),"无法锁定 HEAD，请稍后重试");
@@ -134,6 +135,7 @@ void install(git_repository* repo,const Json& version,const std::string& ref,con
     if(!now.value("ok",false) || now.at("version")!=version || !now.at("rows").empty() ||
        git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE || git_repository_head_detached(repo)!=0)
         throw std::runtime_error("工作区已变化，已停止写入");
+    if(prepare)prepare(tx);
     Commit dest;
     check(git_commit_lookup(dest.out(),repo,updated));
     check(git_transaction_set_target(tx,ref.c_str(),updated,nullptr,log));
@@ -141,7 +143,6 @@ void install(git_repository* repo,const Json& version,const std::string& ref,con
     options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
     check(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options),"本地文件阻止检出，请检查工作区");
     check(git_transaction_commit(tx),"文件已经检出，但分支更新失败，请检查工作区和磁盘");
-}
 }
 bool isolateMergeWrites(git_repository* repo) {
     // Even a dry-run merge can synthesize blobs. Only this request owns the
@@ -206,7 +207,7 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
         check(git_commit_create(&id,repo,nullptr,signature,signature,nullptr,message.c_str(),tree,squash?1:2,parents),
             "无法创建合并提交");
     }
-    install(repo,version,"refs/heads/"+version.value("branch",""),&id,"MyGitHub: merge branch",target);
+    installWorktree(repo,version,"refs/heads/"+version.value("branch",""),&id,"MyGitHub: merge branch",target);
     result["commit"]=oid(&id);
     return result;
 }
@@ -219,7 +220,7 @@ Json replaySingle(git_repository* repo,const Json& q,git_commit* source,const gi
     check(git_commit_lookup(destination.out(),repo,before));
     Index combined;
     git_merge_options options=GIT_MERGE_OPTIONS_INIT;
-    if(pick)check(git_cherrypick_commit(combined.out(),repo,source,destination,mainline,&options),"无法计算拣选结果");
+    if(pick)check(git_cherrypick_commit(combined.out(),repo,source,destination,mainline,&options),"无法计算重放结果");
     else check(git_revert_commit(combined.out(),repo,source,destination,mainline,&options),"无法计算还原结果");
     auto conflicts=handleConflicts(repo,combined,q,apply);
     auto original=git_commit_message(source);
@@ -277,19 +278,25 @@ void verifyPicks(git_repository* repo,git_commit* tip,git_reference* comparison,
     }
 }
 
+}
 // Build commits without updating a ref. A preview uses a private mempack and
 // may stop for input. Bind each answer to the source AND the preceding tree,
 // so independent conflicts in the same path cannot share a resolution.
 Json replaySeries(git_repository* repo,const Json& q,const git_oid* before,git_oid& created) {
     const auto& picks=q.at("picks");
-    bool apply=q.at("op")=="replay";
+    bool apply=q.at("op")=="replay" || q.at("op")=="rebase";
     Handle<git_signature,git_signature_free> committer;
     Json review={{"target",q.at("target")},{"targetHead",oid(before)},{"switch",q.value("switch",true)},
                  {"steps",Json::array()}};
     if(q.contains("createBase"))review["createBase"]=q.at("createBase");
+    if(q.at("op")=="rebase" || q.at("op")=="rebasePreview") {
+        review["remote"]=q.value("remote",false);
+        review["version"]=q.at("version");
+        review["action"]="rebase";
+    }
     if(apply) {
         if(!q.contains("review") || q.at("review").at("steps").size()!=picks.size())
-            throw std::runtime_error("请先预览完整的拣选列表");
+            throw std::runtime_error("请先预览完整的提交列表");
         validateCommit(committer,repo,q,true);
     }
     git_oid previous=*before;
@@ -298,17 +305,17 @@ Json replaySeries(git_repository* repo,const Json& q,const git_oid* before,git_o
         git_oid id{},treeId{};
         check(git_oid_fromstr(&id,key.c_str()));
         Commit source,parent;
-        check(git_commit_lookup(source.out(),repo,&id),"找不到待拣选的提交");
-        check(git_commit_lookup(parent.out(),repo,&previous),"无法读取上一步拣选结果");
+        check(git_commit_lookup(source.out(),repo,&id),"找不到待重放的提交");
+        check(git_commit_lookup(parent.out(),repo,&previous),"无法读取上一步重放结果");
         bool merge=git_commit_parentcount(source)>1;
         Index combined;
         git_merge_options options=GIT_MERGE_OPTIONS_INIT;
-        check(git_cherrypick_commit(combined.out(),repo,source,parent,merge?1:0,&options),"无法计算拣选结果");
+        check(git_cherrypick_commit(combined.out(),repo,source,parent,merge?1:0,&options),"无法计算重放结果");
         size_t resolved=0;
         if(git_index_has_conflicts(combined)) {
             auto base=oid(git_commit_tree_id(parent));
             if(!q.contains("resolutions") || !q.at("resolutions").contains(key)) {
-                if(apply)throw std::runtime_error("拣选仍有未解决的冲突，请重新预览");
+                if(apply)throw std::runtime_error("仍有未解决的冲突，请重新预览");
                 return {{"targetHead",oid(before)},{"conflictSha",key},{"baseTree",base},
                         {"position",review.at("steps").size()+1},{"conflicts",handleConflicts(repo,combined,q,false)}};
             }
@@ -317,7 +324,7 @@ Json replaySeries(git_repository* repo,const Json& q,const git_oid* before,git_o
             handleConflicts(repo,combined,response,true);
             resolved=response.at("answers").size();
         }
-        check(git_index_write_tree_to(&treeId,combined,repo),"无法生成拣选结果，请检查冲突");
+        check(git_index_write_tree_to(&treeId,combined,repo),"无法生成重放结果，请检查冲突");
         auto author=git_commit_author(source);
         auto summary=git_commit_summary(source);
         auto message=git_commit_message_raw(source);
@@ -326,18 +333,17 @@ Json replaySeries(git_repository* repo,const Json& q,const git_oid* before,git_o
             {"tree",oid(&treeId)},{"empty",git_oid_equal(&treeId,git_commit_tree_id(parent))!=0},
             {"merge",merge},{"resolved",resolved}});
         if(apply && review.at("steps").back()!=q.at("review").at("steps").at(review.at("steps").size()-1))
-            throw std::runtime_error("拣选结果与预览不一致，已停止更新分支");
+            throw std::runtime_error("重放结果与预览不一致，已停止更新分支");
         Tree tree;
         check(git_tree_lookup(tree.out(),repo,&treeId));
         const git_commit* ancestor=parent;
         check(git_commit_create(&previous,repo,nullptr,author,apply?committer.ptr:author,
-            git_commit_message_encoding(source),message,tree,1,&ancestor),"无法保存拣选的提交");
+            git_commit_message_encoding(source),message,tree,1,&ancestor),"无法保存重放的提交");
     }
     if(!apply)return {{"targetHead",oid(before)},{"review",std::move(review)}};
-    if(q.at("review")!=review)throw std::runtime_error("拣选目标或起点已变化，请重新预览");
+    if(q.at("review")!=review)throw std::runtime_error("目标或起点已变化，请重新预览");
     created=previous;
     return nullptr;
-}
 }
 Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const Json& q) {
     const bool apply=q.at("op")=="replay",pick=q.at("action")=="pick";
@@ -415,7 +421,7 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     Json result={{"commit",oid(&created)},{"target",name},{"action",pick?"pick":"revert"}};
     if(series)result["picked"]=q.at("picks").size();
     if(name==current) {
-        install(repo,version,ref,&created,pick?"MyGitHub: cherry-pick":"MyGitHub: revert commit",comparison);
+        installWorktree(repo,version,ref,&created,pick?"MyGitHub: cherry-pick":"MyGitHub: revert commit",comparison);
         return result;
     }
     // Update just the chosen branch. Checkout happens separately so a blocked

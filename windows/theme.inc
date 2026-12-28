@@ -208,6 +208,37 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     } else if(id==TOOL_SETTINGS) {
         fill(dc,r,hot || hit?highlight:surface);
         label(dc,r,L"选项",compactFont,disabled?muted:accent,DT_CENTER);
+    } else if(id==LOG_COMPARE || id==COMPARE_END) {
+        bool clear=id==COMPARE_END;
+        fill(dc,r,canvas);
+        RECT frame=r;
+        if(clear)frame.left-=u(9);
+        else if(localView.comparing())frame.right+=u(9);
+        inputFrame(h,dc,frame,hot || hit);
+        if(clear)label(dc,r,L"×",bodyFont,hot?accent:muted,DT_CENTER);
+        else {
+            glyph(dc,BRANCH_PICK,u(7),mid-u(8),u(16),muted);
+            label(dc,{u(29),0,r.right-u(5),r.bottom},text(h,id),compactFont,localView.comparing()?ink:muted);
+        }
+    } else if(id>=COMPARE_BEHIND && id<=COMPARE_OPTIONS) {
+        bool merge=id==COMPARE_MERGE || id==COMPARE_OPTIONS;
+        bool left=id==COMPARE_BEHIND || id==COMPARE_MERGE;
+        bool selectedHalf=merge || (left==localView.incoming);
+        auto bg=selectedHalf?(hit?RGB(5,56,131):hot?RGB(8,86,182):blue):hot?highlight:surface;
+        auto fg=selectedHalf?white:disabled?muted:ink;
+        fill(dc,r,canvas);
+        auto pen=SelectObject(dc,GetStockObject(DC_PEN)),brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+        SetDCPenColor(dc,selectedHalf?bg:border());SetDCBrushColor(dc,bg);
+        RoundRect(dc,left?0:-u(9),0,r.right+(left?u(9):0),r.bottom,u(10),u(10));
+        SelectObject(dc,brush);SelectObject(dc,pen);
+        if(id==COMPARE_OPTIONS) {
+            fill(dc,{0,0,1,r.bottom},RGB(91,159,233));
+            label(dc,r,L"▾",bodyFont,fg,DT_CENTER);
+        } else {
+            RECT box=r;
+            if(merge){glyph(dc,BRANCH_MERGE,u(10),mid-u(8),u(16),fg);box.left+=u(30);box.right-=u(10);}
+            label(dc,box,text(h,id),compactFont,fg,DT_CENTER);
+        }
     } else if(id==LOG_COPY) {
         auto fg=disabled?muted:hot?accent:ink;
         fill(dc,r,hit?highlight:hot?canvas:surface);

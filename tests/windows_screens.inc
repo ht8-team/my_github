@@ -576,9 +576,16 @@ int captureWindows(bool night) {
     if(patchView.hits.size()!=1 || !snapshot(h,L"history-search"))return 167;
     diffAction(DIFF_CLOSE);diffAction(DIFF_UNIFIED);diffAction(DIFF_SPACE);
     if(!waitForGit() || desktop.fileIndex!=1)return 168;
-    localView.compare="feature/pins";
-    send(h,LOCAL_HISTORY,BM_CLICK);
-    if(!waitForGit() || rows.size()!=1 || !snapshot(h,L"compare"))return 42;
+    desktop.compareHistory(h,"feature/pins",true,false);
+    if(!settle() || !rows.empty() || !localView.incoming || localView.behind!=0 || localView.ahead!=1 ||
+       IsWindowVisible(GetDlgItem(h,LOG_FILES)) || IsWindowVisible(GetDlgItem(h,COMPARE_MERGE)) ||
+       IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) || !snapshot(h,L"compare-empty"))return 253;
+    send(h,COMPARE_BEHIND,WM_KEYDOWN,VK_RIGHT);
+    if(!waitForGit() || rows.size()!=1 || localView.incoming || !snapshot(h,L"compare"))return 42;
+    desktop.compareHistory(h,"missing-branch",true,false);
+    if(!waitForGit() || localView.compare!="feature/pins" || localView.incoming || rows.size()!=1)return 254;
+    send(h,COMPARE_END,BM_CLICK);
+    if(!waitForGit() || localView.comparing() || rows.size()<2 || IsWindowVisible(GetDlgItem(h,COMPARE_AHEAD)))return 255;
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"history-small"))return 47;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
@@ -620,6 +627,46 @@ int captureWindows(bool night) {
     desktop.open(h,folder);
     if(!settle() || !rows.empty() || desktop.syncAction()!=MERGE_ORIGIN)return 77;
     auto oldHead=desktop.version.at("head");
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit())return 256;
+    // Select the tracking branch even though the same local branch exists.
+    static ULONGLONG compareDeadline;
+    compareDeadline=GetTickCount64()+10000;
+    if(!SetTimer(h,89,40,[](HWND owner,UINT,UINT_PTR timer,DWORD) {
+        if(GetTickCount64()>compareDeadline)std::exit(271);
+        auto dialog=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!dialog || dialog==owner || !IsWindowVisible(dialog) || !GetDlgItem(dialog,PICKER_LIST))return;
+        KillTimer(owner,timer);
+        set(dialog,QUERY,L"origin/main");
+        if(send(dialog,PICKER_LIST,LB_GETCOUNT)!=1)std::exit(257);
+        send(dialog,IDOK,BM_CLICK);
+    }))return 258;
+    send(h,LOG_COMPARE,BM_CLICK);
+    KillTimer(h,89);
+    if(!waitForGit() || !localView.mergeOffer() || !localView.compareRemote || localView.compare!="origin/main" ||
+       localView.ahead!=1 || localView.behind!=1 || rows.size()!=1 || rows.front().at("title")!="incoming" ||
+       localView.files.empty() || !IsWindowVisible(GetDlgItem(h,COMPARE_MERGE)) || !snapshot(h,L"compare-behind"))return 259;
+    auto incomingMenu=commitMenu(0);
+    for(int cmd:{LOG_REVERT,LOG_PICK,LOG_BRANCH,TAG_CREATE})
+        if(!(GetMenuState(incomingMenu,cmd,MF_BYCOMMAND)&MF_GRAYED))return 260;
+    DestroyMenu(incomingMenu);
+    send(h,COMPARE_AHEAD,BM_CLICK);
+    if(!waitForGit() || rows.front().at("title")!="current" || localView.mergeOffer())return 261;
+    send(h,COMPARE_AHEAD,WM_KEYDOWN,VK_LEFT);
+    if(!waitForGit() || !localView.mergeOffer())return 262;
+    desktop.command(h,RELOAD,0);
+    if(!waitForGit() || !localView.mergeOffer() || !localView.compareRemote)return 263;
+    MergeDriver cancelPreview{0,true,GetTickCount64()+10000};
+    if(!SetPropW(h,L"MergeDriver",&cancelPreview) || !SetTimer(h,88,40,MergeDriver::tick))return 264;
+    send(h,COMPARE_MERGE,BM_CLICK);
+    bool cancelled=settle();
+    KillTimer(h,88);RemovePropW(h,L"MergeDriver");
+    if(!cancelled || cancelPreview.step!=2 || !localView.mergeOffer() ||
+       mygh::local(folder,{{"op","changes"}}).at("version")!=desktop.version)return 265;
+    send(h,COMPARE_END,BM_CLICK);
+    if(!waitForGit() || localView.comparing())return 266;
+    send(h,LOCAL_CHANGES,BM_CLICK);
+    if(!settle() || !rows.empty() || desktop.version.at("head")!=oldHead)return 267;
     MergeDriver dismiss{-4,true,GetTickCount64()+10000};
     if(!SetPropW(h,L"MergeDriver",&dismiss) || !SetTimer(h,88,40,MergeDriver::tick))return 93;
     SendMessageW(h,WM_COMMAND,BRANCH_SQUASH,0);
@@ -898,6 +945,14 @@ int captureWindows(bool night) {
     if(localView.tagLabel(rows.at(105))!=L"page-two")return 193;
     localView.compare="base";send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || rows.size()!=100 || !localView.more)return 121;
+    auto wrongSide=localView.historyRequest();
+    wrongSide["incoming"]=true;wrongSide["page"]=desktop.nextPage;
+    if(mygh::local(desktop.path,wrongSide).value("ok",false))return 268;
+    send(h,LOG_MORE,BM_CLICK);
+    send(h,COMPARE_BEHIND,BM_CLICK);
+    if(!settle() || !waitOlder() || !rows.empty() || !localView.incoming || localView.more)return 269;
+    send(h,COMPARE_AHEAD,BM_CLICK);
+    if(!waitForGit() || rows.size()!=100 || !localView.more)return 270;
     send(h,LOG_MORE,BM_CLICK);
     if(!waitOlder() || rows.size()!=200 || localView.more || rows.back().at("title")!="Revision 6")return 122;
     send(h,LOCAL_HISTORY,BM_CLICK);

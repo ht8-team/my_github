@@ -22,12 +22,12 @@
 | 范围 | 官方依据 | 原生实现及验证 |
 | --- | --- | --- |
 | 尺寸与绘制 | [窗口变量](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/_variables.scss) 和 [默认栏宽](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts) | 标题和菜单共用 28 像素，工具栏 50、标签和文件行 29、提交行 50、默认侧栏 250，按 DPI 缩放。保留中文标签和右上角账号菜单。 |
-| 导航与选择 | [菜单快捷键](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts) 和 [历史列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx) | 可搜索仓库与分支、三栏历史、复制提交 ID、按文件查看增删行和比较本地分支。覆盖明暗主题和 840 × 560 窗口。 |
+| 导航与选择 | [菜单快捷键](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts) 和 [历史列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx) | 可搜索仓库与分支、三栏历史、复制提交 ID、按文件查看增删行和双向比较本地分支及 origin 跟踪分支。覆盖明暗主题和 840 × 560 窗口。 |
 | Git 写入语义 | [变更页](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes) | 勾选只改变本次提交范围。临时仓库验证排除已暂存文件、部分暂存、选中删除和新增文件，原生窗口验证勾选、切换和草稿隔离。 |
 
 [Windows Actions](../.github/workflows/native.yml) 用 MSVC dumpbin 检查 EXE 的直接 DLL 导入，要求 USER32、GDI32、GDI+，并排查 Electron、WebView2、Qt、CLR 和动态 VC 运行库。检查范围限于直接导入。构建工具和自动化测试脚本不随客户端分发。
 
-对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
+对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。分页还核对比较方向和本地或远程引用类型。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
 
 ## 主窗口标题栏
 

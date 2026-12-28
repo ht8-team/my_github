@@ -159,7 +159,27 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
     if(localLog) {
         int bottom=bar+u(localView.historyUnits()),x=fileDivider.right;
         fill(dc,{split+1,bar+u(29),r.right,bar+u(30)},surface);
-        fill(dc,{0,bar+u(29),split,bar+u(66)},canvas);
+        int listTop=contentTop(h)+u(localView.comparing()?73:39);
+        fill(dc,{0,contentTop(h),split,listTop},canvas);
+        fill(dc,{0,listTop-1,split,listTop},border());
+        if(localView.mergeOffer()) {
+            fill(dc,{0,ft-u(46),split,ft},canvas);
+            fill(dc,{0,ft-u(46),split,ft-u(46)+1},border());
+        }
+        if(localView.comparing() && rows.empty()) {
+            fill(dc,{split+u(2),bar,r.right,ft},surface);
+            bool same=!localView.ahead && !localView.behind;
+            label(dc,{u(8),listTop+u(16),split-u(8),listTop+u(42)},
+                localView.incoming?L"没有落后的提交":L"没有领先的提交",compactFont,muted,DT_CENTER);
+            int center=(split+r.right)/2,mid=(bar+ft)/2;
+            glyph(dc,BRANCH_PICK,center-u(21),mid-u(61),u(42),muted);
+            int left=split+u(20),right=r.right-u(20);
+            label(dc,{left,mid-u(5),right,mid+u(25)},same?L"两个分支的提交完全相同":
+                localView.incoming?L"当前分支已包含对方的所有提交":L"当前分支没有独有的提交",heading,ink,DT_CENTER);
+            label(dc,{left,mid+u(28),right,mid+u(54)},same?L"选择其他分支进行比较，或结束比较返回完整历史。":
+                localView.incoming?L"选择「领先」查看当前分支独有的提交。":L"选择「落后」查看对方分支独有的提交。",bodyFont,muted,DT_CENTER);
+            return;
+        }
         fill(dc,{split+1,bottom-1,r.right,bottom},border());
         fill(dc,fileDivider,canvas);
         fill(dc,{fileDivider.left,bottom,fileDivider.left+1,ft},border());

@@ -517,23 +517,31 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         size_t ahead=0,behind=0;
         Json next=nullptr;
         const auto compare=q.value("compare","");
+        const bool incoming=q.value("incoming",false),remote=q.value("compareRemote",false);
+        if(compare.find('\0')!=std::string::npos || (remote && !compare.starts_with("origin/")) ||
+           (incoming && compare.empty()) || (unborn && !compare.empty()))
+            throw std::runtime_error("请选择有效的比较分支");
+        std::string compareHead;
         const auto page=q.value("page",Json::object());
         const bool append=q.contains("page");
-        if(append && (unborn || page.at("head")!=sha || page.at("branch")!=branch || page.at("compare")!=compare))
+        if(append && (unborn || page.at("head")!=sha || page.at("branch")!=branch || page.at("compare")!=compare ||
+                      page.at("incoming")!=incoming || page.at("compareRemote")!=remote))
             throw std::runtime_error("历史记录已变化，请按 F5 刷新");
         if(!unborn) {
             Handle<git_revwalk,git_revwalk_free> walk;
             check(git_revwalk_new(walk.out(),repo));
-            check(git_revwalk_push(walk,git_commit_id(tip)));
-            std::string compareHead;
+            auto current=git_commit_id(tip);
             if(!compare.empty()) {
                 Ref target;
-                check(git_branch_lookup(target.out(),repo,compare.c_str(),GIT_BRANCH_LOCAL),"比较分支不存在");
+                check(git_branch_lookup(target.out(),repo,compare.c_str(),remote?GIT_BRANCH_REMOTE:GIT_BRANCH_LOCAL),"比较分支不存在");
                 auto other=git_reference_target(target);
+                if(!other)throw std::runtime_error("无法读取比较分支");
                 compareHead=oid(other);
                 if(!append)check(git_graph_ahead_behind(&ahead,&behind,repo,git_commit_id(tip),other));
-                check(git_revwalk_hide(walk,other));
-            }
+                // Counts always describe HEAD, even when the list starts at the other tip.
+                check(git_revwalk_push(walk,incoming?other:current));
+                check(git_revwalk_hide(walk,incoming?current:other));
+            } else check(git_revwalk_push(walk,current));
             git_oid id{};
             // A merge can leave several walk frontiers. Rebuild the same walk
             // and verify its boundary instead of following only the last parent.
@@ -561,12 +569,13 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
                 if(rc!=GIT_ITEROVER) {
                     check(rc);
                     next={{"head",sha},{"branch",branch},{"compare",compare},{"compareHead",compareHead},
-                          {"offset",offset+rows.size()},{"after",rows.back().at("sha")}};
+                          {"incoming",incoming},{"compareRemote",remote},{"offset",offset+rows.size()},{"after",rows.back().at("sha")}};
                 }
             }
         }
         if(append)return {{"rows",std::move(rows)},{"page",std::move(next)}};
-        Json result={{"version",version},{"rows",std::move(rows)},{"page",std::move(next)},{"tags",localTags(repo)},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
+        Json result={{"version",version},{"rows",std::move(rows)},{"page",std::move(next)},{"tags",localTags(repo)},
+            {"compare",compare},{"compareHead",compareHead},{"incoming",incoming},{"compareRemote",remote},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
             {"origin",originState(repo,branch,sha)}};
         readIdentity(repo,result);
         return result;

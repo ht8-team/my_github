@@ -133,7 +133,7 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
     auto src=git_reference_target(target);
     if(!src)throw std::runtime_error("无法读取合并来源");
     auto dst=git_commit_id(tip);
-    if(apply && q.value("targetHead","")!=oid(src))throw std::runtime_error("来源分支已更新，请重新预览");
+    if((apply || q.contains("targetHead")) && q.value("targetHead","")!=oid(src))throw std::runtime_error("来源分支已更新，请重新预览");
     if(apply && !q.value("confirmed",false))throw std::runtime_error("请确认合并目标");
     size_t ahead=0,behind=0;
     check(git_graph_ahead_behind(&ahead,&behind,repo,dst,src));

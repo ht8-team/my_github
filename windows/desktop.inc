@@ -266,7 +266,7 @@ struct Desktop {
             notice=error;
         } else if(job.result.contains("warning"))notice=wide(job.result.value("warning",""));
         else notice=job.title+L"完成    ·    "+wide(job.query.value("repo",""));
-        start(h,{{"op",localLog?"history":"changes"},{"compare",localView.compare}});
+        start(h,localLog?localView.historyRequest():Json{{"op","changes"}});
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
     Json branchTips=Json::object();
@@ -327,7 +327,37 @@ struct Desktop {
         form.request["op"]=id==TAG_CREATE?"createTag":"deleteTag";
         start(h,std::move(form.request));
     }
+    void compareHistory(HWND h,const std::string& target,bool incoming,bool remote) {
+        if(task.valid() || !localMode)return;
+        start(h,{{"op","history"},{"compare",target},{"incoming",incoming},{"compareRemote",remote}});
+    }
+    void compareAction(HWND h,int id) {
+        if(!localView.comparing())return;
+        if(task.valid()) {
+            if(operation=="diff")deferred=id;
+            return;
+        }
+        if(id==COMPARE_END){compareHistory(h,"",false,false);return;}
+        if(id==COMPARE_BEHIND || id==COMPARE_AHEAD) {
+            if(localView.incoming!=(id==COMPARE_BEHIND))
+                compareHistory(h,localView.compare,id==COMPARE_BEHIND,localView.compareRemote);
+            return;
+        }
+        if(!localView.mergeOffer())return;
+        if(id==COMPARE_OPTIONS) {
+            auto menu=CreatePopupMenu();
+            AppendMenuW(menu,MF_STRING,COMPARE_MERGE,L"预览合并…");
+            AppendMenuW(menu,MF_STRING,COMPARE_SQUASH,L"预览压缩合并…");
+            id=popup(h,id,menu);
+        }
+        if(id!=COMPARE_MERGE && id!=COMPARE_SQUASH)return;
+        start(h,{{"op","mergePreview"},{"target",localView.compare},{"targetHead",localView.compareHead},
+            {"remote",localView.compareRemote},{"squash",id==COMPARE_SQUASH},
+            {"version",version},{"author",author},{"email",email}});
+    }
     void historyAction(HWND h,int id) {
+        if(localView.comparing() && localView.incoming &&
+           (id==LOG_REVERT || id==LOG_PICK || id==LOG_BRANCH || id==TAG_CREATE))return;
         if(task.valid()) {
             if(operation=="diff")deferred=id;
             return;
@@ -625,12 +655,16 @@ struct Desktop {
             auto first=send(h,ITEMS,LB_GETTOPINDEX),height=send(h,ITEMS,LB_GETITEMHEIGHT);
             if(first<0 || height<=0 || size_t(first+client.bottom/height+6)<rows.size())return;
         }
-        auto q=Json{{"op","history"},{"compare",localView.compare},{"page",nextPage}};
+        auto q=localView.historyRequest();q["page"]=nextPage;
         pageGeneration=generation;
         older=std::async(std::launch::async,[folder=path,request=std::move(q)]{
             return mygh::local(folder,request);
         });
         set(h,LOG_MORE,L"正在加载…");enabled(h,LOG_MORE,false);
+    }
+    void compareStatus(HWND h) const {
+        set(h,STATUS,wide(localView.incoming?localView.compare:version.value("branch",""))+
+            L" 独有的提交    ·    "+std::to_wstring(rows.size())+L" / "+std::to_wstring(localView.incoming?localView.behind:localView.ahead));
     }
     void pollOlder(HWND h) {
         if(!older.valid() || older.wait_for(0s)!=std::future_status::ready)return;
@@ -651,6 +685,7 @@ struct Desktop {
         nextPage=std::move(result.at("page"));
         localView.more=nextPage.is_object();
         if(localView.compare.empty())set(h,STATUS,L"已加载 "+std::to_wstring(rows.size())+L" 次提交    ·    "+wide(path));
+        else compareStatus(h);
         if(!localView.more)arrange(h);
     }
     bool previewQueued=false;
@@ -689,7 +724,8 @@ struct Desktop {
         enabled(h,LOG_TAGS,ready && localLog && !localView.tagTitle.empty());
         enabled(h,LOG_UNDO,ready && localView.undo.is_object() && localView.amendSha.empty());
         enabled(h,LOG_AMEND,ready && localView.undo.contains("message"));
-        enabled(h,LOG_COMPARE,ready && !task.valid());
+        enabled(h,LOG_COMPARE,ready);
+        for(int id:{COMPARE_END,COMPARE_BEHIND,COMPARE_AHEAD,COMPARE_MERGE,COMPARE_OPTIONS})enabled(h,id,ready);
         enabled(h,COMMIT_IDENTITY,ready && !localLog);
         enabled(h,CREDIT_EDIT,ready && !localLog && !localView.stash);
         enabled(h,LOCAL_COMMIT,ready && !localLog && !localView.stash && !task.valid() &&
@@ -752,7 +788,18 @@ struct Desktop {
         localView.more=nextPage.is_object();
         localView.expanded=false;
         localView.tagTitle.clear();localView.byCommit.clear();localView.tagNames.clear();
-        if(log)for(const auto& tag:result.at("tags"))localView.addTag(tag);
+        if(log) {
+            // Only change the selected direction after the worker returned its matching rows.
+            if(localView.compare!=result.value("compare","") ||
+               localView.incoming!=result.value("incoming",false) || localView.compareRemote!=result.value("compareRemote",false))cursor=0;
+            localView.compare=result.value("compare","");
+            localView.compareHead=result.value("compareHead","");
+            localView.incoming=result.value("incoming",false);
+            localView.compareRemote=result.value("compareRemote",false);
+            localView.ahead=result.value("ahead",size_t{});
+            localView.behind=result.value("behind",size_t{});
+            for(const auto& tag:result.at("tags"))localView.addTag(tag);
+        }
         set(h,LOG_MESSAGE,L"");
         reset(h);
         fileIndex=0;
@@ -792,10 +839,14 @@ struct Desktop {
         set(h,LOCAL_CHANGES,L"变更  "+std::to_wstring(log?changeCount:rows.size()));
         if(!log)changeCount=rows.size();
         commitLabels(h);
-        set(h,LOG_COMPARE,localView.compare.empty()?L"选择要比较的分支…":L"与 "+wide(localView.compare)+L" 比较");
+        set(h,LOG_COMPARE,localView.compare.empty()?L"选择要比较的分支…":wide(localView.compare));
+        if(localView.comparing()) {
+            set(h,COMPARE_BEHIND,L"落后 ("+std::to_wstring(localView.behind)+L")");
+            set(h,COMPARE_AHEAD,L"领先 ("+std::to_wstring(localView.ahead)+L")");
+            set(h,COMPARE_MERGE,L"合并到 "+wide(version.value("branch",""))+L"…");
+        }
         set(h,STATUS,(log?L"最近 "+std::to_wstring(rows.size())+L" 次提交":L"已暂存 "+std::to_wstring(staged)+L" 项")+L"    ·    "+folder);
-        if(log && !localView.compare.empty())set(h,STATUS,L"相比 "+wide(localView.compare)+L"   ·   领先 "+
-            std::to_wstring(result.value("ahead",0))+L"   ·   落后 "+std::to_wstring(result.value("behind",0))+L"   ·   当前分支独有的提交");
+        if(localView.comparing())compareStatus(h);
         if(log)for(const auto& row:rows)send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
         if(!log && revealStash && !localView.stashes.empty()) {
             revealStash=false;showStash(h,0);
@@ -804,7 +855,7 @@ struct Desktop {
             preview(h);
         } else {
             set(h,HEADING,log?L"暂无提交":changeList.emptyResult()?L"没有匹配的文件":L"工作区干净");
-            if(log)detail(h,localView.compare.empty()?"首次提交后，历史记录会显示在这里。":"当前分支没有独有提交。");
+            if(log)detail(h,localView.compare.empty()?"首次提交后，历史记录会显示在这里。":"");
         }
         if(revealStash){revealStash=false;set(h,STATUS,L"当前分支没有搁置记录");}
         controls(h);arrange(h);
@@ -954,7 +1005,7 @@ struct Desktop {
                     if(!old.empty()){controls(h);if(!localMode)syncToolbar(h);return;}
                     notice=L"已打开仓库，但无法保存本机仓库列表。原记录已保留。";
                 }
-                localView.compare.clear();localView.clearChoices();
+                localView.clearCompare();localView.clearChoices();
                 changeList.open=false;changeList.clear(h);
                 localView.findDiff=false;set(h,DIFF_QUERY,L"");
                 path=std::move(target);cursor=0;
@@ -963,7 +1014,7 @@ struct Desktop {
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {
             if(operation=="undo" || operation=="replay") {
-                localView.compare.clear();cursor=0;
+                localView.clearCompare();cursor=0;
                 if(operation=="undo") {
                     bool draft=!this->draft(h).empty();
                     if(!draft) {
@@ -985,14 +1036,14 @@ struct Desktop {
                 messages.erase(draftKey);
                 draftKey.second=result.at("renamed").get<std::string>();
                 notice=L"已重命名为 "+wide(draftKey.second)+L"    ·    远程分支保持不变";
-                localView.compare.clear();
+                localView.clearCompare();
             }
             if(operation=="deleteBranch") {
                 notice=L"已删除本地分支 "+wide(result.value("deleted",""))+L"    ·    远程分支保持不变";
-                localView.compare.clear();
+                localView.clearCompare();
             }
             if(operation=="merge") {
-                localView.compare.clear();cursor=0;
+                localView.clearCompare();cursor=0;
                 notice=result.value("mode","")=="current"?L"已是最新":L"合并完成    ·    "+wide(result.value("commit","").substr(0,8));
             }
             if(operation=="stash")notice=L"已搁置全部更改，按 Ctrl+H 查看";
@@ -1040,11 +1091,11 @@ struct Desktop {
                 if(result.contains("warning"))MessageBoxW(h,wide(result.value("warning","")).c_str(),L"提交已完成",MB_ICONWARNING);
             }
             if(operation=="amend") {
-                stopAmend(h);localView.compare.clear();
+                stopAmend(h);localView.clearCompare();
                 notice=L"已修改本地提交    ·    "+wide(result.value("commit","").substr(0,8));
                 if(result.contains("warning"))MessageBoxW(h,wide(result.value("warning","")).c_str(),L"提交已修改",MB_ICONWARNING);
             }
-            if(operation=="checkout" || operation=="createBranch")localView.compare.clear();
+            if(operation=="checkout" || operation=="createBranch")localView.clearCompare();
             start(h,{{"op","changes"}});
         }
     }
@@ -1122,7 +1173,7 @@ struct Desktop {
         if(changeList.multiple() && (id==LOCAL_STAGE || id==LOCAL_HUNK))return true;
         if(id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD) {
             if(id!=RELOAD)cursor=0;
-            start(h,{{"op",id==LOCAL_HISTORY || (id==RELOAD && localLog)?"history":"changes"},{"compare",localView.compare}});
+            start(h,id==LOCAL_HISTORY || (id==RELOAD && localLog)?localView.historyRequest():Json{{"op","changes"}});
         } else if(id==LOCAL_HUNK && stagePickedLines()) {
             const auto& row=rows.at(cursor);
             start(h,{{"op","applyLines"},{"path",row.at("path")},{"staged",row.at("staged")},
@@ -1179,9 +1230,10 @@ HMENU commitMenu(size_t row) {
         if(localView.undo.contains("message"))add(LOG_AMEND,localView.amendSha.empty()?L"修改最近提交…":L"取消修改");
         if(localView.amendSha.empty())add(LOG_UNDO,L"撤销最近提交…");
     }
-    add(LOG_REVERT,L"还原此提交的更改…");
-    add(LOG_BRANCH,L"从此提交创建分支…",desktop.branchTips.contains(desktop.version.value("branch","")));
-    add(TAG_CREATE,L"创建标签…");
+    bool own=!localView.incoming;
+    add(LOG_REVERT,L"还原此提交的更改…",own);
+    add(LOG_BRANCH,L"从此提交创建分支…",own && desktop.branchTips.contains(desktop.version.value("branch","")));
+    add(TAG_CREATE,L"创建标签…",own);
     auto group=localView.byCommit.find(rows.at(row).value("sha",""));
     bool tagged=group!=localView.byCommit.end();
     if(tagged) {
@@ -1189,7 +1241,7 @@ HMENU commitMenu(size_t row) {
         add(TAG_PUSH,L"发布标签到 origin…",desktop.origin.contains("repo") && selected>=0 && !accounts.at(selected).contains("sshRepo"));
         add(TAG_DELETE,L"删除本地标签…");
     }
-    add(LOG_PICK,L"拣选到其他分支…",desktop.branches.size()>1);
+    add(LOG_PICK,L"拣选到其他分支…",own && desktop.branches.size()>1);
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     add(LOG_COPY,L"复制提交 ID\tCtrl+C");
     add(LOG_COPY_TAGS,tagged && group->second.size()>1?L"复制全部标签名":L"复制标签名",tagged);

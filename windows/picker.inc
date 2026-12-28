@@ -407,12 +407,18 @@ void pickLocal(HWND h,int id) {
             picker.entries.push_back(wide(folder));
         }
     } else for(auto& branch:desktop.branches) {
-        if(id==LOG_COMPARE?branch==localView.compare:branch==desktop.version.at("branch"))
+        if(id==LOG_COMPARE?!localView.compareRemote && branch==localView.compare:branch==desktop.version.at("branch"))
             picker.current=int(picker.entries.size());
         picker.entries.push_back(wide(branch.get<std::string>()));
     }
     picker.localCount=picker.entries.size();
-    if(id==BRANCH_PICK && !desktop.remoteBranches.empty()) {
+    if(id==LOG_COMPARE) {
+        picker.hasRemote=!desktop.trackingNames.empty();
+        for(const auto& branch:desktop.trackingNames) {
+            if(localView.compareRemote && branch==localView.compare)picker.current=int(picker.entries.size());
+            picker.entries.push_back(wide(branch.get<std::string>()));
+        }
+    } else if(id==BRANCH_PICK && !desktop.remoteBranches.empty()) {
         picker.hasRemote=true;
         for(auto& branch:desktop.remoteBranches)
             picker.entries.push_back(L"origin/"+wide(branch.value("name","")));
@@ -451,8 +457,9 @@ void pickLocal(HWND h,int id) {
     if(answer!=IDOK && answer!=PICKER_ADD)return;
     bool add=answer==PICKER_ADD;
     if(id==LOG_COMPARE) {
-        localView.compare=add?"":desktop.branches.at(picker.choice).get<std::string>();
-        desktop.command(h,LOCAL_HISTORY,0);
+        if(add)desktop.compareHistory(h,"",false,false);
+        else if(size_t(picker.choice)<picker.entries.size())
+            desktop.compareHistory(h,toUtf8(picker.entries[picker.choice]),true,size_t(picker.choice)>=picker.localCount);
     } else if(add)createBranch(h,false,std::move(picker.proposed));
     else if(size_t(picker.choice)>=desktop.branches.size()) {
         auto& item=desktop.remoteBranches.at(size_t(picker.choice)-desktop.branches.size());

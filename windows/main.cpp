@@ -869,7 +869,17 @@ struct LocalView {
     int historyUnits() const {return expanded?169:64;}
     Json files=Json::array(),stashes=Json::array(),undo;
     bool stash=false;
-    std::string compare,amendSha;
+    std::string compare,compareHead,amendSha;
+    bool incoming=false,compareRemote=false;
+    size_t ahead=0,behind=0;
+    bool comparing() const {return localMode && localLog && !compare.empty();}
+    bool mergeOffer() const {return comparing() && incoming && behind>0;}
+    Json historyRequest() const {
+        return {{"op","history"},{"compare",compare},{"incoming",incoming},{"compareRemote",compareRemote}};
+    }
+    void clearCompare() {
+        compare.clear();compareHead.clear();incoming=false;compareRemote=false;ahead=behind=0;
+    }
     std::wstring meta,syncTitle,tagTitle;
     struct Summary {
         std::string sha;
@@ -1007,6 +1017,14 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(filtering && msg==WM_GETDLGCODE && ((id==CF_QUERY && (w==VK_RETURN || w==VK_DOWN || w==VK_UP)) ||
        ((id==CF_QUERY || id==ITEMS || id==CF_OPTIONS) && w==VK_ESCAPE)))
         return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+    if(localView.comparing() && (id==COMPARE_BEHIND || id==COMPARE_AHEAD) && (w==VK_LEFT || w==VK_RIGHT)) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(msg==WM_KEYDOWN) {
+            int next=w==VK_LEFT?COMPARE_BEHIND:COMPARE_AHEAD;
+            if(!desktop.busy()){SetFocus(GetDlgItem(h,next));SendMessageW(h,WM_COMMAND,next,0);}
+            return 0;
+        }
+    }
     if(localMode && msg==WM_GETDLGCODE && w==VK_ESCAPE && localView.findDiff && IsWindowVisible(GetDlgItem(h,DIFF_QUERY)))
         return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(localMode && msg==WM_GETDLGCODE && (((id==ITEMS || id==PATCH_VIEW) && w==VK_SPACE) ||
@@ -1356,6 +1374,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==DAV_SYNC || id==ACCOUNT_CENTER))return TRUE;
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
+        if(localMode && localLog && id>=COMPARE_END && id<=COMPARE_SQUASH) {
+            desktop.compareAction(h,id);return TRUE;
+        }
         if(localMode && localLog && id==LOG_MORE){desktop.loadOlder(h,true);return TRUE;}
         if(localMode && localLog && id==LOG_EXPAND) {
             localView.expanded=!localView.expanded;arrange(h);return TRUE;

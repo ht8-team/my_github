@@ -65,6 +65,12 @@ int main() {
     if(ff.at("mode")!="fastForward" || content()!="base" || changes().at("version").at("head").get<std::string>()!=base)return 1;
     auto stale=merge("feature",ff);stale["targetHead"]=base;
     call(stale,false);
+    stale["op"]="mergePreview";call(stale,false);
+    auto incoming=call({{"op","history"},{"compare","feature"},{"incoming",true}});
+    if(incoming.at("ahead")!=0 || incoming.at("behind")!=1 || incoming.at("compareHead")!=feature ||
+       incoming.at("rows").size()!=1 || incoming.at("rows").front().at("sha")!=feature)return 31;
+    call({{"op","history"},{"compare","feature"},{"compareRemote",true}},false);
+    call({{"op","history"},{"compare",std::string("feature\0suffix",14)}},false);
     auto unconfirmed=merge("feature",ff);unconfirmed["confirmed"]=false;call(unconfirmed,false);
     auto decision=merge("feature",ff);
     std::ofstream(folder/"untracked.txt")<<"keep";
@@ -73,8 +79,17 @@ int main() {
     call(merge("feature",ff));
     if(content()!="feature version" || preview("feature").at("mode")!="current" ||
        changes().at("version").at("head").get<std::string>()!=feature)return 2;
+    for(bool side:{true,false}) {
+        auto same=call({{"op","history"},{"compare","feature"},{"incoming",side}});
+        if(same.at("ahead")!=0 || same.at("behind")!=0 || !same.at("rows").empty())return 32;
+    }
     action("checkout",{{"target","main"}});
-    commit("current version");
+    auto currentId=commit("current version");
+    for(bool side:{true,false}) {
+        auto split=call({{"op","history"},{"compare","feature"},{"incoming",side}});
+        if(split.at("ahead")!=1 || split.at("behind")!=1 || split.at("incoming")!=side ||
+           split.at("rows").size()!=1 || split.at("rows").front().at("sha")!=(side?feature:currentId))return 33;
+    }
     call({{"op","deleteBranch"},{"version",changes().at("version")},{"target","feature"},
         {"targetHead",feature},{"confirmed",true}},false);
     auto plan=preview("feature");

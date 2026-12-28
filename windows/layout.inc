@@ -65,6 +65,10 @@ void arrange(HWND h) {
     bool tabs=online && overviewIndex()>=0;
     bool reading=online && reader.active;
     bool changes=localMode && !localLog;
+    bool comparing=localView.comparing(),emptyComparison=comparing && rows.empty();
+    int mergeHeight=localView.mergeOffer()?u(46):0;
+    if(!comparing)for(int id:{COMPARE_END,COMPARE_BEHIND,COMPARE_AHEAD})hide(id);
+    if(!mergeHeight){hide(COMPARE_MERGE);hide(COMPARE_OPTIONS);}
     bool stash=changes && localView.stash;
     bool hasStash=changes && !localView.stashes.empty();
     bool undo=changes && localView.undo.is_object();
@@ -196,9 +200,19 @@ void arrange(HWND h) {
         place(LOCAL_HISTORY,split/2,bar,split-split/2,top-bar);
         if(localLog) {
             hide(PICK_ALL);
-            place(LOG_COMPARE,u(6),top+u(5),split-u(12),u(26));
-            sideTop=top+u(37);
-            if(localView.more)place(LOG_MORE,u(6),bottom-u(32),split-u(12),u(26));
+            int edge=u(8),right=split-edge;
+            place(LOG_COMPARE,edge,top+u(6),right-edge-(comparing?u(26):0),u(26));
+            sideTop=top+u(comparing?73:39);
+            if(comparing) {
+                place(COMPARE_END,right-u(26),top+u(6),u(26),u(26));
+                place(COMPARE_BEHIND,edge,top+u(39),split/2-edge,u(26));
+                place(COMPARE_AHEAD,split/2,top+u(39),right-split/2,u(26));
+                if(mergeHeight) {
+                    place(COMPARE_MERGE,edge,bottom-u(37),right-edge-u(31),u(28));
+                    place(COMPARE_OPTIONS,right-u(31),bottom-u(37),u(31),u(28));
+                }
+            }
+            if(localView.more)place(LOG_MORE,u(6),bottom-mergeHeight-u(32),split-u(12),u(26));
             place(HEADING,split+u(12),bar+u(6),width-split-u(208),u(22));
             if(!rows.empty()) {
                 set(h,LOG_EXPAND,localView.expanded?L"收起说明":L"展开说明");
@@ -216,7 +230,8 @@ void arrange(HWND h) {
                 ReleaseDC(h,dc);
                 place(LOG_TAGS,width-u(12)-localView.tagWidth,patchTop-u(30),localView.tagWidth,u(22));
             }
-            placeFiles(u(29));
+            if(emptyComparison){hide(LOG_FILES);hide(HEADING);}
+            else placeFiles(u(29));
             patchTop+=u(29);
         } else {
             int head=top;
@@ -268,7 +283,8 @@ void arrange(HWND h) {
     else {
         if(!reading) {
             divider={split,localMode?bar:top,split+u(localMode?2:6),bottom};
-            place(ITEMS,0,sideTop,split,(changes?listEnd:composeBottom-(localMode && localView.more?u(37):0))-sideTop-warning);
+            if(emptyComparison)hide(ITEMS);
+            else place(ITEMS,0,sideTop,split,(changes?listEnd:composeBottom-mergeHeight-(localMode && localView.more?u(37):0))-sideTop-warning);
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);
@@ -307,7 +323,7 @@ void arrange(HWND h) {
                 patchTop+=u(33);
             }
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
-        } else if(multiple) {
+        } else if(multiple || emptyComparison) {
             hide(DETAIL);
         } else if(noMatch) {
             hide(DETAIL);

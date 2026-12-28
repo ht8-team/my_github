@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.35 Windows 双向分支比较 · implemented
+
+- core/local.cpp 用 libgit2 分别遍历两个方向的独有提交，分页绑定分支、方向、两端提交和边界。windows/desktop.inc 复用现有合并预览与确认，core/merge.cpp 在预览时核对来源未移动。
+- tests/merge.cpp 与 tests/windows_screens.inc 覆盖分叉、相同提交、远程跟踪分支、旧分页失效和取消合并。比较使用已抓取的本地引用，暂不支持直接拣选对方提交。
+
 ### v0.34 共享登录档案、WebDAV 和 Linux CLI · implemented
 
 - core/webdav.cpp 复用 libcurl 和 core/backup.cpp。手动上传按 ID 合并，下载不自动覆盖。WebDAV 登录和备份密码分开，服务器须支持强 ETag 才能更新已有文件。tests/webdav.py 覆盖 HTTPS 实际连接和 CLI 文件权限。第三方 WebDAV 服务兼容性待实测。
@@ -272,6 +277,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-28 v0.35.0 Windows 分支比较增加落后与领先切换、方向空状态和合并预览。
 - 2026-12-28 v0.34.1 Android 在签名前移除原生调试符号，使用系统兼容的压缩打包，增加包体和符号检查。
 
 - 2026-12-28 v0.34.0 增加 Linux 静态 CLI、三端版本显示与 WebDAV 同步，切换 PCRE2，记录各端链接边界。

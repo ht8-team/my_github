@@ -68,7 +68,7 @@ void prepare() {
         std::string tip;
         if(tracking) {
             auto index=i-localCount;
-            if(index<desktop.remoteBranches.size())tip=desktop.remoteBranches.at(index).value("tip","");
+            if(anchor!=LOG_COMPARE && index<desktop.remoteBranches.size())tip=desktop.remoteBranches.at(index).value("tip","");
             remote.push_back(i);
         } else {
             if(anchor==LOG_COMPARE && name==desktop.version.value("branch",""))continue;

@@ -10,10 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.26 Windows 提交区 · in progress
+### v0.26 Windows 提交区 · implemented
 
 - windows/desktop.inc 对单一勾选文件显示摘要建议，视图筛选不改变实际提交范围。windows/layout.inc 调整说明、共同作者与提交按钮，摘要超过 50 个字符时仅提示。
-- windows/commit_message.inc 管理本次会话的共同作者，将署名附在 Git 提交说明末尾。tests/windows_reader.cpp 检查建议摘要、邮箱校验、重复署名和已有签署行。待验证真实对话框、草稿隔离与本地提交回读。
+- windows/commit_message.inc 管理共同作者，保留已有签署行并将新增署名附在 Git 提交说明末尾。摘要旁的头像显示当前 Git 身份、配置来源和账号，允许直接进入 Git 选项。
+- tests/windows_reader.cpp 检查摘要、邮箱和署名。tests/windows_commit.inc 操作原生对话框，覆盖重复邮箱、取消、账号与分支切换、修改最近提交、窄窗口和本地提交。Actions 在临时仓库用 Git 核对中文路径、摘要、主作者及两条共同作者署名。
 
 ### v0.25 Windows 外部工具与工作区 · implemented
 
@@ -226,6 +227,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-28 v0.26.0 Windows 提交区支持单文件建议摘要、实际勾选计数、长度提醒、查看 Git 身份和添加共同作者。
 - 2026-12-28 v0.25.0 Windows 重排无本地更改时的工作区，支持默认和单次编辑器、终端、返回后刷新及快捷键。
 
 - 2026-12-28 v0.24.0 Windows 重构本地仓库列表，支持别名、独立的最近记录、路径检查、移除与重新定位。

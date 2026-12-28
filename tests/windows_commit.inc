@@ -46,6 +46,18 @@ struct CreditDriver {
                 check(send(dlg,CREDIT_LIST,LB_GETCOUNT)==1,__LINE__);
                 send(dlg,IDCANCEL,BM_CLICK);
             }
+        } else if(self->pass==6) {
+            auto preview=GetDlgItem(dlg,BODY_INPUT);
+            auto note=text(dlg,BODY_INPUT);
+            auto file=note.rfind(L"docs/说明.md");
+            check(file!=note.npos && (GetWindowLongPtrW(preview,GWL_STYLE)&WS_VSCROLL) &&
+                send(dlg,BODY_INPUT,EM_GETFIRSTVISIBLELINE)==0,__LINE__);
+            send(dlg,BODY_INPUT,EM_LINESCROLL,0,send(dlg,BODY_INPUT,EM_GETLINECOUNT));
+            auto pos=send(dlg,BODY_INPUT,EM_POSFROMCHAR,file);
+            RECT area{};GetClientRect(preview,&area);
+            check(send(dlg,BODY_INPUT,EM_GETFIRSTVISIBLELINE)>0 && short(HIWORD(pos))>=0 &&
+                short(HIWORD(pos))<area.bottom && snapshot(dlg,L"commit-scrolled"),__LINE__);
+            send(dlg,IDCANCEL,BM_CLICK);
         } else {
             auto note=text(dlg,BODY_INPUT);
             check(note.starts_with(L"创建 说明.md\r\n\r\n记录快捷键和菜单入口。\r\n\r\n"
@@ -111,6 +123,13 @@ void commitWindows(HWND h,bool night,Settle settle) {
     check(credited(text(h,LOCAL_BODY),desktop.people.at(1)),__LINE__);
     send(h,LOCAL_COMMIT,BM_CLICK);
     check(!desktop.task.valid() && text(h,STATUS).find(L"重复")!=std::wstring::npos,__LINE__);
+    std::wstring longBody;
+    for(int i=1;i<=20;++i)longBody+=L"步骤 "+std::to_wstring(i)+L"\r\n";
+    send(h,LOCAL_BODY,EM_SETSEL,0,-1);
+    send(h,LOCAL_BODY,EM_REPLACESEL,TRUE,(LPARAM)longBody.c_str());
+    check(text(h,STATUS)!=Desktop::duplicateNotice,__LINE__);
+    driver.run(h,6);
+    check(text(h,LOCAL_BODY)==longBody && desktop.people==draft.people,__LINE__);
     send(h,LOCAL_BODY,EM_SETSEL,0,-1);
     send(h,LOCAL_BODY,EM_REPLACESEL,TRUE,(LPARAM)L"记录快捷键和菜单入口。");
     check(text(h,STATUS)!=Desktop::duplicateNotice,__LINE__);

@@ -185,7 +185,23 @@
 
 以上 PR 窗口来自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52227383726)，使用虚构账号和请求。另有[真实 API 用例](../tests/core.cpp)使用 Actions 只读令牌查询本仓库当前构建提交，以及[代理用例](../tests/proxies.py)验证 HTTP 和 SOCKS5 下的批量响应。
 
-## 提交摘要和列表焦点
+## 变更页的提交区
+
+| [单个文件的建议摘要](screenshots/light-commit-suggestion.png) | [窄窗口和共同作者](screenshots/dark-commit-small.png) |
+| --- | --- |
+| ![填写共同作者姓名与邮箱](screenshots/light-co-authors.png) | ![确认最终提交说明、文件与身份](screenshots/dark-co-authors-confirm.png) |
+
+对照 [Desktop 的文件选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx)、[提交表单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx)与[说明框内的操作栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/changes/_commit-message.scss)。
+
+- 对照 [Desktop 的作者头像](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message-avatar.tsx)，点击摘要旁的头像可查看[当前 Git 身份](screenshots/light-commit-identity.png)和[配置来源](screenshots/dark-commit-identity.png)，或直接进入 Git 选项。修改最近提交时保留原作者，弹窗显示本次提交者。头像在本机绘制，不向外部服务发送邮箱。
+- [工作区](../windows/desktop.inc)按完整勾选集合决定文件数和默认摘要。新增、删除和其他改动分别使用「创建」「删除」「更新」加文件名。建议通过原生提示文字显示，只有在新建提交、摘要留空且恰好选中一个文件时才采用。仅输入空格不能提交。
+- [原生布局](../windows/layout.inc)将共同作者操作放进说明框底部。较矮的窗口缩短说明框，给文件列表留出空间。摘要超过 50 个 Unicode 码点时显示长度建议，未设置 50 字的硬限制。
+- [共同作者](../windows/commit_message.inc)使用本地输入和列表管理。最终确认时可查看 Git 署名。对话框检查邮箱与添加过的署名是否重复，保留手写说明。主作者和共同作者不会相互替代。暂未实现 GitHub 用户名自动补全、Copilot 和远程仓库规则提示。保留了写入前的确认步骤。
+- [窗口用例](../tests/windows_commit.inc)在临时仓库中操作原生控件，覆盖取消、重复邮箱、账号与分支切换、修改提交、紧凑布局和最终写入。[测试流程](../.github/workflows/native.yml)通过 Git 读取实际提交作者、摘要、两条署名和中文文件名。所有测试身份均为虚构数据。
+
+[本节截图来源](https://github.com/ht8-team/my_github/actions/runs/52267220187) · [深色摘要建议](screenshots/dark-commit-suggestion.png) · [超过 50 字的提示](screenshots/dark-commit-length.png) · [含筛选外文件的提交确认](screenshots/dark-filter-confirm.png)
+
+## 历史摘要和列表焦点
 
 对照 [Desktop 提交摘要](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)、[文件表头](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_commit-details.scss)和[列表焦点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_list.scss)。对比[提交列表获得焦点](screenshots/light-history.png)与[文件列表获得焦点](screenshots/dark-history-file.png)。两张图中整次提交均新增 8 行，两个文件各新增 7 行和 1 行。图片取自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52215138548) 的临时仓库。
 

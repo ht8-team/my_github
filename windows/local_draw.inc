@@ -202,8 +202,9 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             fill(dc,{0,composeBottom,split,composeBottom+1},border());
             bool editing=!localView.amendSha.empty();
             int right=split-u(editing?95:localView.undo.contains("message")?118:66);
-            label(dc,{u(10),composeBottom+u(4),right,ft-u(23)},editing?L"正在修改最近提交":
-                L"本地提交  ·  "+relativeTime(localView.undo),smallFont,editing?accent:muted);
+            auto caption=editing?L"正在修改最近提交":L"本地提交  ·  "+relativeTime(localView.undo);
+            if(!editing && labelWidth(dc,caption,smallFont)>right-u(10))caption=L"本地提交";
+            label(dc,{u(10),composeBottom+u(4),right,ft-u(23)},caption,smallFont,editing?accent:muted);
             label(dc,{u(10),ft-u(23),right,ft-u(4)},wide(localView.undo.value("title","")),compactFont,ink);
         }
         if(localView.stash) {

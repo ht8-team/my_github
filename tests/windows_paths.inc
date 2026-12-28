@@ -24,7 +24,16 @@ void pathWindows(HWND h,Settle settle) {
     desktop.open(h,"path-layout");
     check(settle() && rows.size()==5 && localView.selection==1,__LINE__);
     SetFocus(GetDlgItem(h,ITEMS));
-    check(snapshot(h,L"changes-paths"),__LINE__);
+    auto headingFits=[&] {
+        auto field=GetDlgItem(h,HEADING);
+        RECT box{};GetClientRect(field,&box);
+        auto title=text(h,HEADING);
+        auto dc=GetDC(field);
+        int width=labelWidth(dc,title,(HFONT)send(h,HEADING,WM_GETFONT));
+        ReleaseDC(field,dc);
+        return width<=box.right && title.find(L"1 行将提交")!=title.npos;
+    };
+    check(headingFits() && text(h,HEADING).find(L".md")!=std::wstring::npos && snapshot(h,L"changes-paths"),__LINE__);
     send(h,CF_TOGGLE_BAR,BM_CLICK);
     set(h,CF_QUERY,L"cpp");
     check(settle() && changeList.indices.size()==3,__LINE__);
@@ -32,8 +41,12 @@ void pathWindows(HWND h,Settle settle) {
     auto original=wide(entry.value("path",""));
     check(ListTips::describe(ITEMS,0).starts_with(original) && original.find(L"…")==original.npos,__LINE__);
     auto sidebar=panes.side;
+    panes.resize(h,Pane::sidebar,450);
+    check(headingFits() && text(h,HEADING).find(L"ChangeList.cpp")!=std::wstring::npos &&
+        text(h,HEADING).find(L'…')!=std::wstring::npos && snapshot(h,L"changes-paths-wide"),__LINE__);
     panes.resize(h,Pane::sidebar,220);
-    check(snapshot(h,L"changes-paths-compact"),__LINE__);
+    check(headingFits() && text(h,HEADING).starts_with(L"windows\\navigation\\") &&
+        snapshot(h,L"changes-paths-compact"),__LINE__);
     panes.resize(h,Pane::sidebar,sidebar);
     selectVisibleChanges(h);
     check(changeList.marked.size()==3 && FileBatch::current().targets.size()==2,__LINE__);

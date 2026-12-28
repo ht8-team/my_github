@@ -13,6 +13,7 @@ WelcomeLayout welcomeLayout(HWND h,RECT r) {
             std::min(px(h,500),split-2*margin)};
 }
 int labelWidth(HDC dc,const std::wstring& text,HFONT font);
+void refreshChangeHeading(HWND h);
 struct SuggestionLayout {
     int left,right,top,first,height,gap,button;
     int titleEnd(HWND h,bool editor) const {
@@ -235,6 +236,7 @@ void arrange(HWND h) {
                 placeFiles();
             } else if(diff) {
                 place(HEADING,split+u(12),bar+u(3),width-split-u(picture?116:317),u(23));
+                refreshChangeHeading(h);
                 if(!picture)place(localView.ignoreWhitespace?DIFF_REVEAL:LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
                 place(LOCAL_STAGE,width-u(picture?88:162),bar+u(2),u(80),u(25));
             }

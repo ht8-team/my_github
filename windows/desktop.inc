@@ -7,6 +7,26 @@ int popup(HWND h,int id,HMENU menu);
 #include "add_local.inc"
 #include "external_tools.inc"
 #include "commit_message.inc"
+// Reserve the line count before eliding the path. Recompute on both a new
+// diff and a divider drag, independent of the native static's ellipsis style.
+void refreshChangeHeading(HWND h) {
+    int source=changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
+    if(!localMode || localLog || localView.stash || changeList.multiple() || size_t(source)>=rows.size())return;
+    auto& row=rows.at(source);
+    std::wstring suffix;
+    if(patchView.total) {
+        suffix=L"    ·    "+std::to_wstring(patchView.checked)+L"/"+std::to_wstring(patchView.total)+
+            (localView.selectable(row)?L" 行将提交":L" 行待暂存");
+    }
+    auto field=GetDlgItem(h,HEADING);
+    RECT r{};GetClientRect(field,&r);
+    auto dc=GetDC(field);
+    auto font=(HFONT)send(h,HEADING,WM_GETFONT);
+    int room=r.right-px(h,4)-labelWidth(dc,suffix,font);
+    auto title=fitPath(dc,wide(row.value("title","")),font,room).text+suffix;
+    ReleaseDC(field,dc);
+    if(text(h,HEADING)!=title)set(h,HEADING,title);
+}
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -564,10 +584,7 @@ struct Desktop {
     }
     void showLineCount(HWND h) {
         if(localLog || localView.stash || size_t(cursor)>=rows.size() || !patchView.total)return;
-        const auto& row=rows.at(cursor);
-        auto suffix=localView.selectable(row)?L" 行将提交":L" 行待暂存";
-        set(h,HEADING,wide(row.value("title",""))+L"    ·    "+std::to_wstring(patchView.checked)+
-            L"/"+std::to_wstring(patchView.total)+suffix);
+        refreshChangeHeading(h);
         InvalidateRect(GetDlgItem(h,PATCH_VIEW),nullptr,FALSE);
     }
     bool canPickLines() const {
@@ -697,7 +714,8 @@ struct Desktop {
         auto q=rows.at(i);
         if(imageReview.pair.ready()){imageReview.replace(h);arrange(h);}
         patchView.load(h,"");
-        set(h,HEADING,wide(q.value("title","")));
+        if(localLog)set(h,HEADING,wide(q.value("title","")));
+        else refreshChangeHeading(h);
         set(h,LOCAL_STAGE,q.value("staged",false)?L"取消暂存":L"暂存文件");
         if(localLog) {
             auto& summary=localView.summary;

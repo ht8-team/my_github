@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.18 Windows PR 检查和快速预览 · in progress
+
+- core/checks.cpp 通过 GraphQL 按当前仓库和提交 ID 批量读取检查。tests/core.cpp、tests/proxies.py 与 Actions 核对真实提交、部分失败、两种代理和返回顺序。接下来接入原生悬停窗口和快捷键。
+
 ### v0.17 Android 首页 · implemented
 
 - MainActivity.java 和 HomePanel.java 改为单行工具栏、彩色工作入口、按账号分组的置顶和最近仓库。平板的仓库栏独立滚动，首页加号复用现有 Issue 编辑和二次确认。

@@ -116,6 +116,14 @@ class Proxy(socketserver.BaseRequestHandler):
                     assert form["device_code"] == ["local-example"]
                     assert form["grant_type"] == ["urn:ietf:params:oauth:grant-type:device_code"]
                     body = b'{"access_token":"test-only"}'
+            elif request[0].startswith(b"POST /graphql "):
+                length=next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
+                query=json.loads(exact(tls,length))
+                assert query["variables"]==dict(owner="example",name="testing",c0="a"*40,c1="b"*40)
+                assert "statusCheckRollup" in query["query"] and "mutation" not in query["query"]
+                nodes=[dict(name="Native",status="COMPLETED",conclusion="SUCCESS"),dict(context="legacy",state="PENDING")]
+                checks=dict(state="FAILURE",contexts=dict(totalCount=17,nodes=nodes))
+                body=json.dumps(dict(data=dict(repository=dict(c0=dict(oid="a"*40,statusCheckRollup=checks),c1=None)))).encode()
             elif request[0].startswith(b"GET /rate_limit "):
                 assert not any(x.lower().startswith(b"authorization:") for x in request)
                 body=b'{"resources":{}}'
@@ -194,7 +202,7 @@ with tempfile.TemporaryDirectory() as tmp:
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.git_count = 0
-        assert server.count == 50 + server.exchanges
+        assert server.count == 51 + server.exchanges
         if os.environ.get("MYGH_EXCHANGE_ORIGIN"): assert server.exchanges == (1 if server.account==1 else 0)
 
     def git(*args, cwd=tmp):

@@ -70,12 +70,35 @@ void browserTest(int port,const char* ca) {
     require(!poll().value("ok",true),"cancelled");
 }
 int main(int argc, char** argv) {
+    {
+        std::string a(40,'a'),b(40,'b'),c(40,'c');
+        Json q={{"op","reviewChecks"},{"repo","octo-lab/desktop"},{"shas",Json::array({a,b,c})}};
+        auto payload=checkQuery(q);
+        require(payload["variables"]["c1"]==b && payload["query"].get<std::string>().find(a)==std::string::npos,"query variables");
+        for(auto bad:{Json::array(),Json::array({a,a}),Json::array({"HEAD"}),Json::array({a+"/x"})}) {
+            auto invalid=q;invalid["shas"]=bad;
+            require(!execute({{"id","1"}},invalid).value("ok",true),"invalid checks query");
+        }
+        Json reply=Json::parse(R"({"data":{"repository":{"c0":{"statusCheckRollup":null},
+            "c1":{"statusCheckRollup":{"state":"PENDING","contexts":{"totalCount":1,"nodes":[{"name":"build","status":"IN_PROGRESS","conclusion":null}]}}},
+            "c2":{"statusCheckRollup":null}}}})");
+        auto& repo=reply["data"]["repository"];
+        repo["c0"]["oid"]=a;repo["c1"]["oid"]=b;repo["c2"]["oid"]=a;
+        auto checks=checkResults(q,reply).at("checks");
+        require(checks[a]["state"]=="none" && checks[b]["state"]=="pending" && checks[c]["state"]=="unknown","null, pending and mismatched OID");
+        reply["errors"]=Json::array({{{"path",Json::array({"repository","c0","statusCheckRollup"})}}});
+        require(checkResults(q,reply)["checks"][a]["state"]=="unknown","partial GraphQL error is not an empty rollup");
+    }
     if (argc == 2 && std::string(argv[1]) == "--readme") {
         const char* token = std::getenv("MYGH_CI_READ_TOKEN");
         require(token != nullptr, "missing Actions read-only token");
         Json profile = {{"id","ci"}, {"token",token}};
         auto r = execute(profile, {{"op","readme"},{"repo","ht8-team/my_github"},{"ref","main"}});
         require(r.value("verified",false) && r.value("text","").starts_with("# MyGitHub"), "GitHub README");
+        const char* sha=std::getenv("GITHUB_SHA");
+        require(sha!=nullptr,"missing build SHA");
+        auto ci=execute(profile,{{"op","reviewChecks"},{"repo","ht8-team/my_github"},{"shas",Json::array({sha})}});
+        require(ci.value("ok",false) && ci.at("checks").at(sha).value("state","unknown")!="unknown","GitHub commit rollup");
         return 0;
     }
     if (argc == 4) {
@@ -92,6 +115,13 @@ int main(int argc, char** argv) {
             require(started.value("code","")=="TEST-CODE", "OAuth device code");
             auto grant = execute(p,{{"op","devicePoll"},{"client","localfixture"},{"device",started.at("device")}},argv[3]);
             require(grant.value("token","")=="test-only", "OAuth grant");
+            std::string sha(40,'a'),other(40,'b');
+            Json checkBatch={{"op","reviewChecks"},{"repo","example/testing"},{"shas",Json::array({sha,other})}};
+            auto statuses=execute(p,checkBatch,argv[3]);
+            require(statuses.value("ok",false) && statuses["checks"][sha]["state"]=="failure" &&
+                statuses["checks"][sha]["total"]==17 && statuses["checks"][sha]["items"][0]["state"]=="success" &&
+                statuses["checks"][sha]["items"][1]["state"]=="pending" &&
+                statuses["checks"][other]["state"]=="unknown","batched checks through account proxy");
             Json draft = {{"op","createIssue"},{"repo","example/testing"},{"title","Fixture"},{"body","UI test"}};
             require(!execute(p,draft,argv[3]).at("ok").get<bool>(), "missing confirmation");
             draft["confirmedId"] = p["id"];

@@ -56,6 +56,12 @@
 - [历史读取](../core/local.cpp)对当前分支和所选分支分别计算独有提交。首屏在后台检查已提交的树，给出快进、无冲突、有冲突或待确认提示。与[拉取请求预览](../core/pull_preview.cpp)共用[合并检查](../core/merge.cpp)，中间对象留在本次请求的内存中。预检不包含工作区改动，执行前仍需通过索引、工作区和来源提交校验。
 - [窗口回归](../tests/windows_screens.inc)从分叉仓库选择与当前分支同名的 origin 跟踪分支，切换方向后预览合并，在冲突编辑后取消，检查工作区和分支保持原状。另用 205 条提交覆盖并发分页和切换。首轮[双主题检查](https://github.com/ht8-team/my_github/actions/runs/52315976150)覆盖新导航和取消操作。
 
+## 拖到分支拣选
+
+参照 [Desktop 分支按钮悬停](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L289)和[分支落点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx#L466)。[原生面板](../windows/drop_branches.inc)由历史列表保留鼠标捕获，按 DPI 计算分支行与滚动位置。默认留在来源分支，按住 Shift 松开可在完成后切换。普通历史排除当前分支，比较历史允许将对方独有的提交拣选到当前分支。
+
+拖放与菜单共用[目标筛选和请求构造](../windows/desktop.inc)。[窗口测试](../tests/windows_drop.inc)从有标签的历史跳选提交，检查高亮、取消和最终工作区，也覆盖只有一条记录的比较来源。暂不支持拖到 PR 和远程分支。
+
 ## 拖放与键盘重排
 
 参考 [Desktop 列表与键盘行为](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx#L635)、[提交落点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list-item.tsx#L87)和[组内顺序](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/reorder.ts)。[Win32 交互](../windows/history_move.inc)在行边缘绘制插入线，中央高亮压缩目标。右键进入键盘模式，方向键定位、Enter 预览、Esc 取消。没有启动外部 Git 或脚本。
@@ -70,7 +76,7 @@
 
 ## 多提交拣选
 
-对照 [Desktop 按历史排序](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts)和[拣选语义](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/cherry-pick.ts)。从历史列表下方向上处理选中的行，跳过未选中的提交，保留空提交，合并提交以第一父提交为基准。支持普通历史及比较历史的右键菜单。拖动到分支、进度中断和中断后恢复暂未接入。
+对照 [Desktop 按历史排序](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts)和[拣选语义](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/cherry-pick.ts)。从历史列表下方向上处理选中的行，跳过未选中的提交，保留空提交，合并提交以第一父提交为基准。支持普通历史及比较历史的右键菜单。也可以拖到本地分支。尚不支持暂停和恢复。
 
 [原生确认窗口](../windows/pick_series.inc)列出每一步的摘要、作者和短 ID，标记冲突、空提交和合并基准。冲突可逐次编辑，最终确认前可以放弃整组操作。[内核测试](../tests/pick_series.cpp)比较预览前后的对象集合，[窗口回归](../tests/windows_pick_series.inc)使用 Ctrl 跳选，在第 2 条处理冲突后分别取消和完成批量操作。Actions 再用 Git 核对父链、作者、正文和文件。
 
@@ -454,4 +460,4 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补外部冲突接管、rebase、拖到分支拣选、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。
+后续优先补外部冲突接管、rebase、拖到拉取请求拣选、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

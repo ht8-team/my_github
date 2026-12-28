@@ -377,6 +377,41 @@ struct Desktop {
             {"remote",localView.compareRemote},{"squash",id==COMPARE_SQUASH},
             {"version",version},{"author",author},{"email",email}});
     }
+    Json pickTargets() const {
+        Json targets=Json::array();
+        auto branch=version.value("branch","");
+        if(localView.incoming && localView.comparing() && branchTips.contains(branch))
+            targets.push_back({{"name",branch},{"tip",version.at("head")}});
+        for(const auto& name:branches) {
+            auto& label=name.get_ref<const std::string&>();
+            if(localView.incoming && !localView.compareRemote && label==localView.compare)continue;
+            if(label!=branch && branchTips.contains(label))
+                targets.push_back({{"name",label},{"tip",branchTips.at(label)}});
+        }
+        return targets;
+    }
+    Json replayRequest(bool pick,const std::set<int>& indices) const {
+        if(indices.empty() || *indices.begin()<0 || size_t(*indices.rbegin())>=rows.size())return nullptr;
+        auto branch=version.value("branch","");
+        const auto& row=rows.at(*indices.rbegin());
+        Json q={{"op","replayPreview"},{"action",pick?"pick":"revert"},{"version",version},
+            {"title",row.at("title")},{"sha",row.at("sha")},{"parents",row.at("parents")},
+            {"author",author},{"email",email}};
+        if(indices.size()>1) {
+            q["picks"]=Json::array();
+            for(auto it=indices.rbegin();it!=indices.rend();++it)q["picks"].push_back(rows.at(*it).at("sha"));
+            q["parents"]=row.value("parents",0)>0?1:0; // Batch merges always use the first parent.
+            q["title"]="拣选 "+std::to_string(indices.size())+" 个提交";
+        }
+        if(!pick) {
+            q["target"]=branch;q["targetHead"]=version.at("head");
+        } else if(localView.incoming) {
+            if(!localView.comparing() || !branchTips.contains(branch))return nullptr;
+            q["compare"]=localView.compare;q["compareRemote"]=localView.compareRemote;
+            q["compareHead"]=localView.compareHead;
+        }
+        return q;
+    }
     void historyAction(HWND h,int id) {
         bool series=localLog && localView.commits.multiple();
         if(series && ((id!=LOG_PICK && id!=LOG_SQUASH && id!=LOG_REORDER) || !localView.amendSha.empty()))return;
@@ -473,35 +508,11 @@ struct Desktop {
         }
         if(id==LOG_BRANCH){branchFromHistory(h,row);return;}
         bool pick=id==LOG_PICK;
-        auto branch=version.value("branch","");
-        Json q={{"op","replayPreview"},{"action",pick?"pick":"revert"},{"version",version},
-            {"title",row.at("title")},{"sha",row.at("sha")},{"parents",row.at("parents")},
-            {"author",author},{"email",email},{"targets",Json::array()}};
-        if(series) {
-            const auto& indices=localView.commits.rows;
-            q["picks"]=Json::array();
-            for(auto it=indices.rbegin();it!=indices.rend();++it)q["picks"].push_back(rows.at(*it).at("sha"));
-            q["parents"]=row.value("parents",0)>0?1:0; // Batch merges always use the first parent.
-            q["title"]="拣选 "+std::to_string(indices.size())+" 个提交";
-        }
+        auto q=replayRequest(pick,series?localView.commits.rows:std::set<int>{cursor});
+        if(!q.is_object())return;
         if(pick) {
-            if(localView.incoming) {
-                if(!localView.comparing() || !branchTips.contains(branch))return;
-                q["compare"]=localView.compare;q["compareRemote"]=localView.compareRemote;
-                q["compareHead"]=localView.compareHead;
-                q["targets"].push_back({{"name",branch},{"tip",version.at("head")}});
-            }
-            for(const auto& name:branches) {
-                auto label=name.get<std::string>();
-                if(localView.incoming && !localView.compareRemote && label==localView.compare)continue;
-                if(label!=branch && branchTips.contains(label))
-                    q["targets"].push_back({{"name",label},{"tip",branchTips.at(label)}});
-            }
+            q["targets"]=pickTargets();
             if(q.at("targets").empty() && !row.value("parents",0)){set(h,STATUS,L"首次提交没有父提交，请先创建另一个本地分支");return;}
-        } else {
-            q["target"]=branch;q["targetHead"]=version.at("head");
-        }
-        if(pick) {
             if(!pickDestination(h,q))return;
         } else if(row.value("parents",0)>1 &&
            DialogBoxParamW(app,MAKEINTRESOURCEW(REVERT_PARENT_DIALOG),h,revertParentProc,(LPARAM)&q)!=IDOK)return;
@@ -1008,7 +1019,8 @@ struct Desktop {
             }
             if(queuedDrop.is_object()) {
                 auto request=std::exchange(queuedDrop,Json(nullptr));
-                if(!deferred && dropGeneration==generation && historyDrag.allowed() && request.at("version")==version) {
+                if(!deferred && dropGeneration==generation && request.at("version")==version &&
+                   (request.at("op")=="replayPreview"?historyDrag.canPick():historyDrag.allowed())) {
                     pendingReplay=request;start(h,std::move(request));return;
                 }
             }

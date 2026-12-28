@@ -112,6 +112,10 @@ INT_PTR CALLBACK revertParentProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         q=reinterpret_cast<Json*>(l);SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,HEADING,wide(q->value("title","")));
+        if(q->value("action","")=="pick") {
+            SetWindowTextW(h,L"选择拣选基准");
+            set(h,INFO,L"拣选到  "+wide(q->value("target","")));
+        }
         setParentChoice(h,*q,1);
         return TRUE;
     }

@@ -303,7 +303,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         label(dc,{u(43),r.top+u(4),r.right-u(10),sub.empty()?r.bottom:mid+u(1)},wide(row.value("title","")),bodyFont,hit?accent:ink);
         label(dc,{u(43),mid,r.right-u(10),r.bottom-u(5)},sub,smallFont,muted);
     } else if(id==REPOSITORY || id==BRANCH_PICK || id==RELOAD || id==ACCOUNTS) {
-        bool open=localMode && GetPropW(d.hwndItem,L"MyGitHub.Foldout");
+        bool open=localMode && (GetPropW(d.hwndItem,L"MyGitHub.Foldout") || (id==BRANCH_PICK && historyDrag.panel));
         auto fg=open?ink:white;
         fill(dc,r,open?surface:hit?RGB(20,24,29):hot && !disabled?RGB(52,60,70):toolbar);
         if(!open)fill(dc,{0,0,1,r.bottom},RGB(67,74,83));

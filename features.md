@@ -10,10 +10,15 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.49 Windows 拖到分支拣选 · implemented
+
+- windows/drop_branches.inc 在拖动提交经过分支按钮时展开本地分支，保留捕获并显示落点。默认留在原分支，支持 Shift 切换。比较历史允许将对方独有的提交拖到当前分支。
+- windows/desktop.inc 统一右键与拖放的拣选参数，沿用核心预览及版本检查。tests/windows_drop.inc 覆盖带标签来源、滚轮、取消、单条比较和跳选。暂不支持拖到 PR 或远程分支。
+
 ### v0.48 Windows 拖动压缩与重排 · implemented
 
 - windows/history_move.inc 处理捕获、落点、边缘滚动、键盘插入和取消，windows/local_draw.inc 绘制插入线与压缩目标，windows/pick_series.inc 显示新顺序和原行号。压缩正文仅在需要时显示滚动条。
-- core/squash.cpp 复用线性历史检查、内存树重放和恢复记录，按完整提交 ID 固定移动组和插入位置。tests/squash.cpp 覆盖根提交、跳选与重复冲突，tests/windows_reorder.inc 覆盖鼠标、键盘、取消和撤销。暂未支持拖到分支拣选或重启后继续操作。
+- core/squash.cpp 复用线性历史检查、内存树重放和恢复记录，按完整提交 ID 固定移动组和插入位置。tests/squash.cpp 覆盖根提交、跳选与重复冲突，tests/windows_reorder.inc 覆盖鼠标、键盘、取消和撤销。拖到分支拣选见 v0.49，暂不支持重启后继续操作。
 
 ### v0.47 Windows 历史压缩与撤销 · implemented
 
@@ -23,7 +28,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.46 Windows 多提交拣选 · implemented
 
 - windows/desktop.inc、pick_destination.inc、pick_series.inc 和 merge.inc 支持连续或跳选、已有和新建目标、按提交逐个处理冲突、清单确认与保留工作区。批量按显示历史从旧到新执行，保留空提交，合并使用第一父提交。
-- core/merge.cpp 在内存中建立预览链，核对顺序、目标、每一步的树和冲突基准，最后一次移动分支。tests/pick_series.cpp 和 tests/windows_pick_series.inc 验证多次冲突、取消、过期预览、锁、原作者与跳过未选文件。尚未接入拖放与中断续作。
+- core/merge.cpp 在内存中建立预览链，核对顺序、目标、每一步的树和冲突基准，最后一次移动分支。tests/pick_series.cpp 和 tests/windows_pick_series.inc 验证多次冲突、取消、过期预览、锁、原作者与跳过未选文件。拖放见 v0.49，尚未接入中断续作。
 
 ### v0.45 Windows 历史提交与文件链接 · implemented
 
@@ -348,6 +353,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.49.0 Windows 支持从普通历史和比较历史拖动提交到本地分支，预览后确认拣选。
 - 2026-12-29 v0.48.0 Windows 支持拖放和键盘重排、拖动压缩、预览新顺序及撤销重排。
 - 2026-12-29 v0.47.0 Windows 支持连续和跳选压缩、编辑共同作者、恢复压缩前的历史。
 - 2026-12-29 v0.46.0 Windows 支持批量拣选到现有或新建分支，以及按提交处理冲突。

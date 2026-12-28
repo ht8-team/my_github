@@ -1,3 +1,4 @@
+#include "drop_branches.inc"
 void HistoryDrag::begin(HWND h,int index,bool keys) {
     cancel(h);
     auto item=GetDlgItem(h,ITEMS);
@@ -20,7 +21,12 @@ void HistoryDrag::move(HWND h,POINT pt) {
     RECT area{},r{};GetClientRect(list,&area);
     int oldSlot=slot,oldTarget=target;
     slot=target=-1;
-    if(PtInRect(&area,pt)) {
+    bool wasOpen=panel!=nullptr;
+    if(canPick() && hoverBranch(h,pt)) {
+        if(oldSlot>=0 || oldTarget>=0)InvalidateRect(list,nullptr,FALSE);
+        return;
+    }
+    if(allowed() && PtInRect(&area,pt)) {
         auto hit=send(h,ITEMS,LB_ITEMFROMPOINT,0,MAKELPARAM(pt.x,pt.y));
         int i=LOWORD(hit);
         if(!HIWORD(hit) && size_t(i)<rows.size() && send(h,ITEMS,LB_GETITEMRECT,i,(LPARAM)&r)!=LB_ERR) {
@@ -33,10 +39,10 @@ void HistoryDrag::move(HWND h,POINT pt) {
     if(slot>=0 && size_t(*source.rbegin()-*source.begin()+1)==source.size() &&
        slot>=*source.begin() && slot<=*source.rbegin()+1)slot=-1;
     SetCursor(LoadCursorW(nullptr,slot>=0 || target>=0?IDC_HAND:IDC_NO));
-    if(oldSlot==slot && oldTarget==target)return;
+    if(!wasOpen && oldSlot==slot && oldTarget==target)return;
     if(slot>=0)set(h,STATUS,L"松开预览重排    ·    移动 "+std::to_wstring(source.size())+L" 个提交    ·    Esc 取消");
     else if(target>=0)set(h,STATUS,L"松开预览压缩到 "+wide(rows.at(target).value("sha","").substr(0,8))+L"    ·    Esc 取消");
-    else set(h,STATUS,L"拖到行间重排，拖到提交上压缩    ·    Esc 取消");
+    else set(h,STATUS,hint());
     InvalidateRect(list,nullptr,FALSE);
 }
 void HistoryDrag::keyMove(HWND h,int key) {
@@ -65,12 +71,21 @@ void HistoryDrag::keyMove(HWND h,int key) {
 void HistoryDrag::finish(HWND h) {
     auto indices=source;
     int gap=slot,onto=target;
-    bool valid=opened==generation && allowed() && !desktop.busy() && !indices.empty() &&
-        size_t(*indices.rbegin())<rows.size() && (gap>=0 || onto>=0);
+    Json branch=panel && over>=0?destinations.at(over):Json(nullptr);
+    bool valid=opened==generation && !desktop.busy() && !indices.empty() && size_t(*indices.rbegin())<rows.size() &&
+        (branch.is_object()?canPick():allowed() && (gap>=0 || onto>=0));
     cancel(h);
     if(!valid)return;
     Json request={{"version",desktop.version},{"author",desktop.author},{"email",desktop.email},{"selection",Json::array()}};
-    if(onto>=0) {
+    if(branch.is_object()) {
+        request=desktop.replayRequest(true,indices);
+        if(!request.is_object())return;
+        request["target"]=branch.at("name");request["targetHead"]=branch.at("tip");
+        request["switch"]=branch.at("name")!=desktop.version.at("branch") && (GetKeyState(VK_SHIFT)<0);
+        if(request.value("parents",0)>1 &&
+           DialogBoxParamW(app,MAKEINTRESOURCEW(REVERT_PARENT_DIALOG),h,revertParentProc,(LPARAM)&request)!=IDOK)return;
+        if(opened!=generation || desktop.busy() || !canPick() || request.at("version")!=desktop.version)return;
+    } else if(onto>=0) {
         indices.insert(onto);
         if(indices.size()<2)return;
         request.update({{"op","squashPreview"},{"action","squash"},{"onto",rows.at(onto).at("sha")}});
@@ -82,7 +97,7 @@ void HistoryDrag::finish(HWND h) {
         }
         request.update({{"op","reorderPreview"},{"action","reorder"},{"before",gap?rows.at(gap-1).value("sha",""):""}});
     }
-    for(int i:indices)request["selection"].push_back(rows.at(i).at("sha"));
+    if(!branch.is_object())for(int i:indices)request["selection"].push_back(rows.at(i).at("sha"));
     if(desktop.task.valid()) {
         desktop.dropGeneration=generation;desktop.queuedDrop=std::move(request);
     } else {
@@ -93,13 +108,14 @@ bool HistoryDrag::input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     if(mode!=Idle && (opened!=generation || msg==WM_CANCELMODE || msg==WM_KILLFOCUS ||
        msg==WM_DESTROY || msg==LB_RESETCONTENT || msg==WM_RBUTTONDOWN || msg==WM_CONTEXTMENU ||
        (msg==WM_SHOWWINDOW && !w) || (msg==WM_ENABLE && !w) ||
-       (msg==WM_CAPTURECHANGED && mode!=Keyboard) || !allowed() || desktop.busy())) {
+       (msg==WM_CAPTURECHANGED && mode!=Keyboard) || !draggable() || desktop.busy())) {
         cancel(h);return false;
     }
     if(mode!=Idle && msg==WM_GETDLGCODE && (w==VK_ESCAPE || (mode==Keyboard &&
        (w==VK_RETURN || w==VK_UP || w==VK_DOWN || w==VK_HOME || w==VK_END))))return true;
     if(mode!=Idle && msg==WM_KEYDOWN) {
         if(w==VK_ESCAPE){cancel(h);return true;}
+        if(mode==Dragging && w==VK_SHIFT)return true;
         if(mode==Keyboard) {
             if(w==VK_UP || w==VK_DOWN || w==VK_HOME || w==VK_END){keyMove(h,int(w));return true;}
             if(w==VK_RETURN){if(slot>=0)finish(h);return true;}
@@ -108,7 +124,7 @@ bool HistoryDrag::input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg==WM_LBUTTONDOWN) {
         cancel(h);
-        if((w&(MK_CONTROL|MK_SHIFT)) || !allowed() || desktop.busy())return false;
+        if((w&(MK_CONTROL|MK_SHIFT)) || !draggable() || desktop.busy())return false;
         auto hit=send(h,ITEMS,LB_ITEMFROMPOINT,0,l);
         int row=LOWORD(hit);
         RECT r{};
@@ -124,7 +140,7 @@ bool HistoryDrag::input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         if(mode==Pressed && (std::abs(pt.x-down.x)>=GetSystemMetricsForDpi(SM_CXDRAG,GetDpiForWindow(item)) ||
            std::abs(pt.y-down.y)>=GetSystemMetricsForDpi(SM_CYDRAG,GetDpiForWindow(item)))) {
             mode=Dragging;
-            set(h,STATUS,L"拖到行间重排，拖到提交上压缩    ·    Esc 取消");
+            set(h,STATUS,hint());
             SetTimer(item,47,110,nullptr);InvalidateRect(item,nullptr,FALSE);
         }
         if(mode==Dragging)move(h,pt);
@@ -138,7 +154,18 @@ bool HistoryDrag::input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         }
         return true;
     }
+    if(panel && msg==WM_MOUSEWHEEL) {
+        wheel+=GET_WHEEL_DELTA_WPARAM(w);
+        scrollPanel(h,-3*(wheel/WHEEL_DELTA));wheel%=WHEEL_DELTA;
+        return true;
+    }
     if(msg==WM_TIMER && w==47 && mode==Dragging) {
+        if(panel) {
+            POINT pt=pointer;MapWindowPoints(item,panel,&pt,1);
+            int y=pt.y-px(h,46),height=visible*px(h,34);
+            if(over>=0 && (y<px(h,8) || y>=height-px(h,8)))scrollPanel(h,y<px(h,8)?-1:1);
+            return true;
+        }
         RECT r{};GetClientRect(item,&r);
         int edge=px(h,16);
         if(pointer.x>=0 && pointer.x<r.right && pointer.y>=-edge && pointer.y<r.bottom+edge) {

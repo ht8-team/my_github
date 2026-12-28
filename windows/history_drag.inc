@@ -12,12 +12,29 @@ struct HistoryDrag {
         return localMode && localLog && !localView.detached && !localView.comparing() &&
             !localView.choosing && localView.amendSha.empty() && localView.undo.is_object() && rows.size()>1;
     }
+    HWND panel=nullptr;
+    Json destinations;
+    int over=-1,top=0,visible=0,wheel=0;
+    bool canPick() const;
+    bool draggable() const {return allowed() || (mode!=Keyboard && canPick());}
+    std::wstring hint() const;
+    void drawPanel(HWND h,const DRAWITEMSTRUCT& d) const;
+    void closePanel() {
+        if(auto old=std::exchange(panel,nullptr)) {
+            if(auto button=GetDlgItem(GetParent(old),BRANCH_PICK))InvalidateRect(button,nullptr,FALSE);
+            DestroyWindow(old);
+        }
+        destinations=nullptr;over=-1;top=visible=wheel=0;
+    }
+    bool hoverBranch(HWND h,POINT pt);
+    void scrollPanel(HWND h,int delta);
     void cancel(HWND h) {
         if(mode==Idle)return;
         auto item=GetDlgItem(h,ITEMS);
         bool mouse=mode!=Keyboard;
         bool show=active() && opened==generation;
         mode=Idle;slot=target=pressed=-1;source.clear();
+        closePanel();
         if(mouse && item) {
             KillTimer(item,47);
             if(GetCapture()==item)ReleaseCapture();

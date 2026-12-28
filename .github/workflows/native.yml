@@ -268,6 +268,31 @@ jobs:
           )
           for theme in light dark; do
             (
+              git init -b main "drop-$theme"
+              cd "drop-$theme"
+              git config user.name "Review Fixture"
+              git config user.email "review@example.invalid"
+              git config core.autocrlf false
+              git commit --allow-empty -m '创建项目'
+              git branch stable
+              for i in {01..12}; do git branch "release/preview-$i"; done
+              git switch -c incoming
+              echo patch > fix.txt
+              git add fix.txt
+              git commit -m '修复快捷键冲突'
+              git switch main
+              echo search > search.txt
+              git add search.txt
+              git commit --author='Alice <alice@example.invalid>' -m '支持按名称搜索'
+              echo draft > draft.txt
+              git add draft.txt
+              git commit -m '实验功能'
+              echo layout > layout.txt
+              git add layout.txt
+              git commit --author='Bob <bob@example.invalid>' -m '调整历史记录布局'
+              git tag v1.0.0
+            )
+            (
               git init -b main "series-$theme"
               cd "series-$theme"
               git config user.name "Review Fixture"
@@ -569,6 +594,20 @@ jobs:
               test "$(git rev-parse origin/incoming)" = "$(git -C "../merge-$theme" rev-parse refs/remotes/origin/main)"
               test "$(git log -1 --format='%an|%cn|%s')" = 'Lin Chen|Review Fixture|incoming'
               test "$(git show HEAD:file.txt)" = '已合并两侧内容'
+              test -z "$(git status --porcelain)"
+            )
+            (
+              cd "drop-$theme"
+              test "$(git branch --show-current)" = main
+              test "$(git rev-parse HEAD)" = "$(git rev-parse v1.0.0)"
+              test "$(git rev-list --count stable)" = 3
+              test "$(git rev-parse stable~2)" = "$(git rev-parse main~3)"
+              test "$(git log -1 --format='%an|%s' stable~1)" = 'Alice|支持按名称搜索'
+              test "$(git log -1 --format='%an|%s' stable)" = 'Bob|调整历史记录布局'
+              test "$(git ls-tree -r --name-only stable)" = $'layout.txt\nsearch.txt'
+              test "$(git show stable:layout.txt)" = layout
+              test "$(git show stable:search.txt)" = search
+              test -f draft.txt && test ! -e fix.txt
               test -z "$(git status --porcelain)"
             )
             (

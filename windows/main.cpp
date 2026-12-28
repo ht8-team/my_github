@@ -1339,8 +1339,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         mm->ptMinTrackSize={MulDiv(820,GetDpiForWindow(h),96),MulDiv(530,GetDpiForWindow(h),96)};
         return TRUE;
     }
-    case WM_SIZE: if(GetDlgItem(h,DETAIL) && w!=SIZE_MINIMIZED)arrange(h);return TRUE;
+    case WM_SIZE: historyDrag.cancel(h);if(GetDlgItem(h,DETAIL) && w!=SIZE_MINIMIZED)arrange(h);return TRUE;
     case WM_DPICHANGED: {
+        historyDrag.cancel(h);
         auto pos=reinterpret_cast<RECT*>(l);
         fonts(h);patchView.measure(h);patchView.extent(h);
         if(localView.choosingBranch())compareSearch.filter(h);
@@ -1371,7 +1372,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         break;
     case WM_DRAWITEM: {
-        if(w==PICKER_LIST)compareSearch.draw(h,*(DRAWITEMSTRUCT*)l);
+        if(w==DROP_BRANCHES)historyDrag.drawPanel(h,*(DRAWITEMSTRUCT*)l);
+        else if(w==PICKER_LIST)compareSearch.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==MENU_PANE)menuPane.draw(h,*(DRAWITEMSTRUCT*)l);
         else drawControl(h,*(DRAWITEMSTRUCT*)l);
         return TRUE;

@@ -239,6 +239,14 @@ bool snapshot(HWND window,const wchar_t* name) {
             ok=false;
         }
     }
+    if(ok && (screen==L"drop-target" || screen==L"drop-current")) {
+        POINT p{px(window,6),px(window,46)+(historyDrag.over-historyDrag.top)*px(window,34)+px(window,16)};
+        MapWindowPoints(historyDrag.panel,window,&p,1);
+        if(GetPixel(target,p.x,p.y)!=blue) {
+            std::cerr<<"Missing branch highlight at "<<p.x<<","<<p.y<<std::endl;
+            ok=false;
+        }
+    }
     if(ok && screen.starts_with(L"foldout-")) {
         auto panel=HWND(GetPropW(GetDlgItem(window,REPOSITORY),L"MyGitHub.Foldout"));
         if(!panel)panel=HWND(GetPropW(GetDlgItem(window,BRANCH_PICK),L"MyGitHub.Foldout"));
@@ -374,6 +382,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_pick_series.inc"
 #include "windows_squash.inc"
 #include "windows_reorder.inc"
+#include "windows_drop.inc"
 #include "windows_picker.inc"
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
@@ -830,6 +839,7 @@ int captureWindows(bool night) {
     if(!seriesWindows(h,night,settle))return 318;
     if(!squashWindows(h,settle))return 331;
     if(!reorderWindows(h,settle))return 337;
+    if(!dropWindows(h,night,settle))return 346;
     desktop.open(h,night?"history-dark":"history-light");
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
     auto runHistory=[&](int command,bool cancel=false) {

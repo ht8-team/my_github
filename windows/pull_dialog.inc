@@ -4,6 +4,38 @@ struct PullReview {
     Json pr;
     std::string repo,name,accountId;
     std::wstring route;
+    PullChecks* checks;
+    bool showChecks=false;
+    void updateButton(HWND h) const {
+        auto info=checks->get(pr);
+        auto state=info.value("state","");
+        set(h,PULL_CHECKS,showChecks?L"返回说明":checkSummary(info));
+        enabled(h,PULL_CHECKS,showChecks || info.value("total",0)>0 || state=="unknown");
+    }
+    void showBody(HWND h) {
+        auto body=pr.value("body","");
+        if(body.empty())body="此拉取请求没有填写说明。";
+        Reader preview;
+        if(!showChecks)preview.open(h,{{"text",body},{"runs",mygh::markdown(body)}});
+        else {
+            auto info=checks->get(pr);
+            Json parts=Json::array();
+            auto add=[&](int style,std::wstring text){parts.push_back(Json::array({style,utfPath(text)}));};
+            add(1,checkSummary(info)+L"    ·    "+wide(pr.value("sha","").substr(0,8))+L"\n\n");
+            if(info.value("state","")=="unknown")
+                add(0,L"未能读取检查。请核对账号权限和网络，或在 GitHub 查看。");
+            if(info.contains("items")) {
+                for(auto& item:info.at("items")) {
+                    add(1,checkLabel(item.value("state",""))+L"    ");
+                    add(0,wide(item.value("name",""))+L"\n");
+                }
+                if(size_t(info.value("total",0))>info.at("items").size())
+                    add(64,L"\n部分检查未列出，可在 GitHub 查看全部。");
+            }
+            preview.open(h,{{"text",""},{"runs",parts}});
+        }
+        updateButton(h);
+    }
     std::string url() const {return "https://github.com/"+repo+"/pull/"+pr.value("number","");}
     bool validate(HWND h) {
         name=readField(h,NEW_BRANCH);
@@ -33,20 +65,25 @@ INT_PTR CALLBACK pullProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,PULL_META,wide(pr.value("sha","").substr(0,8))+L"    ·    "+wide(pr.value("author",""))+(pr.value("draft",false)?L"  ·  草稿":L"")+
             L"    "+wide(pr.value("head",""))+L"  →  "+wide(pr.value("base","")));
         set(h,PULL_ROUTE,wide(form->repo)+L"    ·    "+form->route);
-        auto body=pr.value("body","");
-        if(body.empty())body="此拉取请求没有填写说明。";
         send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
-        Reader preview;
-        preview.open(h,{{"text",body},{"runs",mygh::markdown(body)}});
+        send(h,PULL_CHECKS,WM_SETFONT,(WPARAM)compactFont,TRUE);
+        form->showBody(h);
+        if(form->checks->task.valid())SetTimer(h,3,100,nullptr);
         std::string target="pr-"+pr.value("number","");
         if(desktop.branchTips.contains(target) && desktop.branchTips.at(target)!=pr.at("sha"))
             target+="-"+pr.value("sha","").substr(0,8);
         set(h,NEW_BRANCH,wide(target));form->validate(h);
         SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
     }
+    if(form && msg==WM_TIMER && w==3) {
+        if(form->checks->poll()){KillTimer(h,3);form->updateButton(h);}
+        return TRUE;
+    }
     if(!form || msg!=WM_COMMAND)return FALSE;
     switch(LOWORD(w)) {
         case NEW_BRANCH:if(HIWORD(w)==EN_CHANGE)form->validate(h);return TRUE;
+        case PULL_CHECKS:
+            form->showChecks=!form->showChecks;form->showBody(h);return TRUE;
         case PULL_WEB:browser(h,form->url());return TRUE;
         case PULL_COPY:{
             Reader copy;copy.original=form->url();copy.copy(h,L"已复制拉取请求链接",INFO);return TRUE;

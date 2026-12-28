@@ -12,12 +12,26 @@ struct PullDriver {
             int n=first-i;
             raw.push_back({{"number",n},{"state","open"},{"title",titles[i%10]},
                 {"user",{{"login",n==42?"lin-demo":i%2?"river-demo":"octo-demo"}}},{"draft",n%5==1},
-                {"head",{{"sha",std::string(40,'a')},{"label",n==42?"lin-demo:feature/navigation":"octo-lab:fix/"+std::to_string(n)}}},
+                {"head",{{"sha",std::string(40,"abcdef0123456789"[i%16])},{"label",n==42?"lin-demo:feature/navigation":"octo-lab:fix/"+std::to_string(n)}}},
                 {"base",{{"ref","main"}}},{"created_at","2026-12-27T17:00:00Z"},
                 {"body","## 改动说明\n缩窄侧栏时保留当前仓库和分支，键盘焦点跟随选择。\n\n- 使用 **Tab** 在列表与搜索框之间移动\n- 按 `Esc` 返回工作区"}});
         }
         auto result=mygh::render({{"op","reviewPulls"},{"repo","octo-lab/desktop"}},raw);
         result["ok"]=true;return result;
+    }
+    static Json outcomes(const PullChecks& checks) {
+        Json results=Json::object();
+        std::string states[]={"success","pending","failure","none","pending","success","failure","unknown"};
+        size_t n=0;
+        for(auto& sha:checks.running) {
+            auto state=states[n++%8];
+            results[sha]={{"state",state}};
+            if(state=="none" || state=="unknown")continue;
+            results[sha]["total"]=3;
+            results[sha]["items"]=Json::array({{{"name","Windows · x64"},{"state",state}},
+                {{"name","Android · ARM64"},{"state","success"}},{{"name","核心集成测试"},{"state","success"}}});
+        }
+        return {{"ok",true},{"checks",results}};
     }
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
         auto driver=reinterpret_cast<PullDriver*>(GetPropW(owner,L"PullDriver"));
@@ -43,6 +57,25 @@ struct PullDriver {
             finish(page(42,30));
             check(!picker.pullTab && text(h,QUERY)==L"pins" && branch>=0 && picker.selectedRow(h)==branch,__LINE__);
             send(h,PICKER_PULLS,BM_CLICK);
+            check(picker.checks.running.size()==16 && picker.checks.task.valid(),__LINE__);
+            auto focus=GetFocus();
+            send(h,QUERY,WM_KEYDOWN,VK_F1);
+            auto& card=picker.quick;
+            check(card.index==0 && IsWindowVisible(card.window) && GetFocus()==focus &&
+                  card.checks.at("state")=="loading",__LINE__);
+            picker.checks.simulated.set_value(outcomes(picker.checks));SendMessageW(h,WM_TIMER,3,0);
+            check(!picker.checks.task.valid() && card.checks.at("state")=="success" &&
+                  text(card.window,DETAIL).find(L"改动说明")!=std::wstring::npos && snapshot(card.window,L"pull-quick"),__LINE__);
+            send(h,QUERY,WM_KEYDOWN,VK_ESCAPE);
+            check(!IsWindowVisible(card.window) && IsWindowVisible(h),__LINE__);
+            auto hover=MAKELPARAM(px(h,20),px(h,61));
+            send(h,PICKER_LIST,WM_MOUSEMOVE,0,hover);send(h,PICKER_LIST,WM_MOUSEHOVER,0,hover);
+            check(card.index==1 && card.pr.at("draft") && card.checks.at("state")=="pending" &&
+                  picker.selectedRow(h)==0 && GetFocus()==focus && snapshot(card.window,L"pull-quick-draft"),__LINE__);
+            send(h,PICKER_LIST,WM_MOUSELEAVE);
+            check(card.index==1,__LINE__);
+            send(h,PICKER_BRANCHES,BM_CLICK);check(card.index==-1 && !IsWindowVisible(card.window),__LINE__);
+            send(h,PICKER_PULLS,BM_CLICK);check(!picker.checks.task.valid(),__LINE__);
             check(picker.more && ready() && send(h,PICKER_LIST,LB_GETCOUNT)==30 &&
                   send(h,PICKER_LIST,LB_GETITEMHEIGHT,0)==px(h,47) && snapshot(h,L"pulls"),__LINE__);
             set(h,QUERY,L"#41");check(picker.selectedRow(h)==1,__LINE__);
@@ -60,6 +93,8 @@ struct PullDriver {
             send(h,PICKER_ADD,BM_CLICK);finish({{"ok",false},{"error","连接中断"}});
             check(!ready() && text(h,INFO)==L"连接中断",__LINE__);
             send(h,PICKER_ADD,BM_CLICK);finish(page(42,5));
+            check(picker.checks.task.valid() && picker.checks.values.empty(),__LINE__);
+            picker.checks.simulated.set_value(outcomes(picker.checks));
             set(h,QUERY,L"@lin-demo");check(picker.selectedRow(h)==0 && send(h,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
             set(h,QUERY,L"navigation");send(h,PICKER_BRANCHES,BM_CLICK);send(h,PICKER_PULLS,BM_CLICK);
             check(text(h,QUERY)==L"navigation" && picker.selectedRow(h)==0 && ready(),__LINE__);
@@ -68,8 +103,15 @@ struct PullDriver {
             send(h,PICKER_LIST,WM_LBUTTONUP,0,point);
         } else if(driver->step==1 && GetDlgItem(h,PULL_META)) {
             ++driver->step;
+            SendMessageW(h,WM_TIMER,3,0);
             check(text(h,NEW_BRANCH)==L"pr-42" && ready() && text(h,PULL_ROUTE).find(L"SOCKS5")!=std::wstring::npos &&
                   text(h,DETAIL).find(L"改动说明")!=std::wstring::npos && snapshot(h,L"pull-detail"),__LINE__);
+            SendMessageW(h,WM_TIMER,3,0);
+            check(text(h,PULL_CHECKS).find(L"3 项检查")!=std::wstring::npos && IsWindowEnabled(GetDlgItem(h,PULL_CHECKS)),__LINE__);
+            send(h,PULL_CHECKS,BM_CLICK);
+            check(text(h,DETAIL).find(L"Android · ARM64")!=std::wstring::npos && snapshot(h,L"pull-checks"),__LINE__);
+            send(h,PULL_CHECKS,BM_CLICK);
+            check(text(h,DETAIL).find(L"改动说明")!=std::wstring::npos && ready(),__LINE__);
             set(h,NEW_BRANCH,L"main");check(!ready(),__LINE__);
             set(h,NEW_BRANCH,L"bad..name");check(!ready(),__LINE__);
             set(h,NEW_BRANCH,L"review/navigation");check(ready(),__LINE__);

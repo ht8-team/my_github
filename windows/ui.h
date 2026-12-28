@@ -229,3 +229,5 @@
 #define PULL_COPY 1815
 #define PULL_ROUTE 1816
 #define PULL_META 1817
+#define PULL_QUICK 128
+#define PULL_CHECKS 1818

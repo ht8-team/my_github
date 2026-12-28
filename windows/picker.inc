@@ -1,3 +1,5 @@
+#include "pull_checks.inc"
+#include "pull_quick.inc"
 #include "pull_dialog.inc"
 struct Picker {
     int anchor;
@@ -54,6 +56,15 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(dialog,DWLP_USER));
     if(!state)return DefSubclassProc(item,msg,w,l);
     bool search=GetDlgCtrlID(item)==QUERY;
+    if(state->pullTab && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
+        if(w==VK_F1 || (w==VK_ESCAPE && state->quick.index>=0)) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            if(w==VK_ESCAPE)state->quick.hide();
+            else state->showQuick(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)),true);
+            return 0;
+        }
+        if(msg==WM_KEYDOWN)state->quick.hide();
+    }
     if(state->tabs() && ((w==VK_TAB && GetKeyState(VK_CONTROL)<0) || (state->pullTab && w==VK_F5))) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(msg==WM_KEYDOWN) {
@@ -78,6 +89,15 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         InvalidateRect(GetDlgItem(dialog,PICKER_LIST),nullptr,FALSE);
     }
     if(GetDlgCtrlID(item)==PICKER_LIST && !state->merge) {
+        if(state->pullTab && (msg==WM_VSCROLL || msg==WM_MOUSEWHEEL || msg==LB_SETTOPINDEX ||
+           msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || msg==WM_CONTEXTMENU)) {
+            state->quick.hide();state->hot=-1;
+        }
+        if(state->pullTab && msg==WM_MOUSEHOVER) {
+            int row=state->hitRow(dialog,l);
+            if(row>=0 && row==state->hot && !(w&MK_LBUTTON))state->showQuick(dialog,row,false);
+            return 0;
+        }
         if(state->pullTab && msg==WM_CONTEXTMENU) {
             POINT point{short(LOWORD(l)),short(HIWORD(l))};
             if(l==-1) {
@@ -104,8 +124,11 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             int row=msg==WM_MOUSEMOVE?state->hitRow(dialog,l):-1;
             if(state->hot!=row) {
                 state->hot=row;InvalidateRect(item,nullptr,FALSE);
+                if(state->pullTab) {
+                    if(row<0)state->quick.leave();else state->quick.hide();
+                }
                 if(row>=0) {
-                    TRACKMOUSEEVENT track{sizeof track,TME_LEAVE,item,0};
+                    TRACKMOUSEEVENT track{sizeof track,DWORD(TME_LEAVE|(state->pullTab?TME_HOVER:0)),item,250};
                     TrackMouseEvent(&track);
                 }
             }
@@ -171,7 +194,15 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetFocus(GetDlgItem(h,QUERY));return FALSE;
     }
     if(!state)return FALSE;
-    if(msg==WM_DESTROY && state->pullTask.valid())jobs.push_back({0,std::move(state->pullTask)});
+    if(msg==WM_DESTROY) {
+        state->quick.close();
+        if(state->pullTask.valid())jobs.push_back({0,std::move(state->pullTask)});
+    }
+    if(msg==WM_APP+72 && state->pullTab && w==size_t(state->quick.index) && w<state->pulls.size()) {
+        state->choice=int(w);EndDialog(h,PULL_WEB);return TRUE;
+    }
+    if(msg==WM_TIMER && w==4){state->quick.expire();return TRUE;}
+    if(msg==WM_TIMER && w==3){state->pollChecks(h);return TRUE;}
     if(msg==WM_TIMER && w==2 && state->tabs()){state->pollPulls(h);return TRUE;}
     if(msg==WM_TIMER && state->merge){state->preview(h);return TRUE;}
     if(msg==WM_DRAWITEM && w==PICKER_LIST) {
@@ -276,7 +307,7 @@ void pickLocal(HWND h,int id) {
         GitJob identity;
         if(selected>=0)identity.account=accounts.at(selected);
         if(identity.account.value("id","")!=picker.accountId || desktop.origin.value("repo","")!=picker.repo)return;
-        PullReview form{picker.pulls.at(picker.choice).data,picker.repo,{},picker.accountId,identity.route()};
+        PullReview form{picker.pulls.at(picker.choice).data,picker.repo,{},picker.accountId,identity.route(),&picker.checks};
         if(answer==PULL_WEB)browser(h,form.url());
         else if(answer==PULL_COPY){Reader link;link.original=form.url();link.copy(h,L"已复制拉取请求链接");}
         else reviewPull(h,form);

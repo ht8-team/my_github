@@ -9,6 +9,29 @@ int loadedPage=0,requestedPage=0,branchSelection=-1;
 std::wstring branchQuery,pullQuery,pullError;
 std::string pullSelection,repo,accountId;
 std::vector<PullRow> pulls;
+PullQuick quick;
+PullChecks checks;
+void showQuick(HWND h,int row,bool keys) {
+    if(row<0 || !pullTab)return;
+    int i=int(send(h,PICKER_LIST,LB_GETITEMDATA,row));
+    if(size_t(i)>=pulls.size())return;
+    const auto& pr=pulls[i].data;
+    quick.show(h,row,i,pr,checks.get(pr),keys);
+}
+void startChecks(HWND h) {
+    if(!pullTab || accountId.empty())return;
+    checks.queue(pulls,repo,accountId);
+    if(checks.task.valid())SetTimer(h,3,100,nullptr);
+}
+void pollChecks(HWND h) {
+    if(!checks.poll())return;
+    KillTimer(h,3);
+    if(pullTab) {
+        InvalidateRect(GetDlgItem(h,PICKER_LIST),nullptr,FALSE);
+        if(quick.index>=0)quick.update(checks.get(quick.pr));
+        startChecks(h);
+    }
+}
 std::future<Json> pullTask;
 #ifdef MYGH_SCREEN_FIXTURE
 std::promise<Json> simulated;
@@ -31,6 +54,7 @@ void pullCaption(HWND h) const {
     InvalidateRect(GetDlgItem(h,PICKER_PULLS),nullptr,FALSE);
 }
 void filterPulls(HWND h) {
+    quick.hide();
     auto list=GetDlgItem(h,PICKER_LIST);
     hot=pressed=-1;
     send(h,PICKER_LIST,WM_SETREDRAW,FALSE);
@@ -85,7 +109,7 @@ void loadPulls(HWND h,int page) {
     }
     if(!SetTimer(h,2,80,nullptr)){pullError=L"无法启动拉取请求加载";filterPulls(h);return;}
     requestedPage=page;
-    if(page==1){pulls.clear();loadedPage=0;more=false;pullCaption(h);}
+    if(page==1){KillTimer(h,3);checks.reset();pulls.clear();loadedPage=0;more=false;pullCaption(h);}
 #ifdef MYGH_SCREEN_FIXTURE
     simulated=std::promise<Json>{};pullTask=simulated.get_future();
 #else
@@ -117,13 +141,13 @@ void pollPulls(HWND h) {
         more=result.value("more",false);
         pullCaption(h);
     }
-    if(pullTab)filterPulls(h);
+    if(pullTab){filterPulls(h);startChecks(h);}
 }
 void switchTab(HWND h,bool showPulls) {
     if(!tabs() || pullTab==showPulls)return;
     if(pullTab){pullQuery=text(h,QUERY);rememberPull(h);}
     else {branchQuery=text(h,QUERY);branchSelection=selectedRow(h);}
-    pullTab=showPulls;
+    quick.hide();pullTab=showPulls;
     CheckRadioButton(h,PICKER_BRANCHES,PICKER_PULLS,pullTab?PICKER_PULLS:PICKER_BRANCHES);
     settingQuery=true;set(h,QUERY,pullTab?pullQuery:branchQuery);settingQuery=false;
     send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(pullTab?L"筛选标题、编号、作者或分支":L"筛选分支"));
@@ -131,6 +155,7 @@ void switchTab(HWND h,bool showPulls) {
     if(pullTab) {
         search.query=ChangeList::fold(pullQuery);
         if(!loadedPage && !pullTask.valid())loadPulls(h,1);else filterPulls(h);
+        startChecks(h);
     } else {
         set(h,PICKER_ADD,L"新建分支…");enabled(h,PICKER_ADD,canCreate());
         set(h,PICKER_EXTRA,L"选择分支合并到 "+wide(desktop.version.value("branch",""))+L"…");
@@ -152,7 +177,10 @@ void drawPull(HWND h,const DRAWITEMSTRUCT& d) const {
     int mid=(r.top+r.bottom)/2;
     auto color=active?white:row.data.value("draft",false)?muted:dark?RGB(63,185,80):RGB(26,127,55);
     glyph(dc,PICKER_PULLS,u(11),r.top+u(5),u(16),color);
-    r.left+=u(36);r.right-=u(9);
+    auto sha=row.data.value("sha","");
+    if(checks.values.contains(sha))
+        checkIcon(dc,r.right-u(26),mid-u(8),u(16),checks.values.at(sha).value("state",""),active);
+    r.left+=u(36);r.right-=u(34);
     ChangeList::Spans spans;
     if(!search.query.empty() && labelWidth(dc,row.title,compactBold)<=r.right-r.left && search.rank(row.key,&spans)) {
         for(auto [begin,end]:spans) {

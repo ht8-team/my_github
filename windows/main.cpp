@@ -746,6 +746,7 @@ struct LocalView {
     bool chosen(const Json& row) const {return row.value("included",false);}
     int eligible=0;
 } localView;
+#include "change_filter.inc"
 int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "layout.inc"
 #include "theme.inc"
@@ -766,14 +767,25 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(msg==WM_MOUSELEAVE){if(hovered==item)hovered=nullptr;InvalidateRect(item,nullptr,FALSE);}
         if(msg==WM_SETCURSOR && IsWindowEnabled(item)){SetCursor(LoadCursorW(nullptr,IDC_HAND));return TRUE;}
     }
-    if(localMode && !localLog && id==ITEMS && msg==WM_LBUTTONDOWN && LOWORD(l)<px(h,30)) {
+    if(localMode && !localLog && !localView.stash && id==ITEMS && msg==WM_LBUTTONDOWN && LOWORD(l)<px(h,30)) {
         auto which=SendMessageW(item,LB_ITEMFROMPOINT,0,l);
-        if(!HIWORD(which) && size_t(LOWORD(which))<rows.size()) {
-            SetFocus(item);send(h,ITEMS,LB_SETCURSEL,LOWORD(which));
-            desktop.command(h,LOCAL_TOGGLE,0);desktop.command(h,ITEMS,LBN_SELCHANGE);
+        RECT rect{};
+        if(!HIWORD(which) && changeList.source(LOWORD(which))>=0 &&
+           send(h,ITEMS,LB_GETITEMRECT,LOWORD(which),(LPARAM)&rect)!=LB_ERR &&
+           PtInRect(&rect,POINT{short(LOWORD(l)),short(HIWORD(l))})) {
+            SetFocus(item);
+            if(send(h,ITEMS,LB_GETCURSEL)!=LOWORD(which)) {
+                send(h,ITEMS,LB_SETCURSEL,LOWORD(which));
+                desktop.command(h,ITEMS,LBN_SELCHANGE);
+            }
+            desktop.command(h,LOCAL_TOGGLE,0);
         }
         return 0;
     }
+    bool filtering=localMode && !localLog && !localView.stash && changeList.open;
+    if(filtering && msg==WM_GETDLGCODE && ((id==CF_QUERY && (w==VK_RETURN || w==VK_DOWN || w==VK_UP)) ||
+       ((id==CF_QUERY || id==ITEMS || id==CF_OPTIONS) && w==VK_ESCAPE)))
+        return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(localMode && msg==WM_GETDLGCODE && w==VK_ESCAPE && localView.findDiff && IsWindowVisible(GetDlgItem(h,DIFF_QUERY)))
         return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(localMode && msg==WM_GETDLGCODE && (((id==ITEMS || id==PATCH_VIEW) && w==VK_SPACE) ||
@@ -785,6 +797,21 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
         if(ctrl && shift && w=='O'){PostMessageW(h,WM_COMMAND,GIT_CLONE,0);return 0;}
         if(localMode) {
+            if(ctrl && !shift && w=='L' && !localLog && !localView.stash) {
+                if(!(l&(1L<<30)))desktop.filterCommand(h,CF_TOGGLE_BAR);
+                return 0;
+            }
+            if(filtering && (id==CF_QUERY || id==ITEMS || id==CF_OPTIONS) && w==VK_ESCAPE) {
+                desktop.filterCommand(h,changeList.active()?CF_CLEAR:CF_TOGGLE_BAR);
+                return 0;
+            }
+            if(filtering && id==CF_QUERY && !ctrl && (w==VK_RETURN || w==VK_DOWN || w==VK_UP)) {
+                if(!changeList.indices.empty()) {
+                    SetFocus(GetDlgItem(h,ITEMS));
+                    if(w!=VK_RETURN)send(h,ITEMS,WM_KEYDOWN,w,l);
+                }
+                return 0;
+            }
             if(ctrl && !shift && w=='C' && fileList(id) && !desktop.busy()) {
                 int row=int(send(h,id,LB_GETCURSEL));
                 if(row>=0)fileTarget(id,row).perform(h,FILE_COPY_RELATIVE);
@@ -875,6 +902,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索 GitHub 仓库");
         send(h,DETAIL,EM_EXLIMITTEXT,0,16*1024*1024);
         send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
+        send(h,CF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"筛选文件路径");
         send(h,DIFF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"在差异中查找");
         send(h,FIND_TERM,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入文字或行号");
         EnumChildWindows(h,installKeys,0);
@@ -993,6 +1021,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
         if(localMode && id>=PIC_TWO && id<=PIC_DIFF && imageReview.pair.paired()) {
             if(GetCapture()==GetDlgItem(h,PIC_VIEW))ReleaseCapture();
             imageReview.mode=id;

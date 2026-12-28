@@ -3,6 +3,7 @@
 #include "merge.inc"
 #include "history.inc"
 #include "tags.inc"
+int popup(HWND h,int id,HMENU menu);
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -20,7 +21,16 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(localView.ignoreWhitespace && q.value("count",0))
             note+=L"当前预览隐藏了空白变更。整文件提交包含空白，部分提交沿用原先选中的行。\r\n\r\n";
-        for(const auto& row:rows)if(localView.chosen(row)) {
+        if(changeList.hidden) {
+            auto summary=std::to_wstring(changeList.hidden)+L" 项已选文件被筛选隐藏";
+            set(h,HEADING,L"共 "+std::to_wstring(localView.selection)+L" 项待提交，"+summary);
+            ShowWindow(GetDlgItem(h,CF_REVIEW),SW_SHOWNA);
+            note=summary+L"，仍会一起提交。\r\n\r\n"+note;
+        }
+        for(size_t i=0;i<rows.size();++i) {
+            const auto& row=rows.at(i);
+            if(!localView.chosen(row))continue;
+            if(changeList.hidden && !changeList.visible(i))note+=L"[筛选外]  ";
             note+=wide(row.value("path",""))+(row.value("staged",false)?L"  ·  暂存版本":L"  ·  工作区版本");
             if(row.contains("pickedLines"))note+=L"  ·  仅选 "+std::to_wstring(row.value("pickedLines",0))+
                 L" / "+std::to_wstring(row.value("lineTotal",0))+L" 行";
@@ -33,9 +43,11 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         set(h,AUTHOR_NAME,wide(q.value("author","")));
         set(h,AUTHOR_EMAIL,wide(q.value("email","")));
-        SetFocus(GetDlgItem(h,AUTHOR_NAME));send(h,AUTHOR_NAME,EM_SETSEL,-1,0);
+        if(changeList.hidden)SetFocus(GetDlgItem(h,CF_REVIEW));
+        else {SetFocus(GetDlgItem(h,AUTHOR_NAME));send(h,AUTHOR_NAME,EM_SETSEL,-1,0);}
         return FALSE;
     }
+    if(msg==WM_COMMAND && LOWORD(w)==CF_REVIEW){EndDialog(h,CF_REVIEW);return TRUE;}
     if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
         if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
         auto& q=*reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
@@ -325,9 +337,62 @@ struct Desktop {
         start(h,{{"op",drop?"dropStash":"restoreStash"},{"version",version},{"stash",entry.at("sha")},{"confirmed",drop}});
     }
     bool revealStash=false;
-    void updateSelection(HWND h,int toggle=-1) {
+    void filterChanges(HWND h,bool initial=false) {
+        auto& list=changeList;
+        int prior=initial?cursor:list.source(int(send(h,ITEMS,LB_GETCURSEL)));
+        int top=int(send(h,ITEMS,LB_GETTOPINDEX));
+        int oldHidden=list.hidden;
+        if(list.rebuild(h,initial)) {
+            auto found=std::lower_bound(list.indices.begin(),list.indices.end(),prior);
+            if(found==list.indices.end() && !list.indices.empty())--found;
+            if(found==list.indices.end()) {
+                cursor=-1;
+                if(!initial) {
+                    previewQueued=task.valid();
+                    imageReview.replace(h);patchView.load(h,"");
+                    set(h,HEADING,L"");
+                }
+            } else {
+                auto position=int(found-list.indices.begin());
+                if(!initial && top>0 && prior==*found)send(h,ITEMS,LB_SETTOPINDEX,std::min(position,top));
+                send(h,ITEMS,LB_SETCURSEL,position);
+                if(!initial && *found!=prior)preview(h);
+            }
+            if(!initial)arrange(h);
+        } else if(oldHidden!=list.hidden)arrange(h);
+        controls(h);
+    }
+    void filterCommand(HWND h,int id,int notification=0) {
+        auto& list=changeList;
+        if(!localMode || localLog || localView.stash || busy() || list.settingText)return;
+        if(id==CF_QUERY) {
+            if(notification!=EN_CHANGE || !list.open)return;
+            list.query=text(h,CF_QUERY);
+            std::replace(list.query.begin(),list.query.end(),L'\\',L'/');
+        } else {
+            if(id==CF_OPTIONS) {
+                id=popup(h,id,list.menu());
+                if(!id || !localMode || localLog || busy() || localView.stash)return;
+            }
+            if(id==CF_TOGGLE_BAR) {
+                list.open=!list.open;
+                if(!list.open)list.clear(h);
+            } else if(id==CF_CLEAR || id==CF_RESET || id==CF_REVIEW) {
+                list.clear(h);list.open=true;
+                if(id==CF_REVIEW)list.inclusion=CF_INCLUDED;
+            } else if(id>=CF_INCLUDED && id<=CF_WORKTREE) {
+                list.open=true;list.choose(id);
+            } else return;
+        }
+        filterChanges(h);
+        if(id!=CF_QUERY) {
+            arrange(h);
+            SetFocus(GetDlgItem(h,list.open && id!=CF_REVIEW?CF_QUERY:ITEMS));
+        }
+    }
+    void updateSelection(HWND h,int toggle=-1,bool initial=false) {
         auto& view=localView;
-        bool all=view.selection<view.eligible || view.mixed;
+        bool all=!changeList.all();
         view.selection=0;view.eligible=0;view.mixed=false;
         for(size_t i=0;i<rows.size();++i) {
             auto& row=rows.at(i);
@@ -335,7 +400,7 @@ struct Desktop {
             auto name=row.value("path","");
             auto [item,inserted]=view.choices.try_emplace(name,staged==0 || row.value("staged",false));
             auto part=view.parts.find(name);
-            if(toggle==-2 || toggle==int(i)) {
+            if((toggle==-2 && changeList.visible(i)) || toggle==int(i)) {
                 item->second=toggle==-2?all:part!=view.parts.end() || !item->second;
                 if(part!=view.parts.end()){view.parts.erase(part);part=view.parts.end();}
             }
@@ -352,15 +417,12 @@ struct Desktop {
             if(item->second)++view.selection;
             ++view.eligible;
         }
-        set(h,PICK_ALL,std::to_wstring(rows.size())+L" 项变更   ·   已选 "+std::to_wstring(view.selection));
-        InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
-        InvalidateRect(GetDlgItem(h,PICK_ALL),nullptr,FALSE);
         if(toggle!=-1 && !task.valid() && !view.stash && size_t(cursor)<rows.size() &&
            (toggle==-2 || toggle==cursor) && view.selectable(rows.at(cursor))) {
             patchView.restore(view.chosen(rows.at(cursor)));
             showLineCount(h);
         }
-        controls(h);
+        filterChanges(h,initial);
     }
     void showLineCount(HWND h) {
         if(localLog || localView.stash || size_t(cursor)>=rows.size() || !patchView.total)return;
@@ -463,8 +525,10 @@ struct Desktop {
             else set(h,LOCAL_HUNK,canApply?std::wstring(action)+L"  "+std::to_wstring(patchView.selected(h)+1)+L"/"+
                 std::to_wstring(patchView.headers.size()):action);
         }
-        enabled(h,LOCAL_STAGE,ready && !localView.stash && !rows.empty() && !localLog && !task.valid());
-        enabled(h,PICK_ALL,ready && !localLog && localView.eligible);
+        enabled(h,LOCAL_STAGE,ready && !localView.stash && size_t(cursor)<rows.size() && !localLog && !task.valid());
+        enabled(h,PICK_ALL,ready && !localLog && !localView.stash && changeList.eligible);
+        for(int id:{CF_QUERY,CF_OPTIONS,CF_TOGGLE_BAR,CF_REVIEW,CF_RESET})enabled(h,id,ready);
+        enabled(h,CF_CLEAR,ready && changeList.active());
         enabled(h,LOG_COPY,ready && localLog && !rows.empty());
         enabled(h,LOG_ACTIONS,ready && localLog && !rows.empty());
         enabled(h,LOG_TAGS,ready && localLog && !localView.tagTitle.empty());
@@ -498,9 +562,9 @@ struct Desktop {
     }
     void preview(HWND h) {
         if(task.valid()){previewQueued=true;return;}
-        auto i=send(h,ITEMS,LB_GETCURSEL);
-        if(i<0 || size_t(i)>=rows.size())return;
-        cursor=int(i);
+        int i=changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
+        if(i<0 || size_t(i)>=rows.size()){controls(h);return;}
+        cursor=i;
         auto q=rows.at(i);
         if(imageReview.pair.ready()){imageReview.replace(h);arrange(h);}
         patchView.load(h,"");
@@ -517,6 +581,8 @@ struct Desktop {
     }
     void render(HWND h,const Json& result,bool log) {
         if(!localMode)remember(h);
+        if(!log && version.is_object() && version.value("branch","")!=result.at("version").value("branch",""))
+            changeList.clear(h);
         imageReview.replace(h);
         patchView.load(h,"");
         localMode=true;localLog=log;localView.stash=false;
@@ -552,7 +618,7 @@ struct Desktop {
         author=result.value("author","");email=result.value("email","");
         rows=result.at("rows");
         localView.author=wide(author);
-        if(!log)updateSelection(h);
+        if(!log)updateSelection(h,-1,true);
         auto folder=wide(path);
         set(h,REPOSITORY,folder.substr(folder.find_last_of(L"\\/")+1));
         set(h,BRANCH_PICK,wide(version.value("branch","")));
@@ -566,11 +632,11 @@ struct Desktop {
         set(h,STATUS,(log?L"最近 "+std::to_wstring(rows.size())+L" 次提交":L"已暂存 "+std::to_wstring(staged)+L" 项")+L"    ·    "+folder);
         if(log && !localView.compare.empty())set(h,STATUS,L"相比 "+wide(localView.compare)+L"   ·   领先 "+
             std::to_wstring(result.value("ahead",0))+L"   ·   落后 "+std::to_wstring(result.value("behind",0))+L"   ·   当前分支独有的提交");
-        for(const auto& row:rows)send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
+        if(log)for(const auto& row:rows)send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
         if(!log && revealStash && !localView.stashes.empty()) {
             revealStash=false;showStash(h,0);
-        } else if(!rows.empty()) {
-            send(h,ITEMS,LB_SETCURSEL,std::min(cursor,int(rows.size()-1)));
+        } else if(!rows.empty() && (log || !changeList.emptyResult())) {
+            if(log)send(h,ITEMS,LB_SETCURSEL,std::clamp(cursor,0,int(rows.size()-1)));
             preview(h);
         } else {
             set(h,HEADING,log?L"暂无提交":L"工作区干净");
@@ -595,6 +661,7 @@ struct Desktop {
                 PostMessageW(h,WM_COMMAND,id,0);
             }
             if(previewQueued){previewQueued=false;preview(h);return;}
+            if(!localLog && changeList.emptyResult()){controls(h);return;}
             if(pictures.ready())imageReview.replace(h,std::move(pictures));
             if(localLog) {
                 auto message=commitText(result.value("message",""));
@@ -627,6 +694,7 @@ struct Desktop {
                     saved.erase(part);part=saved.end();
                     if(forCommit){localView.choices[name]=false;updateSelection(h);}
                     set(h,STATUS,L"差异已变化，已取消该文件的行选择。请重新核对。");
+                    if(task.valid() || cursor<0)return;
                 }
                 patchView.restore(forCommit && localView.chosen(row),part==saved.end()?nullptr:&part->second);
             }
@@ -695,6 +763,7 @@ struct Desktop {
             bool opened=!pendingPath.empty();
             if(opened) {
                 localView.compare.clear();localView.clearChoices();
+                changeList.open=false;changeList.clear(h);
                 localView.findDiff=false;set(h,DIFF_QUERY,L"");
                 path=std::move(pendingPath);pendingPath.clear();cursor=0;
                 std::erase(recentPaths,path);recentPaths.insert(recentPaths.begin(),path);
@@ -768,8 +837,8 @@ struct Desktop {
     bool command(HWND h,int id,int notification) {
         if(id==PATCH_VIEW && notification==LBN_SELCHANGE){controls(h);return true;}
         if((id==LOCAL_SUMMARY || id==LOCAL_BODY) && notification==EN_CHANGE){controls(h);return true;}
-        if(!localLog && !busy() && (id==PICK_ALL || id==LOCAL_TOGGLE)) {
-            int i=int(send(h,ITEMS,LB_GETCURSEL));
+        if(!localLog && !localView.stash && !busy() && (id==PICK_ALL || id==LOCAL_TOGGLE)) {
+            int i=changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
             if(id==PICK_ALL || i>=0)updateSelection(h,id==PICK_ALL?-2:i);return true;
         }
         if(id==LOG_COPY && localLog && size_t(cursor)<rows.size()) {
@@ -783,7 +852,7 @@ struct Desktop {
                 fileIndex=id==LOG_FILES?std::max(0,int(send(h,LOG_FILES,LB_GETCURSEL))):0;
                 if(localView.stash) {
                     if(id==LOG_FILES)showStash(h,stashPosition,fileIndex);
-                    else {cursor=std::max(0,int(send(h,ITEMS,LB_GETCURSEL)));start(h,{{"op","changes"}});}
+                    else {cursor=std::max(0,changeList.source(int(send(h,ITEMS,LB_GETCURSEL))));start(h,{{"op","changes"}});}
                     return true;
                 }
                 if(id==ITEMS && localLog){localView.files=Json::array();send(h,LOG_FILES,LB_RESETCONTENT);}
@@ -827,7 +896,9 @@ struct Desktop {
                 }
                 q["files"].push_back(std::move(item));
             }
-            if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&q)==IDOK) {
+            auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&q);
+            if(answer==CF_REVIEW)filterCommand(h,CF_REVIEW);
+            if(answer==IDOK) {
                 q["confirmed"]=true;
                 start(h,std::move(q));
             }
@@ -1009,9 +1080,10 @@ void mainMenu(HWND h,int id) {
         case MENU_EDIT:
             add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
             add(WM_COPY,L"复制\tCtrl+C",input);add(WM_PASTE,L"粘贴\tCtrl+V",input);
-            add(LOCAL_TOGGLE,L"切换所选文件\tSpace",!localLog && !rows.empty());
-            add(PICK_ALL,L"切换全部文件",!localLog && !rows.empty());break;
+            add(LOCAL_TOGGLE,L"切换所选文件\tSpace",!localLog && !localView.stash && !changeList.indices.empty());
+            add(PICK_ALL,L"切换全部可见文件",IsWindowEnabled(GetDlgItem(h,PICK_ALL)));break;
         case MENU_VIEW:
+            add(CF_TOGGLE_BAR,changeList.open?L"隐藏变更筛选栏\tCtrl+L":L"显示变更筛选栏\tCtrl+L",!localLog && !localView.stash);
             add(DIFF_OPTIONS,L"差异选项…",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
             add(DIFF_FIND,L"在差异中查找\tCtrl+F",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
             separator();
@@ -1031,7 +1103,7 @@ void mainMenu(HWND h,int id) {
                 add(LOG_AMEND,localView.amendSha.empty()?L"修改最近提交…":L"取消修改",localView.undo.contains("message"));
                 add(LOG_UNDO,L"撤销最近提交…",localView.undo.is_object() && localView.amendSha.empty());
             }
-            add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),!localLog && !localView.stash && !rows.empty());
+            add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)));
             add(LOCAL_COMMIT,localView.amendSha.empty()?L"提交所选文件…\tCtrl+Enter":L"修改最近提交…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
         case MENU_BRANCH:
             add(NEW_BRANCH,L"新建分支…\tCtrl+Shift+N",!desktop.branches.empty());

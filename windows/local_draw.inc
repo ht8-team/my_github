@@ -55,8 +55,9 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d) {
     bool selected=(d.itemState&ODS_SELECTED)!=0;
     auto fg=selected?white:ink,secondary=selected?white:muted;
     fill(dc,r,selected?blue:surface);
-    if(d.itemID>=data.size())return;
-    auto& row=data.at(d.itemID);
+    int index=files?int(d.itemID):changeList.source(int(d.itemID));
+    if(size_t(index)>=data.size())return;
+    auto& row=data.at(index);
     if(!selected)fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
     if(localLog && !files) {
         auto author=wide(row.value("author",""));
@@ -133,6 +134,12 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             label(dc,{split+u(12),bar+u(43),edge-u(6),bar+u(73)},
                 std::to_wstring(localView.files.size())+L" 项更改",compactBold,ink);
             label(dc,{edge+u(10),bar+u(43),r.right-u(83),bar+u(73)},localView.meta,compactFont,ink);
+        } else if(changeList.emptyResult()) {
+            fill(dc,{split+u(2),bar,r.right,ft},surface);
+            int x=(split+r.right)/2,y=(bar+ft)/2;
+            glyph(dc,CF_TOGGLE_BAR,x-u(16),y-u(72),u(32),muted);
+            label(dc,{split,y-u(32),r.right,y-u(6)},L"没有匹配的文件",heading,ink,DT_CENTER);
+            label(dc,{split,y-u(3),r.right,y+u(20)},L"请调整路径或筛选条件。已勾选的文件会保留。",compactFont,muted,DT_CENTER);
         } else if(rows.empty()) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);
             auto panel=emptyPanel(h,split,r.right,bar,ft);

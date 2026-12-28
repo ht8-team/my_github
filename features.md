@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### Windows 变更筛选 · in progress
+
+- windows/change_filter.inc 建立可见行与原始变更的一一映射。按路径、勾选状态、变更类型和暂存状态筛选。windows/desktop.inc 保留筛选外的选择，确认提交时标记隐藏文件。待核对原生窗口截图及实际提交树。
+
 ### v0.13 Windows 图片差异与文件菜单 · implemented
 
 - windows/file_menu.inc 在变更、历史和搁置的文件列表中提供路径复制与资源管理器定位。tests/windows_file_menu.inc 核对删除状态、菜单与剪贴板。

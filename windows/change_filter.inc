@@ -1,0 +1,116 @@
+// The listbox contains a projection of the complete change set. Commit and
+// patch operations always use the original row, including its index/worktree side.
+struct ChangeList {
+    std::vector<int> indices;
+    std::vector<bool> shown;
+    int checked=0,eligible=0,hidden=0;
+    bool partial=false,open=false,settingText=false;
+    std::wstring query;
+    int inclusion=0,kind=0,layer=0;
+    int counts[CF_WORKTREE-CF_INCLUDED+1]{};
+
+    int source(int listIndex) const {
+        if(localLog)return listIndex;
+        return size_t(listIndex)<indices.size()?indices[listIndex]:-1;
+    }
+    bool visible(size_t sourceIndex) const {return sourceIndex<shown.size() && shown[sourceIndex];}
+    bool emptyResult() const {return !rows.empty() && indices.empty();}
+    bool active() const {return inclusion || kind || layer || !query.empty();}
+    bool all() const {return checked && checked==eligible && !partial;}
+    void clear(HWND h) {
+        inclusion=kind=layer=0;query.clear();
+        settingText=true;
+        set(h,CF_QUERY,L"");
+        settingText=false;
+    }
+    void choose(int id) {
+        auto& group=id<=CF_EXCLUDED?inclusion:id<=CF_CONFLICT?kind:layer;
+        group=group==id?0:id;
+    }
+    bool contains(const std::wstring& path) const {
+        return query.empty() || FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|NORM_IGNORECASE,
+            path.data(),int(path.size()),query.data(),int(query.size()),nullptr,nullptr,nullptr,0)>=0;
+    }
+    static const wchar_t* title(int id) {
+        switch(id) {
+            case CF_INCLUDED:return L"已选";
+            case CF_EXCLUDED:return L"未选";
+            case CF_NEW:return L"新增";
+            case CF_MODIFIED:return L"修改";
+            case CF_DELETED:return L"删除";
+            case CF_CONFLICT:return L"冲突";
+            case CF_STAGED:return L"暂存";
+            case CF_WORKTREE:return L"工作区";
+            default:return L"筛选";
+        }
+    }
+    std::wstring caption() const {
+        std::wstring result;
+        for(int id:{inclusion,kind,layer})if(id) {
+            if(!result.empty())result+=L" · ";
+            result+=title(id);
+        }
+        return result;
+    }
+    HMENU menu() const {
+        auto result=CreatePopupMenu();
+        for(int id=CF_INCLUDED;id<=CF_WORKTREE;++id) {
+            if(id==CF_NEW || id==CF_STAGED)AppendMenuW(result,MF_SEPARATOR,0,nullptr);
+            auto label=std::wstring(title(id))+L"\t"+std::to_wstring(counts[id-CF_INCLUDED]);
+            bool on=id==inclusion || id==kind || id==layer;
+            AppendMenuW(result,MF_STRING|(on?MF_CHECKED:0),id,label.c_str());
+        }
+        AppendMenuW(result,MF_SEPARATOR,0,nullptr);
+        AppendMenuW(result,MF_STRING|(active()?0:MF_GRAYED),CF_CLEAR,L"清除所有筛选条件");
+        return result;
+    }
+    // Compute counts against the other groups so switching a category never
+    // hides how many results its alternatives would yield.
+    bool rebuild(HWND h,bool initial) {
+        std::vector<int> next;
+        checked=eligible=hidden=0;partial=false;
+        shown.assign(rows.size(),false);
+        std::fill(std::begin(counts),std::end(counts),0);
+        for(size_t i=0;i<rows.size();++i) {
+            const auto& row=rows.at(i);
+            bool chosen=localView.chosen(row);
+            bool match=true;
+            if(open) {
+                auto status=row.value("kind","");
+                int type=status=="新增"?CF_NEW:status=="删除"?CF_DELETED:status=="冲突"?CF_CONFLICT:CF_MODIFIED;
+                int side=row.value("staged",false)?CF_STAGED:CF_WORKTREE;
+                int selection=chosen?CF_INCLUDED:CF_EXCLUDED;
+                bool name=query.empty() || contains(wide(row.value("path","")));
+                bool a=!inclusion || inclusion==selection,b=!kind || kind==type,c=!layer || layer==side;
+                if(name && b && c)++counts[selection-CF_INCLUDED];
+                if(name && a && c)++counts[type-CF_INCLUDED];
+                if(name && a && b)++counts[side-CF_INCLUDED];
+                match=name && a && b && c;
+            }
+            if(!match) {if(chosen)++hidden;continue;}
+            shown[i]=true;next.push_back(int(i));
+            if(localView.selectable(row)) {
+                ++eligible;
+                if(chosen)++checked;
+                if(row.contains("pickedLines"))partial=true;
+            }
+        }
+        bool changed=initial || next!=indices;
+        if(changed) {
+            send(h,ITEMS,WM_SETREDRAW,FALSE);
+            send(h,ITEMS,LB_RESETCONTENT);
+            indices=std::move(next);
+            for(int index:indices)send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(rows.at(index).value("title","")).c_str());
+            send(h,ITEMS,WM_SETREDRAW,TRUE);
+        }
+        auto count=std::to_wstring(rows.size());
+        if(indices.size()!=rows.size())count=std::to_wstring(indices.size())+L" / "+count;
+        set(h,PICK_ALL,count+L" 项变更   ·   已选 "+std::to_wstring(localView.selection));
+        auto categories=caption();
+        set(h,CF_OPTIONS,(categories.empty()?std::wstring(L"筛选"):categories)+L" ▾");
+        set(h,CF_REVIEW,std::to_wstring(hidden)+L" 项已选文件被隐藏    查看全部 ›");
+        InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
+        InvalidateRect(GetDlgItem(h,PICK_ALL),nullptr,FALSE);
+        return changed;
+    }
+} changeList;

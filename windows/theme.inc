@@ -12,7 +12,7 @@ void fonts(HWND h) {
     font(bodyFont,14,FW_NORMAL);font(smallFont,12,FW_NORMAL);font(mono,14,FW_NORMAL,L"Consolas");
     for(int id:{QUERY,FIND_TERM,DIFF_QUERY,DIFF_COUNT,LOCAL_SUMMARY,LOCAL_BODY,HEADING,STATUS})
         send(h,id,WM_SETFONT,(WPARAM)(id==HEADING?heading:(id==STATUS || id==DIFF_COUNT)?smallFont:bodyFont),TRUE);
-    for(int id:{LOCAL_SUMMARY,LOCAL_BODY}) {
+    for(int id:{LOCAL_SUMMARY,LOCAL_BODY,CF_QUERY}) {
         send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
         send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELONG(px(h,5),px(h,5)));
     }
@@ -43,6 +43,8 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     if(id==BRANCH_PICK || id==BRAND) {
         g.DrawEllipse(&p,3,2,5,5);g.DrawEllipse(&p,3,17,5,5);g.DrawEllipse(&p,16,2,5,5);
         line(6,7,6,17);g.DrawBezier(&p,18,7,18,15,8,10,6,17);
+    } else if(id==CF_TOGGLE_BAR) {
+        line(2,5,22,5);line(6,12,18,12);line(10,19,14,19);
     } else if(id==LOG_TAGS) {
         Gdiplus::Point points[]={{3,3},{12,3},{22,13},{13,22},{3,12},{3,3}};
         g.DrawLines(&p,points,6);g.DrawEllipse(&p,7,7,3,3);
@@ -139,11 +141,23 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         glyph(dc,REPOSITORY,u(10),mid-u(8),u(16),fg);
         label(dc,{u(34),0,r.right-u(22),r.bottom},text(h,id),compactBold,fg);
         label(dc,{r.right-u(21),0,r.right,r.bottom},localView.stash?L"‹":L"›",bodyFont,fg,DT_CENTER);
+    } else if(id==CF_TOGGLE_BAR || id==CF_CLEAR) {
+        bool toggle=id==CF_TOGGLE_BAR;
+        fill(dc,r,hot || hit?highlight:toggle?canvas:surface);
+        if(toggle) {
+            glyph(dc,id,(r.right-u(17))/2,mid-u(8),u(17),changeList.open?accent:muted);
+            fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
+        } else label(dc,r,L"×",bodyFont,disabled?muted:ink,DT_CENTER);
+    } else if(id==CF_REVIEW) {
+        auto fg=dark?RGB(255,210,119):RGB(124,76,0);
+        fill(dc,r,dark?(hot?RGB(85,66,32):RGB(61,48,26)):(hot?RGB(255,232,169):RGB(255,245,210)));
+        fill(dc,{0,0,r.right,1},border());
+        label(dc,r,text(h,id),compactFont,fg,DT_CENTER);
     } else if(id==PICK_ALL) {
         fill(dc,r,hot?highlight:canvas);
-        tickBox(h,dc,u(10),mid,localView.selection && localView.selection==localView.eligible,
-            localView.mixed || (localView.selection && localView.selection<localView.eligible),false);
-        label(dc,r,text(h,id),compactFont,ink,DT_CENTER);
+        tickBox(h,dc,u(10),mid,changeList.all(),changeList.partial ||
+            (changeList.checked && changeList.checked<changeList.eligible),false);
+        label(dc,{u(33),0,r.right-u(4),r.bottom},text(h,id),compactFont,ink);
         fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
     } else if(localMode && ((id>=MENU_FILE && id<=MENU_HELP) || id==ACCOUNTS)) {
         fill(dc,r,hot || hit?RGB(62,68,76):RGB(30,34,39));

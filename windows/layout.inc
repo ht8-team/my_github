@@ -116,7 +116,14 @@ void arrange(HWND h) {
     for(int id:{LOCAL_INFO,EMPTY_LOG,EMPTY_NEW})hide(id);
     int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
     hide(LOCAL_HUNK);hide(DIFF_REVEAL);
-    bool diff=localMode && (stash || !rows.empty());
+    bool noMatch=changes && !stash && changeList.emptyResult();
+    bool diff=localMode && (stash || (!rows.empty() && !noMatch));
+    if(!noMatch)hide(CF_RESET);
+    if(!changes || stash)hide(CF_TOGGLE_BAR);
+    if(!changes || stash || !changeList.open)for(int id:{CF_QUERY,CF_CLEAR,CF_OPTIONS})hide(id);
+    int warning=changes && !stash && changeList.hidden?u(28):0;
+    if(warning)place(CF_REVIEW,0,composeBottom-u(hasStash?199:163)-warning,split,warning);
+    else hide(CF_REVIEW);
     bool picture=diff && imageReview.pair.ready();
     if(!picture)hide(PIC_VIEW);
     if(!picture || !imageReview.pair.paired())for(int id=PIC_TWO;id<=PIC_DIFF;++id)hide(id);
@@ -156,8 +163,18 @@ void arrange(HWND h) {
             patchLeft=fileDivider.right;
             patchTop+=u(29);
         } else {
-            place(PICK_ALL,0,top,split,u(29));
-            sideTop=top+u(29);
+            int head=top;
+            if(!stash && changeList.open) {
+                int groups=!!changeList.inclusion+!!changeList.kind+!!changeList.layer;
+                int options=std::min(split-u(110),u(groups>2?138:groups>1?101:64));
+                place(CF_OPTIONS,u(6),top+u(5),options,u(25));
+                place(CF_QUERY,options+u(10),top+u(5),split-options-u(42),u(25));
+                place(CF_CLEAR,split-u(29),top+u(5),u(24),u(25));
+                head+=u(35);
+            }
+            if(!stash)place(CF_TOGGLE_BAR,split-u(31),head,u(31),u(29));
+            place(PICK_ALL,0,head,split-u(stash?0:31),u(29));
+            sideTop=head+u(29);
             if(stash) {
                 hide(LOCAL_STAGE);
                 place(HEADING,split+u(14),bar+u(9),width-split-u(303),u(23));
@@ -171,7 +188,7 @@ void arrange(HWND h) {
                 localView.filesWidth=std::min(u(250),(width-split)*37/100);
                 place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
                 patchLeft+=localView.filesWidth+1;
-            } else if(!rows.empty()) {
+            } else if(!rows.empty() && !noMatch) {
                 place(HEADING,split+u(12),bar+u(3),width-split-u(picture?116:317),u(23));
                 if(!picture)place(localView.ignoreWhitespace?DIFF_REVEAL:LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
                 place(LOCAL_STAGE,width-u(picture?88:162),bar+u(2),u(80),u(25));
@@ -187,12 +204,12 @@ void arrange(HWND h) {
         place(LOCAL_COMMIT,u(10),composeBottom-u(35),split-u(20),u(25));
     } else for(int id:{LOCAL_STAGE,LOCAL_SUMMARY,LOCAL_BODY,LOCAL_COMMIT})hide(id);
     divider={};
-    if(!localMode || (rows.empty() && !stash))hide(PATCH_VIEW);
+    if(!diff)hide(PATCH_VIEW);
     if(start){hide(ITEMS);hide(DETAIL);hide(GUTTER);}
     else {
         if(!reading) {
             divider={split,localMode?bar:top,split+u(localMode?2:6),bottom};
-            place(ITEMS,0,sideTop,split,composeBottom-sideTop-(changes?u(hasStash?199:163):localMode && localView.more?u(37):0));
+            place(ITEMS,0,sideTop,split,composeBottom-sideTop-warning-(changes?u(hasStash?199:163):localMode && localView.more?u(37):0));
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);
@@ -231,6 +248,9 @@ void arrange(HWND h) {
                 patchTop+=u(33);
             }
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
+        } else if(noMatch) {
+            hide(DETAIL);
+            place(CF_RESET,(split+width-u(134))/2,(bar+bottom)/2+u(31),u(134),u(28));
         } else if(changes) {
             hide(DETAIL);
             auto panel=emptyPanel(h,split,width,bar,bottom);

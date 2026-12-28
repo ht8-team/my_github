@@ -46,7 +46,8 @@ ProtectedRefs protectedRefs(git_repository* repo) {
         if(rc==GIT_ITEROVER)break;
         check(rc);
         std::string_view name=git_reference_name(ref);
-        if(git_reference_is_remote(ref) || (name.starts_with("refs/mygithub/origins/") && name.find("/heads/")!=name.npos)) {
+        if(git_reference_is_remote(ref) || name.starts_with("refs/mygithub/parents/") ||
+           (name.starts_with("refs/mygithub/origins/") && name.find("/heads/")!=name.npos)) {
             if(auto target=git_reference_target(ref))refs.remotes.push_back(*target);
         } else if(git_reference_is_tag(ref)) {
             if(auto peeled=git_reference_target_peel(ref))refs.tags.insert(oid(peeled));

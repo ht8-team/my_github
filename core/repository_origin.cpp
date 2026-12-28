@@ -5,7 +5,7 @@
 
 namespace mygh::gitdetail {
 namespace {
-constexpr std::string_view tracking="refs/remotes/origin/",pulls="refs/mygithub/pulls/";
+constexpr std::string_view tracking="refs/remotes/origin/",pulls="refs/mygithub/pulls/",parents="refs/mygithub/parents/";
 constexpr auto mapping="+refs/heads/*:refs/remotes/origin/*";
 constexpr auto changed="远程配置或跟踪引用已变化，请重新打开仓库设置";
 constexpr auto complexConfig="此 origin 使用了特殊配置，请用 Git 核对远程仓库";
@@ -67,7 +67,7 @@ Tips collect(git_repository* repo) {
         if(rc==GIT_ITEROVER)break;
         check(rc);
         std::string name=git_reference_name(ref);
-        if(!name.starts_with(tracking) && !name.starts_with(pulls))continue;
+        if(!name.starts_with(tracking) && !name.starts_with(pulls) && !name.starts_with(parents))continue;
         auto& tip=tips[name];
         if(auto id=git_reference_target(ref))tip.id=*id;
         else {
@@ -94,6 +94,7 @@ Json inspect(git_repository* repo,Tips& tips) {
 }
 
 std::string archived(const std::string& root,const std::string& name) {
+    if(name.starts_with(parents))return root+"parents/"+name.substr(parents.size());
     return name.starts_with(tracking)?root+"heads/"+name.substr(tracking.size()):root+"pulls/"+name.substr(pulls.size());
 }
 

@@ -204,6 +204,11 @@ bool repositorySettingsWindows(HWND h,bool night,const auto& settle) {
        repositoryWebUrl(desktop.path,FORK_ISSUE)!="https://github.com/team/desktop-notes/issues/new/choose" ||
        pullCompareUrl()!="https://github.com/studio/notes/pull/new/team:desktop-notes:release%2Fstable...studio:notes:main")return fail(__LINE__);
     {
+        BranchStart start("feature/notes");
+        auto create=CreateDialogParamW(app,MAKEINTRESOURCEW(BRANCH_BASE_DIALOG),h,branchStartProc,(LPARAM)&start);
+        if(!create || !start.needsFetch() || start.choices.front().base.at("name")!="release/stable" ||
+           text(create,IDOK)!=L"抓取上游…" || !snapshot(create,L"branch-upstream"))return fail(__LINE__);
+        DestroyWindow(create);
         Picker picker{BRANCH_PICK,{L"main"},0};
         auto popup=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
         if(!popup || picker.repo!="team/desktop-notes" || !picker.tabs())return fail(__LINE__);

@@ -1,3 +1,4 @@
+#include "branch_start.hpp"
 #include "new_repository.hpp"
 #include "repository_identity.hpp"
 #include "repository_origin.hpp"
@@ -562,6 +563,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         check(git_branch_delete(target),"无法删除本地分支，请刷新后检查仓库");
         return {{"deleted",name}};
     }
+    if(op=="renameBranch" && (unborn || q.value("firstBranch",false)))return nameFirstBranch(repo,folder,version,q);
     if(op=="createBranch" || op=="renameBranch") {
         if(unborn)throw std::runtime_error("请先完成首次提交");
         auto name=q.at("target").get<std::string>();
@@ -730,6 +732,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         if(unborn || !count)throw std::runtime_error("首次提交后，有本地变更时才能搁置");
         return {{"stash",stashAll(repo,branch)}};
     }
+    if(q.contains("branchBase") && (op=="checkout" || op=="checkoutCommit"))
+        return branchFromBase(repo,folder,tip,version,q,count);
     if(op=="checkout" || op=="checkoutCommit") {
         bool historical=op=="checkoutCommit";
         if(unborn)throw std::runtime_error("首次提交后才能切换分支");

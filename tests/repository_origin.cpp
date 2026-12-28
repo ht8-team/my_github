@@ -71,8 +71,10 @@ int main() {
     write(symbol,"ref: refs/remotes/origin/main\n");
     write(git/"refs/remotes/origin/feature/topic",head);
     write(git/"refs/mygithub/pulls/42",head);
+    auto parent=git/"refs/mygithub/parents/101-202/heads/main";
+    write(parent,head);
     auto reviewed=call(read).at("review");
-    if(reviewed.at("count")!=4)return 10;
+    if(reviewed.at("count")!=5)return 10;
     save["review"]=reviewed;
     auto root=git/"refs/mygithub/origins"/reviewed.at("digest").get<std::string>();
     write(main.string()+".lock","busy");
@@ -85,10 +87,11 @@ int main() {
     if(bytes(main)!=head || bytes(config)!=base || fs::exists(lock) || bytes(conflict)==head)return 12;
     fs::remove(conflict);
     write(dir/"file.txt","draft\n");
-    if(call(save).at("archived")!=4)return 13;
+    if(call(save).at("archived")!=5)return 13;
     auto after=call(status);
     if(after.at("origin")!=Json{{"repo","team/second"}} || !after.at("trackingNames").empty() ||
         !after.at("undo").is_null() || after.at("version")!=state.at("version") || bytes(dir/"file.txt")!="draft\n")return 14;
+    if(fs::exists(parent) || bytes(root/"parents/101-202/heads/main")!=head)return 17;
     if(fs::exists(main) || fs::exists(symbol) || fs::exists(git/"refs/mygithub/pulls/42") ||
         bytes(root/"heads/main")!=head || bytes(root/"heads/feature/topic")!=head || bytes(root/"pulls/42")!=head ||
         bytes(root/"heads/HEAD")!="ref: refs/mygithub/origins/"+reviewed.at("digest").get<std::string>()+"/heads/main\n")return 15;

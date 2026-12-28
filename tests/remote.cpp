@@ -35,6 +35,7 @@ int main(int argc,char** argv) {
             std::cerr<<path<<" "<<op<<" "<<r.dump()<<std::endl;
             throw std::runtime_error("unexpected transport result");
         }
+        return r;
     };
     auto commit=[&](const std::string& path,std::string content) {
         std::ofstream(fs::path(path)/"test.txt")<<content<<"\n";
@@ -136,7 +137,24 @@ int main(int argc,char** argv) {
         for(auto key:{"id","originId","branch","repo"}) {
             auto stale=upstream;stale["parent"][key]=std::string(key)=="repo"?"other/repo":"333";
             run(path,"fetchPull",false,stale);
+            run(path,"fetchParentBase",false,{{"parent",stale.at("parent")},{"confirmed",true}});
         }
+        run(path,"fetchParentBase",false,{{"confirmed",true}});
+        run(path,"fetchParentBase",false,{{"parent",parent},{"confirmedId","other"},{"confirmed",true}});
+        auto base=run(path,"fetchParentBase",true,{{"parent",parent},{"confirmed",true}});
+        if(base.at("sha")!=pr.at("sha") || status(path).at("version")!=old ||
+           status(path).at("origin").value("ahead",-1)!=0)return 48;
+        Json start={{"kind","parent"},{"name","main"},{"tip",base.at("sha")},{"parent",parent},{"repo","example/testing"}};
+        Json make={{"op","checkout"},{"target","from-parent"},{"version",old},{"confirmed",true},{"branchBase",start}};
+        for(auto key:{"repo","name","tip"}) {
+            auto stale=make;stale["branchBase"][key]="other";
+            if(local(path,stale).value("ok",false))return 49;
+        }
+        if(!local(path,make).value("ok",false) || status(path).at("version").at("head")!=base.at("sha") ||
+           !status(path).at("undo").is_null())return 50;
+        if(!local(path,{{"op","checkout"},{"version",status(path).at("version")},{"target","main"},
+            {"expectedTip",old.at("head")}}).value("ok",false))return 51;
+        old=status(path).at("version");
         run(path,"push",false,{{"parent",parent}});
         run(path,"fetchPull",true,upstream);
         Json parentBranch={{"op","checkout"},{"number","42"},{"pullTip",other.at("sha")},{"confirmed",true},

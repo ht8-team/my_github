@@ -307,7 +307,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert git("rev-parse", "refs/heads/pr-42", cwd=checkout).decode().strip()==pull_sha
         assert git("show", "pr-42:test.txt", cwd=checkout)==b"pull request\n"
         assert git("for-each-ref", "--format=%(refname)", "refs/mygithub", cwd=checkout).splitlines()==[
-            b"refs/mygithub/pulls/42",b"refs/mygithub/pulls/parents/101-202/42"]
+            b"refs/mygithub/parents/101-202/heads/main",b"refs/mygithub/pulls/42",b"refs/mygithub/pulls/parents/101-202/42"]
+        assert git("rev-parse","refs/mygithub/parents/101-202/heads/main",cwd=checkout).decode().strip()==pull_sha
+        assert git("rev-parse","refs/heads/from-parent",cwd=checkout).decode().strip()==pull_sha
+        assert git("for-each-ref","--format=%(upstream)","refs/heads/from-parent",cwd=checkout).strip()==b""
         assert git("rev-parse","refs/mygithub/pulls/42",cwd=checkout).decode().strip()==pull_sha
         assert git("rev-parse","refs/mygithub/pulls/parents/101-202/42",cwd=checkout).decode().strip()==parent_sha
         assert git("show","upstream-pr-42:test.txt",cwd=checkout)==b"upstream pull request\n"

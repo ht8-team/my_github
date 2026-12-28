@@ -418,11 +418,16 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
 }
 void createBranch(HWND h,bool rename=false,std::string proposed={}) {
     auto current=desktop.version.value("branch","");
-    if(!(localView.detached && !rename) && !desktop.branchTips.contains(current)){set(h,STATUS,L"请先在本地分支上完成首次提交");return;}
+    if(!canNewBranch() || (rename && localView.detached)){set(h,STATUS,L"请先切换到可用的本地分支");return;}
+    if(!rename && !localView.detached && !initialBranch()) {
+        chooseBranchStart(h,std::move(proposed));return;
+    }
+    bool first=initialBranch();
+    rename=rename || first;
     if(rename && !localView.stashes.empty()){set(h,STATUS,L"请先处理当前分支的搁置记录，再进行重命名");return;}
-    BranchForm form{rename,current,std::move(proposed)};
+    BranchForm form{rename,current,std::move(proposed),{},first};
     if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&form)==IDOK)
-        desktop.start(h,{{"op",rename?"renameBranch":"createBranch"},{"version",desktop.version},{"target",form.name},{"confirmed",true}});
+        desktop.start(h,{{"op",rename?"renameBranch":"createBranch"},{"version",desktop.version},{"target",form.name},{"confirmed",true},{"firstBranch",first}});
 }
 void chooseBranchToDelete(HWND h) {
     Picker picker{BRANCH_PICK};

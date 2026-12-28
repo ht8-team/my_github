@@ -37,6 +37,12 @@ Json forkParent(const std::string& origin,const Json& metadata) {
     return result;
 }
 
+std::string parentBaseRef(const std::string& origin,const Json& parent) {
+    checkParent(origin,parent);
+    return "refs/mygithub/parents/"+parent.value("originId","")+"-"+parent.value("id","")+
+        "/heads/"+parent.value("branch","");
+}
+
 std::string parentPullUrl(const std::string& origin,const Json& parent,const std::string& branch) {
     checkParent(origin,parent);
     if(!validBranchName(branch))throw std::runtime_error("请选择有效的本地分支");

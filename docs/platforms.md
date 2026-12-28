@@ -11,6 +11,8 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+Windows 在新建分支时读取本地引用。origin 起点以最后抓取结果为准。选择直接上游时，通过当前账号的 Git HTTP 传输单独下载默认分支，按两个数字 ID 和分支名保存在 `refs/mygithub/parents/<originId>-<id>/heads/<branch>`。Git 对象与引用由同一工作区的账号共享，账号偏好和凭据分开保存。更换 origin 时归档这些引用，已发布的历史仍受保护。创建分支与切换 HEAD 依次写入，若磁盘写入失败可能留下新分支，请刷新检查。未增加依赖。
+
 Windows 的 Fork 目标保存在各账号独立的 DPAPI 仓库列表中。通过 GitHub [仓库信息接口](https://docs.github.com/en/rest/repos/repos#get-a-repository)读取直接上游，检查来源名称、两个数字 ID、上游名称和默认分支。只接受 github.com 的仓库名，忽略 API 返回的传输地址。检出上游 PR 时在传输前后重新核对关系，区分同号 PR 引用。跨仓库网页链接按 [GitHub Desktop 上游格式](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L10713-L10753) 指定两端的所有者、仓库及分支。未新增依赖。
 
 Windows 远程仓库设置只接受 GitHub HTTPS 地址及标准抓取映射。配置事务锁定后重新打开仓库，核对地址以及跟踪分支和 PR 缓存清单。先在 `refs/mygithub/origins` 下创建备份，再清理原引用并提交配置。多引用事务和配置写入不具备跨文件原子性。失败时若原地址仍在，尝试补回缺失的旧引用，不覆盖冲突。其他工具同时抓取仍可能产生新引用。保存本身不请求网络，未新增依赖。

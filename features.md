@@ -10,10 +10,15 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.57 Windows 新建分支起点 · implemented
+
+- windows/branch_start.inc 支持默认、当前、其他本地、origin 跟踪及按需抓取的 Fork 上游默认分支。新仓库可直接设置初始分支名，历史和分离 HEAD 仍固定在所选提交。
+- core/branch_start.cpp 在引用锁内复核起点与目标，跨提交时复用搁置或携带更改的选择。core/remote.cpp 复核上游身份并单独缓存。tests/branch_start.cpp、tests/remote.cpp 和 tests/windows_branch_start.inc 覆盖过期起点、双代理、工作区与键盘选择。暂不自动刷新 origin。
+
 ### v0.56 Windows Fork 贡献目标 · implemented
 
 - windows/fork_settings.inc 与 windows/repositories.hpp 保存当前账号对本地仓库的目标选择。使用直接上游或 origin 查看 GitHub、创建议题、比较 PR、读取检查和检出审查分支。打开设置时不自动联网。
-- core/fork.cpp 解析上游元数据，core/remote.cpp 复核两端身份并分开缓存同号 PR。tests/fork.cpp、tests/remote.cpp 和 Windows 窗口及存储回归覆盖无关仓库、错误来源、失效目标、双代理和账号隔离。新建分支依然使用本地起点，跨仓库差异在 GitHub 查看。
+- core/fork.cpp 解析上游元数据，core/remote.cpp 复核两端身份并分开缓存同号 PR。tests/fork.cpp、tests/remote.cpp 和 Windows 窗口及存储回归覆盖无关仓库、错误来源、失效目标、双代理和账号隔离。跨仓库差异在 GitHub 查看。
 
 ### v0.55 Windows 远程仓库设置 · implemented
 
@@ -388,6 +393,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.57.0 Windows 新建分支支持起点和提交预览、按需抓取上游及设置首次提交的分支名。
 - 2026-12-29 v0.56.0 Windows 增加按账号保存的 Fork 贡献目标、上游 PR 检出和新建议题快捷键。
 - 2026-12-29 v0.55.0 Windows 支持管理 origin，切换后清除旧的同步状态并保留历史保护。
 - 2026-12-29 v0.54.0 Windows 仓库设置支持 .gitignore 全文编辑，保留已暂存版本和提交草稿。

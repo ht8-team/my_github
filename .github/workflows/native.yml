@@ -583,6 +583,26 @@ jobs:
                 fi
               )
             done
+            git init -b main "initial-$theme"
+            echo staged > "initial-$theme/notes"
+            git -C "initial-$theme" add notes
+            echo draft > "initial-$theme/notes"
+            (
+              git init -b main "base-$theme"
+              cd "base-$theme"
+              git config user.name Fixture
+              git config user.email fixture@example.invalid
+              git remote add origin https://github.com/studio/notes.git
+              echo stable > notes
+              git add notes
+              git commit -m stable
+              git update-ref refs/remotes/origin/stable HEAD
+              echo main > notes
+              git commit -am main
+              git checkout -b work/topic
+              echo work > notes
+              git commit -am work
+            )
             git init -b main "identity-$theme"
             git -C "identity-$theme" config user.name Original
             git -C "identity-$theme" config user.email original@example.invalid
@@ -612,6 +632,24 @@ jobs:
             mkdir -p "projects-$theme/existing"
             echo keep > "projects-$theme/existing/marker"
             build/Release/windows_reader_tests.exe "--$theme"
+            (
+              cd "initial-$theme"
+              test "$(git symbolic-ref HEAD)" = refs/heads/trunk
+              test -z "$(git for-each-ref refs/heads)"
+              test "$(git show :notes)" = staged
+              test "$(cat notes)" = draft
+            )
+            (
+              cd "base-$theme"
+              test "$(git branch --show-current)" = feature/navigation
+              test "$(git rev-parse HEAD)" = "$(git rev-parse origin/stable)"
+              test "$(git show work/topic:notes)" = work
+              test "$(git show main:notes)" = main
+              test "$(cat notes)" = stable
+              test -z "$(git for-each-ref --format='%(upstream)' refs/heads/feature/navigation)"
+              test -z "$(git status --porcelain)"
+              git fsck --no-dangling
+            )
             test "$(git -C "link-$theme" remote get-url origin)" = https://github.com/studio/notes.git
             (
               cd "origin-$theme"

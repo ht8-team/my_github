@@ -1327,7 +1327,7 @@ struct Desktop {
             if(operation=="renameBranch") {
                 messages.erase(draftKey);
                 draftKey.second=result.at("renamed").get<std::string>();
-                notice=L"已重命名为 "+wide(draftKey.second)+L"    ·    远程分支保持不变";
+                notice=result.value("firstBranch",false)?L"首次提交将使用 "+wide(draftKey.second):L"已重命名为 "+wide(draftKey.second)+L"    ·    远程分支保持不变";
                 localView.clearCompare();
             }
             if(operation=="deleteBranch") {
@@ -1386,6 +1386,9 @@ struct Desktop {
                 notice=L"已检出 "+wide(result.value("checkedOut","").substr(0,8))+
                     (result.value("stashed",false)?L"    ·    更改已搁置在原分支":L"    ·    分离 HEAD，按 Ctrl+B 切换分支");
             }
+            if(operation=="checkout" && result.contains("created"))
+                notice=L"已创建并切换到 "+wide(result.value("created",""))+
+                    (result.value("stashed",false)?L"    ·    更改已搁置在原分支":L"    ·    仅本地");
             if(operation=="checkout" || operation=="createBranch")localView.clearCompare();
             start(h,{{"op","changes"}});
         }
@@ -1635,23 +1638,42 @@ std::wstring menuText(std::wstring name) {
     for(size_t n=0;(n=name.find(L'&',n))!=std::wstring::npos;n+=2)name.insert(n,1,L'&');
     return name;
 }
+bool initialBranch() {
+    return desktop.version.is_object() && desktop.version.contains("head") &&
+        desktop.version.value("head","").empty() && !desktop.version.value("branch","").empty();
+}
+bool canNewBranch() {
+    return !localView.merging() && (initialBranch() || localView.detached ||
+        (desktop.version.is_object() && desktop.branchTips.contains(desktop.version.value("branch",""))));
+}
+const wchar_t* branchNameProblem(const std::string& name) {
+    if(name.empty())return L"请填写分支名称。";
+    if(!mygh::validBranchName(name) || name=="@" || name.starts_with("refs/"))
+        return L"名称无效。请检查空格、连续的点或斜杠等字符。";
+    for(const auto& branch:desktop.branches) {
+        const auto& other=branch.get_ref<const std::string&>();
+        if(name==other)return L"已有同名本地分支，请换一个名称。";
+        if(name.starts_with(other+"/") || other.starts_with(name+"/"))
+            return L"分支路径与已有分支冲突，请换一个名称。";
+    }
+    return nullptr;
+}
 struct BranchForm {
     bool rename=false;
     std::string current,name,startPoint;
+    bool first=false;
     void validate(HWND h) {
         name=readField(h,NEW_BRANCH);
-        const wchar_t* error=nullptr;
-        if(name.empty())error=L"请填写分支名称。";
-        else if(!mygh::validBranchName(name))error=L"名称无效。请检查空格、连续的点或斜杠等字符。";
-        else if(rename && name==current)error=L"请输入新的本地分支名称。";
-        else if(desktop.branchTips.contains(name))error=L"已有同名本地分支，请换一个名称。";
-        else if(rename) {
+        auto error=branchNameProblem(name);
+        if(rename && name==current)error=L"请输入新的本地分支名称。";
+        if(!error && rename) {
             auto it=desktop.messages.find({desktop.draftKey.first,name});
             if(it!=desktop.messages.end() && !it->second.empty())
                 error=L"该名称下已有提交草稿，请选择其他名称。";
         }
         enabled(h,IDOK,!error);
-        set(h,INFO,error?error:rename?L"仅修改本地名称。保留文件、提交和现有上游设置，远程分支不会重命名。":
+        set(h,INFO,error?error:first?L"只更改首次提交使用的分支名。保留暂存区和工作区，不生成提交。":
+            rename?L"仅修改本地名称。保留文件、提交和现有上游设置，远程分支不会重命名。":
             !startPoint.empty()?L"将从所选提交创建并切换到新的本地分支。当前分支的历史保持不变。":
             L"基于当前提交创建并切换。本地更改将保留在工作区中。");
     }
@@ -1666,6 +1688,10 @@ INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(!form->startPoint.empty()) {
             SetWindowTextW(h,L"从此提交创建分支");
             set(h,HEADING,L"从 "+wide(form->startPoint.substr(0,8))+L" 创建    ·    "+wide(form->current));
+        } else if(form->first) {
+            SetWindowTextW(h,L"设置初始分支");set(h,IDOK,L"使用此名称");
+            set(h,HEADING,L"首次提交的分支    ·    "+wide(form->current));
+            set(h,NEW_BRANCH,wide(form->name.empty()?form->current:form->name));
         } else if(form->rename) {
             SetWindowTextW(h,L"重命名本地分支");set(h,IDOK,L"重命名");
             set(h,NEW_BRANCH,wide(form->current));
@@ -1691,6 +1717,7 @@ void branchFromHistory(HWND h,const Json& row) {
             {"startPoint",form.startPoint},{"confirmed",true}});
 }
 #include "repository_actions.inc"
+#include "branch_start.inc"
 #include "picker.inc"
 #include "pick_destination.inc"
 #include "pull_preview.inc"
@@ -1818,7 +1845,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
                 break;
             }
             if(localView.detached && !desktop.returnBranch.empty())add(RETURN_BRANCH,L"返回 "+wide(desktop.returnBranch));
-            add(NEW_BRANCH,L"新建分支…\tCtrl+Shift+N",localView.detached || !desktop.branches.empty());
+            add(NEW_BRANCH,initialBranch()?L"设置初始分支…\tCtrl+Shift+N":L"新建分支…\tCtrl+Shift+N",canNewBranch());
             add(BRANCH_RENAME,L"重命名当前分支…\tCtrl+Shift+R",!localView.detached && !desktop.branches.empty());
             add(BRANCH_DELETE,L"删除已合并的本地分支…\tCtrl+Shift+D",!localView.detached && desktop.branches.size()>1);
             separator();

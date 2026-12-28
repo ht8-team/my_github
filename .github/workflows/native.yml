@@ -196,8 +196,22 @@ jobs:
               git commit -m "添加工作区刷新"
               sed -i '/updateView/i\    loadPinned();\n    loadRecent();\n    debugWorkspace();' workspace.cpp
             )
+            (
+              git init -b main "review-$theme"
+              cd "review-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              printf '%s\n' 'void Workspace::refresh() {' '    clearList();' '    loadAll();' '    updateView();' '    restoreFocus();' '}' > workspace.cpp
+              git add workspace.cpp
+              git commit -m "初始化仓库列表"
+              printf '%s\n' 'void Workspace::refresh() {' '    clearList();' '    loadPinned();' '    loadRecent();' '    updateView();' '  restoreFocus();' '}' > workspace.cpp
+            )
             git clone --local -c core.autocrlf=false "history-$theme" "branch-$theme"
             build/Release/windows_reader_tests.exe "--$theme"
+            git -C "review-$theme" show :workspace.cpp > reviewed.cpp
+            sed -e '/loadRecent/d' -e 's/^  restoreFocus/    restoreFocus/' "review-$theme/workspace.cpp" > wanted.cpp
+            cmp reviewed.cpp wanted.cpp
             test "$(git -C "lines-$theme" rev-list --count HEAD)" = 2
             git -C "lines-$theme" diff --cached --exit-code
             git -C "lines-$theme" show HEAD:workspace.cpp > included.cpp

@@ -115,6 +115,10 @@ void arrange(HWND h) {
     for(int id:{LOCAL_INFO,EMPTY_LOG,EMPTY_NEW})hide(id);
     int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
     hide(LOCAL_HUNK);
+    bool diff=localMode && (stash || !rows.empty());
+    if(!diff)hide(DIFF_OPTIONS);
+    if(!diff || !localView.findDiff)
+        for(int id:{DIFF_QUERY,DIFF_COUNT,DIFF_PREV,DIFF_NEXT,DIFF_CLOSE})hide(id);
     if(localMode) {
         place(LOCAL_CHANGES,0,bar,split/2,top-bar);
         place(LOCAL_HISTORY,split/2,bar,split-split/2,top-bar);
@@ -156,9 +160,9 @@ void arrange(HWND h) {
                 place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
                 patchLeft+=localView.filesWidth+1;
             } else if(!rows.empty()) {
-                place(HEADING,split+u(12),bar+u(3),width-split-u(244),u(23));
-                place(LOCAL_HUNK,width-u(219),bar+u(2),u(124),u(25));
-                place(LOCAL_STAGE,width-u(89),bar+u(2),u(80),u(25));
+                place(HEADING,split+u(12),bar+u(3),width-split-u(localView.ignoreWhitespace?193:317),u(23));
+                if(!localView.ignoreWhitespace)place(LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
+                place(LOCAL_STAGE,width-u(162),bar+u(2),u(80),u(25));
             }
             else {hide(LOCAL_STAGE);hide(HEADING);}
         }
@@ -182,6 +186,17 @@ void arrange(HWND h) {
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);
         if(localMode && (stash || !rows.empty())) {
             hide(DETAIL);
+            set(h,DIFF_OPTIONS,localView.ignoreWhitespace?L"已过滤 ▾":localView.splitDiff?L"分栏 ▾":L"差异 ▾");
+            place(DIFF_OPTIONS,width-u(76),patchTop-u(27),u(68),u(25));
+            if(localView.findDiff) {
+                int y=patchTop+u(4);
+                place(DIFF_QUERY,patchLeft+u(6),y,width-patchLeft-u(225),u(25));
+                place(DIFF_COUNT,width-u(217),y,u(73),u(25));
+                place(DIFF_PREV,width-u(142),y,u(46),u(25));
+                place(DIFF_NEXT,width-u(93),y,u(46),u(25));
+                place(DIFF_CLOSE,width-u(44),y,u(39),u(25));
+                patchTop+=u(33);
+            }
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
         } else if(changes) {
             hide(DETAIL);

@@ -210,7 +210,7 @@ struct Desktop {
     void showStash(HWND h,size_t pos,int file=0) {
         if(task.valid() || pos>=localView.stashes.size())return;
         stashPosition=pos;fileIndex=file;
-        start(h,{{"op","stashPreview"},{"stash",localView.stashes.at(pos).at("sha")},{"fileIndex",file}});
+        start(h,{{"op","stashPreview"},{"ignoreWhitespace",localView.ignoreWhitespace},{"stash",localView.stashes.at(pos).at("sha")},{"fileIndex",file}});
     }
     void displayStash(HWND h,const Json& result) {
         localView.stash=true;
@@ -387,7 +387,8 @@ struct Desktop {
         enabled(h,STASH_NEXT,ready && stashPosition+1<localView.stashes.size());
         bool canApply=!localLog && !localView.stash && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
         bool some=canPickLines() && patchView.partial();
-        enabled(h,LOCAL_HUNK,canApply || some);
+        enabled(h,DIFF_OPTIONS,!task.valid());
+        enabled(h,LOCAL_HUNK,!localView.ignoreWhitespace && (canApply || some));
         if(!localLog && size_t(cursor)<rows.size()) {
             auto action=rows.at(cursor).value("staged",false)?L"取消暂存块":L"暂存此块";
             if(some)set(h,LOCAL_HUNK,(rows.at(cursor).value("staged",false)?L"取消暂存 ":L"暂存 ")+
@@ -432,7 +433,7 @@ struct Desktop {
             q["fileIndex"]=fileIndex;
             localView.meta=wide(q.value("author",""))+L"  ·  "+relativeTime(q)+L"  ·  "+wide(q.value("sha","").substr(0,8));
         }
-        q["op"]="diff";
+        q["op"]="diff";q["ignoreWhitespace"]=localView.ignoreWhitespace;
         start(h,std::move(q));
     }
     void render(HWND h,const Json& result,bool log) {
@@ -531,7 +532,7 @@ struct Desktop {
                 InvalidateRect(h,nullptr,TRUE);
             }
             patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),result.value("lineKeys",Json::array()));
-            if(!localLog && size_t(cursor)<rows.size() && localView.selectable(rows.at(cursor))) {
+            if(!localView.ignoreWhitespace && !localLog && size_t(cursor)<rows.size() && localView.selectable(rows.at(cursor))) {
                 auto& row=rows.at(cursor);
                 auto name=row.value("path","");
                 auto part=localView.parts.find(name);
@@ -915,6 +916,9 @@ void mainMenu(HWND h,int id) {
             add(LOCAL_TOGGLE,L"切换所选文件\tSpace",!localLog && !rows.empty());
             add(PICK_ALL,L"切换全部文件",!localLog && !rows.empty());break;
         case MENU_VIEW:
+            add(DIFF_OPTIONS,L"差异选项…",localView.stash || !rows.empty());
+            add(DIFF_FIND,L"在差异中查找\tCtrl+F",localView.stash || !rows.empty());
+            separator();
             add(LOCAL_SUMMARY,L"转到提交摘要\tCtrl+G",!localLog);
             add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");
             add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改\tCtrl+H":L"显示已搁置的更改\tCtrl+H",!localView.stashes.empty());

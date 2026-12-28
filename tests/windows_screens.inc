@@ -388,15 +388,12 @@ int captureWindows(bool night) {
     if(!runHistory(LOG_BRANCH,true) || !localLog || desktop.version.at("head")!=initialTip)return 129;
     if(!runHistory(LOG_BRANCH) || localLog || !rows.empty() || desktop.version.at("head")!=startPoint ||
        desktop.version.at("branch")!="feature/from-history" || desktop.branchTips.at("main")!=initialTip)return 130;
-    desktop.open(h,night?"lines-dark":"lines-light");
-    if(!waitForGit() || rows.size()!=1 || patchView.total!=3 || patchView.checked!=3)return 132;
-    auto beforeLines=desktop.version;
     auto selectLines=[&](int first,int last) {
         auto point=[&](int key) {
             for(size_t i=0;i<patchView.lines.size();++i)if(patchView.lines[i].key==key) {
                 RECT rect{};
-                if(send(h,PATCH_VIEW,LB_GETITEMRECT,i,(LPARAM)&rect)==LB_ERR)std::exit(133);
-                return MAKELPARAM(px(h,13),(rect.top+rect.bottom)/2);
+                if(send(h,PATCH_VIEW,LB_GETITEMRECT,patchView.rowOf[i],(LPARAM)&rect)==LB_ERR)std::exit(133);
+                return MAKELPARAM(px(h,13)+(localView.splitDiff && key>0?patchView.width(h)/2:0),(rect.top+rect.bottom)/2);
             }
             std::exit(134);
         };
@@ -404,6 +401,49 @@ int captureWindows(bool night) {
         send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,point(last));
         send(h,PATCH_VIEW,WM_LBUTTONUP,0,point(last));
     };
+    desktop.open(h,night?"review-dark":"review-light");
+    if(!waitForGit() || patchView.total!=5 || patchView.checked!=5)return 147;
+    auto diffAction=[&](int id){SendMessageW(h,WM_COMMAND,id,0);};
+    diffAction(DIFF_SPLIT);
+    if(!localView.splitDiff || patchView.display.size()+2!=patchView.lines.size())return 148;
+    send(h,PICK_ALL,BM_CLICK);
+    selectLines(-3,-3);
+    if(patchView.picked()!=std::vector<int>{-3})return 149;
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_RIGHT);
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_SPACE);
+    std::vector<int> replacement{-3,3};
+    if(patchView.picked()!=replacement)return 150;
+    selectLines(3,4);
+    if(patchView.picked()!=std::vector<int>{-3})return 151;
+    selectLines(3,3);
+    diffAction(DIFF_FIND);set(h,DIFF_QUERY,L"LOAD");
+    if(patchView.hits.size()!=3 || !IsWindowVisible(GetDlgItem(h,DIFF_QUERY)))return 152;
+    send(h,DIFF_QUERY,WM_KEYDOWN,VK_F3);
+    if(text(h,DIFF_COUNT)!=L"2 / 3" || !patchView.rightSide || !snapshot(h,L"split-search"))return 153;
+    send(h,DIFF_PREV,BM_CLICK);send(h,DIFF_PREV,BM_CLICK);
+    if(patchView.currentHit!=2)return 154;
+    diffAction(DIFF_UNIFIED);
+    if(patchView.picked()!=replacement || patchView.currentHit!=2 || patchView.display.size()!=patchView.lines.size())return 155;
+    set(h,DIFF_QUERY,L"notPresent");
+    if(IsWindowEnabled(GetDlgItem(h,DIFF_NEXT)) || !patchView.hits.empty())return 156;
+    set(h,DIFF_QUERY,L"load");diffAction(DIFF_SPLIT);diffAction(DIFF_SPACE);
+    if(!waitForGit() || patchView.total || patchView.hits.size()!=3 || !localView.mixed ||
+       IsWindowVisible(GetDlgItem(h,LOCAL_HUNK)) || !snapshot(h,L"filtered"))return 157;
+    for(const auto& line:patchView.lines)
+        if(line.value.find(L"restoreFocus")!=std::wstring::npos && line.kind!=L' ')return 158;
+    SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
+    if(!snapshot(h,L"split-small"))return 159;
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    send(h,DIFF_QUERY,WM_KEYDOWN,VK_ESCAPE);
+    if(localView.findDiff || !patchView.hits.empty())return 160;
+    diffAction(DIFF_SPACE);
+    if(!waitForGit() || patchView.picked()!=replacement || !localView.mixed)return 161;
+    send(h,LOCAL_HUNK,BM_CLICK);
+    if(!waitForGit() || desktop.staged!=1 || patchView.checked!=2 || !snapshot(h,L"split-staged"))return 162;
+    diffAction(DIFF_UNIFIED);
+    desktop.open(h,night?"lines-dark":"lines-light");
+    if(!waitForGit() || rows.size()!=1 || patchView.total!=3 || patchView.checked!=3)return 132;
+    auto beforeLines=desktop.version;
     send(h,PICK_ALL,BM_CLICK);
     if(patchView.checked || localView.selection)return 135;
     selectLines(3,4);

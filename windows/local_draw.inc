@@ -84,7 +84,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,{x+1,bottom,r.right,bottom+u(29)},canvas);
         auto i=send(h,LOG_FILES,LB_GETCURSEL);
         if(i>=0 && size_t(i)<localView.files.size())
-            label(dc,{x+u(10),bottom,r.right-u(12),bottom+u(29)},wide(localView.files.at(i).value("title","")),compactBold,ink);
+            label(dc,{x+u(10),bottom,r.right-u(83),bottom+u(29)},wide(localView.files.at(i).value("title","")),compactBold,ink);
     } else {
         int composeBottom=ft-(localView.undo.is_object()?u(47):0);
         fill(dc,{0,composeBottom-u(163),split,ft},canvas);
@@ -107,7 +107,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             fill(dc,{edge,bar+u(43),edge+1,ft},border());
             label(dc,{split+u(12),bar+u(43),edge-u(6),bar+u(73)},
                 std::to_wstring(localView.files.size())+L" 项更改",compactBold,ink);
-            label(dc,{edge+u(10),bar+u(43),r.right-u(12),bar+u(73)},localView.meta,compactFont,ink);
+            label(dc,{edge+u(10),bar+u(43),r.right-u(83),bar+u(73)},localView.meta,compactFont,ink);
         } else if(rows.empty()) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);
             auto panel=emptyPanel(h,split,r.right,bar,ft);

@@ -694,6 +694,7 @@ struct LocalView {
     HWND lastEdit=nullptr;
     int side=250,filesWidth=250,preferredFilesWidth=250,selection=0;
     bool expanded=false,more=false;
+    bool splitDiff=false,ignoreWhitespace=false,findDiff=false;
     int historyUnits() const {return expanded?169:64;}
     Json files=Json::array(),stashes=Json::array(),undo;
     bool stash=false;
@@ -738,13 +739,20 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     }
     if(localMode && msg==WM_GETDLGCODE && (((id==ITEMS || id==PATCH_VIEW) && w==VK_SPACE) ||
         (w==VK_RETURN && (GetKeyState(VK_CONTROL)&0x8000))))return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
-    if(msg==WM_GETDLGCODE && w==VK_RETURN && (id==QUERY || id==FIND_TERM || id==ITEMS))
+    if(msg==WM_GETDLGCODE && w==VK_RETURN && (id==QUERY || id==FIND_TERM || id==DIFF_QUERY || id==ITEMS))
         return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
         bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
         if(ctrl && shift && w=='O'){PostMessageW(h,WM_COMMAND,GIT_CLONE,0);return 0;}
         if(localMode) {
+            if(IsWindowVisible(GetDlgItem(h,PATCH_VIEW))) {
+                if(ctrl && !shift && w=='F'){diffCommand(h,DIFF_FIND,0);return 0;}
+                if(w==VK_F3 || (id==DIFF_QUERY && w==VK_RETURN)) {
+                    diffCommand(h,!localView.findDiff?DIFF_FIND:shift?DIFF_PREV:DIFF_NEXT,0);return 0;
+                }
+                if(w==VK_ESCAPE && localView.findDiff){diffCommand(h,DIFF_CLOSE,0);return 0;}
+            }
             if(ctrl && shift && (w=='R' || w=='D')){
                 PostMessageW(h,WM_COMMAND,w=='R'?BRANCH_RENAME:BRANCH_DELETE,0);return 0;
             }
@@ -782,6 +790,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(command){PostMessageW(h,WM_COMMAND,command,0);return 0;}
     }
     auto result=DefSubclassProc(item,msg,w,l);
+    if(id==PATCH_VIEW && msg==WM_SIZE && !patchView.lines.empty())patchView.extent(h);
+    if(id==PATCH_VIEW && (msg==WM_HSCROLL || msg==WM_MOUSEHWHEEL))InvalidateRect(item,nullptr,FALSE);
     if(id==ITEMS && localMode && localLog && (msg==WM_MOUSEWHEEL || msg==WM_VSCROLL || msg==WM_KEYDOWN))
         desktop.loadOlder(h,false);
     if(id==LOCAL_BODY && (msg==WM_PAINT || msg==WM_PRINTCLIENT) && !GetWindowTextLengthW(item) && GetFocus()!=item) {
@@ -818,6 +828,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索 GitHub 仓库");
         send(h,DETAIL,EM_EXLIMITTEXT,0,16*1024*1024);
         send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
+        send(h,DIFF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"在差异中查找");
         send(h,FIND_TERM,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入文字或行号");
         EnumChildWindows(h,installKeys,0);
 #ifndef MYGH_SCREEN_FIXTURE
@@ -880,7 +891,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_SIZE: if(GetDlgItem(h,DETAIL) && w!=SIZE_MINIMIZED)arrange(h);return TRUE;
     case WM_DPICHANGED: {
         auto pos=reinterpret_cast<RECT*>(l);
-        fonts(h);
+        fonts(h);patchView.measure(h);patchView.extent(h);
         SetWindowPos(h,nullptr,pos->left,pos->top,pos->right-pos->left,pos->bottom-pos->top,SWP_NOZORDER|SWP_NOACTIVATE);
         arrange(h);return TRUE;
     }
@@ -928,6 +939,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(localMode && id>=DIFF_OPTIONS && id<=DIFF_CLOSE){diffCommand(h,id,HIWORD(w));return TRUE;}
+        if(id==IDCANCEL && localMode && localView.findDiff && IsWindowVisible(GetDlgItem(h,DIFF_QUERY)) && !l) {
+            diffCommand(h,DIFF_CLOSE,0);return TRUE;
+        }
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}

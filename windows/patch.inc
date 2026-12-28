@@ -4,15 +4,18 @@ struct PatchView {
     struct Line {int oldLine,newLine;wchar_t kind;std::wstring value;
         int key=0;
         bool included=false;
+        int firstHit=0,hitCount=0;
     };
     std::vector<Line> lines;
     std::string preview;
     std::vector<int> headers;
     int total=0,checked=0,anchor=-1,dragStart=-1,dragEnd=-1;
     bool adding=false;
+    #include "diff_rows.inc"
     bool partial() const {return checked>0 && checked<total;}
-    bool inDrag(int row) const {
-        return dragStart>=0 && row>=std::min(dragStart,dragEnd) && row<=std::max(dragStart,dragEnd);
+    bool inDrag(int index) const {
+        int row=rowOf[index];
+        return dragStart>=0 && logical(row,rightSide)==index && row>=std::min(dragStart,dragEnd) && row<=std::max(dragStart,dragEnd);
     }
     bool changeRange(int first,int last,bool include) {
         if(first>last)std::swap(first,last);
@@ -27,8 +30,23 @@ struct PatchView {
         }
         return before!=checked;
     }
-    bool toggle(int row,bool extend) {
+    bool range(int start,int end,bool include) {
+        if(start>end)std::swap(start,end);
+        int before=checked;
+        for(int i=start;i<=end;++i) {
+            int index=logical(i,rightSide);
+            if(index>=0)changeRange(index,index,include);
+        }
+        return before!=checked;
+    }
+    void side(bool right) {
+        if(rightSide!=right)anchor=-1;
+        rightSide=right;
+    }
+    bool toggle(int visual,bool extend) {
+        int row=logical(visual,rightSide,true);
         if(!total || size_t(row)>=lines.size())return false;
+        side(localView.splitDiff && display[visual].left!=row);
         if(lines[row].kind==L'@') {
             int end=row;
             bool all=true;
@@ -40,8 +58,8 @@ struct PatchView {
             return changeRange(row,end,!all);
         }
         if(!lines[row].key)return false;
-        if(!extend || anchor<0)anchor=row;
-        return changeRange(anchor,row,!lines[row].included);
+        if(!extend || anchor<0)anchor=visual;
+        return range(anchor,visual,!lines[row].included);
     }
     std::vector<int> picked() const {
         std::vector<int> keys;
@@ -59,7 +77,7 @@ struct PatchView {
         }
     }
     int selected(HWND h) const {
-        int line=int(send(h,PATCH_VIEW,LB_GETCURSEL));
+        int line=logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true);
         return int(std::upper_bound(headers.begin(),headers.end(),line)-headers.begin())-1;
     }
     void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array()) {
@@ -69,7 +87,7 @@ struct PatchView {
         lines.clear();
         int before=0,after=0;
         bool inHunk=false;
-        size_t longest=0;
+        longest=0;
         auto content=normalize(raw);
         for(size_t pos=0;pos<content.size();) {
             auto end=content.find(L'\r',pos);
@@ -95,7 +113,7 @@ struct PatchView {
                 value.erase(0,1);
             }
             for(size_t t=0;(t=value.find(L'\t',t))!=std::wstring::npos;t+=4)value.replace(t,1,L"    ");
-            longest=std::max(longest,value.size());
+
             lines.push_back({a,b,kind,std::move(value)});
         }
         if(!keys.empty()) {
@@ -111,50 +129,93 @@ struct PatchView {
         }
         if(hunks>0 && int(headers.size())==hunks)preview=raw;
         else headers.clear();
-        send(h,PATCH_VIEW,LB_SETCOUNT,lines.size());
-        send(h,PATCH_VIEW,LB_SETCURSEL,headers.empty()?(total?0:-1):headers.front());
-        send(h,PATCH_VIEW,LB_SETHORIZONTALEXTENT,px(h,(total?164:144)+int(longest)*9));
-        send(h,PATCH_VIEW,LB_SETTOPINDEX,0);
-        InvalidateRect(GetDlgItem(h,PATCH_VIEW),nullptr,TRUE);
+        measure(h);
+        arrangeRows(h,false);
+    }
+    void measure(HWND h) {
+        auto dc=GetDC(h);
+        auto old=SelectObject(dc,mono);
+        longest=0;
+        for(const auto& line:lines) {
+            SIZE sz{};
+            GetTextExtentPoint32W(dc,line.value.c_str(),int(line.value.size()),&sz);
+            longest=std::max(longest,int(sz.cx));
+        }
+        SelectObject(dc,old);ReleaseDC(h,dc);
+    }
+    void code(HDC dc,const Line& line,RECT area,int scroll) const {
+        int saved=SaveDC(dc);
+        IntersectClipRect(dc,area.left,area.top,area.right,area.bottom);
+        SelectObject(dc,mono);SetBkMode(dc,TRANSPARENT);
+        SetTextColor(dc,line.kind==L'@'?accent:ink);
+        int x=int(area.left)-scroll;
+        if(matchSize && line.hitCount) {
+            std::vector<int> advances(line.value.size());
+            SIZE sz{};
+            GetTextExtentExPointW(dc,line.value.data(),int(line.value.size()),INT_MAX,nullptr,advances.data(),&sz);
+            for(int i=line.firstHit;i<line.firstHit+line.hitCount;++i) {
+                int start=hits[i].offset;
+                int left=x+(start?advances[start-1]:0),end=x+advances[start+matchSize-1];
+                if(left>=area.right)break;
+                if(end>area.left)fill(dc,{left,area.top,end,area.bottom},i==currentHit?
+                    (dark?RGB(155,77,8):RGB(255,178,83)):(dark?RGB(104,84,11):RGB(255,234,139)));
+            }
+        }
+        area.left=x;
+        DrawTextW(dc,line.value.c_str(),int(line.value.size()),&area,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
+        RestoreDC(dc,saved);
+    }
+    void cell(HWND h,HDC dc,int index,RECT r,bool right,int scroll) const {
+        if(index<0){fill(dc,r,canvas);return;}
+        const auto& line=lines[index];
+        auto x=[&](int n){return int(r.left)+px(h,n);};
+        bool plus=line.kind==L'+',minus=line.kind==L'-',hunk=line.kind==L'@';
+        auto bg=plus?(dark?RGB(19,55,35):RGB(218,251,225)):minus?(dark?RGB(72,27,35):RGB(255,235,233)):
+            hunk?highlight:surface;
+        fill(dc,r,bg);
+        int edge=r.left+gutter(h);
+        bool included=line.key && (inDrag(index)?adding:line.included);
+        if(plus || minus) {
+            auto shade=plus?(dark?RGB(26,71,47):RGB(186,242,201)):(dark?RGB(93,37,46):RGB(255,213,209));
+            fill(dc,{r.left,r.top,edge,r.bottom},included?blue:shade);
+            if(included) {
+                int mid=(r.top+r.bottom)/2;
+                Gdiplus::Graphics g(dc);
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                Gdiplus::Pen mark(rgb(white),1.7f);
+                g.DrawLine(&mark,x(6),mid,x(10),mid+px(h,4));
+                g.DrawLine(&mark,x(10),mid+px(h,4),x(17),mid-px(h,4));
+            } else if(line.key)fill(dc,{x(9),r.top+px(h,7),x(14),r.top+px(h,12)},muted);
+            label(dc,{edge+px(h,7),r.top,edge+px(h,23),r.bottom},plus?L"+":L"−",mono,ink);
+        }
+        if(hunk && total)label(dc,{x(2),r.top,edge,r.bottom},L"选择整块",compactFont,accent,DT_CENTER);
+        auto number=[&](int n,int offset) {
+            if(n)label(dc,{edge-px(h,offset+42),r.top,edge-px(h,offset),r.bottom},std::to_wstring(n),mono,included?white:muted,DT_RIGHT);
+        };
+        if(localView.splitDiff)number(right?line.newLine:line.oldLine,5);
+        else {number(line.oldLine,51);number(line.newLine,6);}
+        fill(dc,{edge,r.top,edge+1,r.bottom},border());
+        code(dc,line,{edge+px(h,hunk?9:25),r.top,r.right,r.bottom},hunk?0:scroll);
     }
     void draw(HWND h,const DRAWITEMSTRUCT& item) const {
-        if(item.itemID>=lines.size())return;
-        auto& line=lines[item.itemID];
+        if(item.itemID>=display.size())return;
+        auto row=display[item.itemID];
         auto r=item.rcItem;
         auto dc=item.hDC;
-        auto x=[&](int n){return r.left+px(h,n);};
-        bool plus=line.kind==L'+',minus=line.kind==L'-',file=line.kind==L'f',hunk=line.kind==L'@';
-        auto bg=plus?(dark?RGB(19,55,35):RGB(218,251,225)):minus?(dark?RGB(72,27,35):RGB(255,235,233)):
-            file?canvas:hunk?highlight:surface;
-        fill(dc,r,bg);
-        if(file) {
-            glyph(dc,REPOSITORY,x(13),r.top+px(h,3),px(h,16),muted);
-            label(dc,{x(39),r.top,r.right,r.bottom},line.value,bodyFont,ink);
-        } else {
-            int inset=total?20:0;
-            bool included=line.key && (inDrag(int(item.itemID))?adding:line.included);
-            if(line.key) {
-                auto shade=plus?(dark?RGB(26,71,47):RGB(186,242,201)):(dark?RGB(93,37,46):RGB(255,213,209));
-                fill(dc,{r.left,r.top,x(91+inset),r.bottom},included?blue:shade);
-                if(included) {
-                    int mid=(r.top+r.bottom)/2;
-                    Gdiplus::Graphics g(dc);
-                    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-                    Gdiplus::Pen mark(rgb(white),1.7f);
-                    g.DrawLine(&mark,x(6),mid,x(10),mid+px(h,4));
-                    g.DrawLine(&mark,x(10),mid+px(h,4),x(17),mid-px(h,4));
-                } else fill(dc,{x(9),r.top+px(h,7),x(14),r.top+px(h,12)},muted);
-            }
-            if(hunk && total)label(dc,{x(4),r.top,x(91+inset),r.bottom},L"选择整块",compactFont,accent,DT_CENTER);
-            auto number=[&](int n,int end) {
-                if(n)label(dc,{x(end-40),r.top,x(end),r.bottom},std::to_wstring(n),mono,included?white:muted,DT_RIGHT);
-            };
-            number(line.oldLine,40+inset);number(line.newLine,85+inset);
-            fill(dc,{x(91+inset),r.top,x(91+inset)+1,r.bottom},border());
-            if(plus || minus)label(dc,{x(100+inset),r.top,x(117+inset),r.bottom},plus?L"+":L"−",mono,ink);
-            label(dc,{x((hunk?100:118)+inset),r.top,r.right,r.bottom},line.value,mono,hunk?accent:ink);
-        }
-        if(!headers.empty() && (item.itemState&ODS_SELECTED))fill(dc,{r.left,r.top,x(3),r.bottom},blue);
+        int scroll=GetScrollPos(item.hwndItem,SB_HORZ);
+        r.left=0;r.right=width(h);
+        int mid=r.right/2;
+        bool pair=localView.splitDiff && (row.left!=row.right || lines[row.left].kind==L' ');
+        if(pair) {
+            cell(h,dc,row.left,{0,r.top,mid,r.bottom},false,scroll);
+            cell(h,dc,row.right,{mid,r.top,r.right,r.bottom},true,scroll);
+            fill(dc,{mid,r.top,mid+1,r.bottom},border());
+            if(rightSide || row.left<0) {
+                if(row.right>=0)r.left=mid;
+                else r.right=mid;
+            } else r.right=mid;
+        } else cell(h,dc,row.left,r,false,scroll);
+        if(!headers.empty() && (item.itemState&ODS_SELECTED))fill(dc,{r.left,r.top,r.left+px(h,3),r.bottom},blue);
         if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
     }
 } patchView;

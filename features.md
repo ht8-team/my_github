@@ -10,9 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.11 Windows 差异显示 · in progress
+### v0.11 Windows 差异显示 · implemented
 
 - core/local.cpp 和 core/stash.cpp 提供忽略空白的只读预览。过滤时不返回可写行号和块编号，拒绝用过滤请求修改索引或提交，tests/lines.cpp 覆盖工作区、暂存区、历史和搁置。
+- windows/diff_rows.inc 将统一与分栏视图映射到原始补丁，支持逐侧选行、查找和命中定位。tests/windows_screens.inc 和 Native CI 通过真实控件选择替换行，并用 Git 核对暂存内容。
 
 ### v0.11 Windows 按行暂存与提交 · implemented
 

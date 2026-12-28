@@ -213,9 +213,10 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         }
     } else {
         int composeBottom=ft-(localView.undo.is_object()?u(47):0);
-        fill(dc,{0,composeBottom-u(163),split,ft},canvas);
-        fill(dc,{0,composeBottom-u(163),split,composeBottom-u(163)+1},border());
-        avatar(h,dc,u(10),composeBottom-u(152),u(23),localView.author);
+        int composeTop=composeBottom-composerHeight(h);
+        fill(dc,{0,composeTop,split,ft},canvas);
+        fill(dc,{0,composeTop,split,composeTop+1},border());
+        avatar(h,dc,u(8),composeTop+u(10),u(23),localView.author);
         if(localView.undo.is_object()) {
             fill(dc,{0,composeBottom,split,composeBottom+1},border());
             bool editing=!localView.amendSha.empty();

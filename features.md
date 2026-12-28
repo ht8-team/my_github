@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.26 Windows 提交区 · in progress
+
+- windows/desktop.inc 对单一勾选文件显示摘要建议，视图筛选不改变实际提交范围。windows/layout.inc 调整说明、共同作者与提交按钮，摘要超过 50 个字符时仅提示。
+- windows/commit_message.inc 管理本次会话的共同作者，将署名附在 Git 提交说明末尾。tests/windows_reader.cpp 检查建议摘要、邮箱校验、重复署名和已有签署行。待验证真实对话框、草稿隔离与本地提交回读。
+
 ### v0.25 Windows 外部工具与工作区 · implemented
 
 - windows/integrations.hpp 从常见安装目录查找编辑器，使用绝对路径启动应用。外部编辑器只收到目标路径。系统终端通过工作目录定位仓库，不解析仓库名为命令。

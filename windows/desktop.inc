@@ -6,6 +6,7 @@ int popup(HWND h,int id,HMENU menu);
 #include "clone.inc"
 #include "add_local.inc"
 #include "external_tools.inc"
+#include "commit_message.inc"
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -13,6 +14,8 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         const auto& q=*reinterpret_cast<Json*>(l);
         set(h,HEADING,wide(q.at("version").value("branch",""))+L"    ·    "+std::to_wstring(q.value("count",0))+L" 项待提交");
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        send(h,INFO,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        send(h,BODY_INPUT,WM_SETFONT,(WPARAM)bodyFont,TRUE);
         auto note=commitText(q.value("message",""))+L"\r\n\r\n";
         if(q.value("op","")=="amend") {
             SetWindowTextW(h,L"确认修改最近提交");set(h,IDOK,L"确认修改");
@@ -37,6 +40,8 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
             note+=L"\r\n";
         }
         set(h,BODY_INPUT,note);
+        send(h,BODY_INPUT,EM_SETSEL,0,0);
+        send(h,BODY_INPUT,EM_SCROLLCARET);
         if(text(h,BODY_INPUT)!=note) {
             set(h,INFO,L"提交内容无法完整显示，请取消并检查说明与所选文件。");
             enabled(h,IDOK,false);
@@ -47,6 +52,7 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         else {SetFocus(GetDlgItem(h,AUTHOR_NAME));send(h,AUTHOR_NAME,EM_SETSEL,-1,0);}
         return FALSE;
     }
+    if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
     if(msg==WM_COMMAND && LOWORD(w)==CF_REVIEW){EndDialog(h,CF_REVIEW);return TRUE;}
     if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
         if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
@@ -54,7 +60,12 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(text(h,AUTHOR_NAME).empty() || text(h,AUTHOR_EMAIL).find(L'@')==std::wstring::npos) {
             set(h,INFO,L"请核对提交姓名和邮箱。它们将随提交一起保存。");return TRUE;
         }
-        q["author"]=readField(h,AUTHOR_NAME);q["email"]=readField(h,AUTHOR_EMAIL);
+        CoAuthor primary{trimCommitField(text(h,AUTHOR_NAME)),trimCommitField(text(h,AUTHOR_EMAIL))};
+        if(!primary.valid()) {set(h,INFO,L"请核对提交姓名和邮箱。");return TRUE;}
+        if(q.contains("creditEmails"))for(auto& email:q.at("creditEmails"))if(primary.sameEmail(wide(email.get<std::string>()))) {
+            set(h,INFO,L"提交邮箱与共同作者重复，请核对署名。");return TRUE;
+        }
+        q["author"]=toUtf8(primary.name);q["email"]=toUtf8(primary.email);
         EndDialog(h,IDOK);return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
@@ -91,31 +102,54 @@ struct Desktop {
         localView.author=wide(author);
     }
 
-    std::map<std::pair<std::string,std::string>,Draft> messages;
+    std::map<std::pair<std::string,std::string>,CommitDraft> messages;
     std::pair<std::string,std::string> draftKey;
-    Draft beforeAmend,originalAmend;
+    CommitDraft beforeAmend,originalAmend;
+    CoAuthors people;
+    std::wstring suggestion;
+    CommitDraft draft(HWND h) const {return {text(h,LOCAL_SUMMARY),text(h,LOCAL_BODY),people};}
+    void showCredits(HWND h) const {
+        std::wstring caption=people.empty()?L"添加共同作者":people.front().name;
+        if(people.size()>1)caption+=L"  +"+std::to_wstring(people.size()-1);
+        set(h,CREDIT_EDIT,caption);
+    }
+    void restoreDraft(HWND h,const CommitDraft& value) {
+        people=value.people;
+        showCredits(h);
+        set(h,LOCAL_SUMMARY,value.title);set(h,LOCAL_BODY,value.body);
+    }
     bool messageChanged(HWND h) const {
-        return text(h,LOCAL_SUMMARY)!=originalAmend.title || text(h,LOCAL_BODY)!=originalAmend.body;
+        return draft(h)!=originalAmend;
     }
     void stopAmend(HWND h) {
         if(localView.amendSha.empty())return;
         localView.amendSha.clear();
-        set(h,LOCAL_SUMMARY,beforeAmend.title);set(h,LOCAL_BODY,beforeAmend.body);
+        restoreDraft(h,beforeAmend);
         beforeAmend={};originalAmend={};
     }
+    std::wstring summary(HWND h) const {
+        auto typed=text(h,LOCAL_SUMMARY);
+        if(typed.empty() && localView.amendSha.empty() && localView.selection==1)return suggestion;
+        return typed;
+    }
     void commitLabels(HWND h) {
-        set(h,LOG_AMEND,localView.amendSha.empty()?L"修改":L"取消修改");
-        set(h,LOCAL_COMMIT,localView.amendSha.empty()?L"提交到 "+wide(version.value("branch","")):
-            L"修改提交 "+wide(localView.amendSha.substr(0,8)));
+        bool amend=!localView.amendSha.empty();
+        set(h,LOG_AMEND,amend?L"取消修改":L"修改");
+        auto count=localView.selection?std::to_wstring(localView.selection)+L" 个文件":L"";
+        auto branch=wide(version.value("branch",""));
+        set(h,LOCAL_COMMIT,amend?L"修改提交 "+wide(localView.amendSha.substr(0,8)):
+            L"提交"+(count.empty()?L"":L" "+count+L" ")+(branch.empty()?L"":L"到 "+branch));
+        auto cue=!amend && !suggestion.empty()?suggestion:L"提交摘要（必填）";
+        send(h,LOCAL_SUMMARY,EM_SETCUEBANNER,TRUE,(LPARAM)cue.c_str());
+        InvalidateRect(GetDlgItem(h,LOCAL_SUMMARY),nullptr,TRUE);
     }
     void changeDraft(HWND h,const Json& next) {
         auto key=std::make_pair(recentOwner()+"|"+path,next.value("branch",""));
         if(key==draftKey)return;
         stopAmend(h);
-        if(!draftKey.first.empty())messages[draftKey]={text(h,LOCAL_SUMMARY),text(h,LOCAL_BODY),L""};
+        if(!draftKey.first.empty())messages[draftKey]=draft(h);
         draftKey=std::move(key);
-        auto& draft=messages[draftKey];
-        set(h,LOCAL_SUMMARY,draft.title);set(h,LOCAL_BODY,draft.body);
+        restoreDraft(h,messages[draftKey]);
     }
     Json origin=Json::object();
     std::wstring notice;
@@ -280,7 +314,7 @@ struct Desktop {
             else {
                 if(!localView.undo.contains("message") || (localLog && (size_t(cursor)>=rows.size() ||
                    rows.at(cursor).at("sha")!=localView.undo.at("sha"))))return;
-                beforeAmend={text(h,LOCAL_SUMMARY),text(h,LOCAL_BODY),L""};
+                beforeAmend=draft(h);
                 localView.amendSha=localView.undo.value("sha","");
                 auto message=localView.undo.value("message","");
                 message.erase(std::remove(message.begin(),message.end(),'\r'),message.end());
@@ -288,9 +322,8 @@ struct Desktop {
                 auto body=first==std::string::npos?std::string():message.substr(first+1);
                 if(body.starts_with("\n"))body.erase(0,1);
                 if(body.ends_with("\n"))body.pop_back();
-                originalAmend={wide(message.substr(0,first)),commitText(body),L""};
-                set(h,LOCAL_SUMMARY,originalAmend.title);
-                set(h,LOCAL_BODY,originalAmend.body);
+                originalAmend={wide(message.substr(0,first)),commitText(body),{}};
+                restoreDraft(h,originalAmend);
                 if(messageChanged(h)) {
                     stopAmend(h);
                     set(h,STATUS,L"无法完整读取提交说明，已保留原草稿");return;
@@ -306,7 +339,7 @@ struct Desktop {
                rows.at(cursor).at("sha")!=localView.undo.at("sha"))))return;
             auto q=localView.undo;
             q["op"]="undo";q["version"]=version;
-            q["hasDraft"]=!text(h,LOCAL_SUMMARY).empty() || !text(h,LOCAL_BODY).empty();
+            q["hasDraft"]=!draft(h).empty();
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(UNDO_DIALOG),h,undoProc,(LPARAM)&q)==IDOK)start(h,std::move(q));
             return;
         }
@@ -456,6 +489,7 @@ struct Desktop {
         auto& view=localView;
         bool all=!changeList.all();
         view.selection=0;view.mixed=false;
+        size_t single=rows.size();
         for(size_t i=0;i<rows.size();++i) {
             auto& row=rows.at(i);
             if(!view.selectable(row))continue;
@@ -476,13 +510,15 @@ struct Desktop {
                 }
             }
             row["included"]=item->second;
-            if(item->second)++view.selection;
+            if(item->second){++view.selection;single=i;}
         }
         if(toggle!=-1 && !task.valid() && !view.stash && size_t(cursor)<rows.size() &&
            (toggle==-2 || toggle==cursor) && view.selectable(rows.at(cursor))) {
             patchView.restore(view.chosen(rows.at(cursor)));
             showLineCount(h);
         }
+        suggestion=view.selection==1?fileSummary(rows.at(single)):L"";
+        commitLabels(h);
         filterChanges(h,initial);
     }
     void showLineCount(HWND h) {
@@ -596,9 +632,10 @@ struct Desktop {
         enabled(h,LOG_UNDO,ready && localView.undo.is_object() && localView.amendSha.empty());
         enabled(h,LOG_AMEND,ready && localView.undo.contains("message"));
         enabled(h,LOG_COMPARE,ready && !task.valid());
+        enabled(h,CREDIT_EDIT,ready && !localLog && !localView.stash);
         enabled(h,LOCAL_COMMIT,ready && !localLog && !localView.stash && !task.valid() &&
             (localView.selection || (!localView.amendSha.empty() && messageChanged(h))) &&
-            text(h,LOCAL_SUMMARY).find_first_not_of(L" \t\r\n")!=std::wstring::npos);
+            !trimCommitField(summary(h)).empty());
     }
     void start(HWND h,Json request) {
         operation=request.at("op").get<std::string>();
@@ -863,7 +900,7 @@ struct Desktop {
             if(operation=="undo" || operation=="replay") {
                 localView.compare.clear();cursor=0;
                 if(operation=="undo") {
-                    bool draft=!text(h,LOCAL_SUMMARY).empty() || !text(h,LOCAL_BODY).empty();
+                    bool draft=!this->draft(h).empty();
                     if(!draft) {
                         set(h,LOCAL_SUMMARY,wide(result.value("title","")));
                         set(h,LOCAL_BODY,commitText(result.value("body","")));
@@ -903,7 +940,7 @@ struct Desktop {
             }
             if(operation=="commit") {
                 messages.erase(draftKey);
-                set(h,LOCAL_SUMMARY,L"");set(h,LOCAL_BODY,L"");
+                restoreDraft(h,{});
                 if(result.contains("warning"))MessageBoxW(h,wide(result.value("warning","")).c_str(),L"提交已完成",MB_ICONWARNING);
             }
             if(operation=="amend") {
@@ -933,8 +970,27 @@ struct Desktop {
         start(h,{{"op","changes"}});
     }
     bool command(HWND h,int id,int notification) {
+        if(id==CREDIT_EDIT && !localLog && !localView.stash && !busy()) {
+            CreditForm form{people,text(h,LOCAL_BODY)};
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(CREDIT_DIALOG),h,creditProc,(LPARAM)&form)==IDOK) {
+                people=std::move(form.people);showCredits(h);controls(h);
+            }
+            return true;
+        }
+        if(id==SUMMARY_HINT) {
+            SetFocus(GetDlgItem(h,LOCAL_SUMMARY));
+            EDITBALLOONTIP tip{sizeof(tip),L"简短的提交摘要更易阅读",L"建议将摘要控制在 50 个字符以内，详细内容可以放进说明。",TTI_INFO};
+            send(h,LOCAL_SUMMARY,EM_SHOWBALLOONTIP,0,(LPARAM)&tip);return true;
+        }
         if(id==PATCH_VIEW && notification==LBN_SELCHANGE){controls(h);return true;}
-        if((id==LOCAL_SUMMARY || id==LOCAL_BODY) && notification==EN_CHANGE){controls(h);return true;}
+        if((id==LOCAL_SUMMARY || id==LOCAL_BODY) && notification==EN_CHANGE) {
+            if(id==LOCAL_SUMMARY) {
+                auto value=text(h,id);
+                auto n=std::count_if(value.begin(),value.end(),[](wchar_t c){return !IS_LOW_SURROGATE(c);});
+                if(localView.longSummary!=(n>50)){localView.longSummary=n>50;arrange(h);}
+            }
+            controls(h);return true;
+        }
         if(!localLog && !localView.stash && !busy() && (id==PICK_ALL || id==LOCAL_TOGGLE)) {
             int i=changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
             if(id==PICK_ALL || i>=0)updateSelection(h,id==PICK_ALL?-2:i);return true;
@@ -977,7 +1033,7 @@ struct Desktop {
             auto row=rows.at(cursor);
             start(h,{{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}});
         } else if(id==LOCAL_COMMIT && !localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT))) {
-            auto message=readField(h,LOCAL_SUMMARY);
+            auto message=toUtf8(summary(h));
             if(!text(h,LOCAL_BODY).empty())message+="\n\n"+readField(h,LOCAL_BODY);
             Json q={{"op","commit"},{"message",message},{"version",version},{"count",localView.selection},{"author",author},{"email",email},{"files",Json::array()}};
             if(!localView.amendSha.empty()) {
@@ -987,6 +1043,13 @@ struct Desktop {
                 if(!messageChanged(h))message=localView.undo.value("message","");
                 q["message"]=message;
             }
+            for(auto& person:people) {
+                if(credited(text(h,LOCAL_BODY),person)) {
+                    set(h,STATUS,L"说明中已包含同一共同作者，请移除重复署名。");SetFocus(GetDlgItem(h,CREDIT_EDIT));return true;
+                }
+                q["creditEmails"].push_back(toUtf8(person.email));
+            }
+            q["message"]=appendCredits(std::move(message),people);
             for(const auto& row:rows)if(localView.chosen(row)) {
                 Json item={{"path",row.at("path")},{"staged",row.at("staged")}};
                 if(auto part=localView.parts.find(row.value("path",""));part!=localView.parts.end()) {
@@ -1072,7 +1135,7 @@ struct BranchForm {
         else if(desktop.branchTips.contains(name))error=L"已有同名本地分支，请换一个名称。";
         else if(rename) {
             auto it=desktop.messages.find({desktop.draftKey.first,name});
-            if(it!=desktop.messages.end() && (!it->second.title.empty() || !it->second.body.empty()))
+            if(it!=desktop.messages.end() && !it->second.empty())
                 error=L"该名称下已有提交草稿，请选择其他名称。";
         }
         enabled(h,IDOK,!error);

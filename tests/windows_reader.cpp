@@ -27,6 +27,23 @@ int main(int argc,char** argv) {
         PatchView::markReplacement(before,after);
         if(before.markStart!=2 || before.markEnd!=4 || after.markStart!=2 || after.markEnd!=4)return failure(60);
     }
+    {
+        if(fileSummary({{"path","docs/新文件.md"},{"kind","新增"}})!=L"创建 新文件.md" ||
+           fileSummary({{"path","old.cpp"},{"kind","删除"}})!=L"删除 old.cpp" ||
+           fileSummary({{"path","src/index.js"},{"kind","修改"}})!=L"更新 index.js" ||
+           !fileSummary({{"path","bad\nline"}}).empty())return failure(61);
+        CoAuthors credits{{L"李琳",L"lin@example.invalid"},{L"Sam Lee",L"sam@example.invalid"}};
+        if(!credits[0].valid() || !credits[1].valid() ||
+           CoAuthor{L"Test\nFake",L"a@b"}.valid() || CoAuthor{L"Test",L"bad@@example.invalid"}.valid() ||
+           CoAuthor{L"Test",L"bad name@example.invalid"}.valid())return failure(62);
+        std::string expected="Co-authored-by: 李琳 <lin@example.invalid>\nCo-authored-by: Sam Lee <sam@example.invalid>";
+        if(appendCredits("Title",credits)!="Title\n\n"+expected ||
+           appendCredits("Title\n\nBody\r\nnext\r\n",credits)!="Title\n\nBody\nnext\n\n"+expected ||
+           appendCredits("Title\n\nSigned-off-by: A <a@b>",credits)!="Title\n\nSigned-off-by: A <a@b>\n"+expected ||
+           appendCredits("Title\n\nBody\r\n",{})!="Title\n\nBody\r\n" ||
+           !credited(L"Body\r\n\r\nCo-Authored-By: Lin <LIN@example.invalid>\r\n",credits[0]) ||
+           credited(L"Body <lin@example.invalid>",credits[0]))return failure(63);
+    }
     selected=0;
     history={Json{{"op","repo"},{"repo","org/sample"},{"ref","main"}}};
     arrange(h);

@@ -361,11 +361,14 @@ int captureWindows(bool night) {
         return line.kind==L'+' && line.newLine>0 && !line.oldLine;
     }))return 32;
     if(px(h,250)!=divider.left || send(h,ITEMS,LB_GETITEMHEIGHT)!=px(h,29) || localView.selection!=1)return 36;
+    if(!text(h,LOCAL_SUMMARY).empty() || desktop.summary(h)!=L"更新 workspace.cpp" ||
+       !IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) || text(h,LOCAL_COMMIT)!=L"提交 1 个文件 到 main" ||
+       !snapshot(h,L"commit-suggestion"))return 36;
     auto originalVersion=desktop.version;
     send(h,PICK_ALL,BM_CLICK);
-    if(localView.selection!=int(rows.size()))return 37;
+    if(localView.selection!=int(rows.size()) || !desktop.summary(h).empty() || IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)))return 37;
     send(h,PICK_ALL,BM_CLICK);
-    if(localView.selection!=0)return 38;
+    if(localView.selection!=0 || !desktop.summary(h).empty() || IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)))return 38;
     SendMessageW(h,WM_COMMAND,LOCAL_TOGGLE,0);
     if(localView.selection!=1 || desktop.version!=originalVersion || !localView.chosen(rows.at(1)))return 39;
     set(h,LOCAL_SUMMARY,L"调整仓库列表的显示顺序");

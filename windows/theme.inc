@@ -56,6 +56,12 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         g.DrawEllipse(&p,2,2,20,20);g.DrawEllipse(&p,7,2,10,20);line(2,12,22,12);
     } else if(id==QUERY) {
         g.DrawEllipse(&p,3,3,13,13);line(14,14,21,21);
+    } else if(id==CREDIT_EDIT) {
+        g.DrawEllipse(&p,4,3,8,8);g.DrawArc(&p,1,13,14,14,180,180);
+        g.DrawArc(&p,10,3,8,8,-76,154);g.DrawArc(&p,9,13,13,14,-78,78);
+    } else if(id==SUMMARY_HINT) {
+        g.DrawArc(&p,5,2,14,14,145,250);line(6,13,9,17);line(18,13,15,17);
+        line(9,17,15,17);line(10,20,14,20);line(11,22,13,22);
     } else if(id==TOOL_EDITOR) {
         line(7,6,1,12);line(1,12,7,18);line(17,6,23,12);line(23,12,17,18);line(14,3,10,21);
     } else if(id==EMPTY_WEB) {
@@ -184,6 +190,12 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,{0,0,1,r.bottom},line);
         if(id==PIC_DIFF)fill(dc,{r.right-1,0,r.right,r.bottom},line);
         label(dc,r,text(h,id),compactFont,active?white:ink,DT_CENTER);
+    } else if(id==CREDIT_EDIT || id==SUMMARY_HINT) {
+        bool hint=id==SUMMARY_HINT;
+        auto fg=disabled?muted:hot || hit?accent:hint?(dark?RGB(227,179,65):RGB(154,103,0)):muted;
+        fill(dc,r,hot || hit?highlight:surface);
+        glyph(dc,id,hint?u(2):u(3),mid-u(8),u(16),fg);
+        if(!hint)label(dc,{u(25),0,r.right-u(4),r.bottom},text(h,id),compactFont,fg);
     } else if(id==TOOL_SETTINGS) {
         fill(dc,r,hot || hit?highlight:surface);
         label(dc,r,L"选项",compactFont,disabled?muted:accent,DT_CENTER);

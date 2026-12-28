@@ -907,7 +907,7 @@ struct LocalView {
     // Only parts may be used to construct a commit. A second, unstaged
     // version of the same path has independent staging-only checkmarks.
     std::map<std::string,LineChoice> parts,toStage;
-    bool mixed=false;
+    bool mixed=false,longSummary=false;
     void clearChoices(){choices.clear();parts.clear();toStage.clear();mixed=false;}
     bool selectable(const Json& row) const {
         return (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
@@ -1304,6 +1304,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_COMMAND: {
         int id=LOWORD(w);
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
+        if(localMode && (id==CREDIT_EDIT || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
         if(localMode && id>=PIC_TWO && id<=PIC_DIFF && imageReview.pair.paired()) {
             if(GetCapture()==GetDlgItem(h,PIC_VIEW))ReleaseCapture();

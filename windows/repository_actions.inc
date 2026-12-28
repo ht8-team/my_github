@@ -109,7 +109,7 @@ void repositoryCommand(HWND h,int id,std::string path) {
     if(localMode && desktop.path==path) {
         if(form.remove) {
             desktop.stopAmend(h);
-            desktop.messages[desktop.draftKey]={text(h,LOCAL_SUMMARY),text(h,LOCAL_BODY),L""};
+            desktop.messages[desktop.draftKey]=desktop.draft(h);
             desktop.draftKey={};
             imageReview.replace(h);localMode=false;localLog=false;
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);

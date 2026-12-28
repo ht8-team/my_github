@@ -49,6 +49,7 @@ void insetField(HWND owner,HWND field) {
     auto dpi=GetDpiForWindow(owner);
     int dx=MulDiv(8,dpi,96);
     int dy=std::max(1,(int(rect.bottom-rect.top)-MulDiv(20,dpi,96))/2);
+    if(GetWindowLongPtrW(field,GWL_STYLE)&ES_MULTILINE)dy=std::min(dx,dy);
     InflateRect(&rect,-dx,-dy);
     SetWindowLongPtrW(field,GWL_STYLE,GetWindowLongPtrW(field,GWL_STYLE)&~WS_BORDER);
     SetWindowLongPtrW(field,GWL_EXSTYLE,GetWindowLongPtrW(field,GWL_EXSTYLE)&~WS_EX_CLIENTEDGE);
@@ -62,7 +63,7 @@ LRESULT CALLBACK dialogFields(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_ERASEBKGND || msg==WM_PRINTCLIENT) {
         auto dc=HDC(w);
         RECT client{};GetClientRect(h,&client);FillRect(dc,&client,paper);
-        if(GetDlgItem(h,OPT_NAV))for(int id:{ITEMS,OPT_EMPTY}) {
+        if(GetDlgItem(h,OPT_NAV) || GetDlgItem(h,CREDIT_COUNT))for(int id:{ITEMS,OPT_EMPTY,CREDIT_LIST,CREDIT_EMPTY}) {
             auto list=GetDlgItem(h,id);
             if(IsWindowVisible(list)) {
                 int gap=MulDiv(2,GetDpiForWindow(h),96);

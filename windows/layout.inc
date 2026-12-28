@@ -30,6 +30,10 @@ SuggestionLayout emptyPanel(HWND h,int split,int width,int bar,int bottom) {
     int height=std::clamp((bottom-y-header-gap-u(12))/count,u(56),u(80));
     return {x,x+w,y,y+header,height,gap,w<u(520)?u(166):u(178)};
 }
+int composerHeight(HWND h) {
+    // Keep at least one visible change with the filter, undo and stash rows.
+    return std::clamp(footerTop(h)-px(h,325),px(h,144),px(h,192));
+}
 bool workspaceInput(int id) {
     return id==LOCAL_SUMMARY || id==LOCAL_BODY || id==CF_QUERY || id==DIFF_QUERY;
 }
@@ -37,6 +41,8 @@ RECT inputBounds(HWND h,HWND field) {
     RECT rect{};GetWindowRect(field,&rect);
     MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&rect),2);
     InflateRect(&rect,px(h,6),px(h,4));
+    if(GetDlgCtrlID(field)==LOCAL_BODY)rect.bottom+=px(h,28);
+    if(GetDlgCtrlID(field)==LOCAL_SUMMARY && localView.longSummary)rect.right+=px(h,22);
     return rect;
 }
 void arrange(HWND h) {
@@ -59,6 +65,8 @@ void arrange(HWND h) {
     bool hasStash=changes && !localView.stashes.empty();
     bool undo=changes && localView.undo.is_object();
     int composeBottom=bottom-(undo?u(47):0);
+    int composeTop=composeBottom-composerHeight(h);
+    int listEnd=composeTop-(hasStash?u(36):0);
     hide(LOG_UNDO);hide(LOG_AMEND);
     if(!localMode || !localLog || rows.empty() || localView.tagTitle.empty())hide(LOG_TAGS);
     fileDivider={};
@@ -92,7 +100,7 @@ void arrange(HWND h) {
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
     if(localMode) {
         split=panes.fit(h,Pane::sidebar,width);
-        if(hasStash)place(STASH_VIEW,0,composeBottom-u(199),split,u(36));
+        if(hasStash)place(STASH_VIEW,0,listEnd,split,u(36));
         if(undo) {
             if(localView.amendSha.empty()) {
                 place(LOG_UNDO,split-u(59),bottom-u(36),u(49),u(25));
@@ -157,7 +165,7 @@ void arrange(HWND h) {
     if(!changes || stash)hide(CF_TOGGLE_BAR);
     if(!changes || stash || !changeList.open)for(int id:{CF_QUERY,CF_CLEAR,CF_OPTIONS})hide(id);
     int warning=changes && !stash && changeList.hidden?u(28):0;
-    if(warning)place(CF_REVIEW,0,composeBottom-u(hasStash?199:163)-warning,split,warning);
+    if(warning)place(CF_REVIEW,0,listEnd-warning,split,warning);
     else hide(CF_REVIEW);
     bool picture=diff && imageReview.pair.ready();
     if(!picture)hide(PIC_VIEW);
@@ -235,17 +243,20 @@ void arrange(HWND h) {
     if(!localMode || !localLog)for(int id:{LOG_COMPARE,LOG_COPY})hide(id);
     if(!stash && (!localMode || !localLog))hide(LOG_FILES);
     if(changes) {
-        place(LOCAL_SUMMARY,u(40),composeBottom-u(153),split-u(50),u(25));
-        place(LOCAL_BODY,u(10),composeBottom-u(120),split-u(20),u(77));
-        place(LOCAL_COMMIT,u(10),composeBottom-u(35),split-u(20),u(25));
-    } else for(int id:{LOCAL_STAGE,LOCAL_SUMMARY,LOCAL_BODY,LOCAL_COMMIT})hide(id);
+        place(LOCAL_SUMMARY,u(36),composeTop+u(9),split-u(44)-(localView.longSummary?u(22):0),u(25));
+        if(localView.longSummary)place(SUMMARY_HINT,split-u(31),composeTop+u(11),u(20),u(21));
+        else hide(SUMMARY_HINT);
+        place(LOCAL_BODY,u(8),composeTop+u(42),split-u(16),composeBottom-composeTop-u(112));
+        place(CREDIT_EDIT,u(12),composeBottom-u(69),split-u(24),u(24));
+        place(LOCAL_COMMIT,u(8),composeBottom-u(34),split-u(16),u(26));
+    } else for(int id:{LOCAL_STAGE,LOCAL_SUMMARY,SUMMARY_HINT,LOCAL_BODY,CREDIT_EDIT,LOCAL_COMMIT})hide(id);
     divider={};
     if(!diff)hide(PATCH_VIEW);
     if(start){hide(ITEMS);hide(DETAIL);hide(GUTTER);}
     else {
         if(!reading) {
             divider={split,localMode?bar:top,split+u(localMode?2:6),bottom};
-            place(ITEMS,0,sideTop,split,composeBottom-sideTop-warning-(changes?u(hasStash?199:163):localMode && localView.more?u(37):0));
+            place(ITEMS,0,sideTop,split,(changes?listEnd:composeBottom-(localMode && localView.more?u(37):0))-sideTop-warning);
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);

@@ -220,6 +220,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
 #include "windows_clone.inc"
+#include "windows_signin.inc"
 #include "windows_preferences.inc"
 #include "windows_panes.inc"
 #include "windows_filter.inc"
@@ -248,6 +249,7 @@ int captureWindows(bool night) {
     if(!optionsWindow || !snapshot(optionsWindow,L"options-empty") || IsWindowVisible(GetDlgItem(optionsWindow,ITEMS)) ||
        !IsWindowVisible(GetDlgItem(optionsWindow,OPT_EMPTY)) || IsWindowEnabled(GetDlgItem(optionsWindow,TEST_BUTTON)))return 251;
     DestroyWindow(optionsWindow);
+    signInWindows(h);
     Editor editor;editor.data=Json::object();editor.quick=true;
     auto dialog=CreateDialogParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&editor);
     if(!dialog || !snapshot(dialog,L"account"))return 24;

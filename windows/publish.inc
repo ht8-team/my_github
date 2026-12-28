@@ -147,7 +147,7 @@ void publishRepository(HWND h) {
         if(!accounts.at(i).contains("sshRepo") && (i==selected || form.account<0))form.account=i;
     if(form.account<0) {
         Editor login;login.data=Json::object();login.quick=true;login.forPublish=true;
-        if(DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&login)!=IDOK)return;
+        if(editAccount(h,login)!=IDOK)return;
         accounts.push_back(login.data);
         if(login.data.contains("sshRepo")){set(h,STATUS,L"发布仓库需要 OAuth 或 Token 账号");return;}
         form.account=int(accounts.size())-1;

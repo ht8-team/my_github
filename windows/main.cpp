@@ -416,11 +416,18 @@ struct Editor {
     Json data;
     std::future<Json> task;
     bool save=false,quick=false,forPublish=false,forClone=false;
+    bool full=false,notices=false,setup=false;
     int index=-1;
 };
 #include "directory.inc"
+#include "signin.inc"
 
 void enableFields(HWND h, bool ready) {
+    if(GetDlgItem(h,ACCOUNT_MORE)) {
+        for(int id:{IDOK,ACCOUNT_MORE,OAUTH_FIELD,REGISTER_APP,WEB_SCOPE})enabled(h,id,ready);
+        enabled(h,NOTICE_SCOPE,ready && IsDlgButtonChecked(h,WEB_SCOPE)!=BST_CHECKED);
+        return;
+    }
     bool proxy=accountRoute(h)>0;
     ShowWindow(GetDlgItem(h,NETWORK_HINT),proxy?SW_HIDE:SW_SHOWNA);
     for(int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT,PROXY_SERVER_LABEL,PROXY_USER_LABEL,PROXY_PASS_LABEL}) {
@@ -442,10 +449,13 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         e=reinterpret_cast<Editor*>(l);
         SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
+        if(GetDlgItem(h,ACCOUNT_MORE)){initSignIn(h,*e);return FALSE;}
         for(int id:{LOGIN_TITLE,ROUTE_TITLE})send(h,id,WM_SETFONT,(WPARAM)heading,TRUE);
         const auto& p=e->data;
         int method=p.contains("sshRepo")?SSH_MODE:e->quick?AUTH_WEB:AUTH_TOKEN;
         CheckDlgButton(h,method,BST_CHECKED);
+        CheckDlgButton(h,WEB_SCOPE,e->full?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,NOTICE_SCOPE,e->notices?BST_CHECKED:BST_UNCHECKED);
         send(h,TOKEN_INPUT,EM_SETCUEBANNER,TRUE,(LPARAM)L"GitHub personal access token");
         send(h,PROFILE_GROUP,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如，工作");
         send(h,PROFILE_NOTE,EM_SETCUEBANNER,TRUE,(LPARAM)L"可选");
@@ -475,7 +485,23 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if (msg==WM_COMMAND) {
         int action=LOWORD(w);
-        if(action==IDOK && IsDlgButtonChecked(h,AUTH_WEB)==BST_CHECKED)action=OAUTH_LOGIN;
+        bool compact=GetDlgItem(h,ACCOUNT_MORE)!=nullptr;
+        if(compact) {
+            bool setup=e->setup;
+            if(action==OAUTH_FIELD && HIWORD(w)==EN_CHANGE && !e->task.valid()) {
+                enabled(h,IDOK,validClientField(h));return TRUE;
+            }
+            if(action==REGISTER_APP){browser(h,"https://github.com/settings/applications/new");return TRUE;}
+            if(action==ACCOUNT_MORE && !e->task.valid()) {
+                e->full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
+                e->notices=IsDlgButtonChecked(h,NOTICE_SCOPE)==BST_CHECKED;
+                e->data=Json::object();
+                if(setup && validClientField(h))e->data["client"]=readField(h,OAUTH_FIELD);
+                EndDialog(h,ACCOUNT_MORE);return TRUE;
+            }
+            if(action==IDOK && setup && !validClientField(h))return TRUE;
+        }
+        if(action==IDOK && (compact || IsDlgButtonChecked(h,AUTH_WEB)==BST_CHECKED))action=OAUTH_LOGIN;
         switch(action) {
         case ROUTE_PICK: openRoutes(h,true);enableFields(h,true);return TRUE;
         case WEB_SCOPE: {
@@ -514,7 +540,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         case IDOK: case TEST_BUTTON: case AUTH_VERIFY: case DEVICE_LOGIN: case OAUTH_LOGIN: {
             if(e->task.valid()) return TRUE;
-            int m=accountRoute(h);
+            int m=compact?0:accountRoute(h);
             if(m<0 || m>2)return TRUE;
             auto port=m?GetDlgItemInt(h,PORT_INPUT,nullptr,FALSE):0;
             if(m && (text(h,SERVER).empty() || !port || port>65535)) {
@@ -536,11 +562,11 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 p["sshRepo"]=readField(h,SSH_REPO);p["sshPass"]=readField(h,SSH_PHRASE);
             } else {
                 for(auto name:{"sshRepo","sshKey","sshCert","sshPass"})p.erase(name);
-                p["token"]=readField(h,TOKEN_INPUT);
+                if(!compact)p["token"]=readField(h,TOKEN_INPUT);
             }
             p.update(route);
-            p["group"]=readField(h,PROFILE_GROUP);
-            p["note"]=readField(h,PROFILE_NOTE);
+            p["group"]=compact?"":readField(h,PROFILE_GROUP);
+            p["note"]=compact?"":readField(h,PROFILE_NOTE);
             if(e->save && e->index>=0) {
                 auto updated=accounts.at(e->index);
                 updated["group"]=p.at("group");updated["note"]=p.at("note");
@@ -556,7 +582,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 flow.full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
                 flow.notices=IsDlgButtonChecked(h,NOTICE_SCOPE)==BST_CHECKED;
                 flow.web=flow.automatic && !mygh::exchangeOrigin().empty();
-                flow.client=loginClient(p);
+                flow.client=compact && e->setup?readField(h,OAUTH_FIELD):loginClient(p);
                 flow.route=std::move(route);
                 if(DialogBoxParamW(app,MAKEINTRESOURCEW(flow.web?WEB_DIALOG:DEVICE_DIALOG),h,deviceProc,(LPARAM)&flow)!=IDOK)return TRUE;
                 p["token"]=flow.token;p["client"]=flow.client;
@@ -575,6 +601,10 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto who=r.contains("login")?L"已验证  "+wide(r.value("login","")):std::wstring(L"已连通 GitHub API");
         set(h,INFO,who+L"  ·  "+std::to_wstring(r.value("ms",0))+L" ms");
         if(e->save) {
+            if(e->index>=0 && accounts.at(e->index).at("id")!=r.at("id")) {
+                set(h,INFO,L"登录的账号与正在编辑的账号不同。请在 GitHub 官网切换账号，或单独添加新账号。");
+                return TRUE;
+            }
             for(int i=0;i<(int)accounts.size();++i) if(i!=e->index && accounts[i]["id"]==r["id"]) {
                 set(h,INFO,L"账号已存在，请切换到该账号编辑");return TRUE;
             }
@@ -587,6 +617,13 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return FALSE;
 }
 
+INT_PTR editAccount(HWND owner,Editor& editor) {
+    if(editor.quick && editor.index<0) {
+        auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(SIGNIN_DIALOG),owner,editProc,(LPARAM)&editor);
+        if(result!=ACCOUNT_MORE)return result;
+    }
+    return DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),owner,editProc,(LPARAM)&editor);
+}
 struct Import {
     std::string bytes;
     std::vector<Json> available;
@@ -1427,7 +1464,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             e.quick=id==QUICK_LOGIN;
             e.index=id==EDIT_ACCOUNT?editIndex:-1;
             e.data=e.index<0?Json::object():accounts.at(e.index);
-            auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&e);
+            auto result=editAccount(h,e);
             if(result==IDOK){
                 if(e.index<0){e.index=static_cast<int>(accounts.size());accounts.push_back(e.data);}
                 else accounts[e.index]=e.data;

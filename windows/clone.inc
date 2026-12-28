@@ -293,7 +293,7 @@ struct CloneForm {
             }
         }
         Editor editor;editor.data=Json::object();editor.quick=true;editor.forClone=true;
-        if(DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&editor)==IDOK) {
+        if(editAccount(h,editor)==IDOK) {
             accounts.push_back(std::move(editor.data));selectProfile(h,int(accounts.size())-1);
         }
     }

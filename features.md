@@ -14,7 +14,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - core/views.cpp 从当前账号分页读取仓库、私有状态、派生和归档标记。仅允许规范的 owner/repo 名称进入 Git 传输，不采用列表返回的克隆地址。
 - core/new_repository.cpp 和 core/remote.cpp 在同级临时目录完成克隆，关闭 Git 句柄后再移动，避免覆盖传输期间出现的同名目录。tests/new_repository.cpp、tests/remote.cpp 和 tests/proxies.py 检查中断、目录冲突和两类代理下的仓库隔离。
-- 后续接入 Win32 双标签、仓库筛选、账号选择与可编辑的本地目标路径。
+- windows/clone.inc 和 windows/clone_progress_view.inc 支持 GitHub 与 URL 两页、分组筛选、独立路径、所选账号及代理和失败重试。tests/windows_clone.inc 在真实窗口验证匿名克隆和双主题进度。
+- windows/signin.inc 在首次登录页接收公开 Client ID，保留代理、Token 和 SSH 入口。tests/windows_signin.inc 检查登录设置、权限传递和重新授权时的账号核对。
 
 ### v0.22 Windows 选项 · implemented
 

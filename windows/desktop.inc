@@ -57,9 +57,6 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
         if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
         auto& q=*reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
-        if(text(h,AUTHOR_NAME).empty() || text(h,AUTHOR_EMAIL).find(L'@')==std::wstring::npos) {
-            set(h,INFO,L"请核对提交姓名和邮箱。它们将随提交一起保存。");return TRUE;
-        }
         CoAuthor primary{trimCommitField(text(h,AUTHOR_NAME)),trimCommitField(text(h,AUTHOR_EMAIL))};
         if(!primary.valid()) {set(h,INFO,L"请核对提交姓名和邮箱。");return TRUE;}
         if(q.contains("creditEmails"))for(auto& email:q.at("creditEmails"))if(primary.sameEmail(wide(email.get<std::string>()))) {
@@ -135,10 +132,10 @@ struct Desktop {
     void commitLabels(HWND h) {
         bool amend=!localView.amendSha.empty();
         set(h,LOG_AMEND,amend?L"取消修改":L"修改");
-        auto count=localView.selection?std::to_wstring(localView.selection)+L" 个文件":L"";
+        auto count=localView.selection?L" "+std::to_wstring(localView.selection)+L" 个文件":L"";
         auto branch=wide(version.value("branch",""));
         set(h,LOCAL_COMMIT,amend?L"修改提交 "+wide(localView.amendSha.substr(0,8)):
-            L"提交"+(count.empty()?L"":L" "+count+L" ")+(branch.empty()?L"":L"到 "+branch));
+            L"提交"+count+(branch.empty()?L"":L"到 "+branch));
         auto cue=!amend && !suggestion.empty()?suggestion:L"提交摘要（必填）";
         send(h,LOCAL_SUMMARY,EM_SETCUEBANNER,TRUE,(LPARAM)cue.c_str());
         InvalidateRect(GetDlgItem(h,LOCAL_SUMMARY),nullptr,TRUE);
@@ -1034,17 +1031,17 @@ struct Desktop {
             start(h,{{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}});
         } else if(id==LOCAL_COMMIT && !localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT))) {
             auto message=toUtf8(summary(h));
-            if(!text(h,LOCAL_BODY).empty())message+="\n\n"+readField(h,LOCAL_BODY);
-            Json q={{"op","commit"},{"message",message},{"version",version},{"count",localView.selection},{"author",author},{"email",email},{"files",Json::array()}};
+            auto body=text(h,LOCAL_BODY);
+            if(!body.empty())message+="\n\n"+toUtf8(body);
+            Json q={{"op","commit"},{"version",version},{"count",localView.selection},{"author",author},{"email",email},{"files",Json::array()}};
             if(!localView.amendSha.empty()) {
                 q["op"]="amend";q["sha"]=localView.amendSha;
                 message.erase(std::remove(message.begin(),message.end(),'\r'),message.end());
                 q["originalAuthor"]=localView.undo.at("author");
                 if(!messageChanged(h))message=localView.undo.value("message","");
-                q["message"]=message;
             }
             for(auto& person:people) {
-                if(credited(text(h,LOCAL_BODY),person)) {
+                if(credited(body,person)) {
                     set(h,STATUS,L"说明中已包含同一共同作者，请移除重复署名。");SetFocus(GetDlgItem(h,CREDIT_EDIT));return true;
                 }
                 q["creditEmails"].push_back(toUtf8(person.email));

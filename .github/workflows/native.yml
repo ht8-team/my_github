@@ -211,6 +211,18 @@ jobs:
               git commit -am current
             )
             (
+              git init -b main "composer-$theme"
+              cd "composer-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              echo initial > README.md
+              git add README.md
+              git commit -m "初始化"
+              mkdir docs
+              echo "# 快捷键" > docs/说明.md
+            )
+            (
               git init -b main "lines-$theme"
               cd "lines-$theme"
               git config user.name "Lin Chen"
@@ -304,6 +316,14 @@ jobs:
             git -C "review-$theme" show :workspace.cpp > reviewed.cpp
             sed -e '/loadRecent/d' -e 's/^  restoreFocus/    restoreFocus/' "review-$theme/workspace.cpp" > wanted.cpp
             cmp reviewed.cpp wanted.cpp
+            (
+              cd "composer-$theme"
+              test "$(git rev-list --count HEAD)" = 2
+              test -z "$(git status --porcelain)"
+              test "$(git log -1 --format='%an <%ae> %s')" = 'Lin Chen <fixture@example.invalid> 创建 说明.md'
+              test "$(git log -1 --format=%B | git interpret-trailers --parse)" = $'Co-authored-by: 李琳 <lin@example.invalid>\nCo-authored-by: Sam Lee <sam@example.invalid>'
+              test "$(git show HEAD:docs/说明.md)" = '# 快捷键'
+            )
             test "$(git -C "lines-$theme" rev-list --count HEAD)" = 2
             git -C "lines-$theme" diff --cached --exit-code
             git -C "lines-$theme" show HEAD:workspace.cpp > included.cpp

@@ -225,6 +225,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_preferences.inc"
 #include "windows_tools.inc"
 #include "windows_panes.inc"
+#include "windows_commit.inc"
 #include "windows_filter.inc"
 #include "windows_file_menu.inc"
 #include "windows_images.inc"
@@ -362,7 +363,7 @@ int captureWindows(bool night) {
     }))return 32;
     if(px(h,250)!=divider.left || send(h,ITEMS,LB_GETITEMHEIGHT)!=px(h,29) || localView.selection!=1)return 36;
     if(!text(h,LOCAL_SUMMARY).empty() || desktop.summary(h)!=L"更新 workspace.cpp" ||
-       !IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) || text(h,LOCAL_COMMIT)!=L"提交 1 个文件 到 main" ||
+       !IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) || text(h,LOCAL_COMMIT)!=L"提交 1 个文件到 main" ||
        !snapshot(h,L"commit-suggestion"))return 36;
     auto originalVersion=desktop.version;
     send(h,PICK_ALL,BM_CLICK);
@@ -813,6 +814,7 @@ int captureWindows(bool night) {
        desktop.version.at("head")!=beforeLines.at("head") || patchView.checked!=2)return 145;
     if(!runHistory(LOCAL_COMMIT) || desktop.version.at("head")==beforeLines.at("head") || rows.size()!=1 ||
        desktop.staged || patchView.total!=1 || patchView.preview.find("+    debugWorkspace();")==std::string::npos)return 146;
+    commitWindows(h,night,settle);
     if(int failure=filterWindows(h,night))return failure;
     if(int failure=imageWindows(h,night))return failure;
     if(changeList.open || changeList.active() || !text(h,CF_QUERY).empty())return 251;

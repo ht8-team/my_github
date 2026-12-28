@@ -1,0 +1,118 @@
+// Only the temporary composer-light / composer-dark working directories are
+// written here. The workflow reads back the resulting commit with Git.
+struct CreditDriver {
+    int pass=0;
+    bool seen=false;
+    ULONGLONG deadline{};
+    static void check(bool ok,int line) {
+        if(!ok){std::cerr<<"Commit composer failed at line "<<line<<std::endl;std::exit(244);}
+    }
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto self=reinterpret_cast<CreditDriver*>(GetPropW(owner,L"CreditDriver"));
+        if(!self)return;
+        check(GetTickCount64()<self->deadline,__LINE__);
+        if(self->seen)return;
+        auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
+        self->seen=true;
+        auto active=[&](int id){return IsWindowEnabled(GetDlgItem(dlg,id))!=FALSE;};
+        if(self->pass<2) {
+            check(IsWindowVisible(GetDlgItem(dlg,CREDIT_COUNT)),__LINE__);
+            if(!self->pass) {
+                check(!active(CREDIT_ADD) && !active(CREDIT_REMOVE) && active(IDOK) &&
+                    IsWindowVisible(GetDlgItem(dlg,CREDIT_EMPTY)),__LINE__);
+                set(dlg,AUTHOR_NAME,L"李琳");set(dlg,AUTHOR_EMAIL,L"bad@@example.invalid");
+                check(!active(IDOK) && !active(CREDIT_ADD),__LINE__);
+                set(dlg,AUTHOR_EMAIL,L" lin@example.invalid ");
+                check(active(CREDIT_ADD),__LINE__);
+                send(dlg,CREDIT_ADD,BM_CLICK);
+                check(active(CREDIT_REMOVE) && active(IDOK) && send(dlg,CREDIT_LIST,LB_GETCOUNT)==1,__LINE__);
+                set(dlg,AUTHOR_NAME,L"Lin");set(dlg,AUTHOR_EMAIL,L"LIN@EXAMPLE.INVALID");
+                check(!active(CREDIT_ADD) && text(dlg,INFO).find(L"已在")!=std::wstring::npos,__LINE__);
+                set(dlg,AUTHOR_NAME,L"Sam Lee");set(dlg,AUTHOR_EMAIL,L"sam@example.invalid");
+                send(dlg,CREDIT_ADD,BM_CLICK);
+                check(send(dlg,CREDIT_LIST,LB_GETCOUNT)==2 && active(IDOK) && snapshot(dlg,L"co-authors"),__LINE__);
+                send(dlg,IDOK,BM_CLICK);
+            } else {
+                send(dlg,CREDIT_REMOVE,BM_CLICK);
+                check(send(dlg,CREDIT_LIST,LB_GETCOUNT)==1,__LINE__);
+                send(dlg,IDCANCEL,BM_CLICK);
+            }
+        } else {
+            auto note=text(dlg,BODY_INPUT);
+            check(note.starts_with(L"创建 说明.md\r\n\r\n记录快捷键和菜单入口。\r\n\r\n"
+                L"Co-authored-by: 李琳 <lin@example.invalid>\r\nCo-authored-by: Sam Lee <sam@example.invalid>") &&
+                note.find(L"docs/说明.md")!=note.npos && active(IDOK),__LINE__);
+            if(self->pass==2) {
+                set(dlg,AUTHOR_EMAIL,L"SAM@example.invalid");
+                send(dlg,IDOK,BM_CLICK);
+                check(IsWindow(dlg) && text(dlg,INFO).find(L"重复")!=note.npos,__LINE__);
+                send(dlg,IDCANCEL,BM_CLICK);
+            } else {
+                check(snapshot(dlg,L"co-authors-confirm"),__LINE__);
+                send(dlg,IDOK,BM_CLICK);
+            }
+        }
+    }
+    void run(HWND h,int index) {
+        pass=index;seen=false;deadline=GetTickCount64()+12000;
+        check(SetPropW(h,L"CreditDriver",this) && SetTimer(h,97,40,tick),__LINE__);
+        send(h,index<2?CREDIT_EDIT:LOCAL_COMMIT,BM_CLICK);
+        KillTimer(h,97);RemovePropW(h,L"CreditDriver");
+        check(seen,__LINE__);
+    }
+};
+template<class Settle>
+void commitWindows(HWND h,bool night,Settle settle) {
+    auto check=CreditDriver::check;
+    desktop.open(h,night?"composer-dark":"composer-light");
+    check(settle() && rows.size()==1 && desktop.summary(h)==L"创建 说明.md" &&
+        desktop.draft(h).empty() && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    set(h,LOCAL_SUMMARY,L"    ");
+    check(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    set(h,LOCAL_SUMMARY,std::wstring(49,L'字')+L"😀");
+    check(!IsWindowVisible(GetDlgItem(h,SUMMARY_HINT)),__LINE__);
+    set(h,LOCAL_SUMMARY,L"记录仓库快捷键和菜单入口，补充使用外部编辑器时的注意事项，并说明切换工作区时如何恢复当前的提交草稿和选择");
+    check(IsWindowVisible(GetDlgItem(h,SUMMARY_HINT)) && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) &&
+        snapshot(h,L"commit-length"),__LINE__);
+    set(h,LOCAL_SUMMARY,L"");
+    check(!IsWindowVisible(GetDlgItem(h,SUMMARY_HINT)) && desktop.summary(h)==L"创建 说明.md",__LINE__);
+    CreditDriver driver;
+    driver.run(h,0);
+    auto draft=desktop.draft(h);
+    check(draft.people.size()==2 && text(h,CREDIT_EDIT)==L"李琳  +1",__LINE__);
+    driver.run(h,1);
+    check(desktop.draft(h)==draft,__LINE__);
+    desktop.changeDraft(h,{{"branch","other"}});
+    check(desktop.draft(h).empty(),__LINE__);
+    desktop.changeDraft(h,desktop.version);
+    check(desktop.draft(h)==draft,__LINE__);
+    auto account=selected;
+    selected=account?0:1;
+    desktop.changeDraft(h,desktop.version);
+    check(desktop.draft(h).empty(),__LINE__);
+    selected=account;desktop.changeDraft(h,desktop.version);
+    check(desktop.draft(h)==draft,__LINE__);
+    send(h,LOG_AMEND,BM_CLICK);
+    check(!localView.amendSha.empty() && desktop.people.empty(),__LINE__);
+    send(h,LOG_AMEND,BM_CLICK);
+    check(localView.amendSha.empty() && desktop.draft(h)==draft,__LINE__);
+    set(h,LOCAL_BODY,L"Co-authored-by: Sam <sam@example.invalid>");
+    check(credited(text(h,LOCAL_BODY),desktop.people.at(1)),__LINE__);
+    send(h,LOCAL_COMMIT,BM_CLICK);
+    check(!desktop.task.valid() && text(h,STATUS).find(L"重复")!=std::wstring::npos,__LINE__);
+    set(h,LOCAL_BODY,L"记录快捷键和菜单入口。");
+    auto before=desktop.version;
+    SetWindowPos(h,nullptr,0,0,820,530,SWP_NOZORDER);
+    check(snapshot(h,L"commit-small"),__LINE__);
+    RECT list{},authors{},button{};
+    GetWindowRect(GetDlgItem(h,ITEMS),&list);GetWindowRect(GetDlgItem(h,CREDIT_EDIT),&authors);
+    GetWindowRect(GetDlgItem(h,LOCAL_COMMIT),&button);
+    check(list.bottom-list.top>=px(h,29) && authors.bottom<button.top,__LINE__);
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    driver.run(h,2);
+    check(desktop.version==before && desktop.people.size()==2 && text(h,LOCAL_SUMMARY).empty(),__LINE__);
+    driver.run(h,3);
+    check(settle() && desktop.version.at("head")!=before.at("head") && rows.empty() &&
+        desktop.draft(h).empty() && !IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+}

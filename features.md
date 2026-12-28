@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.17 Windows 拉取请求检出 · in progress
+
+- core/views.cpp 和 core/network.cpp 分页读取当前仓库开放的 PR。core/remote.cpp 只从已核对的 GitHub HTTPS origin 抓取指定 PR，检查 Git 公布的目标和 REST 返回的最新状态。core/local.cpp 复核缓存引用和工作区后再创建本地审查分支。
+- tests/proxies.py 和 tests/remote.cpp 通过两种代理使用独立 Git 仓库验证 fork、过期提交、关闭、同名分支与本地更改。下一步接入原生分支窗口和截图回归。
+
 ### v0.16 Windows 仓库与分支选择器 · implemented
 
 - windows/main.cpp 区分首次设置和已配置的 GitHub 官网登录。设备码窗口复用核心的 Client ID 格式校验，tests/windows_screens.inc 核对缺失和非法输入不会发起请求。

@@ -14,5 +14,6 @@ struct GitHttp {
     void check(int status,const char* fallback) const;
 };
 void initializeNetwork();
+std::string pullCacheRef(const std::string& number);
 Json originState(git_repository* repo,const std::string& branch,const std::string& head);
 }

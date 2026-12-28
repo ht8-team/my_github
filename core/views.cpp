@@ -192,6 +192,8 @@ std::string endpoint(const Json& q) {
     if(op=="asset")return base+"/releases/assets/"+number(q);
     if(op=="workflows")return base+"/actions/workflows?"+pages;
     if(op=="inlineComments")return base+"/pulls/"+number(q)+"/comments?"+pages;
+    if(op=="reviewPulls")return base+"/pulls?state=open&sort=updated&direction=desc&"+pages;
+    if(op=="reviewPull")return base+"/pulls/"+number(q);
     if(op=="branches")return base+"/branches?"+pages;
     if(op=="readme" || op=="files")return base+(op=="readme"?"/readme":"/contents"+path(field(q,"path")))+
         (ref.empty()?"":"?ref="+ref);
@@ -215,6 +217,25 @@ std::string endpoint(const Json& q) {
 Json render(const Json& q, const Json& response) {
     const auto op = q.at("op").get<std::string>();
     if(op=="patch")return reviewLines(q,response);
+    if(op=="reviewPulls" || op=="reviewPull") {
+        auto parse=[&](const Json& pr) {
+            if(pr.at("state")!="open")throw std::runtime_error("拉取请求已关闭，请刷新列表");
+            const auto& head=pr.at("head");
+            auto sha=field(head,"sha");
+            auto id=std::to_string(pr.at("number").get<uint64_t>());
+            if(id=="0" || sha.size()!=40 || sha.find_first_not_of("0123456789abcdef")!=sha.npos ||
+               (op=="reviewPull" && id!=number(q)))throw std::runtime_error("拉取请求编号或提交 ID 无效");
+            return Json{{"number",id},{"sha",sha},{"title",field(pr,"title")},{"author",author(pr)},
+                {"draft",pr.value("draft",false)},{"date",field(pr,"created_at").substr(0,10)},
+                {"head",field(head,"label",field(head,"ref"))},{"base",field(pr.at("base"),"ref")},
+                {"body",field(pr,"body")}};
+        };
+        if(op=="reviewPull")return {{"pull",parse(response)}};
+        if(!response.is_array())throw std::runtime_error("拉取请求列表格式无效");
+        Json pulls=Json::array();
+        for(const auto& pr:response)pulls.push_back(parse(pr));
+        return {{"pulls",std::move(pulls)},{"more",response.size()==30}};
+    }
     Json rows = Json::array();
     auto add = [&](std::string title, std::string detail, Json next = nullptr) {
         rows.push_back({{"title", title}, {"detail", detail}, {"next", next}});

@@ -278,6 +278,14 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             out["ok"]=true;
             return out;
         }
+        if(op=="reviewPulls" || op=="reviewPull") {
+            // Public repositories are also usable without a signed-in account.
+            // Never silently drop credentials on an authenticated request.
+            const auto result=fetch(p,endpoint(q),caFile,"",p.empty()?Target::Probe:Target::Api);
+            auto out=render(q,result.data);
+            out["ok"]=true;out["ms"]=result.ms;
+            return out;
+        }
         if (op != "check" && id.empty()) throw std::runtime_error("请先验证账号");
         if(op=="asset")throw std::runtime_error("请先选择保存位置");
         if(op=="repoTools") {

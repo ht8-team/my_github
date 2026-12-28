@@ -19,6 +19,11 @@ std::string githubRepository(std::string input) {
         throw std::runtime_error("请填写 owner/repo 或 https://github.com/owner/repo.git");
     return input;
 }
+std::string pullCacheRef(const std::string& number) {
+    if(number.empty() || number.size()>20 || number.front()=='0' || number.find_first_not_of("0123456789")!=number.npos)
+        throw std::runtime_error("拉取请求编号无效");
+    return "refs/mygithub/pulls/"+number;
+}
 namespace {
 std::string originName(git_repository* repo,bool push) {
     Handle<git_config,git_config_free> config;
@@ -40,6 +45,39 @@ void verify(const std::string& folder,const Json& version,bool clean) {
     if(!current.value("ok",false) || current.at("version")!=version)
         throw std::runtime_error("工作区、分支或索引已变化，请刷新后重试");
     if(clean && !current.at("rows").empty())throw std::runtime_error("存在本地变更，请先提交或移走文件再拉取");
+}
+// Download only the GitHub PR head into the object database. Do not accept
+// a fork URL or write to the user's local branches, tracking refs or FETCH_HEAD.
+Json fetchPull(git_repository* repo,git_remote* server,git_fetch_options& fetch,GitHttp& http,
+               const std::string& folder,const Json& q) {
+    auto number=q.at("number").get<std::string>(),sha=q.at("sha").get<std::string>();
+    auto cache=pullCacheRef(number),source="refs/pull/"+number+"/head";
+    if(!q.value("confirmed",false) || q.value("confirmedId","")!=http.profile.value("id",""))
+        throw std::runtime_error("请重新确认检出的账号和拉取请求");
+    git_oid expected{};
+    if(sha.size()!=GIT_OID_HEXSZ || git_oid_fromstr(&expected,sha.c_str())<0 || git_oid_is_zero(&expected))
+        throw std::runtime_error("请刷新并核对目标提交");
+    char* spec=source.data();git_strarray specs{&spec,1};
+    fetch.download_tags=GIT_REMOTE_DOWNLOAD_TAGS_NONE;
+    http.check(git_remote_download(server,&specs,&fetch),"无法抓取拉取请求，请检查 GitHub 权限和 PR 状态");
+    const git_remote_head** heads=nullptr;
+    size_t count=0;
+    check(git_remote_ls(&heads,&count,server));
+    bool found=false;
+    for(size_t i=0;i<count;++i)
+        if(source==heads[i]->name && git_oid_equal(&expected,&heads[i]->oid)){found=true;break;}
+    if(!found)throw std::runtime_error("远程 PR 提交已变化，请刷新后重新选择");
+    Commit commit;
+    check(git_commit_lookup(commit.out(),repo,&expected),"未获取到对应的 PR 提交");
+    auto latest=execute(http.profile,{{"op","reviewPull"},{"repo",q.at("repo")},{"number",number}},http.caFile);
+    if(!latest.value("ok",false))return latest;
+    if(latest.at("pull").at("sha")!=sha)throw std::runtime_error("PR 已更新，请刷新后重新选择");
+    http.check(0,"");
+    verify(folder,q.at("version"),false);
+    if(originName(repo,false)!=q.at("repo"))throw std::runtime_error("origin 已发生变化");
+    Ref ref;
+    check(git_reference_create(ref.out(),repo,cache.c_str(),&expected,1,"fetch pull request"),"无法保存 PR 引用");
+    return {{"ok",true},{"sha",sha}};
 }
 void fastForward(git_repository* repo,const std::string& folder,const Json& version,GitHttp& http,git_remote* remote) {
     // Use only a tip advertised by this fetch, never a stale tracking ref.
@@ -93,9 +131,9 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
     try {
         initializeNetwork();
         auto op=q.at("op").get<std::string>();
-        bool tag=op=="pushTag";
+        bool tag=op=="pushTag",review=op=="fetchPull";
         bool clone=op=="clone",push=op=="push" || tag,pull=op=="pull";
-        if(!clone && !push && !pull && op!="fetch")throw std::runtime_error("未知 Git 操作");
+        if(!clone && !push && !pull && !review && op!="fetch")throw std::runtime_error("未知 Git 操作");
         if(p.contains("sshRepo"))throw std::runtime_error("请切换到 GitHub OAuth 或 Token 账号");
         auto name=githubRepository(q.at("repo").get<std::string>());
         GitHttp http{p,caFile,progress,"https://github.com/"+name+".git"};
@@ -143,8 +181,9 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             Handle<git_remote,git_remote_free> server;
             git_remote_create_options opts=GIT_REMOTE_CREATE_OPTIONS_INIT;
             opts.repository=repo;opts.flags=GIT_REMOTE_CREATE_SKIP_INSTEADOF;
-            opts.fetchspec="+refs/heads/*:refs/remotes/origin/*";
+            if(!review)opts.fetchspec="+refs/heads/*:refs/remotes/origin/*";
             check(git_remote_create_with_opts(server.out(),http.url.c_str(),&opts));
+            if(review)return fetchPull(repo,server,fetch,http,folder,q);
             if(push) {
                 git_push_options options=GIT_PUSH_OPTIONS_INIT;
                 options.callbacks=http.callbacks();

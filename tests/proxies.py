@@ -129,6 +129,17 @@ class Proxy(socketserver.BaseRequestHandler):
             elif request[0].startswith((b"PATCH /notifications/threads/17 ",b"PATCH /notifications/threads/18 ")):
                 status=b"205 Reset Content"
                 body=b""
+            elif request[0].startswith(b"GET /repos/example/testing/pulls?"):
+                assert request[0].split()[1].endswith(b"?state=open&sort=updated&direction=desc&per_page=30&page=1")
+                body=json.dumps([pull_fixture]).encode()
+            elif request[0].startswith(b"GET /repos/example/testing/pulls/4"):
+                number=int(request[0].split()[1].split(b"/")[-1])
+                result=dict(pull_fixture, number=number)
+                if number==43:
+                    result["head"]=dict(result["head"], sha="b"*40)
+                if number==44:
+                    result["state"]="closed"
+                body=json.dumps(result).encode()
             elif request[0].startswith(b"GET /repos/example/testing/pulls/8/files?"):
                 body=b'[{"filename":"one.cpp","patch":"@@ -1 +1 @@\\n-old\\n+test"}]'
             elif request[0].startswith((b"POST /repos/example/testing/pulls/8/comments ",
@@ -195,6 +206,15 @@ with tempfile.TemporaryDirectory() as tmp:
     git("add", ".", cwd=tmp+"/seed")
     git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-m", "initial", cwd=tmp+"/seed")
     git("clone", "--bare", "seed", "example/testing.git")
+    with open(tmp+"/seed/test.txt", "w") as updated:
+        updated.write("pull request\n")
+    git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-am", "Review", cwd=tmp+"/seed")
+    pull_sha=git("rev-parse", "HEAD", cwd=tmp+"/seed").decode().strip()
+    for number in (42,43,44):
+        git("push", "../example/testing.git", f"HEAD:refs/pull/{number}/head", cwd=tmp+"/seed")
+    pull_fixture=dict(number=42,state="open",user=dict(login="fork-owner"),title="Review a fork",draft=True,
+                      created_at="2026-12-28T09:00:00Z",body=None,base=dict(ref="main"),
+                      head=dict(sha=pull_sha,ref="change",label="fork-owner:change",repo=None))
     hook = tmp+"/example/testing.git/hooks/update"
     with open(hook, "w") as script:
         script.write('#!/bin/sh\n[ "$1" != "refs/heads/protected" ] && [ "$1" != "refs/tags/protected" ]\n')
@@ -208,6 +228,12 @@ with tempfile.TemporaryDirectory() as tmp:
         with open(tmp+"/"+folder+"/.git/config") as config:
             contents = config.read()
             assert "test1" not in contents and "test2" not in contents and "127.0.0.1" not in contents
+    for folder in ("alice","bob"):
+        checkout=tmp+"/"+folder
+        assert git("rev-parse", "refs/heads/pr-42", cwd=checkout).decode().strip()==pull_sha
+        assert git("show", "pr-42:test.txt", cwd=checkout)==b"pull request\n"
+        assert git("for-each-ref", "--format=%(refname)", "refs/mygithub", cwd=checkout).strip()==b"refs/mygithub/pulls/42"
+        assert git("remote", cwd=checkout).strip()==b"origin"
     assert git("show", "main:test.txt", cwd=tmp+"/example/testing.git") == b"second\n"
     assert git("rev-parse", "feature/topic", cwd=tmp+"/example/testing.git") == git("rev-parse", "HEAD", cwd=tmp+"/alice")
     assert not git("branch", "--list", "protected", cwd=tmp+"/example/testing.git")

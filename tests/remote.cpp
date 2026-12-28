@@ -42,6 +42,46 @@ int main(int argc,char** argv) {
     run(a,"clone");run(b,"clone");run(a,"clone",false);
     run(a,"fetch",false,{{"repo","other/project"}});
     run(a,"push",false,{{"confirmedId","2"}});
+    for(const auto& path:{a,b}) {
+        auto p=profile(path==a?1:2);
+        auto listing=execute(p,{{"op","reviewPulls"},{"repo","example/testing"}},argv[3]);
+        if(!listing.value("ok",false) || listing.at("more") || listing.at("pulls").size()!=1)return 16;
+        auto pr=listing.at("pulls").at(0);
+        if(pr.at("number")!="42" || pr.at("author")!="@fork-owner" || pr.at("head")!="fork-owner:change" ||
+           !pr.at("draft") || pr.at("body")!="" || pr.at("date")!="2026-12-28")return 17;
+        auto old=status(path).at("version");
+        Json review={{"number","42"},{"sha",pr.at("sha")},{"confirmed",true}};
+        for(auto key:{"number","sha","confirmed","confirmedId"}) {
+            auto stale=review;
+            if(std::string(key)=="number")stale[key]="42/other";
+            else if(std::string(key)=="sha")stale[key]=old.at("head");
+            else if(std::string(key)=="confirmed")stale[key]=false;
+            else stale[key]="other";
+            run(path,"fetchPull",false,stale);
+        }
+        for(auto number:{"43","44","45"}) {
+            auto stale=review;stale["number"]=number;run(path,"fetchPull",false,stale);
+        }
+        run(path,"fetchPull",true,review);
+        if(status(path).at("version")!=old || status(path).at("branchTips").contains("pr-42"))return 18;
+        Json open={{"op","checkout"},{"number","42"},{"pullTip",pr.at("sha")},{"confirmed",true},
+            {"target","pr-42"},{"repo","example/testing"},{"version",old}};
+        for(auto key:{"number","pullTip","repo","target","confirmed"}) {
+            auto stale=open;stale[key]="bad";
+            if(std::string(key)=="target")stale[key]="main";
+            if(std::string(key)=="confirmed")stale[key]=false;
+            if(local(path,stale).value("ok",false) || status(path).at("version")!=old)return 19;
+        }
+        std::ofstream(path+"/notes.txt")<<"local notes";
+        if(!local(path,open).value("chooseStrategy",false) || status(path).at("branchTips").contains("pr-42"))return 20;
+        open["strategy"]="bring";
+        auto checked=local(path,open);
+        if(!checked.value("ok",false) || status(path).at("version").at("head")!=pr.at("sha") ||
+           !fs::exists(path+"/notes.txt"))return 21;
+        fs::remove(path+"/notes.txt");
+        if(!local(path,{{"op","checkout"},{"version",status(path).at("version")},{"target","main"},
+            {"expectedTip",old.at("head")}}).value("ok",false) || status(path).at("version").at("head")!=old.at("head"))return 22;
+    }
     auto original=status(a).at("version");
     commit(a,"first");run(a,"push",false,{{"version",original}});
     if(status(a).at("origin").value("ahead",0)!=1)return 5;

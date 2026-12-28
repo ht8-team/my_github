@@ -547,7 +547,18 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         Ref target,source;
         Commit dest;
         bool track=q.contains("remoteTip"),fromCommit=q.contains("startPoint");
-        if(fromCommit) {
+        bool review=q.contains("pullTip");
+        if(review) {
+            auto cache=pullCacheRef(q.at("number").get<std::string>());
+            if(track || fromCommit || !q.value("confirmed",false) || !validBranchName(name) ||
+               originState(repo,branch,sha).value("repo","")!=q.at("repo") || q.value("repo","").empty())
+                throw std::runtime_error("请重新核对 PR 仓库与本地分支");
+            check(git_reference_lookup(source.out(),repo,cache.c_str()),"请重新抓取拉取请求");
+            auto id=git_reference_target(source);
+            if(!id || oid(id)!=q.at("pullTip"))throw std::runtime_error("本地 PR 引用已变化，请重新抓取");
+            check(git_commit_lookup(dest.out(),repo,id));
+            check(git_branch_create(target.out(),repo,name.c_str(),dest,0),"本地已有同名分支或名称无效，未覆盖");
+        } else if(fromCommit) {
             if(track || !q.value("confirmed",false) || !validBranchName(name))
                 throw std::runtime_error("请确认分支名和起始提交");
             auto start=q.at("startPoint").get<std::string>();
@@ -585,14 +596,14 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
                 if(git_status_list_entrycount(remaining))
                     throw std::runtime_error("搁置后仍有变更，已停止切换。请检查工作区与搁置列表");
             } catch(...) {
-                if(track || fromCommit)git_branch_delete(target);
+                if(track || fromCommit || review)git_branch_delete(target);
                 throw;
             }
         }
         git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
         options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
         if(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options)<0) {
-            if(track || fromCommit)git_branch_delete(target);
+            if(track || fromCommit || review)git_branch_delete(target);
             throw std::runtime_error(count && strategy=="leave"?"切换失败，更改已搁置在原分支":
                 "本地文件阻止切换分支，请先提交或搁置后再试");
         }

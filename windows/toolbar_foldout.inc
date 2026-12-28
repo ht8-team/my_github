@@ -6,12 +6,13 @@ struct ToolbarFoldout {
     static LRESULT CALLBACK part(HWND window,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data) {
         auto picker=GetWindow(window,GW_OWNER);
         auto item=reinterpret_cast<HWND>(data);
+        bool available=item && !(GetWindowLongPtrW(item,GWL_STYLE)&WS_DISABLED);
         if(msg==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
         if(msg==WM_SETCURSOR) {
             SetCursor(LoadCursorW(nullptr,item?IDC_HAND:IDC_ARROW));return TRUE;
         }
         if(msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN) {
-            int target=item && msg==WM_LBUTTONDOWN && IsWindowEnabled(item)?GetDlgCtrlID(item):IDCANCEL;
+            int target=available && msg==WM_LBUTTONDOWN?GetDlgCtrlID(item):IDCANCEL;
             SendMessageW(picker,WM_APP+73,target,0);
             return 0;
         }
@@ -23,7 +24,7 @@ struct ToolbarFoldout {
             GetClientRect(window,&d.rcItem);
             if(item) {
                 d.CtlID=GetDlgCtrlID(item);d.hwndItem=item;
-                if(!IsWindowEnabled(item))d.itemState=ODS_DISABLED;
+                if(!available)d.itemState=ODS_DISABLED;
                 drawControl(GetParent(item),d);
             } else fill(d.hDC,d.rcItem,RGB(0,0,0));
             if(msg==WM_PAINT)EndPaint(window,&paint);

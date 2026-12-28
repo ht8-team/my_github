@@ -5,9 +5,10 @@ struct LibraryDriver {
         auto driver=reinterpret_cast<LibraryDriver*>(GetPropW(owner,L"LibraryDriver"));
         if(!driver)return;
         if(GetTickCount64()>driver->deadline)std::exit(225);
-        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
+        auto h=pickerTestPopup(owner);
         if(!h || h==owner || !IsWindowVisible(h))return;
         if(GetDlgItem(h,PICKER_LIST) && !driver->step) {
+            if(!snapshot(owner,L"foldout-repositories"))std::exit(226);
             set(h,QUERY,L"labs/desktop");
             if(send(h,PICKER_LIST,LB_GETCOUNT)!=1)std::exit(226);
             ++driver->step;SendMessageW(h,WM_COMMAND,LIB_ALIAS,0);

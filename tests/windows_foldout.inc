@@ -49,6 +49,17 @@ bool printFoldout(HWND h,HDC target,HWND picker) {
     return ok || fail(__LINE__);
 }
 
+// GW_ENABLEDPOPUP can point at a non-activating companion. Prefer the
+// associated dropdown, then fall back to other dialogs (rename, compare…).
+HWND pickerTestPopup(HWND main) {
+    for(int id:{BRANCH_PICK,REPOSITORY}) {
+        auto panel=HWND(GetPropW(GetDlgItem(main,id),L"MyGitHub.Foldout"));
+        if(panel && IsWindowVisible(panel))return panel;
+    }
+    auto active=GetActiveWindow();
+    if(active && GetWindow(active,GW_OWNER)==main && IsWindowVisible(active))return active;
+    return GetWindow(main,GW_ENABLEDPOPUP);
+}
 struct FoldoutDriver {
     int part;
     bool clicked=false;
@@ -56,8 +67,13 @@ struct FoldoutDriver {
     static void CALLBACK tick(HWND main,UINT,UINT_PTR,DWORD) {
         auto driver=reinterpret_cast<FoldoutDriver*>(GetPropW(main,L"Test.Foldout"));
         if(!driver)return;
-        if(GetTickCount64()>driver->deadline)std::exit(221);
-        auto picker=GetWindow(main,GW_ENABLEDPOPUP);
+        auto picker=pickerTestPopup(main);
+        if(GetTickCount64()>driver->deadline) {
+            std::cerr<<"Foldout timeout "<<driver->part<<" owner "<<(picker==main)
+                     <<" visible "<<IsWindowVisible(picker)<<" list "<<bool(GetDlgItem(picker,PICKER_LIST))
+                     <<" clicked "<<driver->clicked<<" focus "<<GetDlgCtrlID(GetFocus())<<std::endl;
+            std::exit(226);
+        }
         if(!picker || picker==main || !IsWindowVisible(picker) || !GetDlgItem(picker,PICKER_LIST))return;
         auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(picker,DWLP_USER));
         auto& parts=state->foldout;

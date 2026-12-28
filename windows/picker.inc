@@ -270,9 +270,10 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetFocus(GetDlgItem(h,QUERY));return FALSE;
     }
     if(!state)return FALSE;
-    if(msg==WM_SHOWWINDOW && state->toolbar()) {
-        if(w)state->foldout.show(h,state->anchor);
-        else state->foldout.close();
+    if(msg==WM_WINDOWPOSCHANGED && state->toolbar()) {
+        auto flags=reinterpret_cast<WINDOWPOS*>(l)->flags;
+        if(flags&SWP_HIDEWINDOW)state->foldout.close();
+        else if(flags&SWP_SHOWWINDOW)state->foldout.show(h,state->anchor);
     }
     if(msg==WM_APP+73 && state->toolbar()) {
         bool swap=(w==REPOSITORY || w==BRANCH_PICK) && w!=state->anchor;

@@ -945,6 +945,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     int id=GetDlgCtrlID(item);
     if(titleBar.enabled && (TitleBar::control(id) || TitleBar::menu(id) || id==ACCOUNTS) &&
        msg==WM_NCHITTEST && TitleBar::topGrip(h,TitleBar::point(h,l)))return HTTRANSPARENT;
+    if(msg==WM_NCHITTEST && localMode && (id==BRANCH_PICK || id==RELOAD) &&
+       panes.toolbarGrip(TitleBar::point(h,l)))return HTTRANSPARENT;
     if(TitleBar::control(id)) {
         if(msg==WM_LBUTTONDOWN)titleBar.priorFocus=GetFocus();
         if(msg==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,IDC_ARROW));return TRUE;}
@@ -1236,7 +1238,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(LOWORD(w)==WA_INACTIVE)listTips.clear();
         return FALSE;
     case WM_SETCURSOR:
-        if((HWND)w==h && (overDivider(h) || overDivider(h,fileDivider))){SetCursor(LoadCursorW(nullptr,IDC_SIZEWE));return TRUE;}
+        if((HWND)w==h && (overDivider(h) || overDivider(h,fileDivider) ||
+           overDivider(h,panes.branchGrip) || overDivider(h,panes.syncGrip))){SetCursor(LoadCursorW(nullptr,IDC_SIZEWE));return TRUE;}
         return FALSE;
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:

@@ -282,6 +282,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         auto fg=open?ink:white;
         fill(dc,r,open?surface:hit?RGB(20,24,29):hot && !disabled?RGB(52,60,70):toolbar);
         if(!open)fill(dc,{0,0,1,r.bottom},RGB(67,74,83));
+        if(localMode && id==RELOAD)fill(dc,{r.right-1,0,r.right,r.bottom},RGB(67,74,83));
         glyph(dc,id==RELOAD && localMode?localView.syncIcon:id,u(10),mid-u(8),u(16),fg);
         auto title=id==REPOSITORY?L"当前仓库":id==BRANCH_PICK?(localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
             id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";

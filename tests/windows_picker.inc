@@ -9,7 +9,7 @@ struct PickerDriver {
         auto driver=reinterpret_cast<PickerDriver*>(GetPropW(owner,L"PickerDriver"));
         if(!driver)return;
         if(GetTickCount64()>driver->deadline)std::exit(216);
-        auto dialog=GetWindow(owner,GW_ENABLEDPOPUP);
+        auto dialog=pickerTestPopup(owner);
         if(!dialog || dialog==owner || !IsWindowVisible(dialog))return;
         if(driver->step==2 && GetDlgItem(dialog,PICKER_LIST)) {
             RECT row{};
@@ -90,7 +90,6 @@ int pickerWindows(HWND h) {
     if(!chooser || repos.tabs() || !snapshot(chooser,L"repositories") || IsWindowVisible(GetDlgItem(chooser,CREATE_REPO)) ||
        repos.selectedRow(chooser)!=0 ||
        send(chooser,PICKER_LIST,LB_GETITEMDATA,0)!=2 || repos.items[3].group!=L"本地仓库")return fail(__LINE__);
-    if(!snapshot(h,L"foldout-repositories"))return fail(__LINE__);
     set(chooser,QUERY,L"archive");
     if(repos.selectedRow(chooser)!=2 || send(chooser,PICKER_LIST,LB_GETCOUNT)!=1)return fail(__LINE__);
     set(chooser,QUERY,L"unknown");

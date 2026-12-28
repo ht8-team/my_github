@@ -48,6 +48,7 @@ RECT inputBounds(HWND h,HWND field) {
     return rect;
 }
 void arrange(HWND h) {
+    panes.branchGrip=panes.syncGrip={};
     if(cloning.job){cloning.layout(h);return;}
     titleBar.layout(h);
     RECT r{};GetClientRect(h,&r);
@@ -115,10 +116,14 @@ void arrange(HWND h) {
             place(id,x,0,u(50),u(28));x+=u(50);
         }
         place(ACCOUNTS,width-titleBar.controlsWidth(h)-u(185),0,u(185),u(28));
-        int center=std::min(u(230),(width-split)/2);
-        place(REPOSITORY,0,u(28),split,u(50));
-        place(BRANCH_PICK,split,u(28),center,u(50));
-        place(RELOAD,split+center,u(28),width-split-center,u(50));
+        int center=panes.branchWidth=panes.fit(h,Pane::branch,width-split);
+        int sync=panes.syncWidth=panes.fit(h,Pane::sync,width-split-center);
+        int end=split+center;
+        panes.branchGrip={end-u(3),u(28),end+u(3),bar};
+        panes.syncGrip={end+sync-u(3),u(28),end+sync+u(3),bar};
+        place(REPOSITORY,0,u(28),split,bar-u(28));
+        place(BRANCH_PICK,split,u(28),center,bar-u(28));
+        place(RELOAD,end,u(28),sync,bar-u(28));
     } else {
         for(int id=MENU_FILE;id<=MENU_HELP;++id)hide(id);
         if(online) {

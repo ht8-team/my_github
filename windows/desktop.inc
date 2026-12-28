@@ -1366,7 +1366,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");
             add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改\tCtrl+H":L"显示已搁置的更改\tCtrl+H",!localView.stashes.empty());
             separator();add(PANE_SHRINK,L"缩窄当前栏\tCtrl+8");add(PANE_EXPAND,L"加宽当前栏\tCtrl+9");
-            add(PANE_RESET,panes.active(panes.lastControl)==Pane::sidebar?L"重置侧栏宽度":L"重置文件栏宽度");
+            add(PANE_RESET,panes.spec(panes.active(panes.lastControl)).reset);
             separator();add(RELOAD,L"刷新\tF5");break;
         case MENU_REPO:
             add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+T",desktop.origin.contains("repo"));

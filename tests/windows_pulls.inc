@@ -38,7 +38,7 @@ struct PullDriver {
         if(!driver)return;
         auto check=[](bool ok,int line){if(!ok){std::cerr<<"PR window check failed at "<<line<<std::endl;std::exit(229);}};
         check(GetTickCount64()<driver->deadline,__LINE__);
-        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
+        auto h=pickerTestPopup(owner);
         if(!h || h==owner || !IsWindowVisible(h))return;
         auto ready=[&]{return IsWindowEnabled(GetDlgItem(h,IDOK));};
         if(driver->step==0 && GetDlgItem(h,PICKER_LIST)) {

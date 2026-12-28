@@ -39,12 +39,41 @@ bool paneWindows(HWND h) {
         send(h,control,WM_KEYDOWN,keyCode);
         return SetKeyboardState(previous)!=FALSE;
     };
+    auto width=[&](int id) {
+        RECT r{};GetWindowRect(GetDlgItem(h,id),&r);return r.right-r.left;
+    };
+    auto grip=[&](int id,RECT area) {
+        POINT p{area.left+1,area.top+px(h,12)};ClientToScreen(h,&p);
+        return send(h,id,WM_NCHITTEST,0,MAKELPARAM(p.x,p.y))==HTTRANSPARENT;
+    };
+    PaneWidths restored;
+    restored.key=panes.key;
+    if(width(BRANCH_PICK)!=px(h,230) || width(RELOAD)!=px(h,230) ||
+       !grip(BRANCH_PICK,panes.branchGrip) || !grip(RELOAD,panes.syncGrip) ||
+       !drag(panes.branchGrip,145) || !drag(panes.syncGrip,60) ||
+       !drag(panes.branchGrip,-30,true) || !shortcut(BRANCH_PICK,'9') ||
+       !shortcut(RELOAD,'8'))return fail(__LINE__);
+    restored.load();
+    if(restored.branch!=380 || restored.sync!=285 || width(BRANCH_PICK)!=px(h,380) ||
+       width(RELOAD)!=px(h,285) || !snapshot(h,L"toolbar-wide"))return fail(__LINE__);
+    Picker widePicker{BRANCH_PICK,{L"main",L"feature/pins"},0};
+    auto panel=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&widePicker);
+    RECT rect{};GetWindowRect(panel,&rect);
+    if(!panel || rect.right-rect.left!=width(BRANCH_PICK))return fail(__LINE__);
+    DestroyWindow(panel);
+    SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
+    if(width(BRANCH_PICK)>=px(h,380) || width(RELOAD)!=px(h,230) ||
+       !shortcut(BRANCH_PICK,'9') || panes.branch!=380 || panes.sync!=285)return fail(__LINE__);
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    if(width(BRANCH_PICK)!=px(h,380) || width(RELOAD)!=px(h,285))return fail(__LINE__);
+    reset(panes.branchGrip);reset(panes.syncGrip);
+    restored.load();
+    if(restored.branch!=230 || restored.sync!=230 || panes.side!=250)return fail(__LINE__);
     if(!localView.stash || !drag(divider,40) || !drag(fileDivider,65) ||
        panes.side!=290 || panes.stash!=315 || panes.history!=250)return fail(__LINE__);
     if(!drag(fileDivider,-42,true) || panes.stash!=315 || !shortcut(LOG_FILES,'8') ||
        !shortcut(ITEMS,'9') || panes.stash!=310 || panes.side!=295)return fail(__LINE__);
-    PaneWidths restored;
-    restored.key=panes.key;restored.load();
+    restored.load();
     if(restored.side!=295 || restored.stash!=310 || restored.history!=250 ||
        !snapshot(h,L"stash-widths"))return fail(__LINE__);
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);

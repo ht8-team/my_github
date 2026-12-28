@@ -1,19 +1,28 @@
 // Keep logical widths separate from the widths that currently fit on screen.
 // Only explicit user adjustments change a preference.
-enum class Pane { sidebar,history,stash };
+enum class Pane { sidebar,history,stash,branch,sync };
 struct PaneWidths {
-    static constexpr int standard=250;
     int lastControl=0;
-    int side=standard,history=standard,stash=standard;
-    int& value(Pane pane) {
-        return pane==Pane::sidebar?side:pane==Pane::history?history:stash;
+    int side=250,history=250,stash=250,branch=230,sync=230;
+    RECT branchGrip{},syncGrip{};
+    int branchWidth=0,syncWidth=0;
+    struct Spec {
+        int PaneWidths::*setting;
+        const wchar_t* key;
+        int standard,minimum,reserve;
+        const wchar_t* reset;
+    };
+    static Spec spec(Pane pane) {
+        // Leave room for the next toolbar action or both diff gutters.
+        switch(pane) {
+        case Pane::branch:return {&PaneWidths::branch,L"BranchButton",230,230,230,L"重置分支按钮宽度"};
+        case Pane::sync:return {&PaneWidths::sync,L"SyncButton",230,230,0,L"重置同步按钮宽度"};
+        case Pane::history:return {&PaneWidths::history,L"HistoryFiles",250,145,376,L"重置文件栏宽度"};
+        case Pane::stash:return {&PaneWidths::stash,L"StashedFiles",250,145,376,L"重置文件栏宽度"};
+        default:return {&PaneWidths::side,L"Sidebar",250,220,518,L"重置侧栏宽度"};
+        }
     }
-    static const wchar_t* name(Pane pane) {
-        return pane==Pane::sidebar?L"Sidebar":pane==Pane::history?L"HistoryFiles":L"StashedFiles";
-    }
-    static int minimum(Pane pane){return pane==Pane::sidebar?220:145;}
-    // Leave room for both fixed gutters and a full search hit in split mode.
-    static int reserve(Pane pane){return pane==Pane::sidebar?518:376;}
+    int& value(Pane pane){return this->*spec(pane).setting;}
     static constexpr int limit=16384;
 #ifdef MYGH_SCREEN_FIXTURE
     std::wstring key;
@@ -21,33 +30,44 @@ struct PaneWidths {
     std::wstring key=L"Software\\MyGitHub\\Layout";
 #endif
     void load() {
-        for(auto pane:{Pane::sidebar,Pane::history,Pane::stash}) {
+        for(auto pane:{Pane::sidebar,Pane::history,Pane::stash,Pane::branch,Pane::sync}) {
             DWORD width=0,bytes=sizeof(width);
-            value(pane)=!key.empty() && RegGetValueW(HKEY_CURRENT_USER,key.c_str(),name(pane),
+            value(pane)=!key.empty() && RegGetValueW(HKEY_CURRENT_USER,key.c_str(),spec(pane).key,
                 RRF_RT_REG_DWORD,nullptr,&width,&bytes)==ERROR_SUCCESS &&
-                width>=DWORD(minimum(pane)) && width<=limit?int(width):standard;
+                width>=DWORD(spec(pane).minimum) && width<=limit?int(width):spec(pane).standard;
         }
     }
     void save(Pane pane) {
         if(key.empty())return;
         DWORD width=value(pane);
-        if(width==standard)RegDeleteKeyValueW(HKEY_CURRENT_USER,key.c_str(),name(pane));
-        else RegSetKeyValueW(HKEY_CURRENT_USER,key.c_str(),name(pane),REG_DWORD,&width,sizeof(width));
+        if(width==spec(pane).standard)RegDeleteKeyValueW(HKEY_CURRENT_USER,key.c_str(),spec(pane).key);
+        else RegSetKeyValueW(HKEY_CURRENT_USER,key.c_str(),spec(pane).key,REG_DWORD,&width,sizeof(width));
     }
     int fit(HWND h,Pane pane,int available) {
-        int low=px(h,minimum(pane));
-        return std::clamp(px(h,value(pane)),low,std::max(low,available-px(h,reserve(pane))));
+        int low=px(h,spec(pane).minimum);
+        return std::clamp(px(h,value(pane)),low,std::max(low,available-px(h,spec(pane).reserve)));
     }
     Pane files() const {return localLog?Pane::history:Pane::stash;}
     Pane active(int control) const {
+        if(control==BRANCH_PICK)return Pane::branch;
+        if(control==RELOAD)return Pane::sync;
         return control==LOG_FILES && fileDivider.right?files():Pane::sidebar;
     }
-    int displayed(Pane pane) const {return pane==Pane::sidebar?divider.left:localView.filesWidth;}
+    int displayed(Pane pane) const {
+        if(pane==Pane::branch)return branchWidth;
+        if(pane==Pane::sync)return syncWidth;
+        return pane==Pane::sidebar?divider.left:localView.filesWidth;
+    }
+    bool toolbarGrip(POINT point) const {
+        return PtInRect(&branchGrip,point) || PtInRect(&syncGrip,point);
+    }
     void resize(HWND h,Pane pane,int width) {
         RECT r{};GetClientRect(h,&r);
-        int space=r.right-(pane==Pane::sidebar?0:divider.right)-px(h,reserve(pane));
-        int upper=std::clamp(MulDiv(space,96,GetDpiForWindow(h)),minimum(pane),limit);
-        int next=std::clamp(width,minimum(pane),upper);
+        int start=pane==Pane::sidebar?0:pane==Pane::branch?divider.left:
+                  pane==Pane::sync?divider.left+branchWidth:divider.right;
+        int space=r.right-start-px(h,spec(pane).reserve);
+        int upper=std::clamp(MulDiv(space,96,GetDpiForWindow(h)),spec(pane).minimum,limit);
+        int next=std::clamp(width,spec(pane).minimum,upper);
         if(next!=value(pane)){value(pane)=next;arrange(h);}
     }
     void step(HWND h,Pane pane,int delta) {
@@ -55,7 +75,7 @@ struct PaneWidths {
             int current=MulDiv(displayed(pane),96,GetDpiForWindow(h));
             if(delta>0 && current<value(pane))return;
             resize(h,pane,current+delta);
-        } else {value(pane)=standard;arrange(h);}
+        } else {value(pane)=spec(pane).standard;arrange(h);}
         save(pane);
     }
 } panes;
@@ -67,9 +87,10 @@ struct DividerDrag {
     bool begin(HWND h,LPARAM l,bool reset) {
         POINT point{short(LOWORD(l)),short(HIWORD(l))};
         bool files=PtInRect(&fileDivider,point)!=FALSE;
-        if(!files && !PtInRect(&divider,point))return false;
+        bool branch=PtInRect(&panes.branchGrip,point)!=FALSE,sync=PtInRect(&panes.syncGrip,point)!=FALSE;
+        if(!files && !branch && !sync && !PtInRect(&divider,point))return false;
         online=!localMode;
-        pane=files?panes.files():Pane::sidebar;
+        pane=branch?Pane::branch:sync?Pane::sync:files?panes.files():Pane::sidebar;
         if(reset) {
             if(online){splitPercent=32;arrange(h);}
             else panes.step(h,pane,0);

@@ -66,7 +66,7 @@ void arrange(HWND h) {
     bool reading=online && reader.active;
     bool changes=localMode && !localLog;
     bool comparing=localView.comparing(),emptyComparison=comparing && rows.empty();
-    int mergeHeight=localView.mergeOffer()?u(46):0;
+    int mergeHeight=localView.mergeOffer()?u(70):0;
     if(!comparing)for(int id:{COMPARE_END,COMPARE_BEHIND,COMPARE_AHEAD})hide(id);
     if(!mergeHeight){hide(COMPARE_MERGE);hide(COMPARE_OPTIONS);}
     bool stash=changes && localView.stash;

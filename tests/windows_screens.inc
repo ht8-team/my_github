@@ -644,8 +644,10 @@ int captureWindows(bool night) {
     send(h,LOG_COMPARE,BM_CLICK);
     KillTimer(h,89);
     if(!waitForGit() || !localView.mergeOffer() || !localView.compareRemote || localView.compare!="origin/main" ||
-       localView.ahead!=1 || localView.behind!=1 || rows.size()!=1 || rows.front().at("title")!="incoming" ||
+       localView.ahead!=1 || localView.behind!=1 || localView.mergeStatus!="conflict" || rows.size()!=1 || rows.front().at("title")!="incoming" ||
        localView.files.empty() || !IsWindowVisible(GetDlgItem(h,COMPARE_MERGE)) || !snapshot(h,L"compare-behind"))return 259;
+    if(text(h,RELOAD).find(L"↓ 1")==std::wstring::npos || text(h,RELOAD).find(L"↑ 1")==std::wstring::npos ||
+       text(h,STATUS).find(L"1 / 1")!=std::wstring::npos)return 272;
     auto incomingMenu=commitMenu(0);
     for(int cmd:{LOG_REVERT,LOG_PICK,LOG_BRANCH,TAG_CREATE})
         if(!(GetMenuState(incomingMenu,cmd,MF_BYCOMMAND)&MF_GRAYED))return 260;

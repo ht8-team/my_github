@@ -29,6 +29,18 @@
 
 对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。分页还核对比较方向和本地或远程引用类型。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
 
+## 双向比较与合并预检
+
+| 当前分支独有的提交 | 当前分支已包含对方的提交 |
+| --- | --- |
+| [浅色](screenshots/light-compare.png) · [深色](screenshots/dark-compare.png) | [浅色](screenshots/light-compare-empty.png) · [深色](screenshots/dark-compare-empty.png) |
+
+[紧凑历史页浅色](screenshots/light-history-small.png) · [紧凑历史页深色](screenshots/dark-history-small.png)
+
+- 按照 [Desktop 分支比较](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)的顺序，左侧先列「落后」，右侧列「领先」。选择本地或 origin 跟踪分支后默认查看对方的提交。原生分支筛选沿用可搜索的弹出列表，暂不支持在落后列表直接拣选提交。
+- [历史读取](../core/local.cpp)对当前分支和所选分支分别计算独有提交。首屏在后台检查已提交的树，给出快进、无冲突、有冲突或待确认提示。与[拉取请求预览](../core/pull_preview.cpp)共用[合并检查](../core/merge.cpp)，中间对象留在本次请求的内存中。预检不包含工作区改动，执行前仍需通过索引、工作区和来源提交校验。
+- [窗口回归](../tests/windows_screens.inc)从分叉仓库选择与当前分支同名的 origin 跟踪分支，切换方向后预览合并，在冲突编辑后取消，检查工作区和分支保持原状。另用 205 条提交覆盖并发分页和切换。首轮[双主题检查](https://github.com/ht8-team/my_github/actions/runs/52315976150)覆盖新导航和取消操作。
+
 ## 主窗口标题栏
 
 | 菜单访问键 | 最大化后的还原按钮 |

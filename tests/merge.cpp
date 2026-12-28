@@ -66,8 +66,8 @@ int main() {
     auto stale=merge("feature",ff);stale["targetHead"]=base;
     call(stale,false);
     stale["op"]="mergePreview";call(stale,false);
-    auto incoming=call({{"op","history"},{"compare","feature"},{"incoming",true}});
-    if(incoming.at("ahead")!=0 || incoming.at("behind")!=1 || incoming.at("compareHead")!=feature ||
+    auto incoming=call({{"op","history"},{"compare","feature"},{"incoming",true},{"mergeStatus",true}});
+    if(incoming.at("mergeStatus")!="fastForward" || incoming.at("ahead")!=0 || incoming.at("behind")!=1 || incoming.at("compareHead")!=feature ||
        incoming.at("rows").size()!=1 || incoming.at("rows").front().at("sha")!=feature)return 31;
     call({{"op","history"},{"compare","feature"},{"compareRemote",true}},false);
     call({{"op","history"},{"compare",std::string("feature\0suffix",14)}},false);

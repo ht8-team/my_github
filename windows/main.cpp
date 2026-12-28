@@ -869,7 +869,7 @@ struct LocalView {
     int historyUnits() const {return expanded?169:64;}
     Json files=Json::array(),stashes=Json::array(),undo;
     bool stash=false;
-    std::string compare,compareHead,amendSha;
+    std::string compare,compareHead,mergeStatus,amendSha;
     bool incoming=false,compareRemote=false;
     size_t ahead=0,behind=0;
     bool comparing() const {return localMode && localLog && !compare.empty();}
@@ -878,7 +878,7 @@ struct LocalView {
         return {{"op","history"},{"compare",compare},{"incoming",incoming},{"compareRemote",compareRemote}};
     }
     void clearCompare() {
-        compare.clear();compareHead.clear();incoming=false;compareRemote=false;ahead=behind=0;
+        compare.clear();compareHead.clear();mergeStatus.clear();incoming=false;compareRemote=false;ahead=behind=0;
     }
     std::wstring meta,syncTitle,tagTitle;
     struct Summary {

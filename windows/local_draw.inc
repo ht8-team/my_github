@@ -163,8 +163,13 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,{0,contentTop(h),split,listTop},canvas);
         fill(dc,{0,listTop-1,split,listTop},border());
         if(localView.mergeOffer()) {
-            fill(dc,{0,ft-u(46),split,ft},canvas);
-            fill(dc,{0,ft-u(46),split,ft-u(46)+1},border());
+            fill(dc,{0,ft-u(70),split,ft},canvas);
+            fill(dc,{0,ft-u(70),split,ft-u(70)+1},border());
+            const auto& state=localView.mergeStatus;
+            auto caption=state=="conflict"?L"合并前需要解决冲突":state=="fastForward"?L"可以快进合并":
+                         state=="clean"?L"未发现合并冲突":L"预览时检查合并状态";
+            auto tone=state=="conflict"?(dark?RGB(227,179,65):RGB(154,103,0)):muted;
+            label(dc,{u(8),ft-u(66),split-u(8),ft-u(41)},caption,compactFont,tone,DT_CENTER);
         }
         if(localView.comparing() && rows.empty()) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);

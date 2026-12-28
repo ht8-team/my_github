@@ -64,6 +64,10 @@ int main() {
         return n;
     };
     auto count=objects();
+    auto compare=call({{"op","history"},{"compare","origin/release/next"},{"compareRemote",true},
+        {"incoming",true},{"mergeStatus",true},{"branchActivity",true}});
+    if(compare.value("mergeStatus","")!="clean" || compare.at("trackingNames").size()!=3 ||
+       compare.at("compareHead")!=target || objects()!=count || before!=version())return 21;
     auto view=call(q);
     if(view.at("merge")!="clean" || view.at("commits")!=2 || view.at("behind")!=2 || view.at("synced") ||
        view.at("files").size()!=2 || view.at("files")[0].at("title")!="extra.txt" ||

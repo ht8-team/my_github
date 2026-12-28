@@ -2,27 +2,9 @@
 #include "git_handles.hpp"
 #include "git_http.hpp"
 #include "local.hpp"
-#include <git2/sys/mempack.h>
-#include <git2/sys/odb_backend.h>
+#include "merge.hpp"
 
 namespace mygh::gitdetail {
-namespace {
-std::string mergeability(git_repository* repo,git_commit* base,git_commit* head) {
-    // Even a dry-run merge can synthesize blobs. Only this request owns the
-    // repository handle. Discard all temporary objects with its memory backend.
-    Handle<git_odb,git_odb_free> odb;
-    git_odb_backend* memory=nullptr;
-    if(git_repository_odb(odb.out(),repo)<0 || git_mempack_new(&memory)<0)return "unknown";
-    if(git_odb_add_backend(odb,memory,999)<0){memory->free(memory);return "unknown";}
-    Handle<git_index,git_index_free> result;
-    git_merge_options options=GIT_MERGE_OPTIONS_INIT;
-    options.flags|=GIT_MERGE_FAIL_ON_CONFLICT;
-    int rc=git_merge_commits(result.out(),repo,base,head,&options);
-    if(rc==GIT_EMERGECONFLICT)return "conflict";
-    if(rc<0)return "unknown";
-    return git_index_has_conflicts(result)?"conflict":"clean";
-}
-}
 Json pullRange(git_repository* repo,git_commit* head,const Json& version,const Json& q) {
     auto branch=version.value("branch",""),base=q.value("base","");
     if(!head || git_repository_head_detached(repo)!=0 || version.at("head")!=q.at("version").at("head") ||

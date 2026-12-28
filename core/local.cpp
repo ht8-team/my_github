@@ -314,6 +314,43 @@ void branchActivity(git_repository* repo,const std::set<std::string>& names,Json
     for(const auto& id:result.at("branchTips"))read(id.get_ref<const std::string&>());
     for(const auto& ref:result.at("remoteBranches"))read(ref.at("tip").get_ref<const std::string&>());
 }
+void readBranches(git_repository* repo,Json& result,bool activity) {
+    auto branches=Json::array(),remoteBranches=Json::array(),trackingNames=Json::array(),tips=Json::object();
+    std::set<std::string> localNames;
+    Handle<git_branch_iterator,git_branch_iterator_free> iter;
+    check(git_branch_iterator_new(iter.out(),repo,GIT_BRANCH_LOCAL));
+    while(true) {
+        Ref item;
+        git_branch_t kind;
+        int rc=git_branch_next(item.out(),&kind,iter);
+        if(rc==GIT_ITEROVER)break;
+        check(rc);
+        branches.push_back(git_reference_shorthand(item));
+        if(auto id=git_reference_target(item))tips[git_reference_shorthand(item)]=oid(id);
+        localNames.emplace(git_reference_shorthand(item));
+    }
+    Handle<git_branch_iterator,git_branch_iterator_free> tracking;
+    check(git_branch_iterator_new(tracking.out(),repo,GIT_BRANCH_REMOTE));
+    while(true) {
+        Ref item;
+        git_branch_t kind;
+        int rc=git_branch_next(item.out(),&kind,tracking);
+        if(rc==GIT_ITEROVER)break;
+        check(rc);
+        std::string name=git_reference_shorthand(item);
+        if(!name.starts_with("origin/") || !git_reference_target(item) || name=="origin/HEAD")continue;
+        trackingNames.push_back(name);
+        name.erase(0,7);
+        if(!localNames.contains(name))
+            remoteBranches.push_back({{"name",name},{"tip",oid(git_reference_target(item))}});
+    }
+    result["branches"]=std::move(branches);
+    result["branchTips"]=std::move(tips);
+    result["defaultBranch"]=defaultBranch(repo);
+    result["trackingNames"]=std::move(trackingNames);
+    result["remoteBranches"]=std::move(remoteBranches);
+    if(activity)branchActivity(repo,localNames,result);
+}
 void readIdentity(git_repository* repo,Json& result) {
     Handle<git_signature,git_signature_free> signature;
     if(git_signature_default(signature.out(),repo)==0) {
@@ -521,7 +558,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         if(compare.find('\0')!=std::string::npos || (remote && !compare.starts_with("origin/")) ||
            (incoming && compare.empty()) || (unborn && !compare.empty()))
             throw std::runtime_error("请选择有效的比较分支");
-        std::string compareHead;
+        std::string compareHead,mergeStatus;
         const auto page=q.value("page",Json::object());
         const bool append=q.contains("page");
         if(append && (unborn || page.at("head")!=sha || page.at("branch")!=branch || page.at("compare")!=compare ||
@@ -538,6 +575,14 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
                 if(!other)throw std::runtime_error("无法读取比较分支");
                 compareHead=oid(other);
                 if(!append)check(git_graph_ahead_behind(&ahead,&behind,repo,git_commit_id(tip),other));
+                if(incoming && behind && q.value("mergeStatus",false)) {
+                    Commit source;
+                    git_oid common{};
+                    if(!ahead)mergeStatus="fastForward";
+                    else if(git_merge_base(&common,repo,current,other)<0 || git_commit_lookup(source.out(),repo,other)<0)
+                        mergeStatus="unknown";
+                    else mergeStatus=mergeability(repo,tip,source);
+                }
                 // Counts always describe HEAD, even when the list starts at the other tip.
                 check(git_revwalk_push(walk,incoming?other:current));
                 check(git_revwalk_hide(walk,incoming?current:other));
@@ -577,6 +622,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         Json result={{"version",version},{"rows",std::move(rows)},{"page",std::move(next)},{"tags",localTags(repo)},
             {"compare",compare},{"compareHead",compareHead},{"incoming",incoming},{"compareRemote",remote},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
             {"origin",originState(repo,branch,sha)}};
+        if(q.value("branchActivity",false))readBranches(repo,result,true);
+        if(!mergeStatus.empty())result["mergeStatus"]=mergeStatus;
         readIdentity(repo,result);
         return result;
     }
@@ -720,43 +767,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         }
     }
     if(write)throw std::runtime_error("文件状态已改变，请刷新");
-    auto branches=Json::array(),remoteBranches=Json::array(),trackingNames=Json::array(),tips=Json::object();
-    std::set<std::string> localNames;
-    Handle<git_branch_iterator,git_branch_iterator_free> iter;
-    check(git_branch_iterator_new(iter.out(),repo,GIT_BRANCH_LOCAL));
-    while(true) {
-        Ref item;
-        git_branch_t kind;
-        int rc=git_branch_next(item.out(),&kind,iter);
-        if(rc==GIT_ITEROVER)break;
-        check(rc);
-        branches.push_back(git_reference_shorthand(item));
-        if(auto id=git_reference_target(item))tips[git_reference_shorthand(item)]=oid(id);
-        localNames.emplace(git_reference_shorthand(item));
-    }
-    Handle<git_branch_iterator,git_branch_iterator_free> tracking;
-    check(git_branch_iterator_new(tracking.out(),repo,GIT_BRANCH_REMOTE));
-    while(true) {
-        Ref item;
-        git_branch_t kind;
-        int rc=git_branch_next(item.out(),&kind,tracking);
-        if(rc==GIT_ITEROVER)break;
-        check(rc);
-        std::string name=git_reference_shorthand(item);
-        if(!name.starts_with("origin/") || !git_reference_target(item) || name=="origin/HEAD")continue;
-        trackingNames.push_back(name);
-        name.erase(0,7);
-        if(!localNames.contains(name))
-            remoteBranches.push_back({{"name",name},{"tip",oid(git_reference_target(item))}});
-    }
-    Json result={{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
+    Json result={{"version",version},{"rows",rows},{"staged",staged}};
     result["undo"]=undoCandidate(repo,tip,index);
     result["stashes"]=branchStashes(repo,branch);
-    result["branchTips"]=std::move(tips);
-    result["defaultBranch"]=defaultBranch(repo);
-    result["trackingNames"]=std::move(trackingNames);
-    result["remoteBranches"]=std::move(remoteBranches);
-    if(q.value("branchActivity",false))branchActivity(repo,localNames,result);
+    readBranches(repo,result,q.value("branchActivity",false));
     result["origin"]=originState(repo,branch,sha);
     readIdentity(repo,result);
     return result;

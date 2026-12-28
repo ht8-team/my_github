@@ -319,7 +319,20 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";
         auto value=text(h,id);
         label(dc,{u(36),u(5),r.right-u(14),mid},id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,open?muted:RGB(183,193,205));
-        label(dc,{u(36),mid-u(2),r.right-u(24),r.bottom-u(5)},value,compactBold,fg);
+        RECT caption{u(36),mid-u(2),r.right-u(id==RELOAD?10:24),r.bottom-u(5)};
+        if(localMode && id==RELOAD) {
+            auto at=value.find(L"  ↓");
+            if(at==value.npos)at=value.find(L"  ↑");
+            if(at!=value.npos) {
+                auto counts=value.substr(at);
+                value.resize(at);
+                label(dc,caption,counts,smallFont,fg,DT_RIGHT);
+                caption.right-=labelWidth(dc,counts,smallFont);
+                if(labelWidth(dc,value,compactBold)>caption.right-caption.left && value.ends_with(L" origin"))
+                    value.resize(value.size()-7);
+            }
+        }
+        label(dc,caption,value,compactBold,fg);
         if(id!=RELOAD && !disabled) {
             Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
             Gdiplus::SolidBrush arrow(rgb(fg));

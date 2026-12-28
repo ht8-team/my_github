@@ -225,10 +225,10 @@ struct Desktop {
         auto value=action==GIT_FETCH?std::wstring(L"抓取 origin"):action==GIT_PUSH?L"推送 origin":action==GIT_PULL?L"拉取 origin":L"刷新工作区";
         localView.syncIcon=action==PUBLISH_REPO || action==GIT_PUSH || action==GIT_PULL?action:RELOAD;
         if(action==PUBLISH_REPO){localView.syncTitle=L"GitHub.com";value=L"发布仓库";}
-        if(action==MERGE_ORIGIN)value=L"预览合并 origin";
+        if(action==MERGE_ORIGIN){value=L"预览合并 origin";localView.syncIcon=BRANCH_MERGE;}
         if(action==GIT_PUSH && origin.value("publish",false))value=L"发布分支";
-        if(behind)value+=L"    ↓ "+std::to_wstring(behind);
-        if(ahead)value+=L"    ↑ "+std::to_wstring(ahead);
+        if(behind)value+=L"  ↓ "+std::to_wstring(behind);
+        if(ahead)value+=L"  ↑ "+std::to_wstring(ahead);
         set(h,RELOAD,value);
         InvalidateRect(GetDlgItem(h,RELOAD),nullptr,FALSE);
     }
@@ -663,8 +663,9 @@ struct Desktop {
         set(h,LOG_MORE,L"正在加载…");enabled(h,LOG_MORE,false);
     }
     void compareStatus(HWND h) const {
-        set(h,STATUS,wide(localView.incoming?localView.compare:version.value("branch",""))+
-            L" 独有的提交    ·    "+std::to_wstring(rows.size())+L" / "+std::to_wstring(localView.incoming?localView.behind:localView.ahead));
+        auto total=localView.incoming?localView.behind:localView.ahead;
+        auto count=localView.more?std::to_wstring(rows.size())+L" / "+std::to_wstring(total):std::to_wstring(total);
+        set(h,STATUS,wide(localView.incoming?localView.compare:version.value("branch",""))+L" 独有的提交    ·    "+count);
     }
     void pollOlder(HWND h) {
         if(!older.valid() || older.wait_for(0s)!=std::future_status::ready)return;
@@ -734,7 +735,8 @@ struct Desktop {
     }
     void start(HWND h,Json request) {
         operation=request.at("op").get<std::string>();
-        if(operation=="changes")request["branchActivity"]=true;
+        if(operation=="history" || operation=="changes")request["branchActivity"]=true;
+        if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
         if(operation=="checkout")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
         if(operation=="changeFiles")set(h,STATUS,request.value("restore",false)?L"正在恢复文件和暂存内容…":L"正在保存恢复记录并丢弃变更…");
@@ -794,6 +796,7 @@ struct Desktop {
                localView.incoming!=result.value("incoming",false) || localView.compareRemote!=result.value("compareRemote",false))cursor=0;
             localView.compare=result.value("compare","");
             localView.compareHead=result.value("compareHead","");
+            localView.mergeStatus=result.value("mergeStatus","");
             localView.incoming=result.value("incoming",false);
             localView.compareRemote=result.value("compareRemote",false);
             localView.ahead=result.value("ahead",size_t{});
@@ -819,9 +822,12 @@ struct Desktop {
         if(!log) {
             localView.stashes=result.at("stashes");
             set(h,STASH_VIEW,L"已搁置的更改    "+std::to_wstring(localView.stashes.size()));
+            staged=result.value("staged",0);
+        }
+        if(result.contains("branches")) {
             trackingNames=result.at("trackingNames");
             remoteBranches=result.at("remoteBranches");
-            branches=result.at("branches");staged=result.value("staged",0);
+            branches=result.at("branches");
             branchTips=result.at("branchTips");defaultBranch=result.value("defaultBranch","");
             tipDates=result.value("tipDates",Json::object());recentBranches=result.value("recentBranches",Json::array());
             displayDefault=result.value("displayDefault","");

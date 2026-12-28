@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.35 Windows 双向分支比较 · implemented
 
-- core/local.cpp 用 libgit2 分别遍历两个方向的独有提交，分页绑定分支、方向、两端提交和边界。windows/desktop.inc 复用现有合并预览与确认，core/merge.cpp 在预览时核对来源未移动。
+- core/local.cpp 用 libgit2 分别遍历两个方向的独有提交，分页绑定分支、方向、两端提交和边界。windows/desktop.inc 复用现有合并预览与确认，core/merge.cpp 在预览时核对来源未移动。合并预检复用 PR 的内存对象库，刷新历史同时更新分支选择器。
 - tests/merge.cpp 与 tests/windows_screens.inc 覆盖分叉、相同提交、远程跟踪分支、旧分页失效和取消合并。比较使用已抓取的本地引用，暂不支持直接拣选对方提交。
 
 ### v0.34 共享登录档案、WebDAV 和 Linux CLI · implemented

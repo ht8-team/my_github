@@ -2,40 +2,86 @@
 #include "git_handles.hpp"
 #include "local.hpp"
 #include <vector>
+#include <unordered_set>
 #include <string_view>
 
 namespace mygh::gitdetail {
 namespace {
 // Use local tracking refs only: navigating the worktree never contacts a server.
-bool protectedTip(git_repository* repo,const git_oid* id) {
+struct ProtectedRefs {
     std::vector<git_oid> remotes;
-    Handle<git_reference_iterator,git_reference_iterator_free> refs;
-    check(git_reference_iterator_new(refs.out(),repo));
+    std::unordered_set<std::string> tags;
+};
+ProtectedRefs protectedRefs(git_repository* repo) {
+    ProtectedRefs refs;
+    Handle<git_reference_iterator,git_reference_iterator_free> iter;
+    check(git_reference_iterator_new(iter.out(),repo));
     while(true) {
         Ref ref;
-        auto rc=git_reference_next(ref.out(),refs);
+        auto rc=git_reference_next(ref.out(),iter);
         if(rc==GIT_ITEROVER)break;
         check(rc);
         if(git_reference_is_remote(ref)) {
-            if(auto target=git_reference_target(ref)) {
-                if(git_oid_equal(id,target))return true;
-                remotes.push_back(*target);
-            }
+            if(auto target=git_reference_target(ref))refs.remotes.push_back(*target);
         } else if(git_reference_is_tag(ref)) {
-            auto target=git_reference_target(ref);
-            if(target && git_oid_equal(id,target))return true;
-            // Peel annotated tags, including nested tags, but skip lightweight tags.
-            auto peeled=git_reference_target_peel(ref);
-            if(peeled) {
-                if(git_oid_equal(id,peeled))return true;
-                continue;
+            if(auto peeled=git_reference_target_peel(ref))refs.tags.insert(oid(peeled));
+            else {
+                Handle<git_object,git_object_free> obj;
+                check(git_reference_peel(obj.out(),ref,GIT_OBJECT_ANY),"无法确认本地标签状态");
+                refs.tags.insert(oid(git_object_id(obj)));
             }
-            Handle<git_object,git_object_free> obj;
-            check(git_reference_peel(obj.out(),ref,GIT_OBJECT_ANY),"无法确认本地标签状态");
-            if(git_oid_equal(id,git_object_id(obj)))return true;
         }
     }
-    return !remotes.empty() && git_graph_reachable_from_any(repo,id,remotes.data(),remotes.size())!=0;
+    return refs;
+}
+bool protectedTip(git_repository* repo,const git_oid* id) {
+    auto refs=protectedRefs(repo);
+    for(const auto& target:refs.remotes)if(git_oid_equal(id,&target))return true;
+    return refs.tags.contains(oid(id)) || (!refs.remotes.empty() &&
+        git_graph_reachable_from_any(repo,id,refs.remotes.data(),refs.remotes.size())!=0);
+}
+// The difference HEAD minus target includes merged side histories. Hiding
+// remote tips can only shrink it, so equal counts prove no published loss.
+size_t resetRange(git_repository* repo,const git_oid* head,const git_oid* target) {
+    size_t count=0,behind=0;
+    check(git_graph_ahead_behind(&count,&behind,repo,head,target),"无法核对重置范围，请检查历史是否完整");
+    if(!count || behind)throw std::runtime_error("请选择当前分支上更早的提交");
+    auto refs=protectedRefs(repo);
+    Handle<git_revwalk,git_revwalk_free> walk;
+    check(git_revwalk_new(walk.out(),repo));
+    check(git_revwalk_push(walk,head));
+    check(git_revwalk_hide(walk,target));
+    for(const auto& remote:refs.remotes)check(git_revwalk_hide(walk,&remote),"无法核对远程跟踪分支");
+    size_t localCount=0;
+    git_oid id{};
+    for(;;) {
+        auto rc=git_revwalk_next(&id,walk);
+        if(rc==GIT_ITEROVER)break;
+        check(rc,"无法读取完整的提交范围");
+        if(refs.tags.contains(oid(&id)))throw std::runtime_error("重置范围包含已打标签的提交，无法重置");
+        ++localCount;
+    }
+    if(localCount!=count)throw std::runtime_error("重置范围包含远程跟踪分支上的提交，无法重置");
+    return count;
+}
+void moveBack(git_repository* repo,git_transaction* tx,const std::string& ref,git_commit* tip,
+              git_commit* target,git_index* index,const Json& version,Json& result,bool reset) {
+    Tree tree;
+    if(target) {
+        check(git_commit_tree(tree.out(),target));
+        check(git_transaction_set_target(tx,ref.c_str(),git_commit_id(target),nullptr,
+            reset?"MyGitHub: reset to commit":"MyGitHub: undo last commit"));
+    } else check(git_transaction_remove(tx,ref.c_str()));
+    Ref backup;
+    check(git_reference_create(backup.out(),repo,"ORIG_HEAD",git_commit_id(tip),1,
+        reset?"MyGitHub: before reset":"MyGitHub: before undo"),"无法保存原提交位置");
+    check(git_transaction_commit(tx),"无法移动本地分支，请刷新后检查仓库");
+    // Never check out files. An index-only blob may be absent from disk.
+    if(!result.at("keptIndex").get<bool>()) {
+        if(git_index_read(index,1)<0 || oid(git_index_checksum(index))!=version.value("index","") ||
+           (tree.ptr?git_index_read_tree(index,tree):git_index_clear(index))<0 || git_index_write(index)<0)
+            result["warning"]="分支已移动，但暂存区没有重置，请核对文件后再提交";
+    }
 }
 }
 Json undoCandidate(git_repository* repo,git_commit* tip,git_index* index) {
@@ -90,28 +136,42 @@ Json undoCommit(git_repository* repo,git_commit* tip,git_index* index,const Json
     auto state=local(git_repository_workdir(repo),{{"op","changes"}});
     if(!state.value("ok",false) || state.at("version")!=version || !state.at("undo").is_object())
         throw std::runtime_error("提交状态已变化、存在标签或已包含在远程跟踪分支中，无法撤销");
-    // An existing staged version may be absent from disk. Preserve it verbatim.
-    bool keepIndex=state.at("staged")!=0;
     Commit parent;
-    Tree tree;
-    if(git_commit_parentcount(tip)) {
+    if(git_commit_parentcount(tip))
         check(git_commit_parent(parent.out(),tip,0),"找不到父提交，请检查浅克隆边界");
-        check(git_commit_tree(tree.out(),parent));
-        check(git_transaction_set_target(tx,ref.c_str(),git_commit_id(parent),nullptr,"MyGitHub: undo last commit"));
-    } else check(git_transaction_remove(tx,ref.c_str()));
     auto title=git_commit_summary(tip),body=git_commit_body(tip);
-    Json result={{"title",title?title:""},{"body",body?body:""},{"keptIndex",keepIndex},{"previous",oid(git_commit_id(tip))}};
-    Ref backup;
-    check(git_reference_create(backup.out(),repo,"ORIG_HEAD",git_commit_id(tip),1,"MyGitHub: before undo"),
-        "无法保存撤销前的提交位置");
-    check(git_transaction_commit(tx),"无法移动本地分支，请刷新后检查仓库");
-    if(!keepIndex) {
-        // Undo never performs a checkout. A failed index update leaves the old
-        // snapshot staged, so the worktree and staged file data remain intact.
-        auto rc=git_index_read(index,1);
-        if(rc<0 || oid(git_index_checksum(index))!=version.value("index","") ||
-           (tree.ptr?git_index_read_tree(index,tree):git_index_clear(index))<0 || git_index_write(index)<0)
-            result["warning"]="已撤销提交，但暂存区没有重置，请核对文件后再提交";
+    Json result={{"title",title?title:""},{"body",body?body:""},{"keptIndex",state.at("staged")!=0},{"previous",oid(git_commit_id(tip))}};
+    moveBack(repo,tx,ref,tip,parent,index,version,result,false);
+    return result;
+}
+Json resetCommit(git_repository* repo,git_commit* tip,git_index* index,const Json& version,const Json& q) {
+    bool apply=q.at("op")=="reset";
+    if(!tip || (apply && !q.value("confirmed",false)))throw std::runtime_error("请重新确认重置目标");
+    auto key=q.value("sha","");
+    git_oid id{};
+    if(key.size()!=GIT_OID_HEXSZ || git_oid_fromstrn(&id,key.data(),key.size())<0 || oid(&id)!=key)
+        throw std::runtime_error("重置目标无效");
+    Commit target;
+    check(git_commit_lookup(target.out(),repo,&id),"找不到目标提交");
+    auto ref="refs/heads/"+version.value("branch","");
+    Handle<git_transaction,git_transaction_free> tx;
+    if(apply) {
+        check(git_transaction_new(tx.out(),repo));
+        check(git_transaction_lock_ref(tx,"HEAD"),"其他程序正在切换分支");
+        check(git_transaction_lock_ref(tx,ref.c_str()),"当前分支正在被其他程序使用");
+    }
+    auto state=local(git_repository_workdir(repo),{{"op","changes"}});
+    if(!state.value("ok",false) || state.at("version")!=version || !state.at("undo").is_object())
+        throw std::runtime_error("当前提交受保护或仓库状态已变化，请刷新后重试");
+    auto count=resetRange(repo,git_commit_id(tip),&id);
+    bool keep=state.at("staged")!=0;
+    auto title=git_commit_summary(target);
+    Json result={{"version",version},{"sha",key},{"title",title?title:""},{"count",count},
+        {"keptIndex",keep},{"dirty",!state.at("rows").empty()}};
+    if(apply) {
+        if(q.at("count")!=count || q.at("keptIndex")!=keep || q.at("dirty")!=result.at("dirty"))
+            throw std::runtime_error("重置范围或工作区状态已变化，请重新确认");
+        moveBack(repo,tx,ref,tip,target,index,version,result,true);
     }
     return result;
 }

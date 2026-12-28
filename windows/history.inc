@@ -1,5 +1,5 @@
 bool historyCommand(int id) {
-    return (id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_AMEND || id==LOG_BRANCH ||
+    return (id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_AMEND || id==LOG_BRANCH || id==LOG_RESET ||
            (id>=LOG_TAGS && id<=TAG_PUSH) || id==LOG_COPY_TAGS;
 }
 void branchFromHistory(HWND h,const Json& row);
@@ -10,6 +10,29 @@ std::wstring commitText(const std::string& raw) {
         if(c==L'\r')out+=L'\n';
     }
     return out;
+}
+INT_PTR CALLBACK resetProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_INITDIALOG) {
+        const auto& plan=*reinterpret_cast<const Json*>(l);
+        const auto& version=plan.at("version");
+        styleDialog(h);
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        set(h,HEADING,L"从当前分支移除 "+std::to_wstring(plan.at("count").get<size_t>())+L" 个提交？");
+        set(h,ROUTE_TITLE,wide(version.value("head","").substr(0,8))+L"  →  "+wide(plan.value("sha","").substr(0,8))+
+            L"     ·     "+wide(version.value("branch","")));
+        send(h,RESET_RANGE,WM_SETFONT,(WPARAM)compactBold,TRUE);
+        set(h,RESET_RANGE,L"目标提交    "+wide(plan.value("title","")));
+        std::wstring detail=plan.value("keptIndex",false)?L"已有暂存内容，将保留整个暂存区。":
+            L"回退的改动将回到「变更」，可重新勾选提交。";
+        detail+=plan.value("dirty",false)?L"\r\n现有磁盘文件和未提交的修改都会保留。":L"\r\n磁盘文件保持不变。";
+        detail+=L"原位置保存在 ORIG_HEAD。";
+        set(h,INFO,detail);
+        SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
+    }
+    if(msg==WM_COMMAND && (LOWORD(w)==IDOK || LOWORD(w)==IDCANCEL)) {
+        EndDialog(h,LOWORD(w));return TRUE;
+    }
+    return FALSE;
 }
 INT_PTR CALLBACK undoProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto q=reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));

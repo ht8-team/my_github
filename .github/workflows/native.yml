@@ -284,6 +284,22 @@ jobs:
               git tag v0.9.0 HEAD~1
             )
             (
+              git init -b main "reset-$theme"
+              cd "reset-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              echo base > file.txt
+              git add file.txt
+              git commit -m "初始化工作区"
+              git update-ref refs/remotes/origin/main HEAD
+              echo updated > file.txt
+              git commit -am "增加最近访问记录"
+              echo pinned > file.txt
+              git commit -am "优先显示置顶仓库"
+              echo draft >> file.txt
+            )
+            (
               git init -b main "merge-$theme"
               cd "merge-$theme"
               git remote add origin https://github.com/octo-lab/desktop.git
@@ -488,6 +504,16 @@ jobs:
             sed '/debugWorkspace/d' "lines-$theme/workspace.cpp" > expected.cpp
             cmp expected.cpp included.cpp
             grep -Fq 'debugWorkspace();' "lines-$theme/workspace.cpp"
+            (
+              cd "reset-$theme"
+              test "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)"
+              test "$(git rev-parse ORIG_HEAD~2)" = "$(git rev-parse HEAD)"
+              test "$(git show ORIG_HEAD:file.txt)" = pinned
+              test "$(git show :file.txt)" = base
+              test "$(cat file.txt)" = $'pinned\ndraft'
+              test "$(git status --porcelain)" = " M file.txt"
+              test ! -e .git/index.lock
+            )
             test "$(git -C "branch-$theme" branch --show-current)" = feature/from-history
             test "$(git -C "branch-$theme" cat-file -t refs/tags/v0.8.0)" = commit
             test "$(git -C "branch-$theme" tag --list)" = v0.8.0

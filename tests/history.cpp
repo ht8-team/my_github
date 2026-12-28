@@ -263,5 +263,73 @@ int main() {
        read()!="base" || !branched.at("rows").empty())return 20;
     action("checkout",{{"target","main"}});
     if(status().at("stashes").size()!=1)return 21;
-    std::cout<<"Undo, amend, protected refs, draft restoration, cherry-pick, revert and historical branch passed\n";
+    auto previewReset=[&](const std::string& sha,bool ok=true) {
+        return call({{"op","resetPreview"},{"sha",sha},{"version",status().at("version")}},ok);
+    };
+    auto confirmReset=[&](const std::string& sha) {
+        auto plan=previewReset(sha);
+        plan["op"]="reset";plan["confirmed"]=true;return plan;
+    };
+    auto boundary=status().at("version").value("head","");
+    auto boundaryId=getId(boundary);
+    Ref upstream;
+    check(git_reference_create(upstream.out(),repo,"refs/remotes/origin/main",&boundaryId,0,nullptr));
+    auto middle=commit("intermediate"),end=commit("last change");
+    previewReset(end,false);previewReset(base,false);previewReset(boundary.substr(0,8),false);
+    previewReset(status().at("branchTips").value("source",""),false);
+    auto reset=confirmReset(boundary);
+    if(reset.at("count")!=2 || reset.at("keptIndex") || reset.at("dirty"))return 61;
+    auto denied=reset;denied["confirmed"]=false;call(denied,false);
+    denied=reset;denied["count"]=1;call(denied,false);
+    denied=reset;denied["version"]["branch"]="source";call(denied,false);
+    auto middleId=getId(middle);
+    {
+        Commit mid;
+        check(git_commit_lookup(mid.out(),repo,&middleId));
+        git_oid marked{};
+        check(git_tag_create(&marked,repo,"checkpoint",reinterpret_cast<git_object*>(mid.ptr),git_commit_author(mid),"hold",0));
+        call(reset,false);
+        check(git_tag_delete(repo,"checkpoint"));
+        Ref tracking;
+        check(git_reference_create(tracking.out(),repo,"refs/remotes/other/feature",&middleId,0,nullptr));
+        call(reset,false);
+        check(git_reference_delete(tracking));
+    }
+    write(".git/refs/heads/main.lock","locked");call(reset,false);
+    fs::remove(folder/".git/refs/heads/main.lock");
+    write("file.txt","newer copy");call(reset,false);
+    if(status().at("version")!=reset.at("version") || read()!="newer copy")return 62;
+    auto moved=call(confirmReset(boundary));
+    check(git_reference_name_to_id(&saved,repo,"ORIG_HEAD"));
+    if(moved.contains("warning") || oid(&saved)!=end || read()!="newer copy" ||
+       status().at("version").at("head")!=boundary || status().at("staged")!=0)return 63;
+    // An integrated second parent may itself be protected, even when the
+    // merge commit is unpublished and has exactly the first parent's tree.
+    auto left=commit("first parent");
+    auto leftId=getId(left),rightId=getId(end);
+    Commit a,b;
+    check(git_commit_lookup(a.out(),repo,&leftId));
+    check(git_commit_lookup(b.out(),repo,&rightId));
+    Tree tree;
+    check(git_commit_tree(tree.out(),a));
+    const git_commit* parents[]={a.ptr,b.ptr};
+    git_oid merge{};
+    check(git_commit_create(&merge,repo,"HEAD",git_commit_author(a),git_commit_committer(a),nullptr,
+        "merge",tree,2,parents));
+    auto full=confirmReset(boundary);
+    if(full.at("count")!=4)return 64;
+    Ref side;
+    check(git_reference_create(side.out(),repo,"refs/remotes/other/side",&middleId,0,nullptr));
+    call(full,false);
+    check(git_reference_delete(side));
+    write("file.txt","saved only in index");action("stage",{{"path","file.txt"}});
+    write("file.txt","latest on disk");call(full,false);
+    auto keep=confirmReset(boundary);
+    auto kept=call(keep);
+    check(git_reference_name_to_id(&saved,repo,"ORIG_HEAD"));
+    if(!git_oid_equal(&saved,&merge) || !kept.value("keptIndex",false) || read()!="latest on disk" ||
+       status().at("version").at("index")!=keep.at("version").at("index") ||
+       status().at("version").at("head")!=boundary || status().at("staged")!=1)return 65;
+    call(keep,false);
+    std::cout<<"Reset range, merge protection, undo, amend, protected refs, draft restoration, cherry-pick, revert and historical branch passed\n";
 }

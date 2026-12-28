@@ -11,6 +11,8 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+Windows 历史重置使用现有 libgit2 在后台检查提交图、标签和跟踪引用。写入前锁定 HEAD 及本地分支，复查预览与暂存区，保留 ORIG_HEAD。工作区不执行检出，已有暂存版本时保留索引，否则将索引移到目标树。分支与索引分步更新，若索引写入失败，界面会提示核对。判断已发布范围使用本地引用，不主动联网。
+
 Windows 和 Android 发行包通过构建变量 MYGH_CLIENT_ID 预置公开应用标识。Native CI 在压缩前检查 EXE，并读取 ARM64 APK 中的 JNI 库核对配置。模拟器与集成测试单独使用模拟应用和换码地址。设备码登录不依赖换码服务，令牌过期需重新登录。第三方授权由浏览器完成，Windows 可将链接复制到指定窗口，Android 请求系统选择浏览器。浏览器网络和 MyGitHub 档案代理相互独立。
 
 两端使用 core/appearance.hpp 的 15 套配色，Windows 保存到选项，Android 存入应用偏好。Windows 新安装在可写程序目录建立 MyGitHub.data，已有用户目录继续可用。本机密文受 DPAPI 或 Keystore 保护。跨端使用 core/backup.cpp 的 AES ZIP，恢复时通过原档案的代理核验账号 ID，成功后使用目标设备的密钥重新保存。浏览器会话和系统密钥不参与传输。

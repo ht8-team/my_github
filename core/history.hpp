@@ -4,6 +4,7 @@
 
 namespace mygh::gitdetail {
 Json undoCandidate(git_repository* repo,git_commit* tip,git_index* index);
+Json resetCommit(git_repository* repo,git_commit* tip,git_index* index,const Json& version,const Json& request);
 Json undoCommit(git_repository* repo,git_commit* tip,git_index* index,const Json& version,const Json& request);
 void amendTip(git_oid& updated,git_repository* repo,git_commit* tip,git_tree* tree,
     git_signature* committer,const Json& version,const Json& request);

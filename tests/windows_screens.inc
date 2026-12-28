@@ -92,6 +92,12 @@ struct HistoryDriver {
                text(dlg,BODY_INPUT).find(L"Lin Chen")==std::wstring::npos ||
                !IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !snapshot(dlg,L"amend-confirm"))std::exit(106);
             ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
+        } else if(state->command==LOG_RESET && GetDlgItem(dlg,RESET_RANGE)) {
+            if(text(dlg,HEADING).find(L"2 个提交")==std::wstring::npos ||
+               text(dlg,RESET_RANGE).find(L"初始化工作区")==std::wstring::npos ||
+               text(dlg,INFO).find(L"ORIG_HEAD")==std::wstring::npos ||
+               GetFocus()!=GetDlgItem(dlg,IDCANCEL) || !snapshot(dlg,L"reset-confirm"))std::exit(274);
+            ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
         } else if(state->command==LOG_UNDO && GetDlgItem(dlg,ROUTE_TITLE)) {
             if(!snapshot(dlg,L"undo"))std::exit(98);
             ++state->step;send(dlg,IDOK,BM_CLICK);
@@ -843,6 +849,25 @@ int captureWindows(bool night) {
     if(!runHistory(LOG_UNDO) || desktop.version.at("head")!=picked || desktop.staged || rows.size()!=1 ||
        !text(h,LOCAL_SUMMARY).starts_with(L"Revert") || text(h,LOCAL_BODY).find(L"This reverts commit")==std::wstring::npos ||
        !snapshot(h,L"undone"))return 105;
+    desktop.open(h,night?"reset-dark":"reset-light");
+    if(!waitForGit() || localLog)return 275;
+    set(h,LOCAL_SUMMARY,L"保留这份草稿");
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit() || rows.size()!=3)return 276;
+    auto resetFrom=desktop.version,resetTo=rows.at(2).at("sha");
+    auto canReset=[](size_t index) {
+        auto menu=commitMenu(index);
+        auto state=GetMenuState(menu,LOG_RESET,MF_BYCOMMAND);
+        DestroyMenu(menu);return state!=UINT(-1) && !(state&MF_GRAYED);
+    };
+    if(canReset(0) || !canReset(2))return 277;
+    send(h,ITEMS,LB_SETCURSEL,2);
+    SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+    if(!waitForGit() || !runHistory(LOG_RESET,true) || desktop.version!=resetFrom ||
+       !localLog || desktop.cursor!=2)return 278;
+    if(!runHistory(LOG_RESET) || localLog || desktop.version.at("head")!=resetTo ||
+       desktop.staged || rows.size()!=1 || text(h,LOCAL_SUMMARY)!=L"保留这份草稿" ||
+       !snapshot(h,L"reset-changes"))return 279;
     desktop.open(h,night?"branch-dark":"branch-light");
     if(!settle() || localLog || !rows.empty())return 126;
     send(h,LOCAL_HISTORY,BM_CLICK);

@@ -403,6 +403,12 @@ struct Desktop {
         if(!localLog || size_t(cursor)>=rows.size())return;
         const auto& row=rows.at(cursor);
         if((id>=LOG_TAGS && id<=TAG_PUSH) || id==LOG_COPY_TAGS){tagAction(h,id,row);return;}
+        if(id==LOG_RESET) {
+            if(localView.comparing() || !localView.amendSha.empty() || !localView.undo.is_object() ||
+               row.at("sha")==version.at("head"))return;
+            start(h,{{"op","resetPreview"},{"version",version},{"sha",row.at("sha")}});
+            return;
+        }
         if(id==LOG_BRANCH){branchFromHistory(h,row);return;}
         if(id==LOG_WEB) {
             if(origin.contains("repo"))browser(h,"https://github.com/"+origin.value("repo","")+"/commit/"+row.value("sha",""));
@@ -756,7 +762,8 @@ struct Desktop {
         if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
         if(operation=="checkout")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
-        if(operation=="changeFiles")set(h,STATUS,request.value("restore",false)?L"正在恢复文件和暂存内容…":L"正在保存恢复记录并丢弃变更…");
+        if(operation=="resetPreview")set(h,STATUS,L"正在核对重置范围、标签和远程跟踪分支…");
+        else if(operation=="changeFiles")set(h,STATUS,request.value("restore",false)?L"正在恢复文件和暂存内容…":L"正在保存恢复记录并丢弃变更…");
         else if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
             L"正在恢复搁置记录…":L"正在读取本地仓库…");
         task=readLocalAsync(pendingPath.empty()?path:pendingPath,std::move(request));
@@ -974,7 +981,7 @@ struct Desktop {
             revealStash=false;
             if(operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="merge" ||
-               operation=="renameBranch" || operation=="deleteBranch" || operation=="undo" || operation=="replay") {
+               operation=="renameBranch" || operation=="deleteBranch" || operation=="reset" || operation=="undo" || operation=="replay") {
                 notice=wide(result.value("error","操作失败"));
                 start(h,{{"op","changes"}});return;
             }
@@ -1015,6 +1022,13 @@ struct Desktop {
             } else set(h,STATUS,L"已取消合并，工作区没有改动");
             pendingMerge=nullptr;controls(h);return;
         }
+        if(operation=="resetPreview") {
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(RESET_DIALOG),h,resetProc,(LPARAM)&result)==IDOK) {
+                result["op"]="reset";result["confirmed"]=true;
+                start(h,std::move(result));return;
+            }
+            set(h,STATUS,L"已取消重置，分支和文件保持不变");controls(h);return;
+        }
         if(operation=="replayPreview") {
             auto q=std::move(pendingReplay);
             for(auto key:{"originalAuthor","originalEmail","message","targetHead"})q[key]=result.at(key);
@@ -1047,9 +1061,13 @@ struct Desktop {
             if(std::exchange(searchAfterHistory,false) && localLog)focusCompareSearch(h);
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {
-            if(operation=="undo" || operation=="replay") {
+            if(operation=="undo" || operation=="reset" || operation=="replay") {
                 localView.clearCompare();cursor=0;
-                if(operation=="undo") {
+                if(operation=="reset") {
+                    changeList.clear(h);
+                    notice=L"已重置到 "+wide(result.value("sha","").substr(0,8))+
+                        (result.value("keptIndex",false)?L"    ·    已保留暂存区和磁盘文件":L"    ·    磁盘文件保持不变");
+                } else if(operation=="undo") {
                     bool draft=!this->draft(h).empty();
                     if(!draft) {
                         set(h,LOCAL_SUMMARY,wide(result.value("title","")));
@@ -1265,6 +1283,8 @@ HMENU commitMenu(size_t row) {
         if(localView.amendSha.empty())add(LOG_UNDO,L"撤销最近提交…");
     }
     bool own=!localView.incoming;
+    add(LOG_RESET,L"重置到此提交…",!localView.comparing() && localView.amendSha.empty() &&
+        localView.undo.is_object() && rows.at(row).at("sha")!=desktop.version.at("head"));
     add(LOG_REVERT,L"还原此提交的更改…",own);
     add(LOG_BRANCH,L"从此提交创建分支…",own && desktop.branchTips.contains(desktop.version.value("branch","")));
     add(TAG_CREATE,L"创建标签…",own);

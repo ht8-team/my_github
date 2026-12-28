@@ -79,7 +79,8 @@ void layout(HWND h) const {
     int width=std::min<int>(work.right-work.left,std::max<int>(at.right-at.left,u(repository()?306:365)));
     // Fit the unfiltered list once. Keep controls stationary while typing.
     int limit=anchor==RECENT_LOCAL?u(360):std::clamp<int>(body.bottom-at.bottom,u(270),u(575));
-    int content=u(110);
+    int top=tabHeight(h);
+    int content=u(110)+top;
     if(!lastUsed.empty())content+=headerHeight(h)+int(lastUsed.size())*rowHeight(h);
     std::wstring_view group;
     for(int i:order) {
@@ -87,7 +88,7 @@ void layout(HWND h) const {
         content+=rowHeight(h);
         if(content>=limit)break;
     }
-    int height=std::clamp(content,u(270),limit);
+    int height=pullTab?limit:std::clamp(content,u(270),limit);
     height=std::min<int>(height,work.bottom-work.top);
     int x=std::clamp<int>(at.left,work.left,work.right-width);
     int y=at.bottom;
@@ -99,26 +100,37 @@ void layout(HWND h) const {
         MoveWindow(GetDlgItem(h,id),left,top,w,size,TRUE);
         send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
     };
+    for(int id:{PICKER_BRANCHES,PICKER_PULLS})ShowWindow(GetDlgItem(h,id),tabs()?SW_SHOWNA:SW_HIDE);
+    if(tabs()) {
+        place(PICKER_BRANCHES,0,0,r.right/2,top);
+        place(PICKER_PULLS,r.right/2,0,r.right-r.right/2,top);
+    }
+    ShowWindow(GetDlgItem(h,PULL_MORE),SW_HIDE);
     int add=u(88),edge=r.right-u(10)-add;
-    place(QUERY,u(36),u(16),edge-u(51),u(18));
-    place(PICKER_ADD,edge,u(10),add,u(29));
+    place(QUERY,u(36),top+u(16),edge-u(51),u(18));
+    place(PICKER_ADD,edge,top+u(10),add,u(29));
     int bottom=r.bottom-u(49);
-    place(PICKER_LIST,0,u(49),r.right,bottom-u(49));
-    place(INFO,u(12),(r.bottom-u(36))/2,r.right-u(24),u(50));
+    place(PICKER_LIST,0,top+u(49),r.right,bottom-top-u(49));
+    place(INFO,u(12),(r.bottom+top-u(36))/2,r.right-u(24),u(50));
     if(anchor==LOG_COMPARE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
-    else place(PICKER_EXTRA,u(10),bottom+u(10),r.right-u(117),u(28));
+    else if(pullTab) {
+        place(PICKER_EXTRA,u(10),bottom+u(10),u(116),u(28));
+        place(PULL_MORE,u(134),bottom+u(10),u(87),u(28));
+    } else place(PICKER_EXTRA,u(10),bottom+u(10),r.right-u(117),u(28));
     place(IDOK,r.right-u(98),bottom+u(10),u(88),u(28));
     send(h,QUERY,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
 }
 void background(HWND h,HDC dc) const {
     auto u=[&](int n){return px(h,n);};
     RECT r{};GetClientRect(h,&r);fill(dc,r,surface);
-    inputFrame(h,dc,{u(10),u(10),r.right-u(106),u(39)},GetFocus()==GetDlgItem(h,QUERY));
-    glyph(dc,QUERY,u(18),u(17),u(15),muted);
-    for(int y:{u(49)-1,int(r.bottom)-u(49)})fill(dc,{0,y,r.right,y+1},border());
+    int top=tabHeight(h);
+    inputFrame(h,dc,{u(10),top+u(10),r.right-u(106),top+u(39)},GetFocus()==GetDlgItem(h,QUERY));
+    glyph(dc,QUERY,u(18),top+u(17),u(15),muted);
+    for(int y:{top+u(49)-1,int(r.bottom)-u(49)})fill(dc,{0,y,r.right,y+1},border());
 }
 void filter(HWND h) {
     search.query=ChangeList::fold(text(h,QUERY));
+    if(pullTab){filterPulls(h);return;}
     std::vector<std::pair<int,int>> matches;
     for(auto i:order) {
         auto score=items[i].folded==search.query?70000:search.rank(items[i].folded);
@@ -162,12 +174,13 @@ int hitRow(HWND h,LPARAM point) const {
     auto index=LOWORD(hit);
     if(HIWORD(hit) || send(h,PICKER_LIST,LB_GETITEMRECT,index,(LPARAM)&r)==LB_ERR)return -1;
     auto data=send(h,PICKER_LIST,LB_GETITEMDATA,index);
-    if(size_t(data)>=items.size())return -1;
+    if(size_t(data)>=(pullTab?pulls.size():items.size()))return -1;
     if(index>=headings.size())return -1;
     if(!headings[index].empty())r.top+=headerHeight(h);
     return PtInRect(&r,POINT{short(LOWORD(point)),short(HIWORD(point))})?index:-1;
 }
 void draw(HWND h,const DRAWITEMSTRUCT& d) const {
+    if(pullTab){drawPull(h,d);return;}
     if(d.itemID==UINT(-1) || d.itemData>=items.size())return;
     auto u=[&](int n){return px(h,n);};
     RECT r=d.rcItem;

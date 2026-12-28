@@ -44,6 +44,10 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         g.DrawEllipse(&p,3,3,13,13);line(14,14,21,21);
     } else if(id==PICKER_LIST) {
         line(3,12,9,18);line(9,18,21,5);
+    } else if(id==PICKER_PULLS) {
+        g.DrawEllipse(&p,2,2,5,5);g.DrawEllipse(&p,2,17,5,5);g.DrawEllipse(&p,16,17,5,5);
+        line(5,7,5,17);line(18,17,18,8);line(18,8,15,5);line(15,5,11,5);
+        line(14,2,11,5);line(14,8,11,5);
     } else if(id==BRANCH_PICK || id==BRAND) {
         g.DrawEllipse(&p,3,2,5,5);g.DrawEllipse(&p,3,17,5,5);g.DrawEllipse(&p,16,2,5,5);
         line(6,7,6,17);g.DrawBezier(&p,18,7,18,15,8,10,6,17);

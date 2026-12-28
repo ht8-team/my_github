@@ -1,0 +1,165 @@
+// Members of Picker. List contents and requests live only for this popup.
+// No PR data is shared across repositories or profiles.
+struct PullRow {
+    Json data;
+    std::wstring title,byline,key,branch,author;
+};
+bool pullTab=false,more=false,settingQuery=false;
+int loadedPage=0,requestedPage=0,branchSelection=-1;
+std::wstring branchQuery,pullQuery,pullError;
+std::string pullSelection,repo,accountId;
+std::vector<PullRow> pulls;
+std::future<Json> pullTask;
+#ifdef MYGH_SCREEN_FIXTURE
+std::promise<Json> simulated;
+#endif
+bool tabs() const {return !repo.empty();}
+int tabHeight(HWND h) const {return tabs()?px(h,32):0;}
+void bindRepo() {
+    if(anchor!=BRANCH_PICK || merge || deleting || !desktop.origin.contains("repo"))return;
+    repo=desktop.origin.value("repo","");
+    if(selected>=0)accountId=accounts.at(selected).value("id","");
+}
+void rememberPull(HWND h) {
+    int i=selectedRow(h);
+    if(size_t(i)<pulls.size())pullSelection=pulls[i].data.value("number","");
+}
+void pullCaption(HWND h) const {
+    auto label=std::wstring(L"拉取请求");
+    if(loadedPage)label+=L"   "+std::to_wstring(pulls.size())+(more?L"+":L"");
+    set(h,PICKER_PULLS,label);
+}
+void filterPulls(HWND h) {
+    auto list=GetDlgItem(h,PICKER_LIST);
+    hot=pressed=-1;
+    send(h,PICKER_LIST,WM_SETREDRAW,FALSE);
+    send(h,PICKER_LIST,LB_RESETCONTENT);headings.clear();
+    std::vector<std::pair<int,int>> matches;
+    std::wstring_view number=search.query;
+    if(number.starts_with(L"#"))number.remove_prefix(1);
+    bool numeric=!number.empty() && number.find_first_not_of(L"0123456789")==number.npos;
+    for(int i=0;i<int(pulls.size());++i) {
+        const auto& row=pulls[i];
+        int score;
+        if(numeric) {
+            auto id=wide(row.data.value("number",""));
+            score=id==number?70000:id.starts_with(number)?50000:id.find(number)!=id.npos?40000:0;
+        } else score=std::max({search.rank(row.key),search.rank(row.branch),search.rank(row.author)});
+        if(score)matches.emplace_back(score,i);
+    }
+    if(!search.query.empty())std::stable_sort(matches.begin(),matches.end(),[](auto a,auto b){return a.first>b.first;});
+    int pos=0;
+    for(auto [score,i]:matches) {
+        auto& item=pulls[i];
+        auto spoken=item.title+L"   "+item.byline;
+        auto at=send(h,PICKER_LIST,LB_ADDSTRING,0,(LPARAM)spoken.c_str());
+        if(at<0)continue;
+        send(h,PICKER_LIST,LB_SETITEMDATA,at,i);
+        send(h,PICKER_LIST,LB_SETITEMHEIGHT,at,px(h,47));
+        headings.emplace_back();
+        if(item.data.value("number","")==pullSelection)pos=int(at);
+    }
+    bool any=!headings.empty(),busy=pullTask.valid();
+    if(any)send(h,PICKER_LIST,LB_SETCURSEL,pos);
+    send(h,PICKER_LIST,WM_SETREDRAW,TRUE);
+    ShowWindow(list,any?SW_SHOWNA:SW_HIDE);
+    InvalidateRect(list,nullptr,TRUE);
+    set(h,INFO,!pullError.empty()?pullError:busy?L"正在加载拉取请求…":pulls.empty()?
+        L"当前仓库没有开放的拉取请求":more?L"已加载的项目中没有匹配项\r\n可继续加载更多":L"没有匹配的拉取请求");
+    ShowWindow(GetDlgItem(h,INFO),any?SW_HIDE:SW_SHOWNA);
+    set(h,PICKER_ADD,busy && requestedPage==1?L"正在刷新…":L"刷新");
+    set(h,PULL_MORE,busy?L"加载中…":!pullError.empty()?L"加载失败，重试":L"加载更多");
+    ShowWindow(GetDlgItem(h,PULL_MORE),more?SW_SHOWNA:SW_HIDE);
+    enabled(h,PULL_MORE,more && !busy);
+    enabled(h,PICKER_ADD,!busy);enabled(h,PICKER_EXTRA,any);enabled(h,IDOK,any);
+    set(h,PICKER_EXTRA,L"在 GitHub 查看");set(h,IDOK,L"查看详情…");
+}
+void loadPulls(HWND h,int page) {
+    if(!pullTab || pullTask.valid())return;
+    pullError.clear();
+    rememberPull(h);
+    Json profile=selected<0?Json::object():accounts.at(selected);
+    if(profile.contains("sshRepo") || profile.value("id","")!=accountId || desktop.origin.value("repo","")!=repo) {
+        pullError=L"请使用当前仓库的 OAuth 或 Token 账号";filterPulls(h);return;
+    }
+    if(!SetTimer(h,2,80,nullptr)){pullError=L"无法启动拉取请求加载";filterPulls(h);return;}
+    requestedPage=page;
+    if(page==1){pulls.clear();loadedPage=0;more=false;pullCaption(h);}
+#ifdef MYGH_SCREEN_FIXTURE
+    simulated=std::promise<Json>{};pullTask=simulated.get_future();
+#else
+    pullTask=::request(std::move(profile),{{"op","reviewPulls"},{"repo",repo},{"page",page}});
+#endif
+    filterPulls(h);
+}
+void pollPulls(HWND h) {
+    if(!pullTask.valid() || pullTask.wait_for(0s)!=std::future_status::ready)return;
+    KillTimer(h,2);
+    auto result=pullTask.get();
+    if(pullTab)rememberPull(h);
+    if(!result.value("ok",false)) {
+        pullError=wide(result.value("error","无法加载拉取请求"));
+    } else {
+        std::set<std::string> seen;
+        for(const auto& row:pulls)seen.insert(row.data.value("number",""));
+        for(auto& pr:result.at("pulls")) {
+            auto id=pr.value("number","");
+            if(!seen.insert(id).second)continue;
+            auto title=wide(pr.value("title",""));
+            auto detail=L"#"+wide(id)+L"  ·  "+wide(pr.value("author",""))+L"  ·  "+wide(pr.value("date",""));
+            if(pr.value("draft",false))detail+=L"  ·  草稿";
+            auto branch=wide(pr.value("head",""))+L" "+wide(pr.value("base",""));
+            auto author=ChangeList::fold(wide(pr.value("author","")));
+            pulls.push_back({std::move(pr),title,detail,ChangeList::fold(title),ChangeList::fold(branch),author});
+        }
+        loadedPage=requestedPage;
+        more=result.value("more",false);
+        pullCaption(h);
+    }
+    if(pullTab)filterPulls(h);
+}
+void switchTab(HWND h,bool showPulls) {
+    if(!tabs() || pullTab==showPulls)return;
+    if(pullTab){pullQuery=text(h,QUERY);rememberPull(h);}
+    else {branchQuery=text(h,QUERY);branchSelection=selectedRow(h);}
+    pullTab=showPulls;
+    CheckRadioButton(h,PICKER_BRANCHES,PICKER_PULLS,pullTab?PICKER_PULLS:PICKER_BRANCHES);
+    settingQuery=true;set(h,QUERY,pullTab?pullQuery:branchQuery);settingQuery=false;
+    send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(pullTab?L"筛选标题、编号、作者或分支":L"筛选分支"));
+    layout(h);
+    if(pullTab) {
+        search.query=ChangeList::fold(pullQuery);
+        if(!loadedPage && !pullTask.valid())loadPulls(h,1);else filterPulls(h);
+    } else {
+        set(h,PICKER_ADD,L"新建分支…");enabled(h,PICKER_ADD,canCreate());
+        set(h,PICKER_EXTRA,L"选择分支合并到 "+wide(desktop.version.value("branch",""))+L"…");
+        enabled(h,PICKER_EXTRA,canCreate() && (desktop.branches.size()>1 || !desktop.trackingNames.empty()));
+        filter(h);
+        if(branchSelection>=0)for(int i=0;i<int(headings.size());++i)
+            if(send(h,PICKER_LIST,LB_GETITEMDATA,i)==branchSelection){send(h,PICKER_LIST,LB_SETCURSEL,i);break;}
+    }
+    SetFocus(GetDlgItem(h,QUERY));send(h,QUERY,EM_SETSEL,0,-1);
+    InvalidateRect(h,nullptr,TRUE);
+}
+void drawPull(HWND h,const DRAWITEMSTRUCT& d) const {
+    if(d.itemData>=pulls.size() || d.itemID==UINT(-1))return;
+    const auto& row=pulls[d.itemData];
+    auto dc=d.hDC;auto r=d.rcItem;
+    bool picked=(d.itemState&ODS_SELECTED)!=0,active=picked && GetFocus()==d.hwndItem;
+    auto u=[&](int n){return px(h,n);};
+    fill(dc,r,active?blue:picked?highlight:int(d.itemID)==hot?canvas:surface);
+    int mid=(r.top+r.bottom)/2;
+    auto color=active?white:row.data.value("draft",false)?muted:dark?RGB(63,185,80):RGB(26,127,55);
+    glyph(dc,PICKER_PULLS,u(10),mid-u(9),u(17),color);
+    r.left+=u(36);r.right-=u(9);
+    ChangeList::Spans spans;
+    if(!search.query.empty() && labelWidth(dc,row.title,compactBold)<=r.right-r.left && search.rank(row.key,&spans)) {
+        for(auto [begin,end]:spans) {
+            auto left=r.left+labelWidth(dc,row.title.substr(0,begin),compactBold);
+            auto right=r.left+labelWidth(dc,row.title.substr(0,end),compactBold);
+            fill(dc,{left,r.top+u(4),right,mid},active?RGB(8,70,145):dark?RGB(109,83,25):RGB(255,231,153));
+        }
+    }
+    label(dc,{r.left,r.top+u(3),r.right,mid},row.title,compactBold,active?white:ink);
+    label(dc,{r.left,mid,r.right,r.bottom-u(3)},row.byline,compactFont,active?white:muted);
+}

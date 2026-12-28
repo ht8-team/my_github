@@ -1,3 +1,4 @@
+#include "windows_pulls.inc"
 // Exercise the same modal route as the toolbar. A filter miss must only
 // propose the typed name, then let the user cancel in the branch dialog.
 struct PickerDriver {
@@ -67,7 +68,7 @@ int pickerWindows(HWND h) {
     rememberLocal("D:\\Code\\desktop",{{"repo","octo-lab/desktop"}});
     Picker repos{REPOSITORY,{L"D:\\Code\\desktop",L"D:\\Code\\mobile",L"C:\\Dev\\archive\\desktop",L"C:\\Dev\\offline"},0};
     chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&repos);
-    if(!chooser || !snapshot(chooser,L"repositories") || repos.selectedRow(chooser)!=0 ||
+    if(!chooser || repos.tabs() || !snapshot(chooser,L"repositories") || repos.selectedRow(chooser)!=0 ||
        send(chooser,PICKER_LIST,LB_GETITEMDATA,0)!=2 || repos.items[3].group!=L"本地仓库")return fail(__LINE__);
     set(chooser,QUERY,L"archive");
     if(repos.selectedRow(chooser)!=2 || send(chooser,PICKER_LIST,LB_GETCOUNT)!=1)return fail(__LINE__);
@@ -94,7 +95,12 @@ int pickerWindows(HWND h) {
     Picker compare{LOG_COMPARE,{L"main",L"feature/pins"},1};
     auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&compare);
     KillTimer(h,92);RemovePropW(h,L"PickerDriver");
-    if(driver.step!=3 || result!=IDOK || compare.choice!=1)return fail(__LINE__);
+    if(compare.tabs() || driver.step!=3 || result!=IDOK || compare.choice!=1)return fail(__LINE__);
+    PullDriver pulls;
+    if(!SetPropW(h,L"PullDriver",&pulls) || !SetTimer(h,93,40,PullDriver::tick))return fail(__LINE__);
+    SendMessageW(h,WM_COMMAND,BRANCH_PICK,0);
+    KillTimer(h,93);RemovePropW(h,L"PullDriver");
+    if(pulls.step!=2 || desktop.task.valid() || desktop.version!=old)return fail(__LINE__);
     auto after=mygh::local(desktop.path,{{"op","changes"}});
     if(!after.value("ok",false) || after.at("version")!=old || after.at("branchTips").contains("feature/NewPanel"))return fail(__LINE__);
     return 0;

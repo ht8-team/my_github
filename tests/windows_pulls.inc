@@ -1,0 +1,85 @@
+// Only the HTTP response is synthetic. Exercise the normal parser, modal
+// toolbar route, delayed completion, keyboard input and native clipboard.
+struct PullDriver {
+    int step=0;
+    ULONGLONG deadline=GetTickCount64()+12000;
+    static Json page(int first,int count) {
+        const char* titles[]={"优化侧栏导航与键盘焦点","修复深色主题下的分隔线","更新仓库列表的空状态",
+            "为拉取请求添加快捷键","同步远程分支时保留选中项","改进网络断开时的提示","支持 Markdown 表格预览",
+            "移除重复的仓库刷新请求","增加高分屏图标资源","更新首次运行指南"};
+        Json raw=Json::array();
+        for(int i=0;i<count;++i) {
+            int n=first-i;
+            raw.push_back({{"number",n},{"state","open"},{"title",titles[i%10]},
+                {"user",{{"login",n==42?"lin-demo":i%2?"river-demo":"octo-demo"}}},{"draft",n%5==1},
+                {"head",{{"sha",std::string(40,'a')},{"label",n==42?"lin-demo:feature/navigation":"octo-lab:fix/"+std::to_string(n)}}},
+                {"base",{{"ref","main"}}},{"created_at","2026-12-27T17:00:00Z"},
+                {"body","## 改动说明\n缩窄侧栏时保留当前仓库和分支，键盘焦点跟随选择。\n\n- 使用 **Tab** 在列表与搜索框之间移动\n- 按 `Esc` 返回工作区"}});
+        }
+        auto result=mygh::render({{"op","reviewPulls"},{"repo","octo-lab/desktop"}},raw);
+        result["ok"]=true;return result;
+    }
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto driver=reinterpret_cast<PullDriver*>(GetPropW(owner,L"PullDriver"));
+        if(!driver)return;
+        auto check=[](bool ok,int line){if(!ok){std::cerr<<"PR window check failed at "<<line<<std::endl;std::exit(229);}};
+        check(GetTickCount64()<driver->deadline,__LINE__);
+        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!h || h==owner || !IsWindowVisible(h))return;
+        auto ready=[&]{return IsWindowEnabled(GetDlgItem(h,IDOK));};
+        if(driver->step==0 && GetDlgItem(h,PICKER_LIST)) {
+            ++driver->step;
+            auto& picker=*reinterpret_cast<Picker*>(GetWindowLongPtrW(h,DWLP_USER));
+            auto finish=[&](Json result){
+                check(picker.pullTask.valid(),__LINE__);
+                picker.simulated.set_value(std::move(result));SendMessageW(h,WM_TIMER,2,0);
+            };
+            check(picker.tabs() && !picker.pullTask.valid() && picker.accountId=="101",__LINE__);
+            set(h,QUERY,L"pins");
+            int branch=picker.selectedRow(h);
+            send(h,PICKER_PULLS,BM_CLICK);
+            check(picker.pullTab && picker.pullTask.valid() && !ready(),__LINE__);
+            send(h,PICKER_BRANCHES,BM_CLICK);
+            finish(page(42,30));
+            check(!picker.pullTab && text(h,QUERY)==L"pins" && branch>=0 && picker.selectedRow(h)==branch,__LINE__);
+            send(h,PICKER_PULLS,BM_CLICK);
+            check(picker.more && ready() && send(h,PICKER_LIST,LB_GETCOUNT)==30 &&
+                  send(h,PICKER_LIST,LB_GETITEMHEIGHT,0)==px(h,47) && snapshot(h,L"pulls"),__LINE__);
+            set(h,QUERY,L"#41");check(picker.selectedRow(h)==1,__LINE__);
+            send(h,PULL_MORE,BM_CLICK);
+            check(picker.requestedPage==2,__LINE__);
+            finish({{"ok",false},{"error","连接中断"}});
+            check(picker.more && picker.loadedPage==1 && picker.selectedRow(h)==1 && IsWindowEnabled(GetDlgItem(h,PULL_MORE)),__LINE__);
+            send(h,PULL_MORE,BM_CLICK);finish(page(13,2));
+            check(!picker.more && picker.pulls.size()==31 && picker.selectedRow(h)==1,__LINE__);
+            set(h,QUERY,L"12");check(picker.selectedRow(h)==30 && send(h,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
+            set(h,QUERY,L"导航");check(picker.selectedRow(h)==0 && snapshot(h,L"pulls-filter"),__LINE__);
+            set(h,QUERY,L"unavailable");check(!ready() && IsWindowVisible(GetDlgItem(h,INFO)),__LINE__);
+            set(h,QUERY,L"");send(h,QUERY,WM_KEYDOWN,VK_F5);finish(page(0,0));
+            check(!ready() && snapshot(h,L"pulls-empty"),__LINE__);
+            send(h,PICKER_ADD,BM_CLICK);finish({{"ok",false},{"error","连接中断"}});
+            check(!ready() && text(h,INFO)==L"连接中断",__LINE__);
+            send(h,PICKER_ADD,BM_CLICK);finish(page(42,5));
+            set(h,QUERY,L"@lin-demo");check(picker.selectedRow(h)==0 && send(h,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
+            set(h,QUERY,L"navigation");send(h,PICKER_BRANCHES,BM_CLICK);send(h,PICKER_PULLS,BM_CLICK);
+            check(text(h,QUERY)==L"navigation" && picker.selectedRow(h)==0 && ready(),__LINE__);
+            auto point=MAKELPARAM(px(h,12),px(h,15));
+            send(h,PICKER_LIST,WM_LBUTTONDOWN,MK_LBUTTON,point);
+            send(h,PICKER_LIST,WM_LBUTTONUP,0,point);
+        } else if(driver->step==1 && GetDlgItem(h,PULL_META)) {
+            ++driver->step;
+            check(text(h,NEW_BRANCH)==L"pr-42" && ready() && text(h,PULL_ROUTE).find(L"SOCKS5")!=std::wstring::npos &&
+                  text(h,DETAIL).find(L"改动说明")!=std::wstring::npos && snapshot(h,L"pull-detail"),__LINE__);
+            set(h,NEW_BRANCH,L"main");check(!ready(),__LINE__);
+            set(h,NEW_BRANCH,L"bad..name");check(!ready(),__LINE__);
+            set(h,NEW_BRANCH,L"review/navigation");check(ready(),__LINE__);
+            send(h,PULL_COPY,BM_CLICK);check(OpenClipboard(h),__LINE__);
+            auto buffer=GetClipboardData(CF_UNICODETEXT);
+            auto link=static_cast<const wchar_t*>(GlobalLock(buffer));
+            bool copied=link && std::wstring_view(link)==L"https://github.com/octo-lab/desktop/pull/42";
+            if(link)GlobalUnlock(buffer);
+            CloseClipboard();check(copied,__LINE__);
+            send(h,IDCANCEL,BM_CLICK);
+        }
+    }
+};

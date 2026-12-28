@@ -1,0 +1,77 @@
+// A review branch is always local. The only remote used for the download is
+// the verified GitHub origin, including when the contributor used a fork.
+struct PullReview {
+    Json pr;
+    std::string repo,name,accountId;
+    std::wstring route;
+    std::string url() const {return "https://github.com/"+repo+"/pull/"+pr.value("number","");}
+    bool validate(HWND h) {
+        name=readField(h,NEW_BRANCH);
+        bool exists=desktop.branchTips.contains(name);
+        const wchar_t* problem=nullptr;
+        if(!mygh::validBranchName(name))problem=L"请填写有效的本地分支名称。";
+        else if(!desktop.branchTips.contains(desktop.version.value("branch","")))problem=L"请先切换到有提交的本地分支。";
+        else if(exists && desktop.branchTips.at(name)!=pr.at("sha"))problem=L"该分支包含不同的提交，请换一个名称。不会覆盖本地分支。";
+        else if(name==desktop.version.value("branch",""))problem=L"当前分支已在此提交。";
+        set(h,INFO,problem?problem:exists?L"本地分支已在同一提交。重新核对 PR 后切换。":
+            L"将从 origin 抓取该提交并创建本地分支。请先审查代码，再运行项目。");
+        enabled(h,IDOK,!problem);
+        set(h,IDOK,exists?L"切换分支":L"检出分支");
+        return !problem;
+    }
+};
+INT_PTR CALLBACK pullProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto form=reinterpret_cast<PullReview*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG) {
+        form=reinterpret_cast<PullReview*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
+        styleDialog(h);
+        const auto& pr=form->pr;
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        set(h,HEADING,L"#"+wide(pr.value("number",""))+L"   "+wide(pr.value("title","")));
+        set(h,PULL_META,wide(pr.value("author",""))+(pr.value("draft",false)?L"  ·  草稿":L"")+
+            L"    "+wide(pr.value("head",""))+L"  →  "+wide(pr.value("base",""))+
+            L"    ·    "+wide(pr.value("sha","").substr(0,8)));
+        set(h,PULL_ROUTE,wide(form->repo)+L"    ·    "+form->route);
+        auto body=pr.value("body","");
+        if(body.empty())body="此拉取请求没有填写说明。";
+        send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
+        Reader preview;
+        preview.open(h,{{"text",body},{"runs",mygh::markdown(body)}});
+        std::string target="pr-"+pr.value("number","");
+        if(desktop.branchTips.contains(target) && desktop.branchTips.at(target)!=pr.at("sha"))
+            target+="-"+pr.value("sha","").substr(0,8);
+        set(h,NEW_BRANCH,wide(target));form->validate(h);
+        SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
+    }
+    if(!form || msg!=WM_COMMAND)return FALSE;
+    switch(LOWORD(w)) {
+        case NEW_BRANCH:if(HIWORD(w)==EN_CHANGE)form->validate(h);return TRUE;
+        case PULL_WEB:browser(h,form->url());return TRUE;
+        case PULL_COPY:{
+            Reader copy;copy.original=form->url();copy.copy(h,L"已复制拉取请求链接",INFO);return TRUE;
+        }
+        case IDOK:if(form->validate(h))EndDialog(h,IDOK);return TRUE;
+        case IDCANCEL:EndDialog(h,IDCANCEL);return TRUE;
+    }
+    return FALSE;
+}
+void reviewPull(HWND h,PullReview& form) {
+    if(DialogBoxParamW(app,MAKEINTRESOURCEW(PULL_DIALOG),h,pullProc,(LPARAM)&form)!=IDOK)return;
+    GitJob job;
+    if(selected>=0)job.account=accounts.at(selected);
+    if(!localMode || desktop.task.valid() || form.accountId!=job.account.value("id","") ||
+       desktop.origin.value("repo","")!=form.repo){set(h,STATUS,L"账号或仓库已变化，请重新选择");return;}
+    const auto& pr=form.pr;
+    job.title=L"抓取 PR #"+wide(pr.value("number",""));job.path=desktop.path;
+    job.query={{"op","fetchPull"},{"repo",form.repo},{"number",pr.at("number")},{"sha",pr.at("sha")},
+        {"confirmed",true},{"confirmedId",form.accountId},{"version",desktop.version}};
+    if(DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job)!=IDOK)return;
+    if(!job.result.value("ok",false)) {
+        auto error=wide(job.result.value("error","抓取失败"));
+        set(h,STATUS,error);MessageBoxW(h,error.c_str(),job.title.c_str(),MB_ICONWARNING);return;
+    }
+    Json checkout={{"op","checkout"},{"target",form.name},{"version",job.query.at("version")},{"confirmed",true}};
+    if(desktop.branchTips.contains(form.name))checkout["expectedTip"]=pr.at("sha");
+    else checkout.update({{"pullTip",pr.at("sha")},{"number",pr.at("number")},{"repo",form.repo}});
+    desktop.start(h,std::move(checkout));
+}

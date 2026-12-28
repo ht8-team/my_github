@@ -1,29 +1,29 @@
+void fitReviewLines(HWND h,int fieldId) {
+    auto field=GetDlgItem(h,fieldId);
+    auto box=dialogFieldRect(h,field,0);
+    auto dc=GetDC(field);
+    auto old=SelectObject(dc,mono);
+    TEXTMETRICW metrics{};GetTextMetricsW(dc,&metrics);
+    SelectObject(dc,old);ReleaseDC(field,dc);
+    int lines=int(send(h,fieldId,EM_GETLINECOUNT));
+    int height=std::clamp(lines,1,8)*metrics.tmHeight+px(h,4);
+    int shift=height-(box.bottom-box.top);
+    SetWindowPos(field,nullptr,0,0,box.right-box.left,height,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+    updateBodyScroll(h,fieldId);
+    for(int id:{INFO,REPO_DIVIDER,IDCANCEL,IDOK}) {
+        auto item=GetDlgItem(h,id);
+        auto r=dialogFieldRect(h,item,0);
+        SetWindowPos(item,nullptr,r.left,r.top+shift,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+    }
+    RECT r{};GetWindowRect(h,&r);
+    SetWindowPos(h,nullptr,r.left,r.top-shift/2,r.right-r.left,r.bottom-r.top+shift,SWP_NOZORDER|SWP_NOACTIVATE);
+}
 // Commands are scoped to one popup. The worker regenerates the rules from the
 // current changes before writing, so a stale menu cannot apply a different rule.
 using IgnoreOption=mygh::gitdetail::IgnoreOption;
 struct IgnoreReview {
     const IgnoreOption& option;
     std::string root;
-    static void fitRules(HWND h) {
-        auto field=GetDlgItem(h,IGNORE_RULES);
-        auto box=dialogFieldRect(h,field,0);
-        auto dc=GetDC(field);
-        auto old=SelectObject(dc,mono);
-        TEXTMETRICW metrics{};GetTextMetricsW(dc,&metrics);
-        SelectObject(dc,old);ReleaseDC(field,dc);
-        int lines=int(send(h,IGNORE_RULES,EM_GETLINECOUNT));
-        int height=std::clamp(lines,1,8)*metrics.tmHeight+px(h,4);
-        int shift=height-(box.bottom-box.top);
-        SetWindowPos(field,nullptr,0,0,box.right-box.left,height,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
-        updateBodyScroll(h,IGNORE_RULES);
-        for(int id:{INFO,REPO_DIVIDER,IDCANCEL,IDOK}) {
-            auto item=GetDlgItem(h,id);
-            auto r=dialogFieldRect(h,item,0);
-            SetWindowPos(item,nullptr,r.left,r.top+shift,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
-        }
-        RECT r{};GetWindowRect(h,&r);
-        SetWindowPos(h,nullptr,r.left,r.top-shift/2,r.right-r.left,r.bottom-r.top+shift,SWP_NOZORDER|SWP_NOACTIVATE);
-    }
     static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(msg==WM_INITDIALOG) {
             auto& review=*reinterpret_cast<const IgnoreReview*>(l);
@@ -43,7 +43,7 @@ struct IgnoreReview {
                 lines+=wide(rule);
             }
             set(h,IGNORE_RULES,lines);
-            fitRules(h);
+            fitReviewLines(h,IGNORE_RULES);
             bool intact=GetWindowTextLengthW(GetDlgItem(h,IGNORE_RULES))==int(lines.size());
             set(h,INFO,!intact?L"无法完整显示规则，请减少所选文件后再试。":
                 plan.kind==IgnoreOption::extension?L"规则适用于仓库中所有目录。已跟踪的文件仍会显示变更。":

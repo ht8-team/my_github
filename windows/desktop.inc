@@ -701,7 +701,8 @@ struct Desktop {
         if(operation=="changes")request["branchActivity"]=true;
         if(operation=="checkout")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
-        if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
+        if(operation=="changeFiles")set(h,STATUS,request.value("restore",false)?L"正在恢复文件和暂存内容…":L"正在保存恢复记录并丢弃变更…");
+        else if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
             L"正在恢复搁置记录…":L"正在读取本地仓库…");
         task=readLocalAsync(pendingPath.empty()?path:pendingPath,std::move(request));
         controls(h);
@@ -884,7 +885,7 @@ struct Desktop {
         }
         if(!result.value("ok",false)) {
             revealStash=false;
-            if(operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
+            if(operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="merge" ||
                operation=="renameBranch" || operation=="deleteBranch" || operation=="undo" || operation=="replay") {
                 notice=wide(result.value("error","操作失败"));
@@ -994,6 +995,21 @@ struct Desktop {
             if(operation=="stash")notice=L"已搁置全部更改，按 Ctrl+H 查看";
             if(operation=="restoreStash")notice=wide(result.value("warning","已恢复工作区和暂存区"));
             if(operation=="dropStash")notice=L"已丢弃所选搁置记录";
+            if(operation=="changeFiles") {
+                bool restored=result.value("restore",false);
+                for(const auto& item:result.at("paths")) {
+                    auto name=item.get<std::string>();
+                    localView.choices.erase(name);
+                    localView.parts.erase(name);
+                    localView.toStage.erase(name);
+                    if(restored)localView.choices[name]=false;
+                }
+                if(result.contains("index"))version["index"]=result.at("index");
+                auto count=std::to_wstring(result.at("paths").size());
+                notice=restored?L"已恢复 "+count+L" 个文件    ·    请重新核对提交勾选":
+                    L"已丢弃 "+count+L" 个文件的变更    ·    可从「仓库 → 恢复上次丢弃」找回";
+                if(result.contains("warning"))notice=wide(result.value("warning",""));
+            }
             if(operation=="appendIgnore") {
                 auto count=result.value("added",0);
                 notice=count?L"已向 .gitignore 添加 "+std::to_wstring(count)+L" 条规则    ·    已跟踪的文件仍会显示变更":
@@ -1367,6 +1383,10 @@ void mainMenu(HWND h,int id) {
                 add(LOG_UNDO,L"撤销最近提交…",localView.undo.is_object() && localView.amendSha.empty());
             }
             add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)));
+            if(fileList(ITEMS)) {
+                add(DISCARD_ALL,L"丢弃全部变更…",!rows.empty());
+                add(DISCARD_RESTORE,L"恢复上次丢弃…");
+            }
             add(LOCAL_COMMIT,localView.amendSha.empty()?L"提交勾选的文件…\tCtrl+Enter":L"修改最近提交…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
         case MENU_BRANCH:
             add(NEW_BRANCH,L"新建分支…\tCtrl+Shift+N",!desktop.branches.empty());

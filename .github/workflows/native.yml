@@ -303,6 +303,25 @@ jobs:
                 echo keep > "$name"
               done
             )
+            (
+              git init -b main "discard-$theme"
+              cd "discard-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              mkdir src
+              echo base > keep.md
+              echo base > 'src/notes[1].txt'
+              echo base > src/gone.txt
+              git add .
+              git commit -m '准备工作区与暂存版本'
+              echo keep > keep.md
+              echo staged > 'src/notes[1].txt'
+              git add .
+              echo work > 'src/notes[1].txt'
+              echo untracked > src/临时.txt
+              rm src/gone.txt
+            )
             git init -b main "pictures-$theme"
             mkdir -p "pictures-$theme/assets"
             git -C "pictures-$theme" config user.name "Lin Chen"
@@ -357,6 +376,19 @@ jobs:
               test "$(git diff --name-only)" = .gitignore
               test "$(git show :tracked.txt)" = staged
               printf '# 保留规则\r\n*.log\r\n!*.log\r\n/tmp/cache/\r\n*.log\r\n/docs/调试\\[1\\].txt\r\n/tmp/readme.txt\r\n/tracked.txt\r\n' | cmp - .gitignore
+            )
+            (
+              cd "discard-$theme"
+              test "$(git rev-list --count HEAD)" = 1
+              test "$(git show :keep.md)" = keep
+              test "$(git show ':src/notes[1].txt')" = staged
+              test "$(cat 'src/notes[1].txt')" = work
+              test "$(cat src/临时.txt)" = untracked
+              test ! -e src/gone.txt
+              test "$(git diff --cached --name-only)" = $'keep.md\nsrc/notes[1].txt'
+              test "$(git diff --name-only)" = $'src/gone.txt\nsrc/notes[1].txt'
+              test ! -e .git/index.lock
+              test -z "$(git stash list)"
             )
             test "$(git -C "pictures-$theme" rev-list --count HEAD)" = 2
             test "$(git -C "pictures-$theme" rev-parse HEAD:assets/lake.png)" != "$(git -C "pictures-$theme" rev-parse HEAD^:assets/lake.png)"

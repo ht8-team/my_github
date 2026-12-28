@@ -45,6 +45,8 @@ struct FileTarget {
     HMENU menu(IgnoreMenu* ignore=nullptr) const {
         auto result=CreatePopupMenu();
         if(ignore && fileList(ITEMS)) {
+            AppendMenuW(result,MF_STRING,DISCARD_SELECTED,L"丢弃变更…\tDel");
+            AppendMenuW(result,MF_SEPARATOR,0,nullptr);
             ignore->paths={gitPath()};
             ignore->add(result);
         }
@@ -60,6 +62,7 @@ struct FileTarget {
     }
     void perform(HWND h,int command) const {
         if(!valid()){set(h,STATUS,L"无法将该文件名转换为 Windows 路径");return;}
+        if(command==DISCARD_SELECTED){SendMessageW(h,WM_COMMAND,command,0);return;}
         if(command==FILE_COPY_FULL || command==FILE_COPY_RELATIVE) {
             Reader copy;
             copy.original=utfPath(command==FILE_COPY_FULL?root/relative:relative);
@@ -117,6 +120,9 @@ struct FileBatch {
     HMENU menu(IgnoreMenu* ignore=nullptr) const {
         auto menu=CreatePopupMenu();
         if(ignore && canCopy && fileList(ITEMS)) {
+            auto label=L"丢弃选中 "+std::to_wstring(targets.size())+L" 个文件的变更…\tDel";
+            AppendMenuW(menu,MF_STRING,DISCARD_SELECTED,label.c_str());
+            AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
             for(const auto& target:targets)ignore->paths.push_back(target.gitPath());
             ignore->add(menu);
         }
@@ -131,6 +137,7 @@ struct FileBatch {
     }
     void perform(HWND h,int command) const {
         if(!changeList.multiple() || desktop.busy() || !fileList(ITEMS))return;
+        if(command==DISCARD_SELECTED){SendMessageW(h,WM_COMMAND,command,0);return;}
         if(command==FILE_INCLUDE || command==FILE_EXCLUDE) {
             if(eligible)desktop.chooseMarked(h,command);
             return;
@@ -145,11 +152,19 @@ struct FileBatch {
         copy.copy(h,(L"已复制 "+std::to_wstring(targets.size())+L" 条路径").c_str());
     }
 };
+#include "discard_menu.inc"
 void showFileMenu(HWND h,int id,LPARAM point) {
     if(!fileList(id) || desktop.busy())return;
     POINT pt{};
     int row=contextRow(h,id,point,pt);
-    if(row<0)return;
+    if(row<0) {
+        if(id!=ITEMS || point==-1)return;
+        auto menu=backgroundFileMenu();
+        auto choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,pt.x,pt.y,0,h,nullptr);
+        DestroyMenu(menu);
+        if(choice && fileList(ITEMS) && !desktop.busy())SendMessageW(h,WM_COMMAND,choice,0);
+        return;
+    }
     IgnoreMenu ignore;
     if(id==ITEMS && changeList.multiple()) {
         auto group=FileBatch::current();

@@ -49,12 +49,12 @@ void ignoreWindows(HWND h,bool night,Settle settle) {
         check(settle(),__LINE__);
         IgnoreMenu item;
         auto menu=fileTarget(ITEMS,pos).menu(&item);
-        check(GetMenuItemID(menu,0)==FILE_IGNORE_FIRST && item.paths.size()==1 &&
+        check(GetMenuItemID(menu,0)==DISCARD_SELECTED && GetMenuItemID(menu,2)==FILE_IGNORE_FIRST && item.paths.size()==1 &&
             item.paths.front()==name && !item.options.empty(),__LINE__);
         if(name==".gitignore")check((GetMenuState(menu,FILE_IGNORE_FIRST,MF_BYCOMMAND)&MF_GRAYED) &&
             item.options.size()==1 && item.options.front().rules.empty(),__LINE__);
-        if(name=="tmp/cache/debug.tmp")check(GetSubMenu(menu,1) &&
-            GetMenuItemID(GetSubMenu(menu,1),0)==FILE_IGNORE_FIRST+1 && item.options.size()==4 &&
+        if(name=="tmp/cache/debug.tmp")check(GetSubMenu(menu,3) &&
+            GetMenuItemID(GetSubMenu(menu,3),0)==FILE_IGNORE_FIRST+1 && item.options.size()==4 &&
             item.options[1].label=="/tmp/cache" && item.options[2].label=="/tmp",__LINE__);
         DestroyMenu(menu);
         return item;
@@ -82,7 +82,7 @@ void ignoreWindows(HWND h,bool night,Settle settle) {
     desktop.markFiles(h,a,{a,b,c},a);
     IgnoreMenu group;
     auto menu=FileBatch::current().menu(&group);
-    check(GetMenuItemID(menu,0)==FILE_IGNORE_FIRST && group.options.size()==2 &&
+    check(GetMenuItemID(menu,0)==DISCARD_SELECTED && GetMenuItemID(menu,2)==FILE_IGNORE_FIRST && group.options.size()==2 &&
         group.options.front().rules.size()==2 && group.options[1].label==".txt",__LINE__);
     DestroyMenu(menu);
     apply(group,0,L"/docs/调试\\[1\\].txt\r\n/tmp/readme.txt",L"ignore-files");

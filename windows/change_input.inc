@@ -40,6 +40,10 @@ bool changeInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         SetFocus(item);
     } else {
         if(GetKeyState(VK_MENU)<0)return false;
+        if(!ctrl && !shift && w==VK_DELETE) {
+            if(!(l&(1L<<30)))SendMessageW(h,WM_COMMAND,DISCARD_SELECTED,0);
+            return true;
+        }
         if(ctrl && !shift && w=='A'){selectVisibleChanges(h);return true;}
         if(w==VK_ESCAPE && list.multiple()){desktop.markFiles(h,current,{},-1);return true;}
         if(!ctrl && (w==VK_SPACE || w==VK_RETURN)) {

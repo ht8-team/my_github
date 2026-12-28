@@ -1314,6 +1314,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
         if(localMode && (id==CREDIT_EDIT || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==FILE_SELECT_ALL){selectVisibleChanges(h);return TRUE;}
+        if(id==DISCARD_SELECTED || id==DISCARD_ALL || id==DISCARD_RESTORE){discardCommand(h,id);return TRUE;}
         if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
         if(localMode && id>=PIC_TWO && id<=PIC_DIFF && imageReview.pair.paired()) {
             if(GetCapture()==GetDlgItem(h,PIC_VIEW))ReleaseCapture();

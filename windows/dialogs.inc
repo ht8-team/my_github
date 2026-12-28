@@ -56,14 +56,17 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool addRepository=id==PICKER_ADD && caption==L"添加";
     bool removing=GetDlgItem(GetParent(item),LIB_TITLE) && !GetDlgItem(GetParent(item),LIB_NAME) && !GetDlgItem(GetParent(item),LIB_BROWSE);
     bool drop=id==TOOL_CHOICE || id==OPT_SHELL || addRepository || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || id==OPT_ACCOUNT || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
-    bool primary=(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
+    bool review=GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr;
+    bool discard=review && id==IDOK && caption.starts_with(L"丢弃");
+    bool primary=review?id==IDOK:(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
     bool focus=GetFocus()==item;
     int unit=MulDiv(15,GetDpiForWindow(item),96);
     auto box=r;
     if(check){box.top=(r.bottom-unit)/2;box.bottom=box.top+unit;box.right=unit;}
-    auto bg=!active?canvas:primary?RGB(9,105,218):state&BST_PUSHED?highlight:surface;
+    auto action=discard?(state&BST_PUSHED?RGB(164,14,37):RGB(199,34,53)):RGB(9,105,218);
+    auto bg=!active?canvas:primary?action:state&BST_PUSHED?highlight:surface;
     auto brush=CreateSolidBrush(bg);
-    auto pen=CreatePen(PS_SOLID,1,primary?RGB(9,105,218):dark?RGB(74,87,103):RGB(184,196,210));
+    auto pen=CreatePen(PS_SOLID,1,primary && active?action:dark?RGB(74,87,103):RGB(184,196,210));
     auto originalBrush=SelectObject(dc,brush),originalPen=SelectObject(dc,pen);
     FillRect(dc,&r,paper);
     if(radio)Ellipse(dc,box.left,box.top,box.right,box.bottom);
@@ -107,7 +110,7 @@ LRESULT CALLBACK dialogColors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_CTLCOLORDLG)return (LRESULT)paper;
     if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN || msg==WM_CTLCOLORLISTBOX) {
         int id=GetDlgCtrlID((HWND)l);
-        bool hint=id==IGNORE_SCOPE || id==COMMIT_SOURCE || id==COMMIT_PROFILE || id==TOOL_PATH || id==OPT_EDITOR_NOTE || id==OPT_SHELL_NOTE || id==CLONE_NOTE || id==CLONE_EMPTY || id==CLONE_STATUS || id==OPT_ACCOUNT_HINT || id==OPT_EMPTY || id==OPT_ABOUT || id==OPT_GIT_HINT || id==OPT_NETWORK_HINT || (id==INFO && !GetDlgItem(h,PR_FOOTNOTE)) || id==PR_FOOTNOTE || id==PULL_META ||
+        bool hint=id==DISCARD_SCOPE || id==IGNORE_SCOPE || id==COMMIT_SOURCE || id==COMMIT_PROFILE || id==TOOL_PATH || id==OPT_EDITOR_NOTE || id==OPT_SHELL_NOTE || id==CLONE_NOTE || id==CLONE_EMPTY || id==CLONE_STATUS || id==OPT_ACCOUNT_HINT || id==OPT_EMPTY || id==OPT_ABOUT || id==OPT_GIT_HINT || id==OPT_NETWORK_HINT || (id==INFO && !GetDlgItem(h,PR_FOOTNOTE)) || id==PR_FOOTNOTE || id==PULL_META ||
             id==PULL_ROUTE || id==NETWORK_HINT || id==WEB_HINT || id==WEB_SETUP_HINT || id==REPO_GUIDE || id==PUBLISH_HINT || id==DEVICE_STEP || id==DEVICE_TIME;
         SetTextColor((HDC)w,id==VERIFY_CODE?accent:hint?muted:ink);
         SetBkColor((HDC)w,surface);
@@ -119,7 +122,7 @@ void styleDialog(HWND h) {
     BOOL useDark=dark;
     DwmSetWindowAttribute(h,20,&useDark,sizeof useDark);
     SetWindowSubclass(h,dialogColors,1,0);
-    bool decorate=GetDlgItem(h,IGNORE_RULES) || GetDlgItem(h,CREDIT_COUNT) || (GetDlgItem(h,CF_REVIEW) && GetDlgItem(h,AUTHOR_NAME)) || GetDlgItem(h,LIB_TITLE) || GetDlgItem(h,ACCOUNT_MORE) || GetDlgItem(h,CLONE_GITHUB) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
+    bool decorate=GetDlgItem(h,DISCARD_LIST) || GetDlgItem(h,IGNORE_RULES) || GetDlgItem(h,CREDIT_COUNT) || (GetDlgItem(h,CF_REVIEW) && GetDlgItem(h,AUTHOR_NAME)) || GetDlgItem(h,LIB_TITLE) || GetDlgItem(h,ACCOUNT_MORE) || GetDlgItem(h,CLONE_GITHUB) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
         GetDlgItem(h,NEW_BRANCH) || GetDlgItem(h,REPO_NAME) || (GetDlgItem(h,PICKER_LIST) && GetDlgItem(h,HEADING));
     if(decorate) {
         SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);

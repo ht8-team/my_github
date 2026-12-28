@@ -185,7 +185,7 @@ struct IndexLock {
             require(CopyFileW(dest.c_str(),temp.c_str(),TRUE)!=FALSE,"暂存区正被使用，请稍后重试");
             owns=true;
             check(git_index_open(copy.out(),utf(temp).c_str()),"无法检查暂存区");
-            require(oid(git_index_checksum(copy))==version.at("index"),"暂存区已变化，请刷新");
+            require(oid(git_index_checksum(copy))==version.value("index",""),"暂存区已变化，请刷新");
         } else {
             File empty;empty.open(temp,GENERIC_WRITE,CREATE_NEW);owns=true;
             require(!fs::exists(dest) && git_index_entrycount(index)==0 && git_oid_is_zero(git_index_checksum(index)),
@@ -200,7 +200,7 @@ struct IndexLock {
             if(blob.is_binary()) {
                 auto& bytes=blob.get_binary();
                 check(git_blob_create_from_buffer(&e.id,repo,bytes.data(),bytes.size()));
-                require(oid(&e.id)==target.at("id"),"恢复的暂存内容与记录不符");
+                require(oid(&e.id)==target.value("id",""),"恢复的暂存内容与记录不符");
             } else check(git_oid_fromstr(&e.id,target.at("id").get_ref<const std::string&>().c_str()));
             check(git_index_add(copy,&e),"无法还原暂存内容");
         }
@@ -243,7 +243,7 @@ void verifyHead(git_repository* repo,const Json& version) {
     require(ref && "refs/heads/"+version.value("branch","")==ref,"当前分支已变化");
     git_oid id{};
     int rc=git_reference_name_to_id(&id,repo,ref);
-    require((rc==GIT_ENOTFOUND && version.at("head")=="") || (!rc && oid(&id)==version.at("head")),
+    require((rc==GIT_ENOTFOUND && version.at("head")=="") || (!rc && oid(&id)==version.value("head","")),
         "当前提交已变化");
 }
 }
@@ -280,7 +280,7 @@ Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status
         for(const auto& item:snapshot.at("files")) {
             auto name=item.value("path","");
             auto work=disk(checkedPath(root,name),checkoutBudget);
-            require(digest(work)==item.at("cleanWork") && indexed(index,name)==item.at("cleanIndex"),
+            require(digest(work)==item.value("cleanWork","") && indexed(index,name)==item.at("cleanIndex"),
                 "同名文件或暂存内容已有新变更，请先保留这些变更再恢复");
             clean.push_back(std::move(work));
         }
@@ -345,6 +345,7 @@ Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status
         throw;
     }
     Json result={{"paths",paths},{"restore",restore}};
+    if(lock.dirty)result["index"]=oid(git_index_checksum(lock.copy));
     if(restore && !DeleteFileW(record.c_str()))result["warning"]="文件已恢复，无法移除本机记录";
     return result;
 }

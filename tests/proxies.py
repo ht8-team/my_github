@@ -85,7 +85,37 @@ class Proxy(socketserver.BaseRequestHandler):
                 assert payload["redirect_uri"].startswith("http://127.0.0.1:")
                 self.server.exchanges += 1
                 body=b'{"access_token":"mock-browser"}'
-            elif target == b"github.com" and b" /example/testing.git/" in request[0]:
+            elif request[0].startswith(b"GET /user/orgs?per_page=100 "):
+                body=json.dumps([dict(id=80+i,login=f"org{i}")]).encode()
+            elif request[0].startswith((b"POST /user/repos ",b"POST /orgs/")):
+                length=next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
+                params=json.loads(exact(tls,length))
+                name=params["name"]
+                assert name in ("demo","denied","wrong","taken","changed","existing")
+                personal=i==1
+                assert request[0].split()[1]==(b"/user/repos" if personal else b"/orgs/org2/repos")
+                assert params==dict(name=name,description="Publish fixture",private=personal,auto_init=False)
+                owner=dict(id=i if personal else 80+i,login=f"user{i}" if personal else f"org{i}")
+                full=owner["login"]+"/"+name
+                assert full not in published
+                data=dict(id=100+len(published),full_name=full,owner=owner,private=personal,
+                          visibility="private" if personal else "public")
+                if name=="taken":
+                    status,body=b"422 Unprocessable Entity",b"{}"
+                else:
+                    if name=="wrong": data["private"]=not personal
+                    published[full]=data
+                    status,body=b"201 Created",json.dumps(data).encode()
+                    if name=="changed": data["id"]+=999
+                    if name=="existing":
+                        git("clone","--bare","seed",full+".git")
+                    elif name in ("demo","denied"):
+                        git("init","--bare","-b","main",full+".git")
+                        if name=="denied":
+                            git("config","http.receivepack","false",cwd=tmp+"/"+full+".git")
+            elif request[0].startswith((b"GET /repos/user1/",b"GET /repos/org2/")):
+                body=json.dumps(published[request[0].split()[1].decode()[7:]]).encode()
+            elif target == b"github.com" and b".git/" in request[0]:
                 auth = base64.b64encode(f"x-access-token:test{i}".encode())
                 assert b"Authorization: Basic " + auth in request
                 method, url, _ = request[0].decode().split()
@@ -208,6 +238,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def git(*args, cwd=tmp):
         return subprocess.check_output(["git", *args], cwd=cwd)
 
+    published={}
     git("init", "-b", "main", "seed")
     with open(tmp+"/seed/test.txt", "w") as initial:
         initial.write("original\n")
@@ -227,12 +258,25 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(hook, "w") as script:
         script.write('#!/bin/sh\n[ "$1" != "refs/heads/protected" ] && [ "$1" != "refs/tags/protected" ]\n')
     os.chmod(hook, 0o700)
+    for name in ("publish1","publish2","denied","existing","pushonly","ssh-origin"):
+        git("clone","seed",name)
+        git("remote","remove","origin",cwd=tmp+"/"+name)
+    git("config","remote.origin.pushurl","https://github.com/example/other.git",cwd=tmp+"/pushonly")
+    git("config","remote.origin.url","git@github.com:example/other.git",cwd=tmp+"/ssh-origin")
     subprocess.run([sys.argv[2], *(str(s.server_address[1]) for s in servers), crt, tmp],
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=45)
     for server in servers:
         server.shutdown()
         assert server.git_count >= 4
-    for folder in ("alice", "bob"):
+    assert set(published)=={"user1/demo","org2/demo","user1/denied","user1/wrong","user1/changed","user1/existing"}
+    for i,owner in enumerate(("user1","org2"),1):
+        path=tmp+f"/publish{i}"
+        assert git("rev-parse","@{upstream}",cwd=path)==git("rev-parse","main",cwd=tmp+"/"+owner+"/demo.git")
+        assert git("remote","get-url","origin",cwd=path).strip()==f"https://github.com/{owner}/demo.git".encode()
+        assert git("ls-tree","--name-only","main",cwd=tmp+"/"+owner+"/demo.git")==b"test.txt\n"
+    assert git("rev-parse","main",cwd=tmp+"/user1/existing.git").decode().strip()==pull_sha
+    assert not git("branch","--list",cwd=tmp+"/user1/denied.git")
+    for folder in ("alice", "bob", "publish1", "publish2", "denied", "existing"):
         with open(tmp+"/"+folder+"/.git/config") as config:
             contents = config.read()
             assert "test1" not in contents and "test2" not in contents and "127.0.0.1" not in contents
@@ -253,6 +297,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert git("cat-file", "-t", "refs/tags/old-tip", cwd=tmp+"/example/testing.git").strip() == b"commit"
     assert git("show", "refs/tags/old-tip:test.txt", cwd=tmp+"/example/testing.git") == b"original\n"
     assert not git("tag", "--list", "protected", cwd=tmp+"/example/testing.git")
-    for folder in ("alice", "bob"):
+    assert set(published)=={"user1/demo","org2/demo","user1/denied","user1/wrong","user1/changed","user1/existing"}
+    for i,owner in enumerate(("user1","org2"),1):
+        path=tmp+f"/publish{i}"
+        assert git("rev-parse","@{upstream}",cwd=path)==git("rev-parse","main",cwd=tmp+"/"+owner+"/demo.git")
+        assert git("remote","get-url","origin",cwd=path).strip()==f"https://github.com/{owner}/demo.git".encode()
+        assert git("ls-tree","--name-only","main",cwd=tmp+"/"+owner+"/demo.git")==b"test.txt\n"
+    assert git("rev-parse","main",cwd=tmp+"/user1/existing.git").decode().strip()==pull_sha
+    assert not git("branch","--list",cwd=tmp+"/user1/denied.git")
+    for folder in ("alice", "bob", "publish1", "publish2", "denied", "existing"):
         assert git("config", "branch.feature/topic.remote", cwd=tmp+"/"+folder).strip() == b"origin"
         assert git("config", "branch.feature/topic.merge", cwd=tmp+"/"+folder).strip() == b"refs/heads/feature/topic"

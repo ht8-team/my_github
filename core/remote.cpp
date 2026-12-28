@@ -25,6 +25,18 @@ std::string pullCacheRef(const std::string& number) {
     return "refs/mygithub/pulls/"+number;
 }
 namespace {
+// An unreadable, SSH, push-only or partially configured origin is not an
+// invitation to publish. Include inherited values and stray tracking refs.
+bool noOrigin(git_repository* repo) {
+    Handle<git_config,git_config_free> config;
+    if(git_repository_config_snapshot(config.out(),repo)<0)return false;
+    auto found=[](const git_config_entry*,void*) -> int {return 1;};
+    if(git_config_foreach_match(config,"^remote[.]origin[.]",found,nullptr)!=0)return false;
+    Handle<git_reference_iterator,git_reference_iterator_free> refs;
+    if(git_reference_iterator_glob_new(refs.out(),repo,"refs/remotes/origin/*")<0)return false;
+    const char* name=nullptr;
+    return git_reference_next_name(&name,refs)==GIT_ITEROVER;
+}
 std::string originName(git_repository* repo,bool push) {
     Handle<git_config,git_config_free> config;
     check(git_repository_config_snapshot(config.out(),repo));
@@ -112,7 +124,11 @@ void fastForward(git_repository* repo,const std::string& folder,const Json& vers
 Json originState(git_repository* repo,const std::string& branch,const std::string& head) {
     Json result=Json::object();
     try {result["repo"]=originName(repo,false);}
-    catch(const std::runtime_error&){return Json::object();}
+    catch(const std::runtime_error&){
+        if(!head.empty() && git_repository_head_detached(repo)==0 &&
+           git_repository_state(repo)==GIT_REPOSITORY_STATE_NONE && noOrigin(repo))result["canPublish"]=true;
+        return result;
+    }
     if(head.empty() || git_repository_head_detached(repo)!=0)return result;
     git_oid localId{},other{};
     size_t ahead=0,behind=0;
@@ -128,11 +144,18 @@ Json originState(git_repository* repo,const std::string& branch,const std::strin
     return result;
 }
 Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& progress,const std::string& caFile) {
+    std::string stage,target;
+    auto failure=[&](std::string message)->Json {
+        if(stage=="creating")message+="。未确认创建结果，请先在 GitHub 核对 "+target+"，未推送。";
+        if(stage=="created")message+="。已创建 "+target+"，请检查本地 origin，未推送。";
+        if(stage=="linked")message+="。已创建 "+target+" 并设置 origin，请抓取后核对分支。";
+        return {{"ok",false},{"error",message},{"stage",stage}};
+    };
     try {
         initializeNetwork();
         auto op=q.at("op").get<std::string>();
-        bool tag=op=="pushTag",review=op=="fetchPull";
-        bool clone=op=="clone",push=op=="push" || tag,pull=op=="pull";
+        bool tag=op=="pushTag",review=op=="fetchPull",publish=op=="publishRepository";
+        bool clone=op=="clone",push=op=="push" || tag || publish,pull=op=="pull";
         if(!clone && !push && !pull && !review && op!="fetch")throw std::runtime_error("未知 Git 操作");
         if(p.contains("sshRepo"))throw std::runtime_error("请切换到 GitHub OAuth 或 Token 账号");
         auto name=githubRepository(q.at("repo").get<std::string>());
@@ -141,7 +164,8 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
         Handle<git_repository,git_repository_free> repo;
         if(!clone) {
             check(git_repository_open_ext(repo.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
-            if(originName(repo,push)!=name)throw std::runtime_error("origin 已变化，请刷新并核对仓库");
+            if(publish && !noOrigin(repo))throw std::runtime_error("已有 origin 配置或跟踪引用，无法发布新仓库");
+            if(!publish && originName(repo,push)!=name)throw std::runtime_error("origin 已变化，请刷新并核对仓库");
             auto& version=q.at("version");
             verify(folder,version,pull);
             http.head=version.at("head").get<std::string>();
@@ -161,6 +185,34 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 throw std::runtime_error("推送前请核对账号");
             auto identity=execute(p,{{"op","check"}},caFile);
             if(!identity.value("ok",false))return identity;
+            if(publish) {
+                auto login=identity.at("login").get<std::string>(),owner=name.substr(0,name.find('/'));
+                bool personal=q.at("personal").get<bool>(),privateRepo=q.at("private").get<bool>();
+                auto ownerId=q.at("ownerId").get<std::string>(),description=q.value("description","");
+                if(!q.value("confirmed",false) || q.at("repo")!=name || name.ends_with(".git") ||
+                   p.value("login","")!=login || ownerId.empty() || ownerId.find_first_not_of("0123456789")!=ownerId.npos ||
+                   (personal?(owner!=login || ownerId!=p.at("id")):(owner==login || ownerId==p.at("id"))))
+                    throw std::runtime_error("请重新确认发布账号、所有者和仓库名称");
+                auto preflight=[&]{
+                    http.check(0,"");
+                    verify(folder,q.at("version"),false);
+                    if(!noOrigin(repo) || git_repository_head_detached(repo)!=0 ||
+                       git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
+                        throw std::runtime_error("仓库状态或 origin 配置已变化");
+                };
+                preflight();
+                target=name;stage="creating";
+                createEmptyRepository(p,name,description,personal,privateRepo,ownerId,caFile);
+                stage="created";
+                preflight();
+                Handle<git_remote,git_remote_free> created;
+                git_remote_create_options create=GIT_REMOTE_CREATE_OPTIONS_INIT;
+                create.repository=repo;create.name="origin";create.flags=GIT_REMOTE_CREATE_SKIP_INSTEADOF;
+                check(git_remote_create_with_opts(created.out(),http.url.c_str(),&create),"无法添加 origin");
+                if(originName(repo,true)!=name)throw std::runtime_error("origin 地址不匹配");
+                stage="linked";http.firstPush=true;
+                http.check(0,"");
+            }
         }
         git_fetch_options fetch=GIT_FETCH_OPTIONS_INIT;
         fetch.callbacks=http.callbacks();
@@ -214,8 +266,8 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             }
         }
         return {{"ok",true}};
-    } catch(const Json::exception&) {return {{"ok",false},{"error","仓库或账号信息无效"}};}
+    } catch(const Json::exception&) {return failure("仓库、账号或 GitHub 响应无效");}
       catch(const std::filesystem::filesystem_error&) {return {{"ok",false},{"error","无法访问克隆目标目录"}};}
-      catch(const std::exception& e){return {{"ok",false},{"error",e.what()}};}
+      catch(const std::exception& e){return failure(e.what());}
 }
 }

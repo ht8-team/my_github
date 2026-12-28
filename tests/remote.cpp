@@ -39,6 +39,52 @@ int main(int argc,char** argv) {
             {"author","Fixture"},{"email","fixture@example.invalid"},{"files",Json::array({{{"path","test.txt"},{"staged",false}}})}});
         if(!result.value("ok",false))throw std::runtime_error(result.dump());
     };
+    for(auto folder:{"pushonly","ssh-origin"}) {
+        auto path=std::string(argv[4])+"/"+folder;
+        if(status(path).at("origin").value("canPublish",false))return 27;
+    }
+    for(int i:{1,2}) {
+        auto p=profile(i);
+        auto login="user"+std::to_string(i);
+        p["login"]=login;
+        auto owners=execute(p,{{"op","publishOwners"}},argv[3]);
+        if(!owners.at("ok") || owners.at("orgs").size()!=1 || owners.at("orgs").at(0).at("id")!=std::to_string(80+i))return 28;
+        auto path=std::string(argv[4])+"/publish"+std::to_string(i);
+        if(!status(path).at("origin").value("canPublish",false))return 29;
+        std::ofstream(path+"/notes.txt")<<"not committed";
+        Json query={{"op","publishRepository"},{"repo",i==1?"user1/demo":"org2/demo"},{"description","Publish fixture"},
+            {"confirmed",true},{"confirmedId",p.at("id")},{"private",i==1},{"personal",i==1},{"ownerId",i==1?"1":"82"}};
+        auto publish=[&](const std::string& folder,Json extra,const std::string& expected) {
+            auto q=query;q["version"]=status(folder).at("version");q.update(extra);
+            Transfer progress;
+            auto r=remote(folder,p,q,progress,argv[3]);
+            if(r.value("ok",false)!=(expected=="ok") || r.value("stage","ok")!=expected || r.contains("warning")) {
+                std::cerr<<q<<" -> "<<r<<std::endl;
+                throw std::runtime_error("unexpected publication stage");
+            }
+        };
+        publish(path,{{"confirmed",false}},"");
+        publish(path,{{"confirmedId","different"}},"");
+        publish(path,{{"version",Json::object()}},"");
+        if(i==1) {
+            publish(path,{{"repo","other/demo"}},"");
+            publish(path,{{"ownerId","2"}},"");
+            for(auto folder:{"pushonly","ssh-origin"})publish(std::string(argv[4])+"/"+folder,Json::object(),"");
+            for(auto name:{"wrong","taken","changed"}) {
+                publish(path,{{"repo","user1/"+std::string(name)}},"creating");
+                if(!status(path).at("origin").value("canPublish",false))return 30;
+            }
+            for(auto name:{"denied","existing"}) {
+                auto partial=std::string(argv[4])+"/"+name;
+                commit(partial,"new commit");
+                publish(partial,{{"repo","user1/"+std::string(name)}},"linked");
+                if(status(partial).at("origin").value("repo","")!="user1/"+std::string(name))return 31;
+            }
+        }
+        publish(path,Json::object(),"ok");
+        if(status(path).at("origin").value("ahead",-1)!=0)return 32;
+        publish(path,Json::object(),"");
+    }
     run(a,"clone");run(b,"clone");run(a,"clone",false);
     run(a,"fetch",false,{{"repo","other/project"}});
     run(a,"push",false,{{"confirmedId","2"}});

@@ -1,4 +1,7 @@
 #include "github.hpp"
+#ifndef __ANDROID__
+#include "git_http.hpp"
+#endif
 #include "ssh.hpp"
 #include "login.hpp"
 #include <curl/curl.h>
@@ -172,6 +175,10 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
         result.ms+=ms;
         return result;
     }
+    if((path=="/user/repos" || (path.starts_with("/orgs/") && path.ends_with("/repos"))) && !post.empty()) {
+        if(status==422)throw std::runtime_error("请检查仓库是否重名、名称是否合法及组织规则 (422)");
+        if(status>=200 && status<300 && status!=201)throw std::runtime_error("未收到 GitHub 创建仓库的确认");
+    }
     if(status==404)throw std::runtime_error("找不到内容，或当前账号无权访问 (404)");
     if(status==429)throw std::runtime_error("请求过于频繁，请稍后重试 (429)");
     if (status == 409) throw std::runtime_error("状态或提交已变化，请刷新后核对 (409)");
@@ -193,6 +200,28 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
 
 void initializeNetwork() { init(); }
 void configureProxy(CURL* handle,const Json& p) { proxy(handle,p); }
+
+#ifndef __ANDROID__
+// Called only after the desktop publish operation has verified the account,
+// explicit confirmation and absence of origin. Never follow a returned Git URL.
+void createEmptyRepository(const Json& p,const std::string& name,const std::string& description,
+                           bool personal,bool privateRepo,const std::string& ownerId,const std::string& caFile) {
+    auto slash=name.find('/');
+    auto owner=name.substr(0,slash);
+    auto path=personal?"/user/repos":"/orgs/"+owner+"/repos";
+    Json body={{"name",name.substr(slash+1)},{"description",description},{"private",privateRepo},{"auto_init",false}};
+    auto created=fetch(p,path,caFile,body.dump()).data;
+    auto matches=[&](const Json& data){
+        return data.at("id").is_number_unsigned() && data.at("id")!=0 && data.at("full_name")==name &&
+            data.at("private")==privateRepo && data.at("visibility")== (privateRepo?"private":"public") &&
+            data.at("owner").at("login")==owner && data.at("owner").at("id").dump()==ownerId;
+    };
+    if(!matches(created))throw std::runtime_error("GitHub 返回的仓库、所有者或可见性与确认内容不符");
+    auto current=fetch(p,"/repos/"+name,caFile,"").data;
+    if(!matches(current) || current.at("id")!=created.at("id"))
+        throw std::runtime_error("仓库身份或可见性发生变化");
+}
+#endif
 
 std::string blobId(const std::string& data) {
     init();
@@ -287,6 +316,19 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             return out;
         }
         if (op != "check" && id.empty()) throw std::runtime_error("请先验证账号");
+        if(op=="publishOwners") {
+            auto data=fetch(p,"/user/orgs?per_page=100",caFile,"").data;
+            if(!data.is_array())throw std::runtime_error("无法读取组织列表");
+            Json orgs=Json::array();
+            for(auto& org:data) {
+                auto login=org.at("login").get<std::string>();
+                if(login.empty() || login.size()>39 || !org.at("id").is_number_unsigned() ||
+                   login.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-")!=login.npos)continue;
+                orgs.push_back({{"login",login},{"id",org.at("id").dump()}});
+            }
+            std::sort(orgs.begin(),orgs.end(),[](const Json& a,const Json& b){return a.at("login")<b.at("login");});
+            return {{"ok",true},{"orgs",orgs}};
+        }
         if(op=="reviewChecks") {
             auto result=fetch(p,"/graphql",caFile,checkQuery(q).dump());
             auto out=checkResults(q,result.data);

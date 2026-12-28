@@ -170,6 +170,10 @@ git_remote_callbacks GitHttp::callbacks() {
         }
         // The remote must advertise a missing target. Even an apparent
         // fast-forward of a lightweight tag must not replace a release.
+        if(h.firstPush && !git_oid_is_zero(&updates[0]->src)) {
+            h.failure="远程已存在同名分支，首次发布已停止";
+            return -1;
+        }
         if(h.ref.starts_with("refs/tags/") && !git_oid_is_zero(&updates[0]->src)) {
             h.failure="远程已有同名标签，未覆盖";
             return -1;

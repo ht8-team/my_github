@@ -23,6 +23,9 @@ struct DiscardDriver {
         }
         s->seen=true;
         auto body=text(h,DISCARD_LIST);
+        bool restore=s->command==DISCARD_RESTORE;
+        check(body.find(restore?L"重建   src/临时.txt":L"移除   src/临时.txt")!=body.npos,__LINE__);
+        if(s->count>1)check(body.find(restore?L"移除   src/gone.txt":L"重建   src/gone.txt")!=body.npos,__LINE__);
         check(text(h,DISCARD_SCOPE).ends_with(L"main") && body.find(L"临时.txt")!=body.npos &&
             int(std::count(body.begin(),body.end(),L'\n'))==s->count-1,__LINE__);
         if(s->count>1)check(body.find(L"含暂存变更")!=body.npos && body.find(L"gone.txt")!=body.npos,__LINE__);

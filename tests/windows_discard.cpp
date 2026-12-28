@@ -98,5 +98,24 @@ int main() {
     auto current=confirm(plan({"added"}));
     write("other","new stage");stage("other");
     if(call(current).at("ok") || read("added")!="new")return 17;
+    stage("gone");
+    auto beforeAll=status();
+    auto all=confirm(plan({"a[1].txt","a1.txt","added","gone","other","中文.bin"},false,true));
+    write("unexpected","new");
+    if(call(all).at("ok") || read("unexpected")!="new")return 18;
+    fs::remove(folder/"unexpected");
+    ok(all);
+    if(!status().at("rows").empty() || read("gone")!="base")return 19;
+    // Restore a second discard first, then resume an already partially
+    // restored batch without rewriting the path that matches the original.
+    write("empty.txt","second batch");
+    ok(confirm(plan({"empty.txt"})));
+    ok(confirm(plan(nullptr,true)));
+    if(read("empty.txt")!="second batch" || read("other")!="base")return 20;
+    write("中文.bin",binary);
+    ok(confirm(plan(nullptr,true)));
+    write("empty.txt","");
+    if(status().at("rows")!=beforeAll.at("rows") || fs::exists(folder/"gone") ||
+       read("other")!="new stage" || read("中文.bin")!=binary)return 21;
     std::cout<<"Discard, rollback, guarded recovery and staged versions passed\n";
 }

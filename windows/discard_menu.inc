@@ -16,8 +16,8 @@ struct DiscardForm {
         }
         const auto& files=result.at("files");
         auto count=std::to_wstring(files.size());
-        auto title=restore?L"恢复上次丢弃的 "+count+L" 个文件":
-            all?L"丢弃全部 "+count+L" 个文件的变更？":L"丢弃选中 "+count+L" 个文件的变更？";
+        auto title=restore?L"恢复 "+count+L" 个文件的变更？":
+            all?L"丢弃全部 "+count+L" 个文件的变更？":L"丢弃所选 "+count+L" 个文件的变更？";
         if(!restore && files.size()==1)title=L"丢弃这个文件的全部变更？";
         set(h,HEADING,title);
         std::wstring body;
@@ -25,9 +25,9 @@ struct DiscardForm {
         for(const auto& file:files) {
             auto name=file.value("path","");
             if(!body.empty())body+=L"\r\n";
-            if(!restore && !visible.contains(name)){++outside;body+=L"[筛选外] ";}
-            body+=wide(file.value("kind",""))+L"   "+wide(name);
+            body+=wide(file.value("action",""))+L"   "+wide(name);
             if(file.value("staged",false))body+=L"   ·   含暂存变更";
+            if(!restore && !visible.contains(name)){++outside;body+=L"   [筛选外]";}
         }
         set(h,DISCARD_LIST,body);
         send(h,DISCARD_LIST,EM_SETSEL,0,0);send(h,DISCARD_LIST,EM_SCROLLCARET);
@@ -35,8 +35,8 @@ struct DiscardForm {
         if(text(h,DISCARD_LIST)!=body) {
             set(h,INFO,L"无法完整显示路径，请减少选中的文件后重试。");return;
         }
-        auto info=restore?std::wstring(L"恢复原有的工作区和暂存内容。遇到新的编辑会停止。恢复成功后会移除这条本机记录。"):
-            std::wstring(L"按整份文件处理，包括暂存和未勾选的内容。可在当前分支和提交下通过「仓库 → 恢复上次丢弃」找回。");
+        auto info=restore?std::wstring(L"工作区和暂存区将回到丢弃前的状态。遇到新编辑会停止。\r\n恢复成功后，会删除这条本机加密记录。"):
+            std::wstring(L"按整份文件处理，包括未勾选和已暂存的变更。\r\n在同一分支和提交下，选「仓库 → 恢复上次丢弃」可找回。");
         if(outside)info=L"含 "+std::to_wstring(outside)+L" 个筛选外文件。"+info;
         set(h,INFO,info);
         query["review"]=result.at("review");
@@ -54,7 +54,7 @@ struct DiscardForm {
             SetWindowTextW(h,form->restore?L"恢复上次丢弃":form->all?L"确认丢弃全部变更":L"确认丢弃变更");
             set(h,HEADING,form->restore?L"正在读取本机恢复记录…":L"正在核对选中文件…");
             set(h,DISCARD_SCOPE,repositoryTitle(form->root)+L"   /   "+wide(desktop.version.value("branch","")));
-            set(h,IDOK,form->restore?L"恢复文件":form->all?L"丢弃全部变更":L"丢弃变更");
+            set(h,IDOK,form->restore?L"恢复变更":form->all?L"丢弃全部变更":L"丢弃变更");
             enabled(h,IDOK,false);
             if(!SetTimer(h,17,40,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
             form->preview=std::async(std::launch::async,[root=form->root,q=form->query]{return mygh::local(root,q);});

@@ -212,6 +212,30 @@ struct IndexLock {
                 "无法更新索引，已停止操作");
         owns=false;
     }
+    void prepare(git_index* original,const Json& files,bool restore) {
+        if(!dirty)return;
+        std::set<std::string> selected;
+        size_t wanted=0;
+        for(auto& item:files) {
+            auto name=item.value("path","");
+            selected.insert(name);
+            auto& target=item.at(restore?"index":"cleanIndex");
+            require(indexed(copy,name)==target,"选中文件之间存在索引路径冲突");
+            if(!target.is_null())++wanted;
+        }
+        // Inserting a file at a directory path can evict other index entries.
+        // Check every unselected entry before publishing the alternate index.
+        for(size_t i=0;i<git_index_entrycount(original);++i) {
+            auto old=git_index_get_byindex(original,i);
+            if(selected.contains(old->path))continue;
+            auto entry=git_index_get_bypath(copy,old->path,0);
+            require(entry && entry->mode==old->mode && git_oid_equal(&entry->id,&old->id),
+                "该操作会影响其他文件的暂存内容，已停止");
+            ++wanted;
+        }
+        require(wanted==git_index_entrycount(copy),"暂存区路径发生冲突，已停止");
+        check(git_index_write(copy),"无法准备暂存区更改");
+    }
 };
 
 void replace(const fs::path& root,const std::string& name,const Json& expected,const Json& target) {
@@ -280,7 +304,11 @@ Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status
         for(const auto& item:snapshot.at("files")) {
             auto name=item.value("path","");
             auto work=disk(checkedPath(root,name),checkoutBudget);
-            require(digest(work)==item.value("cleanWork","") && indexed(index,name)==item.at("cleanIndex"),
+            // After an interrupted batch some paths may already match their
+            // original version. They need no write, but must not block others.
+            auto staged=indexed(index,name);
+            require((digest(work)==item.value("cleanWork","") || work==item.at("work")) &&
+                (staged==item.at("cleanIndex") || staged==item.at("index")),
                 "同名文件或暂存内容已有新变更，请先保留这些变更再恢复");
             clean.push_back(std::move(work));
         }
@@ -310,16 +338,19 @@ Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status
         auto name=item.value("path","");
         paths.push_back(name);
         bool staged=item.at("index")!=item.at("cleanIndex");
-        auto kind=item.at("cleanIndex").is_null()?"新增":item.at("work").is_null()?"删除":"修改";
-        summary.push_back({{"path",name},{"kind",kind},{"staged",staged}});
-        if(apply && staged)
+        const auto& baseline=clean.at(summary.size());
+        const auto& work=item.at("work");
+        auto action=baseline==work?"保留":(restore?work:baseline).is_null()?"移除":
+            (restore?baseline:work).is_null()?"重建":"还原";
+        summary.push_back({{"path",name},{"action",action},{"staged",staged}});
+        if(apply && staged && (!restore || indexed(index,name)!=item.at("index")))
             lock.set(repo,name,item.at(restore?"index":"cleanIndex"),restore?item.at("stagedBytes"):Json(nullptr));
     }
     auto encoded=Json::to_cbor(snapshot);
     auto token=fingerprint(encoded);
     if(!apply)return {{"files",summary},{"review",token}};
     require(q.value("review","")==token,"文件在确认期间发生变化，请刷新后重新核对");
-    if(lock.dirty)check(git_index_write(lock.copy),"无法准备暂存区更改");
+    lock.prepare(index,files,restore);
     if(!restore)record=save(dir,encoded);
     size_t done=0;
     auto change=[&](size_t i,bool reverse) {

@@ -51,6 +51,9 @@ struct PreviewDriver {
             require(state->base=="release/next" && ready && state->summary.at("commits")==1 &&
                     state->files.size()==1 && state->files.at(0).at("title")=="tests/workspace.cpp",__LINE__);
             SetWindowPos(h,nullptr,0,0,720,440,SWP_NOZORDER|SWP_NOMOVE);
+            auto footnote=text(h,PR_FOOTNOTE);
+            require(footnote.ends_with(L"origin/release/next") && text(h,INFO)==L"本地预检未发现冲突" &&
+                    footnote.find(wide(state->summary.value("baseTip","").substr(0,8)))!=footnote.npos,__LINE__);
             require(snapshot(h,L"preview-pull-small"),__LINE__);
             ++step;send(h,PR_BASE,BM_CLICK);
         } else if(step==5) {
@@ -63,12 +66,27 @@ struct PreviewDriver {
 int previewWindows(HWND h) {
     auto before=desktop.version;
     bool split=localView.splitDiff,ignore=localView.ignoreWhitespace;
-    if(!IsWindowVisible(GetDlgItem(h,EMPTY_ACTION)) || localView.suggestions.front().command!=PR_PREVIEW)return 232;
+    if(!IsWindowVisible(GetDlgItem(h,EMPTY_ACTION)) || localView.suggestions.empty() ||
+       localView.suggestions.front().command!=PR_PREVIEW)return 232;
     PreviewDriver driver;
     if(!SetPropW(h,L"PreviewDriver",&driver) || !SetTimer(h,94,40,PreviewDriver::tick))return 233;
     send(h,EMPTY_ACTION,BM_CLICK);
     KillTimer(h,94);RemovePropW(h,L"PreviewDriver");
     if(driver.step!=6 || desktop.task.valid() || desktop.version!=before || split!=localView.splitDiff ||
        ignore!=localView.ignoreWhitespace || !rows.empty())return 234;
+    // Ctrl+Alt+P must not fall through to Ctrl+P (push).
+    BYTE saved[256]{},keys[256]{};
+    keys[VK_CONTROL]=keys[VK_MENU]=0x80;
+    if(!GetKeyboardState(saved) || !SetKeyboardState(keys))return 235;
+    send(h,ITEMS,WM_SYSKEYDOWN,'P');
+    if(!SetKeyboardState(saved))return 236;
+    MSG message{};
+    if(!PeekMessageW(&message,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) || message.wParam!=PR_PREVIEW)return 237;
+    PullPreview manual;
+    manual.base.clear();
+    auto dlg=CreateDialogParamW(app,MAKEINTRESOURCEW(PR_PREVIEW_DIALOG),h,previewProc,(LPARAM)&manual);
+    if(!dlg || manual.task.valid() || !text(dlg,PR_FOOTNOTE).empty() || IsWindowEnabled(GetDlgItem(dlg,IDOK)) ||
+       !IsWindowEnabled(GetDlgItem(dlg,PR_BASE)) || !snapshot(dlg,L"preview-pull-choose"))return 238;
+    DestroyWindow(dlg);
     return 0;
 }

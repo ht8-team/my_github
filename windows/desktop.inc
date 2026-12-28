@@ -136,7 +136,8 @@ struct Desktop {
         else if(onBranch && syncAction()==GIT_PULL)
             suggest(GIT_PULL,RELOAD,L"从 origin 拉取 "+std::to_wstring(origin.value("behind",0))+L" 个新提交",
                 L"仓库  ›  快进拉取    Ctrl+Shift+L",L"拉取 origin");
-        else if(github && onBranch && branch!=defaultBranch && !trackingNames.empty())
+        else if(github && onBranch && branch!=defaultBranch &&
+                (trackingNames.size()>1 || (trackingNames.size()==1 && trackingNames.front()!="origin/"+branch)))
             suggest(PR_PREVIEW,PICKER_PULLS,L"预览当前分支的拉取请求",L"分支  ›  预览拉取请求    Ctrl+Alt+P",L"预览拉取请求");
         else if(github && onBranch && trackingNames.empty())
             suggest(GIT_FETCH,RELOAD,L"获取 origin 的分支和提交",L"仓库  ›  抓取 origin    Ctrl+Shift+F",L"抓取 origin");

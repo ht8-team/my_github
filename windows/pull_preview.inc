@@ -47,7 +47,8 @@ struct PullPreview {
         place(PR_SPACE,width-u(98),u(93),u(80),u(24),content && !picture);
         for(int id:{PATCH_VIEW,PIC_VIEW})
             place(id,middle+1,top,width-middle-u(13),bottom-top,content && (picture==(id==PIC_VIEW)));
-        place(INFO,u(42),bottom+u(11),width-u(302),u(42));
+        place(INFO,u(42),bottom+u(10),width-u(294),u(19));
+        place(PR_FOOTNOTE,u(42),bottom+u(30),width-u(294),u(19));
         place(IDOK,width-u(237),bottom+u(14),u(137),u(30));
         place(IDCANCEL,width-u(92),bottom+u(14),u(75),u(30));
         enabled(h,IDOK,canCreate());enabled(h,PR_BASE,!targets.empty() && !verifying);
@@ -67,7 +68,7 @@ struct PullPreview {
         label(dc,{u(45),u(7),w-u(85),u(41)},L"预览拉取请求    ·    "+wide(repo),heading,ink);
         bool ready=summary.contains("commits");
         auto count=std::to_wstring(summary.value("commits",0));
-        label(dc,{u(17),u(43),u(97),u(76)},ready?count+L" 个提交到":L"目标分支",compactFont,muted);
+        label(dc,{u(17),u(43),u(97),u(76)},ready?count+L" 个提交":L"目标分支",compactFont,muted);
         int left=u(110)+std::min(u(225),w/3);
         int right=lineCounts(h,dc,{left+u(95),u(43),w-u(19),u(76)},summary.value("totals",Json(nullptr)));
         label(dc,{left,u(43),right,u(76)},L"←   "+wide(version.value("branch","")),compactBold,accent);
@@ -107,7 +108,7 @@ struct PullPreview {
                  {"fileIndex",index},{"summary",reset},{"ignoreWhitespace",ignore},{"verifyOnly",verify}};
         if(!reset)pending["baseTip"]=summary.at("baseTip");
         message=verify?L"正在复核分支…":L"正在比较已提交的更改…";
-        set(h,INFO,message);
+        set(h,INFO,message);set(h,PR_FOOTNOTE,L"");
         layout(h);startNext();
     }
     void startNext() {
@@ -145,13 +146,15 @@ struct PullPreview {
         summary["synced"]=data.at("synced");
         stats={{"added",data.value("added",0)},{"removed",data.value("removed",0)}};
         pictures.pair=std::move(result.pictures);
+        InvalidateRect(GetDlgItem(h,PIC_VIEW),nullptr,FALSE);
         patch.load(h,data.value("text",""));
         auto merge=summary.value("merge","");
         message=merge=="empty"?L"目标分支已包含当前分支的所有提交":L"没有文件差异";
         std::wstring status=merge=="empty"?L"没有可合入的新提交":merge=="clean"?L"本地预检未发现冲突":
             merge=="conflict"?L"本地预检发现合并冲突":L"无法判断能否自动合并";
         if(!data.value("synced",false))status+=L"    ·    请先同步当前分支";
-        status+=L"\r\n仅比较已提交的更改    ·    基于 origin/"+wide(base)+L" @ "+wide(data.value("baseTip","").substr(0,8));
+        set(h,PR_FOOTNOTE,L"仅含已提交更改    ·    "+wide(data.at("baseTip").get<std::string>().substr(0,8))+
+            L"    ·    origin/"+wide(base));
         set(h,INFO,status);layout(h);
     }
     void choose(HWND h) {
@@ -175,7 +178,8 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         view=reinterpret_cast<PullPreview*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
-        for(int id:{PR_BASE,PR_LAYOUT,PR_SPACE,PR_REFRESH,IDOK,IDCANCEL,INFO})
+        send(h,INFO,WM_SETFONT,(WPARAM)compactBold,TRUE);
+        for(int id:{PR_BASE,PR_LAYOUT,PR_SPACE,PR_REFRESH,IDOK,IDCANCEL,PR_FOOTNOTE})
             send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
         RECT owner{};GetWindowRect(GetParent(h),&owner);
         auto u=[&](int n){return px(h,n);};

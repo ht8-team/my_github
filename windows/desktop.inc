@@ -432,6 +432,8 @@ struct Desktop {
         if(!localView.more)arrange(h);
     }
     bool previewQueued=false;
+    // The worker owns pendingPictures until task.get() synchronizes its return.
+    Pictures pendingPictures;
     std::future<Json> task;
     bool busy() const {return task.valid() && operation!="diff";}
     void controls(HWND h) {
@@ -476,8 +478,17 @@ struct Desktop {
         if(operation=="mergePreview")pendingMerge=request;
         if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
             L"正在恢复搁置记录…":L"正在读取本地仓库…");
-        task=std::async(std::launch::async,[folder=pendingPath.empty()?path:pendingPath,q=std::move(request)]{
-            return mygh::local(folder,q);
+        task=std::async(std::launch::async,[this,folder=pendingPath.empty()?path:pendingPath,q=std::move(request)]{
+            mygh::ImageDiff raw;
+            auto result=mygh::local(folder,q,&raw);
+            if(!raw.before.empty() || !raw.after.empty()) {
+                try {
+                    if(pendingPictures.decode(raw))return result;
+                } catch(const std::bad_alloc&) {}
+                pendingPictures={};
+                result["text"]="无法解码图片，或图片超过 8192 像素单边、12 Mi 像素总量限制。";
+            }
+            return result;
         });
         controls(h);
     }
@@ -487,6 +498,7 @@ struct Desktop {
         if(i<0 || size_t(i)>=rows.size())return;
         cursor=int(i);
         auto q=rows.at(i);
+        if(imageReview.pair.ready()){imageReview.replace(h);arrange(h);}
         patchView.load(h,"");
         set(h,HEADING,wide(q.value("title","")));
         set(h,LOCAL_STAGE,q.value("staged",false)?L"取消暂存":L"暂存文件");
@@ -501,6 +513,7 @@ struct Desktop {
     }
     void render(HWND h,const Json& result,bool log) {
         if(!localMode)remember(h);
+        imageReview.replace(h);
         patchView.load(h,"");
         localMode=true;localLog=log;localView.stash=false;
         nextPage=result.value("page",Json(nullptr));
@@ -568,6 +581,7 @@ struct Desktop {
         pollOlder(h);
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto result=task.get();
+        auto pictures=std::exchange(pendingPictures,Pictures{});
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
             if(!localMode)return;
@@ -578,6 +592,7 @@ struct Desktop {
                 PostMessageW(h,WM_COMMAND,id,0);
             }
             if(previewQueued){previewQueued=false;preview(h);return;}
+            if(pictures.ready())imageReview.replace(h,std::move(pictures));
             if(localLog) {
                 auto message=commitText(result.value("message",""));
                 if(result.value("truncatedMessage",false))message+=L"\r\n… 提交说明已截断";
@@ -595,6 +610,7 @@ struct Desktop {
                 send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
                 localView.stats=std::to_wstring(localView.files.size())+L" 个文件   ·   当前文件 +"+
                     std::to_wstring(result.value("added",0))+L"  −"+std::to_wstring(result.value("removed",0));
+                if(imageReview.pair.ready())localView.stats=std::to_wstring(localView.files.size())+L" 个文件   ·   图片";
                 InvalidateRect(h,nullptr,TRUE);
             }
             patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),result.value("lineKeys",Json::array()));
@@ -612,6 +628,7 @@ struct Desktop {
                 patchView.restore(forCommit && localView.chosen(row),part==saved.end()?nullptr:&part->second);
             }
             showLineCount(h);
+            if(imageReview.pair.ready())arrange(h);
             controls(h);return;
         }
         if(operation=="checkout" && result.value("chooseStrategy",false)) {
@@ -670,7 +687,7 @@ struct Desktop {
             }
             set(h,STATUS,L"操作已取消，分支和工作区没有改动");controls(h);return;
         }
-        if(operation=="stashPreview"){displayStash(h,result);return;}
+        if(operation=="stashPreview"){imageReview.replace(h,std::move(pictures));displayStash(h,result);return;}
         if(operation=="changes" || operation=="history") {
             bool opened=!pendingPath.empty();
             if(opened) {
@@ -1006,8 +1023,8 @@ void mainMenu(HWND h,int id) {
             add(LOCAL_TOGGLE,L"切换所选文件\tSpace",!localLog && !rows.empty());
             add(PICK_ALL,L"切换全部文件",!localLog && !rows.empty());break;
         case MENU_VIEW:
-            add(DIFF_OPTIONS,L"差异选项…",localView.stash || !rows.empty());
-            add(DIFF_FIND,L"在差异中查找\tCtrl+F",localView.stash || !rows.empty());
+            add(DIFF_OPTIONS,L"差异选项…",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
+            add(DIFF_FIND,L"在差异中查找\tCtrl+F",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
             separator();
             add(LOCAL_SUMMARY,L"转到提交摘要\tCtrl+G",!localLog);
             add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");

@@ -117,8 +117,12 @@ void arrange(HWND h) {
     int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
     hide(LOCAL_HUNK);hide(DIFF_REVEAL);
     bool diff=localMode && (stash || !rows.empty());
-    if(!diff)hide(DIFF_OPTIONS);
-    if(!diff || !localView.findDiff)
+    bool picture=diff && imageReview.pair.ready();
+    if(!picture)hide(PIC_VIEW);
+    if(!picture || !imageReview.pair.paired())for(int id=PIC_TWO;id<=PIC_DIFF;++id)hide(id);
+    if(!picture || !imageReview.sliding())hide(PIC_RANGE);
+    if(!diff || picture)hide(DIFF_OPTIONS);
+    if(!diff || picture || !localView.findDiff)
         for(int id:{DIFF_QUERY,DIFF_COUNT,DIFF_PREV,DIFF_NEXT,DIFF_CLOSE})hide(id);
     if(localMode) {
         place(LOCAL_CHANGES,0,bar,split/2,top-bar);
@@ -168,9 +172,9 @@ void arrange(HWND h) {
                 place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
                 patchLeft+=localView.filesWidth+1;
             } else if(!rows.empty()) {
-                place(HEADING,split+u(12),bar+u(3),width-split-u(317),u(23));
-                place(localView.ignoreWhitespace?DIFF_REVEAL:LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
-                place(LOCAL_STAGE,width-u(162),bar+u(2),u(80),u(25));
+                place(HEADING,split+u(12),bar+u(3),width-split-u(picture?116:317),u(23));
+                if(!picture)place(localView.ignoreWhitespace?DIFF_REVEAL:LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
+                place(LOCAL_STAGE,width-u(picture?88:162),bar+u(2),u(80),u(25));
             }
             else {hide(LOCAL_STAGE);hide(HEADING);}
         }
@@ -192,7 +196,23 @@ void arrange(HWND h) {
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);
-        if(localMode && (stash || !rows.empty())) {
+        if(picture) {
+            hide(DETAIL);hide(PATCH_VIEW);
+            int room=width-patchLeft;
+            if(imageReview.pair.paired()) {
+                int tab=std::min(u(77),std::max(1,(room-u(16))/4));
+                for(int id=PIC_TWO;id<=PIC_DIFF;++id)
+                    place(id,patchLeft+(room-tab*4)/2+tab*(id-PIC_TWO),patchTop+u(12),tab,u(27));
+                patchTop+=u(47);
+            }
+            int end=bottom;
+            if(imageReview.sliding()) {
+                int w=std::min(u(420),room-u(28));
+                place(PIC_RANGE,patchLeft+(room-w)/2,bottom-u(40),w,u(26));
+                end-=u(44);
+            }
+            place(PIC_VIEW,patchLeft,patchTop,room,end-patchTop);
+        } else if(diff) {
             hide(DETAIL);
             set(h,DIFF_OPTIONS,localView.ignoreWhitespace?L"已过滤 ▾":localView.splitDiff?L"分栏 ▾":L"差异 ▾");
             place(DIFF_OPTIONS,width-u(76),patchTop-u(27),u(68),u(25));

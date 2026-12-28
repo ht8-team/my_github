@@ -141,6 +141,23 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto image=CreateCompatibleBitmap(dc,rect.right,rect.bottom);
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
+    auto screen=std::wstring_view(name);
+    if(ok && (screen==L"picture-swipe" || screen==L"picture-blend" || screen==L"picture-difference")) {
+        auto bounds=imageReview.bounds;
+        POINT origin{bounds.left,bounds.top};
+        MapWindowPoints(GetDlgItem(window,PIC_VIEW),window,&origin,1);
+        auto sample=[&](int x,int y,COLORREF expected) {
+            auto actual=GetPixel(target,origin.x+x,origin.y+y);
+            if(actual!=expected) {
+                std::cerr<<"Image pixel "<<x<<","<<y<<" is "<<actual<<" expected "<<expected<<std::endl;
+                ok=false;
+            }
+        };
+        if(screen==L"picture-swipe") {
+            sample(145,45,RGB(82,176,219));sample(205,45,RGB(238,137,111));
+        } else if(screen==L"picture-blend")sample(180,45,RGB(144,160,176));
+        else {sample(180,45,RGB(156,39,108));sample(180,75,RGB(0,0,0));}
+    }
     if(ok && std::wstring_view(name)==L"stash-search") {
         auto list=GetDlgItem(window,PATCH_VIEW);
         RECT item{};
@@ -169,6 +186,7 @@ bool snapshot(HWND window,const wchar_t* name) {
     return ok;
 }
 
+#include "windows_images.inc"
 int captureWindows(bool night) {
     app=GetModuleHandleW(nullptr);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -599,6 +617,7 @@ int captureWindows(bool night) {
        desktop.version.at("head")!=beforeLines.at("head") || patchView.checked!=2)return 145;
     if(!runHistory(LOCAL_COMMIT) || desktop.version.at("head")==beforeLines.at("head") || rows.size()!=1 ||
        desktop.staged || patchView.total!=1 || patchView.preview.find("+    debugWorkspace();")==std::string::npos)return 146;
+    if(int failure=imageWindows(h,night))return failure;
     desktop.open(h,"long-history");
     if(!settle() || localLog || !rows.empty())return 116;
     send(h,LOCAL_HISTORY,BM_CLICK);

@@ -10,9 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### Windows 图片差异 · in progress
+### Windows 图片差异 · implemented
 
-- core/image_diff.cpp 只为当前所选差异读取图片。历史和搁置从 Git 对象库读取，工作区与索引分开取值。tests/images.cpp 使用不同的 BMP 内容验证新增、修改、删除、部分暂存、历史、搁置和大文件回退。Win32 对比视图正在接入。
+- core/image_diff.cpp 只为当前所选差异读取图片。历史和搁置从 Git 对象库读取，工作区与索引分开取值。tests/images.cpp 使用不同的 BMP 内容验证新增、修改、删除、部分暂存、历史、搁置和大文件回退。
+- windows/image_decode.inc 在工作线程通过系统 WIC 解码第一帧。windows/image_draw.inc 提供并排、滑动、叠加、差值四种模式和透明背景。tests/windows_images.inc 使用临时 PNG 仓库验证按键、拖动、缩放和历史预览。tests/windows_screens.inc 核对实际窗口截图的像素。
 
 ### v0.12 Windows 历史标签 · implemented
 

@@ -181,3 +181,9 @@
 #define TAG_DETAILS 1727
 #define TAG_COPY_ALL 1728
 #define LOG_COPY_TAGS 1729
+#define PIC_VIEW 1740
+#define PIC_TWO 1741
+#define PIC_SWIPE 1742
+#define PIC_BLEND 1743
+#define PIC_DIFF 1744
+#define PIC_RANGE 1745

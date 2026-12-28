@@ -213,7 +213,16 @@ jobs:
             )
             git clone --local -c core.autocrlf=false "history-$theme" "branch-$theme"
             git -C "branch-$theme" pack-refs --all
+            git init -b main "pictures-$theme"
+            mkdir -p "pictures-$theme/assets"
+            git -C "pictures-$theme" config user.name "Lin Chen"
+            git -C "pictures-$theme" config user.email "fixture@example.invalid"
+            git -C "pictures-$theme" config commit.gpgSign false
             build/Release/windows_reader_tests.exe "--$theme"
+            test "$(git -C "pictures-$theme" rev-list --count HEAD)" = 2
+            test "$(git -C "pictures-$theme" rev-parse HEAD:assets/lake.png)" != "$(git -C "pictures-$theme" rev-parse HEAD^:assets/lake.png)"
+            test "$(git -C "pictures-$theme" diff --name-status HEAD 'stash@{0}')" = $'D\tassets/lake.png'
+            test -z "$(git -C "pictures-$theme" status --porcelain)"
             git -C "review-$theme" show :workspace.cpp > reviewed.cpp
             sed -e '/loadRecent/d' -e 's/^  restoreFocus/    restoreFocus/' "review-$theme/workspace.cpp" > wanted.cpp
             cmp reviewed.cpp wanted.cpp

@@ -11,6 +11,7 @@
 #include <commctrl.h>
 #include <shellapi.h>
 #include <future>
+#include <utility>
 #include <map>
 #include <set>
 #include <dwmapi.h>
@@ -21,6 +22,8 @@
 #include "local.hpp"
 #include "remote.hpp"
 #include <objidl.h>
+#include <wincodec.h>
+#include <wrl/client.h>
 using std::min;
 using std::max;
 #include <gdiplus.h>
@@ -89,6 +92,7 @@ std::string readField(HWND h,int id) {
 void set(HWND h,int id,const std::wstring& s){SetDlgItemTextW(h,id,s.c_str());}
 void enabled(HWND h,int id,bool on){ EnableWindow(GetDlgItem(h,id),on); }
 LRESULT send(HWND h,int id,UINT msg,WPARAM w=0,LPARAM l=0){return SendDlgItemMessageW(h,id,msg,w,l);}
+#include "image_decode.inc"
 #include "dialogs.inc"
 #include "reader.inc"
 #include "workbench.inc"
@@ -576,6 +580,7 @@ void saveRecent(HWND h) {
 #endif
 }
 void selectAccount(HWND h,int i) {
+    imageReview.replace(h);
     localMode=false;selected=i;
     loadRecent();
     send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
@@ -750,6 +755,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(id==PIC_VIEW && imageInput(h,item,msg,w,l))return 0;
     if(id==PATCH_VIEW && lineInput(h,item,msg,w,l))return 0;
     if(msg==WM_SETFOCUS && (id==LOCAL_SUMMARY || id==LOCAL_BODY))localView.lastEdit=item;
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW) {
@@ -854,6 +860,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         BOOL useDark=dark;
         DwmSetWindowAttribute(h,20,&useDark,sizeof(useDark));
         fonts(h);
+        send(h,PIC_RANGE,TBM_SETRANGE,TRUE,MAKELPARAM(0,1000));
+        send(h,PIC_RANGE,TBM_SETLINESIZE,0,10);
+        send(h,PIC_RANGE,TBM_SETPAGESIZE,0,100);
         DragAcceptFiles(h,TRUE);
         send(h,LOCAL_SUMMARY,EM_SETCUEBANNER,TRUE,(LPARAM)L"提交摘要（必填）");
         send(h,LOCAL_BODY,EM_SETLIMITTEXT,65535);
@@ -945,6 +954,12 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         measure->itemHeight=measure->CtlID==ACCOUNTS?MulDiv(23,GetDpiForWindow(h),96):42;
         return TRUE;
     }
+    case WM_HSCROLL:
+        if((HWND)l==GetDlgItem(h,PIC_RANGE) && imageReview.sliding()) {
+            imageReview.position=int(send(h,PIC_RANGE,TBM_GETPOS));
+            InvalidateRect(GetDlgItem(h,PIC_VIEW),nullptr,FALSE);return TRUE;
+        }
+        break;
     case WM_DRAWITEM: {
         drawControl(h,*(DRAWITEMSTRUCT*)l);return TRUE;
     }
@@ -972,6 +987,12 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(localMode && id>=PIC_TWO && id<=PIC_DIFF && imageReview.pair.paired()) {
+            imageReview.mode=id;
+            arrange(h);
+            for(int i=PIC_VIEW;i<=PIC_DIFF;++i)InvalidateRect(GetDlgItem(h,i),nullptr,FALSE);
+            return TRUE;
+        }
         if(localMode && id==DIFF_REVEAL && localView.ignoreWhitespace){diffCommand(h,DIFF_SPACE,0);return TRUE;}
         if(localMode && id>=DIFF_OPTIONS && id<=DIFF_CLOSE){diffCommand(h,id,HIWORD(w));return TRUE;}
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}

@@ -109,6 +109,7 @@ void paintFrame(HWND h,HDC dc) {
     }
 }
 #include "patch.inc"
+#include "image_draw.inc"
 void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     int id=d.CtlID;auto dc=d.hDC;RECT r=d.rcItem;
     auto u=[&](int n){return px(h,n);};
@@ -117,9 +118,18 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     bool hot=hovered==d.hwndItem;
     bool disabled=(d.itemState&ODS_DISABLED)!=0;
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
+    if(id==PIC_VIEW){paintPictures(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}
     if(localMode && (id==ITEMS || id==LOG_FILES))localRow(h,d);
-    else if(id==LOG_TAGS) {
+    else if(id>=PIC_TWO && id<=PIC_DIFF) {
+        bool active=id==imageReview.mode;
+        fill(dc,r,active?blue:hot || hit?highlight:surface);
+        auto line=active?blue:border();
+        fill(dc,{0,0,r.right,1},line);fill(dc,{0,r.bottom-1,r.right,r.bottom},line);
+        fill(dc,{0,0,1,r.bottom},line);
+        if(id==PIC_DIFF)fill(dc,{r.right-1,0,r.right,r.bottom},line);
+        label(dc,r,text(h,id),compactFont,active?white:ink,DT_CENTER);
+    } else if(id==LOG_TAGS) {
         fill(dc,r,surface);
         tagBadge(h,dc,r,text(h,id),false,hot || hit);
     } else if(id==STASH_VIEW) {

@@ -18,6 +18,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cwctype>
+#include <cwchar>
+#include <ctime>
 #include <string_view>
 #include "local.hpp"
 #include "remote.hpp"
@@ -801,25 +803,28 @@ struct LocalView {
 #include "change_filter.inc"
 int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "layout.inc"
+#include "list_tips.inc"
 #include "theme.inc"
 #include "desktop.inc"
 #include "line_input.inc"
 
-void updateBodyScroll(HWND h) {
-    auto body=GetDlgItem(h,LOCAL_BODY);
+void updateBodyScroll(HWND h,int id=LOCAL_BODY) {
+    auto body=GetDlgItem(h,id);
     RECT r{};GetClientRect(body,&r);
     if(!r.bottom)return;
     auto dc=GetDC(body);auto previous=SelectObject(dc,compactFont);
     TEXTMETRICW metrics{};GetTextMetricsW(dc,&metrics);
     SelectObject(dc,previous);ReleaseDC(body,dc);
     if(!metrics.tmHeight)return;
-    int lines=int(send(h,LOCAL_BODY,EM_GETLINECOUNT));
+    int lines=int(send(h,id,EM_GETLINECOUNT));
     bool needed=lines>r.bottom/metrics.tmHeight;
     if(needed!=bool(GetWindowLongPtrW(body,GWL_STYLE)&WS_VSCROLL))ShowScrollBar(body,SB_VERT,needed);
 }
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if((id==ITEMS || id==LOG_FILES) && (localMode || listTips.list==item) && listTips.input(item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(workspaceInput(id) && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
         auto region=inputBounds(h,item);InflateRect(&region,2,2);
         InvalidateRect(h,&region,TRUE);
@@ -885,6 +890,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 }
                 return 0;
             }
+            if(ctrl && !shift && w=='C' && id==ITEMS && localLog && !desktop.busy()) {
+                desktop.command(h,LOG_COPY,0);
+                return 0;
+            }
             if(ctrl && !shift && w=='C' && fileList(id) && !desktop.busy()) {
                 int row=int(send(h,id,LB_GETCURSEL));
                 if(row>=0)fileTarget(id,row).perform(h,FILE_COPY_RELATIVE);
@@ -936,7 +945,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     auto result=DefSubclassProc(item,msg,w,l);
     if(localMode && (id==ITEMS || id==LOG_FILES) &&
        (msg==WM_SETFOCUS || msg==WM_KILLFOCUS))InvalidateRect(item,nullptr,FALSE);
-    if(id==LOCAL_BODY && (msg==WM_SIZE || msg==WM_SETTEXT || msg==WM_SETFONT))updateBodyScroll(h);
+    if((id==LOCAL_BODY || id==LOG_MESSAGE) && (msg==WM_SIZE || msg==WM_SETTEXT || msg==WM_SETFONT))
+        updateBodyScroll(h,id);
     if(id==PATCH_VIEW && msg==WM_SIZE && !patchView.lines.empty())patchView.extent(h);
     if(id==PATCH_VIEW && (msg==WM_HSCROLL || msg==WM_MOUSEHWHEEL))InvalidateRect(item,nullptr,FALSE);
     if(id==ITEMS && localMode && localLog && (msg==WM_MOUSEWHEEL || msg==WM_VSCROLL || msg==WM_KEYDOWN))
@@ -982,6 +992,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,DIFF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"在差异中查找");
         send(h,FIND_TERM,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入文字或行号");
         EnumChildWindows(h,installKeys,0);
+        listTips.init(h);
         int initial=-1;
 #ifndef MYGH_SCREEN_FIXTURE
         try {loadPlaces();}catch(...){set(h,STATUS,L"无法加载本机仓库记录");}
@@ -1011,6 +1022,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         } else set(h,STATUS,L"仓库仍在读取，请稍后再试");
         return TRUE;
     }
+    case WM_ACTIVATE:
+        if(LOWORD(w)==WA_INACTIVE)listTips.clear();
+        return FALSE;
     case WM_SETCURSOR:
         if((HWND)w==h && (overDivider(h) || overDivider(h,fileDivider))){SetCursor(LoadCursorW(nullptr,IDC_SIZEWE));return TRUE;}
         return FALSE;
@@ -1054,7 +1068,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_CTLCOLOREDIT:
     case WM_CTLCOLORSTATIC: {
         HDC dc=(HDC)w;int id=GetDlgCtrlID((HWND)l);
-        const bool field=id!=STATUS || welcome();
+        const bool field=id!=LOG_MESSAGE && (id!=STATUS || welcome());
         SetTextColor(dc,id==STATUS?muted:ink);
         SetBkColor(dc,field?surface:canvas);
         return (INT_PTR)(field?paper:rail);

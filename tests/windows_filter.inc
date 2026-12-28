@@ -88,6 +88,8 @@ int filterWindows(HWND h,bool night) {
     send(h,CF_RESET,BM_CLICK);
     query(L"使用");
     if(!settle() || !current("docs/使用说明.md") || list.indices.size()!=1)return fail(__LINE__);
+    if(ListTips::describe(ITEMS,0).find(L"docs/使用说明.md")!=0 || !ListTips::describe(ITEMS,1).empty())
+        return fail(__LINE__);
     query(L"SRC\\");
     if(!settle() || list.indices.size()!=3 || !current("src/cache.cpp") ||
        fileTarget(ITEMS,0).relative.native()!=L"src\\cache.cpp" || !visible(CF_REVIEW))return fail(__LINE__);

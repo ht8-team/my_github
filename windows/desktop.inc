@@ -560,7 +560,7 @@ struct Desktop {
         controls(h);
     }
     void preview(HWND h) {
-        if(task.valid()){previewQueued=true;return;}
+        if(task.valid() && (!localLog || operation!="diff")){previewQueued=true;return;}
         int i=changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
         if(i<0 || size_t(i)>=rows.size()){controls(h);return;}
         cursor=i;
@@ -584,6 +584,9 @@ struct Desktop {
             InvalidateRect(h,nullptr,FALSE);
             q["includeTotals"]=!summary.calculated;
             q["fileIndex"]=fileIndex;
+            // Sync the title and the copy target immediately, even while the
+            // previous commit is still being decoded in the worker.
+            if(task.valid()){previewQueued=true;return;}
         }
         q["op"]="diff";q["ignoreWhitespace"]=localView.ignoreWhitespace;
         start(h,std::move(q));
@@ -946,7 +949,7 @@ HMENU commitMenu(size_t row) {
     }
     add(LOG_PICK,L"拣选到其他分支…",desktop.branches.size()>1);
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-    add(LOG_COPY,L"复制提交 ID");
+    add(LOG_COPY,L"复制提交 ID\tCtrl+C");
     add(LOG_COPY_TAGS,tagged && group->second.size()>1?L"复制全部标签名":L"复制标签名",tagged);
     add(LOG_WEB,L"在 GitHub 上查看",desktop.origin.contains("repo"));
     return menu;

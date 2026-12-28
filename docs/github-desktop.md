@@ -29,6 +29,14 @@
 
 对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
 
+## 提交摘要和列表焦点
+
+对照 [Desktop 提交摘要](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)、[文件表头](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_commit-details.scss)和[列表焦点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_list.scss)。对比[提交列表获得焦点](screenshots/light-history.png)与[文件列表获得焦点](screenshots/dark-history-file.png)。两张图中整次提交均新增 8 行，两个文件各新增 7 行和 1 行。图片取自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52215138548) 的临时仓库。
+
+- [本地核心](../core/local.cpp)从第一父提交计算未过滤的 Git 统计。初始提交与空树比较。只在选择提交时请求一次，文件切换和空白过滤复用结果。文件超过 512 个、单个对象超过 2 MiB、新旧对象合计超过 32 MiB、遇到子模块或无法读取对象时，省略整次提交的增删行数。此限制不影响按文件预览。
+- [原生窗口](../windows/desktop.inc)先更新所选提交、标题与复制目标，再等待异步预览。[列表提示](../windows/list_tips.inc)按筛选后的实际行号取值，展示上限为 2048 个 UTF-16 代码单元和省略号。悬停不移动选择。键盘使用 F1、Esc 显示或关闭提示。
+- [窗口用例](../tests/windows_screens.inc)在明暗两种主题下检查列表背景像素、切换文件后的两组数字、快速切换时的剪贴板内容和原生提示窗口。核心用例另测纯空白提交和大文件回退。
+
 ## 历史中的 Git 标签
 
 - 首次载入历史时建立本地标签索引，继续分页时复用。只显示能解析到提交的直接引用。标签详情按需读取，切换选择后旧结果不能开启确认按钮。附注预览按 UTF-8 字符边界截取最多 16 KiB，发布仍使用原始对象。当前不验证签名。

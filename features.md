@@ -14,6 +14,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - core/local.cpp 按需计算相对第一父提交的完整增删行数。windows/desktop.inc 复用当前提交的统计，单文件预览可分别忽略空白。超过读取预算时只显示文件数，仍可查看选中的文件。
 - windows/local_draw.inc 区分提交与文件的统计、焦点与选中状态、文件名与目录。tests/local.cpp 覆盖首个提交、跨文件汇总、纯空白与大文件，tests/windows_screens.inc 在两栏间移动焦点并核对截图像素。
+- windows/list_tips.inc 为鼠标悬停和 F1 共用原生提示。历史列表 Ctrl+C 复制完整提交 ID。切换提交立即更新复制目标，测试在连续切换且旧预览尚未返回时核对剪贴板。
 
 ### v0.14 登录、账号恢复与网络 · implemented
 

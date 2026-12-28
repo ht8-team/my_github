@@ -33,6 +33,12 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [历史操作](docs/screenshots/dark-history.png) · [撤销提交](docs/screenshots/light-undo.png) · [选择拣选目标](docs/screenshots/dark-pick-target.png)
 
+### 查看提交和文件统计
+
+在[历史页](docs/screenshots/light-history.png)，上方摘要显示整次提交相对第一父提交的增删行数。切换到[另一个文件](docs/screenshots/dark-history-file.png)时，只有文件名旁边的行数跟随变化。隐藏空白只影响文件预览。纯二进制变更、没有行变化或无法完整统计时会省略数字。
+
+点击短 ID 旁边的复制图标，或在提交列表按 `Ctrl+C`，可以复制完整提交 ID。悬停在提交上或按 `F1` 查看作者、本机时区的提交时间、提交 ID 和标签。在文件列表中，同样的操作会显示路径和变更类型。按 `Esc` 关闭提示。
+
 ### 调整工作区布局
 
 拖动分隔线，或在对应的列表中按 `Ctrl+8` 缩窄、`Ctrl+9` 加宽。双击分隔线恢复默认宽度，也可使用「视图」菜单。侧栏、历史文件栏和搁置文件栏分别记住上次设置。窗口变窄时会临时收窄，放大后恢复。
@@ -143,7 +149,8 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | 搁置全部更改 / 显示或隐藏搁置记录 | `Ctrl+Shift+S` / `Ctrl+H` |
 | 选择比较分支 | `Ctrl+Shift+B` |
 | 合并 / 压缩合并 | `Ctrl+Shift+M` / `Ctrl+Shift+H` |
-| 复制选中文件的相对路径 | `Ctrl+C` |
+| 复制提交 ID 或文件相对路径，取决于焦点所在列表 | `Ctrl+C` |
+| 查看当前提交或文件提示 / 关闭提示 | `F1` / `Esc` |
 | 显示或隐藏变更筛选栏 | `Ctrl+L` |
 | 查找当前文件的差异 | `Ctrl+F` |
 | 下一处 / 上一处匹配 | `F3` / `Shift+F3` |

@@ -171,7 +171,7 @@ void arrange(HWND h) {
                 place(LOG_EXPAND,width-u(184),bar+u(5),u(75),u(25));
                 place(LOG_COPY,split+u(9),bar+u(localView.historyUnits()-30),u(99),u(22));
                 place(LOG_ACTIONS,width-u(103),bar+u(5),u(92),u(25));
-                if(localView.expanded)place(LOG_MESSAGE,split+u(12),bar+u(37),width-split-u(24),u(97));
+                if(localView.expanded)place(LOG_MESSAGE,split+u(18),bar+u(40),width-split-u(36),u(91));
                 else hide(LOG_MESSAGE);
             } else hide(LOG_COPY);
             patchTop=bar+u(localView.historyUnits());

@@ -112,7 +112,8 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d) {
     bool picked=(d.itemState&ODS_SELECTED)!=0;
     bool selected=picked && GetFocus()==d.hwndItem;
     auto fg=selected?white:ink,secondary=selected?white:muted;
-    fill(dc,r,selected?blue:picked?highlight:surface);
+    bool hot=listTips.list==d.hwndItem && listTips.index==int(d.itemID);
+    fill(dc,r,selected?blue:picked?highlight:hot?canvas:surface);
     int index=files?int(d.itemID):changeList.source(int(d.itemID));
     if(size_t(index)>=data.size())return;
     auto& row=data.at(index);
@@ -136,9 +137,14 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d) {
         else glyph(dc,LOCAL_CHANGES,u(9),mid-u(8),u(16),secondary);
     }
     std::wstring name=wide(row.value("title",""));
-    if(files && localView.stash)name=wide(row.value("group",""))+L"  ·  "+name;
     if(row.value("partial",false))name+=row.value("staged",false)?L"  (暂存)":L"  (工作区)";
     RECT box{u(files?10:34),r.top,r.right-u(32),r.bottom};
+    if(files && localView.stash) {
+        auto group=wide(row.value("group",""))+L"  ·  ";
+        int width=labelWidth(dc,group,compactFont);
+        label(dc,{box.left,box.top,box.left+width,box.bottom},group,compactFont,secondary);
+        box.left+=width;
+    }
     if(!files && !changeList.query.empty() && labelWidth(dc,name,compactFont)<=box.right-box.left) {
         highlightPath(h,dc,box,name,index,selected);
         label(dc,box,name,compactFont,fg);
@@ -171,6 +177,8 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,fileDivider,canvas);
         fill(dc,{fileDivider.left,bottom,fileDivider.left+1,ft},border());
         auto& summary=localView.summary;
+        if(localView.expanded)
+            fill(dc,{split+u(11),bar+u(35),r.right-u(11),bar+u(136)},canvas);
         if(!summary.sha.empty()) {
             int left=split+u(119),mid=bottom-u(19);
             avatar(h,dc,left,mid-u(8),u(16),summary.author);

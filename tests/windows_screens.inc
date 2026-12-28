@@ -327,6 +327,14 @@ int captureWindows(bool night) {
     if(GetFocus()!=commitBody || !snapshot(h,L"commit-focus"))return 208;
     SetFocus(GetDlgItem(h,ITEMS));
     if(!snapshot(h,L"changes"))return 29;
+    // Hover the first row without disturbing the selected second row.
+    auto hoverAt=MAKELPARAM(px(h,42),px(h,10));
+    send(h,ITEMS,WM_MOUSEMOVE,0,hoverAt);
+    send(h,ITEMS,WM_MOUSEHOVER,0,hoverAt);
+    if(!listTips.visible || !IsWindowVisible(listTips.window) || listTips.content.find(L"README.md")!=0 ||
+       send(h,ITEMS,LB_GETCURSEL)!=1 || desktop.cursor!=1)return 203;
+    send(h,ITEMS,WM_MOUSEMOVE,0,MAKELPARAM(px(h,42),px(h,133)));
+    if(listTips.visible || listTips.list || IsWindowVisible(listTips.window))return 204;
     desktop.changeDraft(h,{{"branch","another-branch"}});
     if(!text(h,LOCAL_SUMMARY).empty() || !text(h,LOCAL_BODY).empty())return 45;
     desktop.changeDraft(h,desktop.version);
@@ -409,8 +417,38 @@ int captureWindows(bool night) {
     if(!snapshot(h,L"history") || localView.summary.totals!=Json{{"added",8},{"removed",0}} ||
        localView.summary.file!=Json{{"added",7},{"removed",0}} ||
        localView.summary.sha!=desktop.version.value("head",""))return 30;
+    send(h,ITEMS,WM_KEYDOWN,VK_F1);
+    if(!listTips.visible || !IsWindowVisible(listTips.window) ||
+       listTips.content.find(L"Lin Chen")==std::wstring::npos ||
+       listTips.content.find(wide(localView.summary.sha))==std::wstring::npos)return 205;
+    send(h,ITEMS,WM_KEYDOWN,VK_ESCAPE);
+    if(listTips.visible || !IsWindow(h))return 209;
     send(h,LOG_COPY,BM_CLICK);
     if(text(h,STATUS)!=L"已复制提交 ID")return 201;
+    // Queue a second selection before polling the first worker. The title
+    // and full clipboard ID must already refer to the highlighted commit.
+    for(int position:{1,0,1}) {
+        send(h,ITEMS,LB_SETCURSEL,position);
+        SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+    }
+    if(!desktop.previewQueued || desktop.cursor!=1 || localView.summary.sha!=rows.at(1).value("sha","") ||
+       text(h,HEADING)!=wide(rows.at(1).value("title","")))return 211;
+    {
+        BYTE saved[256]{},ctrl[256]{};
+        ctrl[VK_CONTROL]=0x80;
+        if(!GetKeyboardState(saved) || !SetKeyboardState(ctrl))return 212;
+        send(h,ITEMS,WM_KEYDOWN,'C');
+        if(!SetKeyboardState(saved) || !OpenClipboard(h))return 213;
+        auto buffer=GetClipboardData(CF_UNICODETEXT);
+        auto copied=buffer?static_cast<const wchar_t*>(GlobalLock(buffer)):nullptr;
+        bool matches=copied && wide(rows.at(1).value("sha",""))==copied;
+        if(copied)GlobalUnlock(buffer);
+        CloseClipboard();
+        if(!matches || !waitForGit() || desktop.previewQueued || localView.summary.totals.value("added",0)!=1)return 214;
+    }
+    send(h,ITEMS,LB_SETCURSEL,0);
+    SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+    if(!waitForGit() || localView.summary.totals.value("added",0)!=8)return 215;
     panes.step(h,panes.active(LOG_FILES),5);
     if(panes.history!=255 || panes.stash!=250 || localView.filesWidth!=px(h,255))return 253;
     panes.step(h,Pane::history,0);
@@ -421,6 +459,9 @@ int captureWindows(bool night) {
     SetFocus(GetDlgItem(h,LOG_FILES));
     if(localView.summary.totals!=Json{{"added",8},{"removed",0}} ||
        localView.summary.file!=Json{{"added",1},{"removed",0}} || !snapshot(h,L"history-file"))return 202;
+    send(h,LOG_FILES,WM_KEYDOWN,VK_F1);
+    if(!listTips.visible || listTips.content.find(L"src/workspace.hpp")!=0)return 210;
+    send(h,LOG_FILES,WM_KEYDOWN,VK_ESCAPE);
     diffAction(DIFF_SPLIT);diffAction(DIFF_SPACE);
     if(!waitForGit() || desktop.fileIndex!=1 || !localLog || patchView.total)return 166;
     diffAction(DIFF_FIND);set(h,DIFF_QUERY,L"loadRecent");

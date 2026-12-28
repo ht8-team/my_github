@@ -1,7 +1,8 @@
 #include "../windows/preferences.hpp"
 #include "../windows/repositories.hpp"
 #include <iostream>
-int main() {
+#include "backup.hpp"
+int main(int argc,char** argv) {
     using namespace vault;
     const auto dir=fs::temp_directory_path()/("MyGitHub-check-"+std::to_string(GetCurrentProcessId()));
     if(!fs::create_directory(dir))return 1;
@@ -19,6 +20,21 @@ int main() {
     auto reopened=chooseBase(local,legacyFolder);
     auto profiles=load(reopened/"accounts");
     if(initialAccount(profiles,reopened/"session")!=0 || profiles[0].at("token")!="synthetic")return 43;
+    if(argc==2 && std::string(argv[1])=="--migration-sample") {
+        // Only this temporary synthetic vault is used. No user profile or real service.
+        auto sample=dir/"sample";
+        save({{"id","701"},{"login","fixture-desktop"},{"token","synthetic-only"},{"mode","socks5"},
+              {"host","proxy.example.invalid"},{"port",1080},{"group","研发"},{"note","桌面 → 手机"}},sample);
+        save({{"id","702"},{"login","fixture-second"},{"token","other-fixture"},{"mode","http"},
+              {"host","other.example.invalid"},{"port",8080}},sample);
+        auto saved=load(sample);
+        if(saved.size()!=2)return 44;
+        auto bytes=mygh::makeBackup(saved,"示例-移行-7");
+        std::ofstream out("windows-sample.zip",std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+        out.close();
+        return out?0:45;
+    }
     auto storage=dir/"local-repositories";
     using Library=repositories::Library;
     std::string legacy="D:\\Code\\legacy";

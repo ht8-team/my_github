@@ -187,10 +187,34 @@ public final class DeviceChecks extends Instrumentation {
             return next;
         } finally {current.getApplication().unregisterActivityLifecycleCallbacks(callbacks);}
     }
+    private void windowsMigration(Context target) throws Exception {
+        byte[] zip;
+        try(java.io.FileInputStream input=target.openFileInput("windows-sample.zip")) {
+            zip=input.readAllBytes();
+        }
+        check(MainActivity.restore(zip,"wrong".getBytes(UTF_8))==null,"reject wrong migration password");
+        byte[] decoded=MainActivity.restore(zip,"示例-移行-7".getBytes(UTF_8));
+        check(decoded!=null,"Windows ZIP on Android");
+        org.json.JSONArray items=new org.json.JSONArray(new String(decoded,UTF_8));
+        java.util.Arrays.fill(decoded,(byte)0);
+        Vault vault=new Vault(target);
+        check(items.length()==2 && vault.load().isEmpty(),"initial migration state");
+        for(int i=0;i<2;i++)vault.save(items.getJSONObject(i));
+        java.util.Map<String,JSONObject> reloaded=new java.util.HashMap<>();
+        for(JSONObject item:new Vault(target).load())reloaded.put(item.getString("id"),item);
+        JSONObject primary=reloaded.get("701"),other=reloaded.get("702");
+        check(primary!=null && other!=null && "synthetic-only".equals(primary.getString("token")) &&
+            "研发".equals(primary.getString("group")) && "桌面 → 手机".equals(primary.getString("note")) &&
+            primary.getInt("port")==1080 && "socks5".equals(primary.getString("mode")) &&
+            "other-fixture".equals(other.getString("token")) && other.getInt("port")==8080 &&
+            "http".equals(other.getString("mode")),"separate credentials and routes after migration");
+        check(vault.remove("701") && vault.remove("702") && vault.load().isEmpty(),"migration cleanup");
+    }
     @Override public void onStart() {
         Bundle output=new Bundle();
         try {
             Context target=getTargetContext();
+            windowsMigration(target);
             Activity screen=startActivitySync(new Intent(target,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
             check(screen.getResources().getConfiguration().screenWidthDp>=720 == "tablet".equals(shape),"width");

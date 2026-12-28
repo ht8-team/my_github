@@ -508,7 +508,7 @@ Windows 在右上角账号菜单选「导出加密 ZIP」，Android 在「我的
 
 维护者发布时，先同步 `CMakeLists.txt`、`vcpkg.json` 与 `android/app/build.gradle` 的版本号，推送到 `main`，再为同一提交创建并推送 `vX.Y.Z` 注解标签。发布流程等待该提交的 Native CI 成功，核对产物及包内文件的 SHA-256，优先选用正式签名 APK。发布页自动追加 GitHub 更新记录。发布后工作流会匿名下载并逐一校验附件。
 
-在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台、本地仓库、整文件和分块暂存、图片解码和差异像素、搁置恢复、原生冲突编辑与合并、分支管理、外部编辑器参数传递和返回工作区后的刷新、原生阅读器，并用虚构账号采集浅色和深色窗口截图，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Windows 主分支构建还会用原生窗口匿名克隆公开仓库。Linux 在本地回环模拟网络上通过两种代理访问临时 Git 服务，验证克隆、抓取、快进拉取、推送和远程检出，另验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
+在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台、本地仓库、整文件和分块暂存、图片解码和差异像素、搁置恢复、原生冲突编辑与合并、分支管理、外部编辑器参数传递和返回工作区后的刷新、原生阅读器，并用虚构账号采集浅色和深色窗口截图，Windows 另用两个虚构账号生成加密 ZIP，同一轮 Android 测试直接读取该文件并检查 Keystore 回读和代理隔离。Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Windows 主分支构建还会用原生窗口匿名克隆公开仓库。Linux 在本地回环模拟网络上通过两种代理访问临时 Git 服务，验证克隆、抓取、快进拉取、推送和远程检出，另验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
 
 参考 [GitHub Mobile 账号管理](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)、[GitHub OAuth 官方协议](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) 和 [OAuth App 注册指引](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)。本项目独立开发，与 GitHub 官方无隶属关系。
 

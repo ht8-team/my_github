@@ -158,6 +158,15 @@ jobs:
       - name: Windows core tests
         if: runner.os == 'Windows'
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Export a synthetic Windows DPAPI vault as an encrypted ZIP
+        if: runner.os == 'Windows'
+        run: build/Release/windows_vault_tests.exe --migration-sample
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: runner.os == 'Windows'
+        with:
+          name: windows-migration-sample
+          path: windows-sample.zip
+          if-no-files-found: error
       - name: Clone a small public GitHub repository through the native transport
         if: runner.os == 'Windows' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: build/Release/windows_reader_tests.exe --public-clone
@@ -622,17 +631,16 @@ jobs:
           name: backup-checks-arm64
           path: device-checks
           if-no-files-found: error
-      - name: Test phone, tablet, JNI and Keystore on an Android emulator
+      - name: Build Android emulator checks
         if: matrix.abi == 'x86_64'
-        run: |
-          gradle -p android :app:assembleDebugAndroidTest
-          bash tests/device.sh
-      - name: Save synthetic phone and tablet home screens
-        if: matrix.abi == 'x86_64' && success()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        run: gradle -p android :app:assembleDebugAndroidTest
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: matrix.abi == 'x86_64'
         with:
-          name: Android-UI
-          path: android-screens/*.png
+          name: emulator-checks
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
       - name: Collect Android package and notices
         if: matrix.abi != ''
@@ -646,6 +654,31 @@ jobs:
         with:
           name: MyGitHub-arm64-android
           path: dist
+          if-no-files-found: error
+  device:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Fetch the emulator APKs and Windows sample from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n emulator-checks -D android/app/build/outputs/apk
+          gh run download "$GITHUB_RUN_ID" -n windows-migration-sample
+          test -s windows-sample.zip
+      - name: Test Windows backup import, phone, tablet, JNI and Keystore
+        run: bash tests/device.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Android-UI
+          path: android-screens/*.png
           if-no-files-found: error
   integration:
     permissions:

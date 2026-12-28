@@ -697,7 +697,9 @@ public final class MainActivity extends Activity {
         TextView info=label("默认仅申请 read:user。请在官网确认应用名称。",14,INK,false);panel.addView(info);
         ScrollView frame=new ScrollView(this);frame.addView(panel);
         AlertDialog d=new AlertDialog.Builder(this).setTitle(configured.isEmpty()?"首次设置 GitHub 登录":"设备码登录").setView(frame)
-            .setPositiveButton("获取设备码",null).setNegativeButton("取消",null).show();
+            .setPositiveButton("获取设备码",null).setNegativeButton("取消",null).create();
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        d.show();
         class Device implements Runnable {
             String id,device;long end;int delay;
             void error(String message) {

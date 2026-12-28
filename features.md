@@ -14,7 +14,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - Windows 新安装优先使用程序旁的 MyGitHub.data，保留旧用户目录和 DPAPI。两端恢复 ZIP 或 WebDAV 档案时核对原账号 ID。Android 增加代理摘要与「验证并登录」。
 - Windows 与 Android 设备码页可复制短码。core/appearance.hpp 定义 15 套明暗配色，Windows 支持 Ctrl+Shift+U、预览与回退，Android 切换后保留账号和标签页。
-- tests/windows_vault.cpp、windows_preferences.inc、windows_screens.inc、windows_signin.inc 和 DeviceChecks.java 覆盖存储路径、主题、剪贴板标记与导入身份检查。跨设备仅迁移有效档案，不迁移浏览器会话。
+- tests/windows_vault.cpp、windows_preferences.inc、windows_screens.inc、windows_signin.inc 和 DeviceChecks.java 覆盖存储路径、主题、剪贴板标记与导入身份检查。Actions 使用 Windows 临时 DPAPI 档案生成双账号 ZIP，Android 手机和平板模拟器校验密码、代理、中文备注和 Keystore 回读。跨设备仅迁移有效档案，不迁移浏览器会话。
 
 ### v0.39 第三方应用授权 · implemented
 

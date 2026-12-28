@@ -22,6 +22,8 @@ timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do 
 adb shell input keyevent 82
 adb install -t android/app/build/outputs/apk/debug/app-debug.apk
 adb install -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+# Feed the exact Windows-produced bytes to the disposable debug app.
+adb shell -T 'run-as team.ht8.mygithub sh -c "mkdir -p files && cat > files/windows-sample.zip"' < windows-sample.zip
 mkdir -p android-screens
 for shape in phone tablet; do
   if [[ "$shape" == phone ]]; then

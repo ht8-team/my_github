@@ -456,11 +456,27 @@ int captureWindows(bool night) {
     if(!waitForGit() || patchView.picked()!=replacement || !localView.mixed)return 161;
     send(h,LOCAL_HUNK,BM_CLICK);
     if(!waitForGit() || desktop.staged!=1 || patchView.checked!=2 || !snapshot(h,L"split-staged"))return 162;
+    auto showVersion=[&](int index) {
+        send(h,ITEMS,LB_SETCURSEL,index);
+        SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+        return waitForGit() && desktop.cursor==index;
+    };
+    selectLines(3,3);
+    if(!showVersion(1) || patchView.checked || patchView.total!=3)return 172;
+    selectLines(4,4);
+    if(patchView.picked()!=std::vector<int>{4} || text(h,LOCAL_HUNK)!=L"暂存 1 行")return 173;
+    diffAction(DIFF_SPACE);
+    if(!waitForGit() || patchView.total)return 174;
+    send(h,DIFF_REVEAL,BM_CLICK);
+    if(!waitForGit() || patchView.picked()!=std::vector<int>{4})return 175;
+    if(!showVersion(0) || patchView.picked()!=std::vector<int>{-3} || text(h,LOCAL_HUNK)!=L"取消暂存 1 行")return 176;
+    if(!showVersion(1) || patchView.picked()!=std::vector<int>{4} || localView.selection!=1 ||
+       !localView.mixed || !snapshot(h,L"split-worktree"))return 177;
     diffAction(DIFF_UNIFIED);
     diffAction(DIFF_FIND);set(h,DIFF_QUERY,L"Workspace");
     desktop.open(h,night?"lines-dark":"lines-light");
     if(!waitForGit() || rows.size()!=1 || patchView.total!=3 || patchView.checked!=3)return 132;
-    if(localView.findDiff || !text(h,DIFF_QUERY).empty() || !patchView.hits.empty())return 171;
+    if(localView.findDiff || !text(h,DIFF_QUERY).empty() || !patchView.hits.empty() || !localView.toStage.empty())return 171;
     auto beforeLines=desktop.version;
     send(h,PICK_ALL,BM_CLICK);
     if(patchView.checked || localView.selection)return 135;

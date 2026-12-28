@@ -315,6 +315,10 @@ struct Desktop {
     bool canPickLines() const {
         return localMode && !localLog && !localView.stash && !task.valid() && patchView.total && size_t(cursor)<rows.size();
     }
+    bool stagePickedLines() const {
+        return canPickLines() && (patchView.partial() ||
+            (patchView.checked && !localView.selectable(rows.at(cursor))));
+    }
     void linesChanged(HWND h) {
         if(!canPickLines())return;
         const auto& row=rows.at(cursor);
@@ -326,6 +330,9 @@ struct Desktop {
             updateSelection(h);
             set(h,STATUS,L"蓝色行号将纳入提交    ·    拖动选择多行，空格切换当前行");
         } else {
+            auto path=row.value("path","");
+            if(patchView.checked)localView.toStage[path]={patchView.preview,patchView.picked(),patchView.total,false};
+            else localView.toStage.erase(path);
             controls(h);
             set(h,STATUS,L"此文件已有暂存内容，请先暂存选中的工作区行，再核对暂存版本");
         }
@@ -388,7 +395,7 @@ struct Desktop {
         enabled(h,STASH_PREV,ready && stashPosition>0);
         enabled(h,STASH_NEXT,ready && stashPosition+1<localView.stashes.size());
         bool canApply=!localLog && !localView.stash && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
-        bool some=canPickLines() && patchView.partial();
+        bool some=stagePickedLines();
         enabled(h,DIFF_OPTIONS,!task.valid());enabled(h,DIFF_REVEAL,!task.valid());
         enabled(h,LOCAL_HUNK,!localView.ignoreWhitespace && (canApply || some));
         if(!localLog && size_t(cursor)<rows.size()) {
@@ -451,6 +458,7 @@ struct Desktop {
         localView.files=Json::array();localView.meta.clear();localView.stats.clear();
         send(h,LOG_FILES,LB_RESETCONTENT);
         if(version!=result.at("version")) {
+            localView.toStage.clear();
             if(version.is_object() && version.at("head")==result.at("version").at("head") &&
                version.at("branch")==result.at("version").at("branch"))localView.choices.clear();
             else localView.clearChoices();
@@ -534,16 +542,18 @@ struct Desktop {
                 InvalidateRect(h,nullptr,TRUE);
             }
             patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),result.value("lineKeys",Json::array()));
-            if(!localView.ignoreWhitespace && !localLog && size_t(cursor)<rows.size() && localView.selectable(rows.at(cursor))) {
-                auto& row=rows.at(cursor);
+            if(!localView.ignoreWhitespace && !localLog && size_t(cursor)<rows.size()) {
+                const auto& row=rows.at(cursor);
+                bool forCommit=localView.selectable(row);
                 auto name=row.value("path","");
-                auto part=localView.parts.find(name);
-                if(part!=localView.parts.end() && (part->second.preview!=patchView.preview || part->second.total!=patchView.total)) {
-                    localView.parts.erase(part);part=localView.parts.end();
-                    localView.choices[name]=false;updateSelection(h);
+                auto& saved=forCommit?localView.parts:localView.toStage;
+                auto part=saved.find(name);
+                if(part!=saved.end() && (part->second.preview!=patchView.preview || part->second.total!=patchView.total)) {
+                    saved.erase(part);part=saved.end();
+                    if(forCommit){localView.choices[name]=false;updateSelection(h);}
                     set(h,STATUS,L"差异已变化，已取消该文件的行选择。请重新核对。");
                 }
-                patchView.restore(localView.chosen(row),part==localView.parts.end()?nullptr:&part->second);
+                patchView.restore(forCommit && localView.chosen(row),part==saved.end()?nullptr:&part->second);
             }
             showLineCount(h);
             controls(h);return;
@@ -700,7 +710,7 @@ struct Desktop {
         if(id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD) {
             if(id!=RELOAD)cursor=0;
             start(h,{{"op",id==LOCAL_HISTORY || (id==RELOAD && localLog)?"history":"changes"},{"compare",localView.compare}});
-        } else if(id==LOCAL_HUNK && canPickLines() && patchView.partial()) {
+        } else if(id==LOCAL_HUNK && stagePickedLines()) {
             const auto& row=rows.at(cursor);
             start(h,{{"op","applyLines"},{"path",row.at("path")},{"staged",row.at("staged")},
                 {"version",version},{"lines",patchView.picked()},{"preview",patchView.preview}});

@@ -17,7 +17,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.11 Windows 按行暂存与提交 · implemented
 
-- core/lines.cpp 通过 libgit2 的原始行号和补丁字节生成所选内容，core/local.cpp 提供按行暂存、撤回与部分提交。tests/lines.cpp 覆盖多块、末行、换行符、增删和过期补丁。windows/patch.inc、line_input.inc、desktop.inc 支持拖选、键盘、文件半选与提交确认。部分暂存路径的工作区行需要先暂存，避免覆盖已有索引内容。
+- core/lines.cpp 通过 libgit2 的原始行号和补丁字节生成所选内容，core/local.cpp 提供按行暂存、撤回与部分提交。tests/lines.cpp 覆盖多块、末行、换行符、增删和过期补丁。windows/patch.inc、line_input.inc、desktop.inc 支持拖选、键盘、文件半选与提交确认。部分暂存路径的工作区行需要先暂存，避免覆盖已有索引内容。待暂存的工作区行与待提交的索引行分别记录，索引变化时清空待暂存选择。
 
 ### v0.10 Windows 从历史创建分支 · implemented
 

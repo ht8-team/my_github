@@ -702,9 +702,11 @@ struct LocalView {
     std::wstring meta,syncTitle,stats;
     std::wstring author;
     std::map<std::string,bool> choices;
-    std::map<std::string,LineChoice> parts;
+    // Only parts may be used to construct a commit. A second, unstaged
+    // version of the same path has independent staging-only checkmarks.
+    std::map<std::string,LineChoice> parts,toStage;
     bool mixed=false;
-    void clearChoices(){choices.clear();parts.clear();mixed=false;}
+    void clearChoices(){choices.clear();parts.clear();toStage.clear();mixed=false;}
     bool selectable(const Json& row) const {
         return (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
     }

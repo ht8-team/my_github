@@ -40,7 +40,7 @@ bool tabs() const {return !repo.empty();}
 int tabHeight(HWND h) const {return tabs()?px(h,32):0;}
 void bindRepo() {
     if(anchor!=BRANCH_PICK || merge || deleting || !desktop.origin.contains("repo"))return;
-    repo=desktop.origin.value("repo","");
+    repo=desktop.contributionRepo();
     if(selected>=0)accountId=accounts.at(selected).value("id","");
 }
 void rememberPull(HWND h) {
@@ -48,7 +48,7 @@ void rememberPull(HWND h) {
     if(size_t(i)<pulls.size())pullSelection=pulls[i].data.value("number","");
 }
 void pullCaption(HWND h) const {
-    auto label=std::wstring(L"拉取请求");
+    auto label=std::wstring(desktop.forkParent().is_object()?L"上游拉取请求":L"拉取请求");
     if(loadedPage)label+=L"   "+std::to_wstring(pulls.size())+(more?L"+":L"");
     set(h,PICKER_PULLS,label);
     InvalidateRect(GetDlgItem(h,PICKER_PULLS),nullptr,FALSE);
@@ -57,6 +57,7 @@ enum class Empty { none,clear,branch,compare,web };
 Empty emptyAction() const {
     if(!headings.empty() || pullTask.valid() || !pullError.empty() || !loadedPage)return Empty::none;
     if(!search.query.empty())return Empty::clear;
+    if(desktop.forkParent().is_object() && !pullCompareUrl().empty())return Empty::compare;
     if(canCreate() && desktop.version.value("branch","")==desktop.displayDefault)return Empty::branch;
     return pullCompareUrl().empty()?Empty::web:Empty::compare;
 }
@@ -74,7 +75,8 @@ void pullActions(HWND h) const {
         case Empty::branch:
             caption=L"新建分支…";hint=L"从 "+wide(desktop.displayDefault)+L" 新建分支，开始下一项工作。";break;
         case Empty::compare:
-            caption=L"在 GitHub 比较 ↗";hint=L"比较当前分支与默认分支，发起拉取请求。";break;
+            caption=L"在 GitHub 比较 ↗";hint=desktop.forkParent().is_object()?L"比较当前分支与上游默认分支，发起拉取请求。":
+                L"比较当前分支与默认分支，发起拉取请求。";break;
         case Empty::web:hint=L"请先确认本地分支已与 origin 同步。";break;
     }
     auto extra=GetDlgItem(h,PICKER_EXTRA);
@@ -158,7 +160,7 @@ void loadPulls(HWND h,int page) {
     pullError.clear();
     rememberPull(h);
     Json profile=selected<0?Json::object():accounts.at(selected);
-    if(profile.contains("sshRepo") || profile.value("id","")!=accountId || desktop.origin.value("repo","")!=repo) {
+    if(profile.contains("sshRepo") || profile.value("id","")!=accountId || desktop.contributionRepo()!=repo) {
         pullError=L"请使用当前仓库的 OAuth 或 Token 账号";filterPulls(h);return;
     }
     if(!SetTimer(h,2,80,nullptr)){pullError=L"无法启动拉取请求加载";filterPulls(h);return;}

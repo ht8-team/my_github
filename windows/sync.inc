@@ -37,7 +37,8 @@ INT_PTR CALLBACK syncProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto job=reinterpret_cast<GitJob*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
         job=reinterpret_cast<GitJob*>(l);SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
-        set(h,HEADING,job->title+L"    "+wide(job->query.value("repo","")));
+        auto target=job->query.contains("parent")?job->query.at("parent").value("repo",""):job->query.value("repo","");
+        set(h,HEADING,job->title+L"    "+wide(target));
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,ROUTE_TITLE,job->route());set(h,INFO,L"正在连接 github.com…");
         send(h,SYNC_PROGRESS,PBM_SETMARQUEE,TRUE,35);

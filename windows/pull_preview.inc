@@ -13,7 +13,7 @@ struct PullPreview {
     std::future<LocalResult> task;
     Json pending;
     int index=0;
-    bool ignore=localView.ignoreWhitespace,verifying=false;
+    bool ignore=localView.ignoreWhitespace,verifying=false,upstream=desktop.forkParent().is_object();
     std::wstring message;
     PullPreview() {
         patch.independent=true;patch.sideBySide=localView.splitDiff;
@@ -28,7 +28,7 @@ struct PullPreview {
     }
     int split(HWND h,int width) const {return std::clamp(width/4,px(h,184),px(h,290));}
     bool canCreate() const {
-        return !task.valid() && !pending.is_object() && summary.value("synced",false) && summary.value("commits",0)>0;
+        return !upstream && !task.valid() && !pending.is_object() && summary.value("synced",false) && summary.value("commits",0)>0;
     }
     void layout(HWND h) {
         auto u=[&](int n){return px(h,n);};
@@ -51,7 +51,8 @@ struct PullPreview {
         place(PR_FOOTNOTE,u(42),bottom+u(30),width-u(294),u(19));
         place(IDOK,width-u(237),bottom+u(14),u(137),u(30));
         place(IDCANCEL,width-u(92),bottom+u(14),u(75),u(30));
-        enabled(h,IDOK,canCreate());enabled(h,PR_BASE,!targets.empty() && !verifying);
+        if(upstream)set(h,IDOK,L"在 GitHub 比较上游");
+        enabled(h,IDOK,upstream?!task.valid() && !pullCompareUrl().empty():canCreate());enabled(h,PR_BASE,!targets.empty() && !verifying);
         enabled(h,PR_REFRESH,!base.empty() && !verifying);
         enabled(h,LOG_FILES,!verifying);enabled(h,PR_SPACE,!verifying);
         set(h,PR_LAYOUT,patch.split()?L"统一视图":L"左右分栏");
@@ -65,7 +66,7 @@ struct PullPreview {
         RECT r{};GetClientRect(h,&r);fill(dc,r,surface);
         int w=r.right,end=r.bottom-u(58),edge=split(h,w);
         glyph(dc,PICKER_PULLS,u(17),u(15),u(19),accent);
-        label(dc,{u(45),u(7),w-u(85),u(41)},L"预览拉取请求    ·    "+wide(repo),heading,ink);
+        label(dc,{u(45),u(7),w-u(85),u(41)},(upstream?L"比较 origin 分支    ·    ":L"预览拉取请求    ·    ")+wide(repo),heading,ink);
         bool ready=summary.contains("commits");
         auto count=std::to_wstring(summary.value("commits",0));
         label(dc,{u(17),u(43),u(97),u(76)},ready?count+L" 个提交":L"目标分支",compactFont,muted);
@@ -234,7 +235,10 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 view->ignore=!view->ignore;view->request(h,false);
             }
             return TRUE;
-        case IDOK:if(view->canCreate())view->request(h,false,true);return TRUE;
+        case IDOK:
+            if(view->upstream && !view->task.valid() && !pullCompareUrl().empty())EndDialog(h,PULL_COMPARE);
+            else if(view->canCreate())view->request(h,false,true);
+            return TRUE;
         case IDCANCEL:EndDialog(h,IDCANCEL);return TRUE;
     }
     return FALSE;
@@ -246,6 +250,8 @@ void previewPull(HWND h) {
     if(view.task.valid()) {
         desktop.operation="discardPreview";desktop.task=std::move(view.task);desktop.controls(h);
     }
+    if(answer==PULL_COMPARE && desktop.path==view.folder && desktop.version==view.version &&
+       desktop.origin.value("repo","")==view.repo && desktop.forkParent().is_object())SendMessageW(h,WM_COMMAND,PULL_COMPARE,0);
     if(answer==IDOK && !view.url.empty() && desktop.path==view.folder && desktop.version==view.version &&
        desktop.origin.value("repo","")==view.repo)browser(h,view.url);
 }

@@ -3,6 +3,11 @@ std::string repositoryRemote(const std::string& path) {
     auto entry=repoLibrary.origins.find(path);
     return entry==repoLibrary.origins.end()?"":entry->second;
 }
+std::string repositoryWebUrl(const std::string& path,int command) {
+    auto repo=repoLibrary.target(path,repositoryRemote(path));
+    if(repo.empty() || mygh::githubRepository(repo)!=repo)return {};
+    return "https://github.com/"+repo+(command==FORK_ISSUE?"/issues/new/choose":"");
+}
 HMENU repositoryMenu(const std::string& path) {
     auto menu=CreatePopupMenu();
     bool alias=repoLibrary.aliases.contains(path);
@@ -67,7 +72,7 @@ INT_PTR CALLBACK libraryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return FALSE;
 }
 bool repositoryAction(int id) {
-    return (id>=LIB_ALIAS && id<=LIB_REVEAL) || id==TOOL_EDITOR || id==TOOL_SHELL;
+    return id==FORK_ISSUE || (id>=LIB_ALIAS && id<=LIB_REVEAL) || id==TOOL_EDITOR || id==TOOL_SHELL;
 }
 void repositoryCommand(HWND h,int id,std::string path) {
     if(id==TOOL_EDITOR || id==TOOL_ONCE || id==TOOL_SHELL) {
@@ -78,9 +83,9 @@ void repositoryCommand(HWND h,int id,std::string path) {
             set(h,STATUS,L"已清空最近记录，仍可在全部仓库中打开");
         return;
     }
-    if(id==LIB_WEB) {
-        auto repo=repositoryRemote(path);
-        if(!repo.empty() && mygh::githubRepository(repo)==repo)browser(h,"https://github.com/"+repo);
+    if(id==LIB_WEB || id==FORK_ISSUE) {
+        auto url=repositoryWebUrl(path,id);
+        if(!url.empty())browser(h,url);
         else set(h,STATUS,L"此仓库没有可用的 GitHub 地址");
         return;
     }

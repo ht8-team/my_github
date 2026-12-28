@@ -2,6 +2,7 @@
 #include "appearance.hpp"
 #ifndef __ANDROID__
 #include "git_http.hpp"
+#include "fork.hpp"
 #endif
 #include "ssh.hpp"
 #include "login.hpp"
@@ -318,6 +319,14 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             out["ok"]=true;
             return out;
         }
+#ifndef __ANDROID__
+        if(op=="forkInfo") {
+            auto origin=q.at("repo").get<std::string>();
+            if(githubRepository(origin)!=origin)throw std::runtime_error("请核对 origin");
+            const auto result=fetch(p,"/repos/"+origin,caFile,"",p.empty()?Target::Probe:Target::Api);
+            return {{"ok",true},{"parent",forkParent(origin,result.data)}};
+        }
+#endif
         if(op=="reviewPulls" || op=="reviewPull") {
             // Public repositories are also usable without a signed-in account.
             // Never silently drop credentials on an authenticated request.

@@ -6,8 +6,10 @@ std::string pullCompareUrl() {
     const auto& origin=desktop.origin;
     auto branch=desktop.version.value("branch","");
     if(!origin.contains("repo") || !desktop.branchTips.contains(branch) ||
-       desktop.defaultBranch.empty() || branch==desktop.defaultBranch ||
        origin.value("ahead",-1)!=0 || origin.value("behind",-1)!=0)return {};
+    auto parent=desktop.forkParent();
+    if(parent.is_object())return mygh::parentPullUrl(origin.value("repo",""),parent,branch);
+    if(desktop.defaultBranch.empty() || branch==desktop.defaultBranch)return {};
     return "https://github.com/"+origin.value("repo","")+"/compare/"+
         mygh::encode(desktop.defaultBranch)+"..."+mygh::encode(branch)+"?expand=1";
 }
@@ -283,7 +285,10 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(!SetTimer(h,1,50,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
         } else {
             if(state->tabs() || state->toolbar()) {
-                if(state->tabs())CheckRadioButton(h,PICKER_BRANCHES,PICKER_PULLS,PICKER_BRANCHES);
+                if(state->tabs()) {
+                    CheckRadioButton(h,PICKER_BRANCHES,PICKER_PULLS,PICKER_BRANCHES);
+                    state->pullCaption(h);
+                }
                 for(int id:{PICKER_BRANCHES,PICKER_PULLS,PICKER_ADD,PICKER_EXTRA,IDOK,PULL_MORE})
                     SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
             }
@@ -463,7 +468,7 @@ void pickLocal(HWND h,int id) {
         PostMessageW(h,WM_COMMAND,answer,0);return;
     }
     if(answer==PULL_COMPARE || answer==PICKER_PULLS) {
-        if(desktop.origin.value("repo","")!=picker.repo || picker.repo.empty())return;
+        if(desktop.contributionRepo()!=picker.repo || picker.repo.empty())return;
         if(answer==PULL_COMPARE)SendMessageW(h,WM_COMMAND,PULL_COMPARE,0);
         else browser(h,"https://github.com/"+picker.repo+"/pulls");
         return;
@@ -472,7 +477,7 @@ void pickLocal(HWND h,int id) {
         if(size_t(picker.choice)>=picker.pulls.size())return;
         GitJob identity;
         if(selected>=0)identity.account=accounts.at(selected);
-        if(identity.account.value("id","")!=picker.accountId || desktop.origin.value("repo","")!=picker.repo)return;
+        if(identity.account.value("id","")!=picker.accountId || desktop.contributionRepo()!=picker.repo)return;
         PullReview form{picker.pulls.at(picker.choice).data,picker.repo,{},picker.accountId,identity.route(),&picker.checks};
         if(answer==PULL_WEB)browser(h,form.url());
         else if(answer==PULL_COPY){Reader link;link.original=form.url();link.copy(h,L"已复制拉取请求链接");}

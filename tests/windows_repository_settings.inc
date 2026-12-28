@@ -1,5 +1,5 @@
 struct RepositorySettingsDriver {
-    enum Mode {Cancel,Inherit,Save,Profile,Rules,Link,Replace,CancelLink} mode;
+    enum Mode {Cancel,Inherit,Save,Profile,Rules,Link,Replace,CancelLink,Discover,ChooseParent,ResetTarget} mode;
     int stage=0;
     ULONGLONG deadline=GetTickCount64()+15000;
     static void check(bool ok,int line) {
@@ -24,6 +24,39 @@ struct RepositorySettingsDriver {
             check(form->active==page && bool(IsWindowVisible(GetDlgItem(h,RULES_EDITOR)))==(page==1) &&
                   bool(IsWindowVisible(GetDlgItem(h,AUTHOR_EMAIL)))==(page==2),__LINE__);
         };
+        if(s->mode==Discover || s->mode==ChooseParent || s->mode==ResetTarget) {
+            if(s->stage!=0) {
+                std::cerr<<"Fork settings: "<<toUtf8(text(h,INFO))<<std::endl;check(false,__LINE__);
+            }
+            auto active=[&](int id){return IsWindowEnabled(GetDlgItem(h,id))!=FALSE;};
+            check(send(h,OPT_NAV,LB_GETCOUNT)==4 && !form->fork.lookup.valid(),__LINE__);
+            navigate(3);
+            check(IsWindowVisible(GetDlgItem(h,FORK_CHECK)) && active(FORK_CHECK) && !active(IDOK),__LINE__);
+            if(s->mode==ResetTarget) {
+                check(IsDlgButtonChecked(h,FORK_PARENT) && form->fork.saved.is_object(),__LINE__);
+                send(h,FORK_SELF,BM_CLICK);
+                check(active(IDOK) && !form->fork.lookup.valid() && snapshot(h,L"fork-self"),__LINE__);
+            } else {
+                check(!active(FORK_PARENT) && IsDlgButtonChecked(h,FORK_SELF),__LINE__);
+                auto inspect=[&](Json result) {
+                    send(h,FORK_CHECK,BM_CLICK);
+                    check(form->fork.lookup.valid() && !active(IDOK) && !active(FORK_CHECK),__LINE__);
+                    form->fork.simulated.set_value(std::move(result));SendMessageW(h,WM_TIMER,1,0);
+                    check(!form->fork.lookup.valid() && active(FORK_CHECK),__LINE__);
+                };
+                inspect({{"ok",false},{"error","网络中断"}});
+                check(!active(FORK_PARENT) && text(h,FORK_STATUS)==L"网络中断",__LINE__);
+                inspect({{"ok",true},{"parent",nullptr}});
+                check(!active(FORK_PARENT) && !active(IDOK) && snapshot(h,L"fork-independent"),__LINE__);
+                auto target=mygh::forkParent("studio/notes",{{"id",101},{"full_name","studio/notes"},{"fork",true},
+                    {"parent",{{"id",202},{"full_name","team/desktop-notes"},{"default_branch","release/stable"}}}});
+                inspect({{"ok",true},{"parent",target}});
+                check(active(FORK_PARENT) && !active(IDOK),__LINE__);
+                send(h,FORK_PARENT,BM_CLICK);navigate(1);navigate(3);
+                check(active(IDOK) && form->fork.draft==target && snapshot(h,L"fork-parent"),__LINE__);
+            }
+            s->stage=2;send(h,s->mode==Discover?IDCANCEL:IDOK,BM_CLICK);return;
+        }
         if(s->mode==Link || s->mode==Replace || s->mode==CancelLink) {
             if(s->stage!=0 || !form->origin.is_object()) {
                 std::cerr<<"Origin settings: "<<toUtf8(text(h,INFO))<<std::endl;check(false,__LINE__);
@@ -163,7 +196,35 @@ bool repositorySettingsWindows(HWND h,bool night,const auto& settle) {
     if(!settle() || desktop.trackingNames.size()!=2 || desktop.origin.value("repo","")!="studio/notes")return fail(__LINE__);
     set(h,LOCAL_SUMMARY,L"保留远程变更前的草稿");draft=desktop.draft(h);
     repoLibrary.aliases[desktop.path]="研发笔记";
-    if(!run(Driver::Replace) || desktop.syncAction()!=GIT_FETCH || !desktop.trackingNames.empty() ||
+    auto previousOrigin=desktop.origin;
+    if(!run(Driver::Discover) || desktop.forkParent().is_object() || !run(Driver::ChooseParent) ||
+       desktop.origin!=previousOrigin || desktop.contributionRepo()!="team/desktop-notes" ||
+       repositoryRemote(desktop.path)!="studio/notes" || desktop.syncAction()!=GIT_FETCH ||
+       repositoryWebUrl(desktop.path,LIB_WEB)!="https://github.com/team/desktop-notes" ||
+       repositoryWebUrl(desktop.path,FORK_ISSUE)!="https://github.com/team/desktop-notes/issues/new/choose" ||
+       pullCompareUrl()!="https://github.com/studio/notes/pull/new/team:desktop-notes:release%2Fstable...studio:notes:main")return fail(__LINE__);
+    {
+        Picker picker{BRANCH_PICK,{L"main"},0};
+        auto popup=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
+        if(!popup || picker.repo!="team/desktop-notes" || !picker.tabs())return fail(__LINE__);
+        send(popup,PICKER_PULLS,BM_CLICK);
+        if(!picker.pullTask.valid())return fail(__LINE__);
+        picker.simulated.set_value(PullDriver::page(42,4));SendMessageW(popup,WM_TIMER,2,0);
+        if(picker.checks.task.valid()) {
+            picker.checks.simulated.set_value(PullDriver::outcomes(picker.checks));SendMessageW(popup,WM_TIMER,3,0);
+        }
+        if(picker.pulls.size()!=4 || text(popup,PICKER_PULLS).find(L"上游")==std::wstring::npos ||
+           !snapshot(popup,L"fork-pulls"))return fail(__LINE__);
+        DestroyWindow(popup);
+        PullReview form{picker.pulls.front().data,picker.repo,{},picker.accountId,L"测试账号",&picker.checks};
+        auto detail=CreateDialogParamW(app,MAKEINTRESOURCEW(PULL_DIALOG),h,pullProc,(LPARAM)&form);
+        if(!detail || form.url()!="https://github.com/team/desktop-notes/pull/42" ||
+           text(detail,NEW_BRANCH)!=L"upstream-pr-42" || !snapshot(detail,L"fork-detail"))return fail(__LINE__);
+        DestroyWindow(detail);
+    }
+    if(!run(Driver::ResetTarget) || desktop.contributionRepo()!="studio/notes" ||
+       !pullCompareUrl().empty() || !run(Driver::ChooseParent))return fail(__LINE__);
+    if(!run(Driver::Replace) || desktop.forkParent().is_object() || repoLibrary.parents.contains(desktop.path) || desktop.syncAction()!=GIT_FETCH || !desktop.trackingNames.empty() ||
         desktop.origin!=Json{{"repo","team/desktop-notes"}} || repoLibrary.origins.at(desktop.path)!="team/desktop-notes" ||
         repoLibrary.aliases.at(desktop.path)!="研发笔记")return fail(__LINE__);
     set(h,LOCAL_SUMMARY,L"");

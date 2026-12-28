@@ -58,8 +58,21 @@ int main(int argc,char** argv) {
         return 34;
     }catch(const std::runtime_error&){}
     if(Library::read(storage,"10")!=moved)return 35;
+    Json parent={{"id","200"},{"originId","100"},{"repo","studio/app"},{"branch","release/next"}};
+    auto source=std::string("D:\\Code\\new");
+    auto forked=Library::update(storage,"10",[&](Library& list){list.setParent(source,"octo/legacy",nullptr,parent);});
+    auto reopenedFork=Library::read(storage,"10");
+    if(forked!=reopenedFork || reopenedFork.target(source,"octo/legacy")!="studio/app" ||
+       reopenedFork.target(source,"other/repo")!="other/repo" ||
+       Library::read(storage,"20").target(source,"octo/legacy")!="octo/legacy")return 70;
+    try {forked.setParent(source,"octo/legacy",nullptr,nullptr);return 71;}catch(const std::runtime_error&){}
+    forked.remember(source,{{"repo","octo/legacy"}});
+    forked.relocate(source,legacy,{{"repo","octo/legacy"}});
+    if(forked.parent(legacy,"octo/legacy")!=parent || forked.parents.contains(source))return 72;
+    forked.remember(legacy,{{"repo","other/repo"}});
+    if(!forked.parents.empty())return 73;
     auto clean=Library::update(storage,"10",[](Library& list){list.forget("D:\\Code\\new");});
-    if(clean.paths.size()!=15 || !clean.aliases.empty() || clean.owners.size()!=15 || clean.origins.size()!=15)return 36;
+    if(!clean.parents.empty() || clean.paths.size()!=15 || !clean.aliases.empty() || clean.owners.size()!=15 || clean.origins.size()!=15)return 36;
     std::ofstream(storage/"10.dpapi",std::ios::trunc)<<"damaged";
     try {Library::update(storage,"10",[](Library& list){list.paths.clear();});return 37;}
     catch(const std::runtime_error&){}

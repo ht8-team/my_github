@@ -1,4 +1,5 @@
 #include "git_http.hpp"
+#include "fork.hpp"
 #include "git_handles.hpp"
 #include "local.hpp"
 #include "tags.hpp"
@@ -7,9 +8,15 @@
 
 namespace mygh {
 using namespace gitdetail;
-std::string pullCacheRef(const std::string& number) {
+std::string pullCacheRef(const Json& q) {
+    auto number=q.at("number").get<std::string>();
     if(number.empty() || number.size()>20 || number.front()=='0' || number.find_first_not_of("0123456789")!=number.npos)
         throw std::runtime_error("拉取请求编号无效");
+    if(q.contains("parent")) {
+        const auto& parent=q.at("parent");
+        checkParent(q.at("repo").get<std::string>(),parent);
+        return "refs/mygithub/pulls/parents/"+parent.value("originId","")+"-"+parent.value("id","")+"/"+number;
+    }
     return "refs/mygithub/pulls/"+number;
 }
 namespace {
@@ -55,12 +62,25 @@ void verify(const std::string& folder,const Json& version,bool clean,bool publis
         throw std::runtime_error("远程配置或仓库状态已变化，请刷新后核对");
     if(clean && !current.at("rows").empty())throw std::runtime_error("存在本地变更，请先提交或移走文件再拉取");
 }
+// Re-resolve both numeric identities and the parent before accepting a PR
+// target. Metadata never supplies a transport URL or changes a push remote.
+std::string verifiedPullRepo(const Json& q,GitHttp& http) {
+    auto origin=q.at("repo").get<std::string>();
+    if(!q.contains("parent"))return origin;
+    const auto& parent=q.at("parent");
+    checkParent(origin,parent);
+    auto result=execute(http.profile,{{"op","forkInfo"},{"repo",origin}},http.caFile);
+    if(!result.value("ok",false) || result.at("parent")!=parent)
+        throw std::runtime_error("无法确认上游仓库，请在仓库设置中重新检查 Fork");
+    http.check(0,"");
+    return parent.value("repo","");
+}
 // Download only the GitHub PR head into the object database. Do not accept
 // a fork URL or write to the user's local branches, tracking refs or FETCH_HEAD.
 Json fetchPull(git_repository* repo,git_remote* server,git_fetch_options& fetch,GitHttp& http,
                const std::string& folder,const Json& q) {
     auto number=q.at("number").get<std::string>(),sha=q.at("sha").get<std::string>();
-    auto cache=pullCacheRef(number),source="refs/pull/"+number+"/head";
+    auto cache=pullCacheRef(q),source="refs/pull/"+number+"/head";
     if(!q.value("confirmed",false) || q.value("confirmedId","")!=http.profile.value("id",""))
         throw std::runtime_error("请重新确认检出的账号和拉取请求");
     git_oid expected{};
@@ -78,12 +98,14 @@ Json fetchPull(git_repository* repo,git_remote* server,git_fetch_options& fetch,
     if(!found)throw std::runtime_error("远程 PR 提交已变化，请刷新后重新选择");
     Commit commit;
     check(git_commit_lookup(commit.out(),repo,&expected),"未获取到对应的 PR 提交");
-    auto latest=execute(http.profile,{{"op","reviewPull"},{"repo",q.at("repo")},{"number",number}},http.caFile);
+    auto latest=execute(http.profile,{{"op","reviewPull"},{"repo",verifiedPullRepo(q,http)},{"number",number}},http.caFile);
     if(!latest.value("ok",false))return latest;
     if(latest.at("pull").value("sha","")!=sha)throw std::runtime_error("PR 已更新，请刷新后重新选择");
     http.check(0,"");
     verify(folder,q.at("version"),false);
-    if(originName(repo,false)!=q.value("repo",""))throw std::runtime_error("origin 已发生变化");
+    Handle<git_repository,git_repository_free> fresh;
+    check(git_repository_open_ext(fresh.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
+    if(originName(fresh,false)!=q.value("repo",""))throw std::runtime_error("origin 已发生变化");
     Ref ref;
     check(git_reference_create(ref.out(),repo,cache.c_str(),&expected,1,"fetch pull request"),"无法保存 PR 引用");
     return {{"ok",true},{"sha",sha}};
@@ -155,6 +177,7 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
         bool clone=op=="clone",push=op=="push" || tag || publish,pull=op=="pull";
         if(!clone && !push && !pull && !review && op!="fetch")throw std::runtime_error("未知 Git 操作");
         if(p.contains("sshRepo"))throw std::runtime_error("请切换到 GitHub OAuth 或 Token 账号");
+        if(!review && q.contains("parent"))throw std::runtime_error("仅检出拉取请求时可以指定上游");
         auto name=githubRepository(q.at("repo").get<std::string>());
         GitHttp http{p,caFile,progress,"https://github.com/"+name+".git"};
         http.check(0,"");
@@ -165,6 +188,11 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             if(!publish && originName(repo,push)!=name)throw std::runtime_error("origin 已变化，请刷新并核对仓库");
             auto& version=q.at("version");
             verify(folder,version,pull);
+            if(review && q.contains("parent")) {
+                if(!q.value("confirmed",false) || q.value("confirmedId","")!=p.value("id",""))
+                    throw std::runtime_error("请重新确认检出账号");
+                http.url="https://github.com/"+verifiedPullRepo(q,http)+".git";
+            }
             http.head=version.at("head").get<std::string>();
             http.ref="refs/heads/"+version.at("branch").get<std::string>();
             if((push || pull) && (http.head.empty() || git_repository_head_detached(repo)!=0 ||

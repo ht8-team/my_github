@@ -28,7 +28,7 @@ struct PullChecks {
     }
     bool canStart(const std::string& repo,const std::string& id) const {
         return !task.valid() && selected>=0 && !id.empty() && accounts.at(selected).value("id","")==id &&
-               desktop.origin.value("repo","")==repo;
+               desktop.contributionRepo()==repo;
     }
     void start(const std::string& repo) {
         if(running.empty())return;

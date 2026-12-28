@@ -184,6 +184,8 @@ struct Desktop {
         restoreDraft(h,messages[draftKey]);
     }
     Json origin=Json::object();
+    Json forkParent() const {return repoLibrary.parent(path,origin.value("repo",""));}
+    std::string contributionRepo() const {return repoLibrary.target(path,origin.value("repo",""));}
     std::wstring notice;
     int syncAction() const {
         if(localView.merging())return RELOAD;
@@ -218,6 +220,8 @@ struct Desktop {
         else if(onBranch && syncAction()==GIT_PULL)
             suggest(GIT_PULL,GIT_PULL,L"从 origin 拉取 "+std::to_wstring(origin.value("behind",0))+L" 个新提交",
                 L"仓库  ›  快进拉取    Ctrl+Shift+P",L"拉取 origin");
+        else if(github && onBranch && forkParent().is_object() && origin.value("ahead",-1)==0 && origin.value("behind",-1)==0)
+            suggest(PULL_COMPARE,PICKER_PULLS,L"向上游发起拉取请求",wide(contributionRepo())+L"    ·    Ctrl+R",L"在 GitHub 比较");
         else if(github && onBranch && branch!=defaultBranch &&
                 (trackingNames.size()>1 || (trackingNames.size()==1 && trackingNames.front()!="origin/"+branch)))
             suggest(PR_PREVIEW,PICKER_PULLS,L"预览当前分支的拉取请求",L"分支  ›  预览拉取请求    Ctrl+Alt+P",L"预览拉取请求");
@@ -1788,6 +1792,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(REPOSITORY_SETTINGS,L"仓库设置…");
             separator();
             add(LIB_WEB,L"在 GitHub 上查看\tCtrl+Shift+G",desktop.origin.contains("repo"));
+            add(FORK_ISSUE,L"在 GitHub 新建议题…\tCtrl+I",desktop.origin.contains("repo"));
             add(TOOL_SHELL,(L"在 "+std::wstring(ExternalTools::terminal(preferences.commandPrompt))+L" 中打开\tCtrl+`").c_str());
             add(LOCAL_INFO,L"在资源管理器中显示\tCtrl+Shift+F");
             add(TOOL_EDITOR,externalTools.editorCaption()+L"\tCtrl+Shift+A");
@@ -1819,8 +1824,8 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             separator();
             add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
             add(LOG_COMPARE,L"选择比较分支…\tCtrl+Shift+B",localView.canCompare);
-            add(PR_PREVIEW,L"预览拉取请求…\tCtrl+Alt+P",canPreviewPull());
-            add(PULL_COMPARE,L"在 GitHub 比较并创建拉取请求…\tCtrl+R",!pullCompareUrl().empty());
+            add(PR_PREVIEW,desktop.forkParent().is_object()?L"预览 origin 分支差异…\tCtrl+Alt+P":L"预览拉取请求…\tCtrl+Alt+P",canPreviewPull());
+            add(PULL_COMPARE,desktop.forkParent().is_object()?L"向上游创建拉取请求…\tCtrl+R":L"在 GitHub 比较并创建拉取请求…\tCtrl+R",!pullCompareUrl().empty());
             separator();
             add(BRANCH_MERGE,L"合并到当前分支…\tCtrl+Shift+M",!localView.detached && !desktop.branches.empty());
             add(BRANCH_SQUASH,L"压缩合并到当前分支…\tCtrl+Shift+H",!localView.detached && !desktop.branches.empty());

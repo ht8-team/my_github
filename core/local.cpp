@@ -757,7 +757,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
                 throw std::runtime_error("请选择当前历史中更早的提交，请勿使用缩写 ID");
             check(git_commit_lookup(dest.out(),repo,&id),"找不到所选提交");
         } else if(review) {
-            auto cache=pullCacheRef(q.at("number").get<std::string>());
+            auto cache=pullCacheRef(q);
             if(track || fromCommit || !q.value("confirmed",false) || !validBranchName(name) ||
                originState(repo,branch,sha).value("repo","")!=q.value("repo","") || q.value("repo","").empty())
                 throw std::runtime_error("请重新核对 PR 仓库与本地分支");

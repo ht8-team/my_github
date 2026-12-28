@@ -1107,6 +1107,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,LIB_REMOVE,0);
                 return 0;
             }
+            if(ctrl && !shift && w=='I' && GetKeyState(VK_MENU)>=0) {
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,FORK_ISSUE,0);
+                return 0;
+            }
             if(ctrl && shift && w=='G' && GetKeyState(VK_MENU)>=0) {
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,LIB_WEB,0);
                 return 0;
@@ -1480,7 +1484,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(localMode && id==EMPTY_WEB) {
             if(!desktop.busy() && desktop.origin.contains("repo"))
-                browser(h,"https://github.com/"+desktop.origin.value("repo",""));
+                browser(h,"https://github.com/"+desktop.contributionRepo());
             return TRUE;
         }
         if(localMode && id==PR_PREVIEW) {
@@ -1491,7 +1495,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && id==PULL_COMPARE) {
             auto url=pullCompareUrl();
             if(desktop.busy())set(h,STATUS,L"请等待仓库操作完成后重试");
-            else if(url.empty())set(h,STATUS,L"请先切换到非默认分支，并确认已与 origin 同步");
+            else if(url.empty())set(h,STATUS,desktop.forkParent().is_object()?L"请先确认当前分支已与 origin 同步":
+                L"请先切换到非默认分支，并确认已与 origin 同步");
             else browser(h,url);
             return TRUE;
         }

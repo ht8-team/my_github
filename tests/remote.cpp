@@ -129,6 +129,24 @@ int main(int argc,char** argv) {
         }
         run(path,"fetchPull",true,review);
         if(status(path).at("version")!=old || status(path).at("branchTips").contains("pr-42"))return 18;
+        auto parent=execute(p,{{"op","forkInfo"},{"repo","example/testing"}},argv[3]).at("parent");
+        auto other=execute(p,{{"op","reviewPulls"},{"repo",parent.at("repo")}},argv[3]).at("pulls").at(0);
+        if(other.at("number")!="42" || other.at("sha")==pr.at("sha"))return 44;
+        auto upstream=review;upstream["parent"]=parent;upstream["sha"]=other.at("sha");
+        for(auto key:{"id","originId","branch","repo"}) {
+            auto stale=upstream;stale["parent"][key]=std::string(key)=="repo"?"other/repo":"333";
+            run(path,"fetchPull",false,stale);
+        }
+        run(path,"push",false,{{"parent",parent}});
+        run(path,"fetchPull",true,upstream);
+        Json parentBranch={{"op","checkout"},{"number","42"},{"pullTip",other.at("sha")},{"confirmed",true},
+            {"target","upstream-pr-42"},{"repo","example/testing"},{"version",status(path).at("version")}};
+        if(local(path,parentBranch).value("ok",false))return 45;
+        parentBranch["parent"]=parent;
+        if(!local(path,parentBranch).value("ok",false) || status(path).at("version").at("head")!=other.at("sha"))return 46;
+        if(!local(path,{{"op","checkout"},{"version",status(path).at("version")},{"target","main"},
+            {"expectedTip",old.at("head")}}).value("ok",false))return 47;
+        old=status(path).at("version");
         Json open={{"op","checkout"},{"number","42"},{"pullTip",pr.at("sha")},{"confirmed",true},
             {"target","pr-42"},{"repo","example/testing"},{"version",old}};
         for(auto key:{"number","pullTip","repo","target","confirmed"}) {

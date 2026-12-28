@@ -1,5 +1,6 @@
 #pragma once
 #include "vault.hpp"
+#include "fork.hpp"
 #include <map>
 #include <set>
 
@@ -13,6 +14,22 @@ using Names=std::map<std::string,std::string>;
 struct Library {
     std::vector<std::string> paths,recent;
     Names owners,aliases,origins;
+    std::map<std::string,Json> parents;
+    Json parent(const std::string& path,const std::string& origin) const {
+        auto found=parents.find(path);
+        if(found==parents.end() || !origins.contains(path) || origins.at(path)!=origin)return nullptr;
+        return found->second;
+    }
+    std::string target(const std::string& path,const std::string& origin) const {
+        auto value=parent(path,origin);
+        return value.is_null()?origin:value.value("repo","");
+    }
+    void setParent(const std::string& path,const std::string& origin,const Json& before,const Json& after) {
+        if(!contains(path) || !origins.contains(path) || origins.at(path)!=origin || parent(path,origin)!=before)
+            throw std::runtime_error("仓库列表已变化，请重新打开仓库");
+        if(after.is_null())parents.erase(path);
+        else {mygh::checkParent(origin,after);parents[path]=after;}
+    }
     bool operator==(const Library&) const=default;
     bool contains(const std::string& path) const {
         return std::find(paths.begin(),paths.end(),path)!=paths.end();
@@ -21,8 +38,9 @@ struct Library {
         if(!contains(path))paths.push_back(path);
         std::erase(recent,path);recent.insert(recent.begin(),path);
         if(recent.size()>10)recent.resize(10);
-        origins.erase(path);owners.erase(path);
         auto repo=origin.value("repo","");
+        if(!origins.contains(path) || origins.at(path)!=repo)parents.erase(path);
+        origins.erase(path);owners.erase(path);
         if(!repo.empty() && mygh::githubRepository(repo)==repo) {
             origins[path]=repo;
             owners[path]=repo.substr(0,repo.find('/'));
@@ -30,15 +48,17 @@ struct Library {
     }
     void forget(const std::string& path) {
         std::erase(recent,path);std::erase(paths,path);
-        owners.erase(path);aliases.erase(path);origins.erase(path);
+        owners.erase(path);aliases.erase(path);origins.erase(path);parents.erase(path);
     }
     void relocate(const std::string& old,const std::string& path,const Json& origin) {
+        auto retained=parent(old,origin.value("repo",""));
         if(old!=path) {
             if(!contains(old) || contains(path))throw std::runtime_error("目标记录已变化");
             if(aliases.contains(old))aliases[path]=aliases.at(old);
             forget(old);
         }
         remember(path,origin);
+        if(!retained.is_null())parents[path]=retained;
     }
     static Json identity(const std::string& id) {
         Json key={{"id",id}};
@@ -48,7 +68,7 @@ struct Library {
     Json encode(const std::string& id) const {
         auto data=identity(id);
         data.update({{"version",1},{"paths",paths},{"recent",recent},{"owners",owners},
-                     {"aliases",aliases},{"origins",origins}});
+                     {"aliases",aliases},{"origins",origins},{"parents",parents}});
         return data;
     }
     static Library read(const fs::path& folder,const std::string& id) {
@@ -68,6 +88,7 @@ struct Library {
             list.recent=data.at("recent").get<std::vector<std::string>>();
             list.origins=data.at("origins").get<Names>();
             list.aliases=data.at("aliases").get<Names>();
+            list.parents=data.value("parents",decltype(list.parents){});
         }
         std::set<std::string> known;
         for(const auto& path:list.paths)
@@ -83,6 +104,7 @@ struct Library {
                    value.find('\0')!=value.npos)throw std::runtime_error("仓库记录无效");
         for(auto& [path,repo]:list.origins)
             if(mygh::githubRepository(repo)!=repo)throw std::runtime_error("仓库来源无效");
+        for(auto& [path,parent]:list.parents)mygh::checkParent(list.origins.at(path),parent);
         return list;
     }
     // Every mutation starts from the latest encrypted record while holding a

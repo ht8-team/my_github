@@ -1,5 +1,4 @@
-// A review branch is always local. The only remote used for the download is
-// the verified GitHub origin, including when the contributor used a fork.
+// Download the PR from the selected base repository, never a contributor URL.
 struct PullReview {
     Json pr;
     std::string repo,name,accountId;
@@ -52,6 +51,7 @@ struct PullReview {
         else if(exists && desktop.branchTips.at(name)!=pr.at("sha"))problem=L"该分支包含不同的提交，请换一个名称。不会覆盖本地分支。";
         else if(name==desktop.version.value("branch",""))problem=L"当前分支已在此提交。";
         set(h,INFO,problem?problem:exists?L"本地分支已在同一提交。重新核对 PR 后切换。":
+            desktop.forkParent().is_object()?L"将从上游仓库抓取该提交并创建本地分支。请先审查代码，再运行项目。":
             L"将从 origin 抓取该提交并创建本地分支。请先审查代码，再运行项目。");
         enabled(h,IDOK,!problem);
         set(h,IDOK,exists?L"切换分支":L"检出分支");
@@ -74,7 +74,7 @@ INT_PTR CALLBACK pullProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
         send(h,PULL_CHECKS,WM_SETFONT,(WPARAM)compactFont,TRUE);
         form->watch(h);form->showBody(h);
-        std::string target="pr-"+pr.value("number","");
+        std::string target=(desktop.forkParent().is_object()?"upstream-pr-":"pr-")+pr.value("number","");
         if(desktop.branchTips.contains(target) && desktop.branchTips.at(target)!=pr.at("sha"))
             target+="-"+pr.value("sha","").substr(0,8);
         set(h,NEW_BRANCH,wide(target));form->validate(h);
@@ -103,18 +103,22 @@ void reviewPull(HWND h,PullReview& form) {
     GitJob job;
     if(selected>=0)job.account=accounts.at(selected);
     if(!localMode || desktop.task.valid() || form.accountId!=job.account.value("id","") ||
-       desktop.origin.value("repo","")!=form.repo){set(h,STATUS,L"账号或仓库已变化，请重新选择");return;}
+       desktop.contributionRepo()!=form.repo){set(h,STATUS,L"账号或仓库已变化，请重新选择");return;}
     const auto& pr=form.pr;
+    auto origin=desktop.origin.value("repo","");
+    auto parent=desktop.forkParent();
     job.title=L"抓取 PR #"+wide(pr.value("number",""));job.path=desktop.path;
-    job.query={{"op","fetchPull"},{"repo",form.repo},{"number",pr.at("number")},{"sha",pr.at("sha")},
+    job.query={{"op","fetchPull"},{"repo",origin},{"number",pr.at("number")},{"sha",pr.at("sha")},
         {"confirmed",true},{"confirmedId",form.accountId},{"version",desktop.version}};
+    if(parent.is_object())job.query["parent"]=parent;
     if(DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job)!=IDOK)return;
     if(!job.result.value("ok",false)) {
         auto error=wide(job.result.value("error","抓取失败"));
         set(h,STATUS,error);MessageBoxW(h,error.c_str(),job.title.c_str(),MB_ICONWARNING);return;
     }
     Json checkout={{"op","checkout"},{"target",form.name},{"version",job.query.at("version")},{"confirmed",true}};
-    checkout.update({{"pullTip",pr.at("sha")},{"number",pr.at("number")},{"repo",form.repo},
+    checkout.update({{"pullTip",pr.at("sha")},{"number",pr.at("number")},{"repo",origin},
         {"reuseBranch",desktop.branchTips.contains(form.name)}});
+    if(parent.is_object())checkout["parent"]=parent;
     desktop.start(h,std::move(checkout));
 }

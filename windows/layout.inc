@@ -76,8 +76,9 @@ void arrange(HWND h) {
         int footer=r.bottom-u(43);
         place(ACCOUNT_CENTER,x,footer,u(123),u(28));
         place(ROUTE_CENTER,x+u(134),footer,u(78),u(28));
-        place(IMPORT_ZIP,x+u(229),footer,u(118),u(28));
-    } else for(int id:{GIT_CLONE,LOCAL_OPEN,CREATE_REPO,QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP,ACCOUNT_CENTER,ROUTE_CENTER})hide(id);
+        place(IMPORT_ZIP,x+u(229),footer,u(102),u(28));
+        place(APP_OPTIONS,x+w-u(42),footer,u(42),u(28));
+    } else for(int id:{GIT_CLONE,LOCAL_OPEN,CREATE_REPO,QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP,ACCOUNT_CENTER,ROUTE_CENTER,APP_OPTIONS})hide(id);
     splitStart=0;splitWidth=std::max(width,1);
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
     if(localMode) {

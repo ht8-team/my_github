@@ -40,7 +40,12 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     Gdiplus::Pen p(rgb(color),1.8f);
     p.SetLineJoin(Gdiplus::LineJoinRound);p.SetStartCap(Gdiplus::LineCapRound);p.SetEndCap(Gdiplus::LineCapRound);
     auto line=[&](int x1,int y1,int x2,int y2){g.DrawLine(&p,x1,y1,x2,y2);};
-    if(id==QUERY) {
+    if(id==OPT_LIGHT) {
+        g.DrawEllipse(&p,7,7,10,10);line(12,1,12,4);line(12,20,12,23);line(1,12,4,12);line(20,12,23,12);
+        line(4,4,6,6);line(18,18,20,20);line(4,20,6,18);line(18,6,20,4);
+    } else if(id==OPT_ACCOUNT) {
+        g.DrawEllipse(&p,2,2,20,20);g.DrawEllipse(&p,7,2,10,20);line(2,12,22,12);
+    } else if(id==QUERY) {
         g.DrawEllipse(&p,3,3,13,13);line(14,14,21,21);
     } else if(id==PICKER_LIST) {
         line(3,12,9,18);line(9,18,21,5);
@@ -146,7 +151,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     bool hit=(d.itemState&ODS_SELECTED)!=0;
     bool hot=hovered==d.hwndItem;
     bool disabled=(d.itemState&ODS_DISABLED)!=0;
-    if(welcome() && (id==IMPORT_ZIP || id==ACCOUNT_CENTER || id==ROUTE_CENTER || id==RECENT_LOCAL)) {
+    if(welcome() && (id==IMPORT_ZIP || id==ACCOUNT_CENTER || id==ROUTE_CENTER || id==APP_OPTIONS || id==RECENT_LOCAL)) {
         fill(dc,r,surface);
         label(dc,r,text(h,id),smallFont,hot?blue:accent);
         if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);

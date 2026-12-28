@@ -1,0 +1,253 @@
+// A modal draft owns every change until Save. The renderer can preview a
+// palette without changing the active profile, diff selection or stored theme.
+void updateTheme(HWND owner,HWND dialog,prefs::Theme theme) {
+    bool next=themeIsDark(theme);
+    if(next==dark)return;
+    dark=next;applyPalette();
+    send(owner,DETAIL,EM_SETBKGNDCOLOR,0,surface);
+    if(IsWindowVisible(GetDlgItem(owner,DETAIL))) {
+        CHARRANGE range{};POINT scroll{};
+        send(owner,DETAIL,EM_EXGETSEL,0,(LPARAM)&range);
+        send(owner,DETAIL,EM_GETSCROLLPOS,0,(LPARAM)&scroll);
+        reader.paint(owner);
+        send(owner,DETAIL,EM_EXSETSEL,0,(LPARAM)&range);
+        send(owner,DETAIL,EM_SETSCROLLPOS,0,(LPARAM)&scroll);
+    }
+    BOOL useDark=dark;
+    for(HWND window:{owner,dialog})if(window) {
+        DwmSetWindowAttribute(window,20,&useDark,sizeof useDark);
+        RedrawWindow(window,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);
+    }
+}
+
+void drawThemeChoice(HWND h,const DRAWITEMSTRUCT& item,prefs::Theme current) {
+    auto dc=item.hDC;
+    auto r=item.rcItem;
+    int mode=int(item.CtlID)-OPT_LIGHT;
+    bool chosen=mode==current;
+    auto u=[&](int n){return px(h,n);};
+    fill(dc,r,surface);
+    RECT view=r;view.bottom-=u(27);
+    inputFrame(h,dc,view,chosen);
+    InflateRect(&view,-u(4),-u(4));
+    int width=view.right-view.left,height=view.bottom-view.top;
+    // Draw the same workspace in each preview, split down the middle for Auto.
+    for(bool dim:{false,true}) {
+        if(mode!=prefs::systemDefault && dim!=(mode==prefs::night))continue;
+        int state=SaveDC(dc);
+        if(mode==prefs::systemDefault)IntersectClipRect(dc,dim?view.left+width/2:view.left,view.top,
+            dim?view.right:view.left+width/2,view.bottom);
+        auto block=[&](int a,int b,int c,int d,COLORREF color) {
+            fill(dc,{view.left+width*a/100,view.top+height*b/100,view.left+width*c/100,view.top+height*d/100},color);
+        };
+        auto base=dim?RGB(13,17,23):white,side=dim?RGB(22,27,34):RGB(246,248,250);
+        auto textColor=dim?RGB(108,126,146):RGB(166,179,193);
+        fill(dc,view,base);
+        block(0,0,100,21,dim?RGB(32,38,46):toolbar);
+        for(int x:{4,36,68})block(x,8,x+19,12,RGB(182,194,206));
+        block(0,21,33,100,side);block(0,31,33,45,dim?RGB(31,61,95):RGB(205,228,254));
+        for(int y:{36,51,66})block(4,y,26,y+4,textColor);
+        block(4,84,29,94,blue);
+        block(33,43,100,56,dim?RGB(75,35,39):RGB(255,225,225));
+        block(33,56,100,69,dim?RGB(20,61,40):RGB(210,249,218));
+        for(int y:{34,48,61,75,87})block(40,y,y==48?91:y==75?67:81,y+4,textColor);
+        RestoreDC(dc,state);
+    }
+    RECT caption{0,view.bottom+u(6),r.right,r.bottom};
+    label(dc,caption,text(h,item.CtlID),bodyFont,chosen?accent:ink,DT_CENTER);
+    if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&caption);
+}
+
+Json probeRoute(const Json& account) {
+    Json route={{"mode",account.value("mode","direct")}};
+    if(route["mode"]!="direct")for(auto key:{"host","port","user","password"})
+        if(account.contains(key))route[key]=account.at(key);
+    return route;
+}
+
+struct OptionsForm {
+    prefs::Settings draft=preferences;
+    Directory directory;
+    int choice=selected<0 && !accounts.empty()?0:selected;
+    int page=0;
+    std::future<Json> task;
+    static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络"};
+    void draw(HWND h,const DRAWITEMSTRUCT& item) {
+        if(item.CtlID==ITEMS){drawDirectory(h,directory,item);return;}
+        if(item.CtlID>=OPT_LIGHT && item.CtlID<=OPT_SYSTEM){drawThemeChoice(h,item,draft.theme);return;}
+        auto dc=item.hDC;auto r=item.rcItem;
+        if(item.CtlID!=OPT_NAV){fill(dc,r,border());return;}
+        auto u=[&](int n){return px(h,n);};
+        bool on=(item.itemState&ODS_SELECTED)!=0;
+        fill(dc,r,on?highlight:surface);
+        if(item.itemID>=4)return;
+        if(on)fill(dc,{0,r.top,u(3),r.bottom},blue);
+        constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT};
+        glyph(dc,icons[item.itemID],u(14),(r.top+r.bottom-u(17))/2,u(17),on?accent:muted);
+        r.left+=u(41);
+        label(dc,r,names[item.itemID],bodyFont,on?accent:ink);
+        if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
+    }
+    void detach(HWND h) {
+        KillTimer(h,12);
+        if(task.valid())jobs.push_back({0,std::move(task)});
+    }
+    void choose(HWND h,int index) {
+        detach(h);choice=index;
+        bool valid=choice>=0;
+        send(h,ITEMS,LB_SETCURSEL,choice);
+        enabled(h,OPT_SWITCH,valid && choice!=selected);
+        for(int id:{EDIT_ACCOUNT,OPT_EDIT,TEST_BUTTON,OPT_ACCOUNT})enabled(h,id,valid);
+        set(h,NETWORK_HINT,valid?L"":L"请先在账号页添加账号。");
+        if(!valid){set(h,OPT_ACCOUNT,L"尚未登录");set(h,ROUTE_TITLE,L"");return;}
+        auto& p=accounts.at(choice);
+        set(h,OPT_ACCOUNT,wide(display(p)));
+        auto route=routeName(p);
+        if(p.value("mode","direct")!="direct")
+            route+=L"     "+wide(p.value("host",""))+L":"+std::to_wstring(p.value("port",0));
+        set(h,ROUTE_TITLE,route);
+    }
+    void showPage(HWND h,int index) {
+        if(index<0 || index>=4)return;
+        page=index;
+        auto group=[&](int tab,std::initializer_list<int> ids) {
+            for(int id:ids)ShowWindow(GetDlgItem(h,id),page==tab?SW_SHOWNA:SW_HIDE);
+        };
+        group(0,{OPT_SWITCH,EDIT_ACCOUNT,QUICK_LOGIN,NEW_ACCOUNT});
+        group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT});
+        group(2,{OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE});
+        group(3,{OPT_ROUTE_LABEL,OPT_ACCOUNT,ROUTE_TITLE,TEST_BUTTON,OPT_EDIT,ROUTE_CENTER,NETWORK_HINT,OPT_NETWORK_HINT});
+        ShowWindow(GetDlgItem(h,ITEMS),!page && !accounts.empty()?SW_SHOWNA:SW_HIDE);
+        ShowWindow(GetDlgItem(h,OPT_EMPTY),!page && accounts.empty()?SW_SHOWNA:SW_HIDE);
+        set(h,HEADING,names[page]);
+        const std::wstring help[]={L"登录后，下次打开将恢复上次使用的账号。",
+            L"提交身份   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected)))),
+            L"主题更改会立即预览，取消后恢复。",L"每个账号可独立使用直连、HTTP 或 SOCKS5。"};
+        set(h,OPT_ABOUT,help[page]);
+        InvalidateRect(h,nullptr,TRUE);
+    }
+    void width(HWND h,bool edit) {
+        if(edit) {
+            auto menu=CreatePopupMenu();
+            for(int value:prefs::widths)AppendMenuW(menu,MF_STRING|(value==draft.tabs?MF_CHECKED:0),
+                value,std::to_wstring(value).c_str());
+            if(int value=popup(h,OPT_WIDTH,menu))draft.tabs=value;
+        }
+        set(h,OPT_WIDTH,std::to_wstring(draft.tabs)+L" 个空格");
+    }
+    bool validate(HWND h) {
+        bool custom=IsDlgButtonChecked(h,OPT_CUSTOM)==BST_CHECKED;
+        enabled(h,AUTHOR_NAME,custom);enabled(h,AUTHOR_EMAIL,custom);
+        draft.absolute=IsDlgButtonChecked(h,OPT_ABSOLUTE)==BST_CHECKED;
+        draft.split=IsDlgButtonChecked(h,OPT_SPLIT)==BST_CHECKED;
+        try {
+            if(optionsUnavailable)throw std::runtime_error("原选项不可读，无法保存");
+            if(custom && (text(h,AUTHOR_NAME).empty() || text(h,AUTHOR_EMAIL).empty()))
+                throw std::runtime_error("请在 Git 页填写姓名和邮箱");
+            draft.update(settingsOwner(),{readField(h,NEW_BRANCH),custom?readField(h,AUTHOR_NAME):"",
+                custom?readField(h,AUTHOR_EMAIL):""});
+            set(h,INFO,L"");enabled(h,IDOK,true);return true;
+        } catch(const std::exception& e) {
+            set(h,INFO,wide(e.what()));enabled(h,IDOK,false);return false;
+        }
+    }
+    void init(HWND h) {
+        styleDialog(h);
+        for(int id:{HEADING,OPT_SECTION})send(h,id,WM_SETFONT,(WPARAM)heading);
+        for(int id:{OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
+        send(h,OPT_NAV,LB_SETITEMHEIGHT,0,px(h,36));
+        for(auto name:names)send(h,OPT_NAV,LB_ADDSTRING,0,(LPARAM)name);
+        send(h,OPT_NAV,LB_SETCURSEL,0);
+        send(h,ITEMS,LB_SETITEMHEIGHT,0,px(h,56));
+        for(int i=0;i<int(accounts.size());++i) {
+            directory.visible.push_back(i);
+            send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(display(accounts.at(i))).c_str());
+        }
+        auto git=gitSettings();
+        set(h,AUTHOR_NAME,wide(git.name));set(h,AUTHOR_EMAIL,wide(git.email));set(h,NEW_BRANCH,wide(git.branch));
+        send(h,AUTHOR_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"默认使用 Git 的 user.name");
+        send(h,AUTHOR_EMAIL,EM_SETCUEBANNER,TRUE,(LPARAM)L"默认使用 Git 的 user.email");
+        CheckDlgButton(h,OPT_CUSTOM,git.custom()?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,OPT_SPLIT,draft.split?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,OPT_ABSOLUTE,draft.absolute?BST_CHECKED:BST_UNCHECKED);
+        width(h,false);choose(h,choice);showPage(h,0);validate(h);
+    }
+};
+
+INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto form=reinterpret_cast<OptionsForm*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG) {
+        form=reinterpret_cast<OptionsForm*>(l);
+        form->init(h);
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        return TRUE;
+    }
+    if(!form)return FALSE;
+    if(msg==WM_DRAWITEM){form->draw(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
+    if(msg==WM_SETTINGCHANGE || msg==WM_THEMECHANGED) {
+        updateTheme(GetParent(h),h,form->draft.theme);return FALSE;
+    }
+    if(msg==WM_TIMER && w==12 && form->task.valid() && form->task.wait_for(0s)==std::future_status::ready) {
+        auto response=form->task.get();
+        KillTimer(h,12);enabled(h,TEST_BUTTON,true);
+        set(h,NETWORK_HINT,response.value("ok",false)?L"已连接 GitHub   ·   "+std::to_wstring(response.value("ms",0))+L" ms":
+            wide(response.value("error","测试失败")));
+        return TRUE;
+    }
+    if(msg!=WM_COMMAND && msg!=WM_CLOSE)return FALSE;
+    int id=msg==WM_CLOSE?IDCANCEL:LOWORD(w);
+    if(id==OPT_NAV && HIWORD(w)==LBN_SELCHANGE)form->showPage(h,int(send(h,OPT_NAV,LB_GETCURSEL)));
+    else if(id==ITEMS && HIWORD(w)==LBN_SELCHANGE)form->choose(h,int(send(h,ITEMS,LB_GETCURSEL)));
+    else if(id==OPT_ACCOUNT) {
+        auto menu=CreatePopupMenu();
+        for(int i=0;i<int(accounts.size());++i)AppendMenuW(menu,MF_STRING|(i==form->choice?MF_CHECKED:0),i+1,
+            menuText(wide(display(accounts[i]))+L"   ·   "+routeName(accounts[i])).c_str());
+        if(int result=popup(h,id,menu))form->choose(h,result-1);
+    } else if(id==TEST_BUTTON && form->choice>=0 && !form->task.valid()) {
+        enabled(h,id,false);set(h,NETWORK_HINT,L"正在连接 GitHub API…");
+        form->task=request(probeRoute(accounts.at(form->choice)),{{"op","routeCheck"}});
+        SetTimer(h,12,100,nullptr);
+    } else if(id>=OPT_LIGHT && id<=OPT_SYSTEM) {
+        form->draft.theme=prefs::Theme(id-OPT_LIGHT);
+        updateTheme(GetParent(h),h,form->draft.theme);
+        for(int k=OPT_LIGHT;k<=OPT_SYSTEM;++k)InvalidateRect(GetDlgItem(h,k),nullptr,TRUE);
+    } else if(id==OPT_WIDTH)form->width(h,true);
+    else if(id==OPT_CUSTOM || id==OPT_SPLIT || id==OPT_ABSOLUTE ||
+            ((id==AUTHOR_NAME || id==AUTHOR_EMAIL || id==NEW_BRANCH) && HIWORD(w)==EN_CHANGE))form->validate(h);
+    else if(id==IDOK) {
+        if(!form->validate(h))return TRUE;
+        try {
+            auto& draft=form->draft;
+            if(draft!=preferences)draft.save(settingsFolder(),preferences);
+            if(draft.split!=preferences.split)localView.splitDiff=draft.split;
+            preferences=std::move(draft);
+        } catch(const std::exception& e){set(h,INFO,wide(e.what()));return TRUE;}
+        form->detach(h);EndDialog(h,IDOK);
+    } else {
+        if(id==ITEMS && HIWORD(w)==LBN_DBLCLK)id=OPT_SWITCH;
+        if(id==OPT_EDIT)id=EDIT_ACCOUNT;
+        if(id!=IDCANCEL && id!=OPT_SWITCH && id!=EDIT_ACCOUNT && id!=QUICK_LOGIN && id!=NEW_ACCOUNT && id!=ROUTE_CENTER)return FALSE;
+        if((id==OPT_SWITCH || id==EDIT_ACCOUNT) && (form->choice<0 || (id==OPT_SWITCH && form->choice==selected)))return TRUE;
+        if(id!=IDCANCEL && !optionsUnavailable && (!form->validate(h) || form->draft!=preferences) &&
+           MessageBoxW(h,L"放弃尚未保存的选项并继续？",L"选项",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        form->detach(h);EndDialog(h,id);
+    }
+    return TRUE;
+}
+
+int openPreferences(HWND h,int& account) {
+    OptionsForm form;
+    int width=preferences.tabs;
+    bool split=localView.splitDiff;
+    int action=int(DialogBoxParamW(app,MAKEINTRESOURCEW(OPTIONS_DIALOG),h,optionsProc,(LPARAM)&form));
+    updateTheme(h,nullptr,preferences.theme);
+    account=form.choice;
+    if(action==IDOK) {
+        desktop.applyIdentity();
+        if(localMode && (width!=preferences.tabs || split!=localView.splitDiff))patchView.retab(h);
+        if(localMode && localLog && size_t(desktop.cursor)<rows.size())localView.summary.when=relativeTime(rows.at(desktop.cursor));
+        arrange(h);
+        RedrawWindow(h,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_ALLCHILDREN);
+    }
+    return action;
+}

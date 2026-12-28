@@ -1123,7 +1123,7 @@ void toolbarMenu(HWND h,int id) {
         if(!accounts.empty())separator();
         add(QUICK_LOGIN,L"登录 GitHub…");add(NEW_ACCOUNT,L"添加 Token 或 SSH…");
         if(selected>=0)add(EDIT_ACCOUNT,L"当前账号设置…");
-        add(ACCOUNT_CENTER,L"账号管理…");add(ROUTE_CENTER,L"代理管理…");separator();
+        add(APP_OPTIONS,L"选项…\tCtrl+,");add(ACCOUNT_CENTER,L"账号管理…");add(ROUTE_CENTER,L"代理管理…");separator();
         if(selected>=0 && !accounts.at(selected).contains("sshRepo"))add(AUTHORIZE,L"授权其他应用…");
         if(selected>=0)add(EXPORT_ZIP,L"导出加密 ZIP…");
         add(IMPORT_ZIP,L"从加密备份恢复…");
@@ -1153,7 +1153,7 @@ void mainMenu(HWND h,int id) {
             add(LOCAL_OPEN,L"添加本地仓库…\tCtrl+O");add(REPOSITORY,L"切换仓库…\tCtrl+T");
             add(CLEAR_RECENT,L"清空最近打开的仓库",!recentPaths.empty());
             separator();add(WORKBENCH,selected<0?L"返回欢迎页":L"GitHub 工作台");
-            add(ACCOUNTS,L"账号与代理…");separator();add(IDCANCEL,L"退出");break;
+            add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…\tCtrl+,");separator();add(IDCANCEL,L"退出");break;
         case MENU_EDIT:
             add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
             add(WM_COPY,L"复制\tCtrl+C",input);add(WM_PASTE,L"粘贴\tCtrl+V",input);

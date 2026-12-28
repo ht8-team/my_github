@@ -214,6 +214,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_picker.inc"
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
+#include "windows_preferences.inc"
 #include "windows_panes.inc"
 #include "windows_filter.inc"
 #include "windows_file_menu.inc"
@@ -228,7 +229,7 @@ int captureWindows(bool night) {
     ULONG_PTR token=0;
     Gdiplus::GdiplusStartupInput options;
     if(Gdiplus::GdiplusStartup(&token,&options,nullptr)!=Gdiplus::Ok)return 21;
-    dark=night;applyPalette();
+    fixtureSystemDark=night;dark=night;applyPalette();
     auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
     if(!h)return 22;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
@@ -291,11 +292,12 @@ int captureWindows(bool night) {
        !text(setupDialog,VERIFY_CODE).empty() || text(setupDialog,IDOK)!=L"重新获取" ||
        text(setupDialog,INFO).find(L"已过期")==std::wstring::npos || !snapshot(setupDialog,L"oauth-expired"))return 249;
     DestroyWindow(setupDialog);
-    accounts={Json{{"id","101"},{"login","lin-demo"},{"mode","socks5"},{"group","研发"}},
+    accounts={Json{{"id","101"},{"login","lin-demo"},{"mode","socks5"},{"host","proxy.example.invalid"},{"port",1080},{"group","研发"}},
               Json{{"id","102"},{"login","cloud-demo"},{"mode","direct"}}};
     places["101"]={{"id","101"},{"pins",Json::array({"ht8-team/my_github","octo-lab/desktop"})},
         {"recent",Json::array({"mity/md4c","curl/curl","libgit2/libgit2"})}};
     selectAccount(h,0);
+    preferencesWindows(h);
     if(!snapshot(h,L"home"))return 25;
     Directory directory;
     auto picker=CreateDialogParamW(app,MAKEINTRESOURCEW(DIRECTORY_DIALOG),h,directoryProc,(LPARAM)&directory);

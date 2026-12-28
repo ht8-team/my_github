@@ -921,6 +921,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "theme.inc"
 #include "desktop.inc"
 #include "line_input.inc"
+#include "preferences.inc"
 
 void updateBodyScroll(HWND h,int id=LOCAL_BODY) {
     auto body=GetDlgItem(h,id);
@@ -983,6 +984,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
         bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
+        if(ctrl && !shift && w==VK_OEM_COMMA && GetKeyState(VK_MENU)>=0) {
+            if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,APP_OPTIONS,0);
+            return 0;
+        }
         if(ctrl && !shift && w=='N' && GetKeyState(VK_MENU)>=0) {
             if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,CREATE_REPO,0);
             return 0;
@@ -1237,6 +1242,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             } else {show(h,response);arrange(h);}
         }
         return TRUE;
+    case WM_SETTINGCHANGE:case WM_THEMECHANGED:case WM_ENABLE:
+        if(IsWindowEnabled(h) && preferences.theme==prefs::systemDefault && GetDlgItem(h,DETAIL))
+            updateTheme(h,nullptr,preferences.theme);
+        return FALSE;
     case WM_COMMAND: {
         int id=LOWORD(w);
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
@@ -1318,6 +1327,16 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(id==EMPTY_NEW){createBranch(h);return TRUE;}
             if(id==LOCAL_INFO){ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);return TRUE;}
         }
+        int editIndex=selected;
+        if(id==APP_OPTIONS) {
+            if(desktop.task.valid()) {
+                if(desktop.operation=="diff")desktop.deferred=id;
+                return TRUE;
+            }
+            id=openPreferences(h,editIndex);
+            if(id==OPT_SWITCH){remember(h);selectAccount(h,editIndex);return TRUE;}
+            if(id!=EDIT_ACCOUNT && id!=NEW_ACCOUNT && id!=QUICK_LOGIN && id!=ROUTE_CENTER)return TRUE;
+        }
         if(id==CREATE_REPO) {
             if(!desktop.task.valid())createRepository(h);
             else if(desktop.operation=="diff")desktop.deferred=id;
@@ -1376,7 +1395,6 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(id==AUTHORIZE && selected>=0){DialogBoxW(app,MAKEINTRESOURCEW(AUTHORIZE_DIALOG),h,authorizeProc);return TRUE;}
         if(id==ROUTE_CENTER){openRoutes(h,false);return TRUE;}
-        int editIndex=selected;
         if(id==ACCOUNT_CENTER) {
             Directory d;
             auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(DIRECTORY_DIALOG),h,directoryProc,(LPARAM)&d);

@@ -51,6 +51,12 @@
 
 ## 从比较历史拣选提交
 
+| [选择当前分支](screenshots/dark-pick-incoming.png) | [筛选其他目标](screenshots/light-pick-filtered.png) |
+| --- | --- |
+| ![目标分支选择器](screenshots/dark-pick-incoming.png) | ![按分支名筛选](screenshots/light-pick-filtered.png) |
+
+[确认拣选](screenshots/dark-pick-confirm.png) · [双主题 Actions 记录](https://github.com/ht8-team/my_github/actions/runs/52325569877)
+
 对照上游的[提交菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx)和[拣选目标窗口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/choose-target-branch.tsx)。[原生目标窗口](../windows/pick_destination.inc)按分组展示可用分支，支持筛选、方向键和回车预览。单击只选择目标。普通历史排除当前分支。上游目标窗口禁用当前分支，本项目在「落后」列表以比较分支为来源，因此允许直接拣选到当前分支。
 
 - [核心实现](../core/merge.cpp)核对所选提交能从来源到达且未包含在当前分支历史中。预览在内存中计算，确认时复核目标和来源，锁定引用后再写入。当前分支和需要切换的目标要求工作区干净。合并提交可指定主线父提交。暂不支持批量拣选和在此窗口新建目标。
@@ -324,6 +330,8 @@
 参照 [Desktop 的浏览器登录](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/sign-in/sign-in.tsx)，账号密码、通行密钥和二次验证均由 GitHub 网页处理。未配置自动回调服务的构建采用公开的 Device Flow。拿到设备码后隐藏配置项，显示验证码、倒计时和官网入口。[过期](screenshots/light-oauth-expired.png)时清除旧码并保留原有设置。[Actions 实图](https://github.com/ht8-team/my_github/actions/runs/52240126856)使用合成响应，没有登录真实账号。
 
 [简洁登录窗口](../windows/signin.inc)首次使用时显示公开 Client ID，已有配置时[收起这部分](screenshots/light-signin-ready.png)。点「代理与其他方式…」可进入[完整表单](screenshots/light-account.png)，保留已选的权限和有效的 Client ID。[窗口测试](../tests/windows_signin.inc)在 [Actions](https://github.com/ht8-team/my_github/actions/runs/52250351375) 中模拟授权返回其他账号的情况，验证原档案保持不变。
+
+Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复制公开验证网址。配置自动回调时可以打开系统默认浏览器，或将当次授权链接粘贴到本机指定浏览器配置中。仅在主动点击时写入剪贴板，设置 Windows 剪贴板历史和云同步排除标记。其他本机程序仍可能访问当前剪贴板。浏览器由用户选择，客户端不枚举浏览器配置或读取 Cookie。
 
 登录窗口可先选择账号专用的连接方式。匿名探测只接收网络参数，测试成功不会保存账号。账号验证成功后，[凭据库](../windows/vault.hpp)以 DPAPI 加密保存档案，另存上次选择的账号 ID。启动时根据 ID 匹配，已选档案缺失或选择记录损坏时停留在欢迎页。首次升级且有多个账号时，请手动选择一次。
 

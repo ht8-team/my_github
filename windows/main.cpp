@@ -264,7 +264,7 @@ INT_PTR CALLBACK authorizeProc(HWND h,UINT msg,WPARAM w,LPARAM) {
 }
 struct DeviceFlow {
     Json route;
-    std::string client, device, token, session, url;
+    std::string client, device, token, session, url, service;
     bool web=false,full=false,notices=false,automatic=false;
     ~DeviceFlow() { if(!session.empty())mygh::cancelBrowserLogin(session); }
     std::future<Json> task;
@@ -282,6 +282,7 @@ struct DeviceFlow {
         for(int id:{OAUTH_FIELD,DEVICE_CLIENT,FULL_SCOPE,NOTICE_SCOPE,REGISTER_APP})
             ShowWindow(GetDlgItem(h,id),verify?SW_HIDE:SW_SHOWNA);
         for(int id:{VERIFY_CODE,DEVICE_TIME})ShowWindow(GetDlgItem(h,id),verify?SW_SHOWNA:SW_HIDE);
+        ShowWindow(GetDlgItem(h,LOGIN_LINK),verify?SW_SHOWNA:SW_HIDE);
         set(h,DEVICE_CAPTION,verify?L"在浏览器中登录":L"设置 GitHub 登录");
         set(h,DEVICE_STEP,verify?L"第 2 步，共 2 步":L"第 1 步，共 2 步");
         set(h,DEVICE_GUIDE,verify?L"打开 github.com/login/device，输入下方设备码。请核对登录账号、应用名称和权限，再决定是否授权。":
@@ -300,15 +301,12 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetWindowLongPtrW(h,DWLP_USER,l);
         auto& flow=*reinterpret_cast<DeviceFlow*>(l);
         if(flow.web) {
-            auto start=mygh::execute(flow.route,{{"op","browserStart"},{"privateRepos",flow.full},{"notifications",flow.notices}});
-            if(!start.value("ok",false)) {
-                set(h,INFO,wide(start.value("error","")));enabled(h,IDOK,false);return TRUE;
-            }
-            flow.session=start.at("session").get<std::string>();
-            flow.url=start.at("url").get<std::string>();
-            set(h,INFO,wide("授权服务  "+mygh::exchangeOrigin()));
-            browser(h,flow.url);
-            SetTimer(h,5,450,nullptr);return TRUE;
+            send(h,DEVICE_CAPTION,WM_SETFONT,(WPARAM)heading,TRUE);
+            send(h,DEVICE_GUIDE,WM_SETFONT,(WPARAM)smallFont,TRUE);
+            set(h,DEVICE_GUIDE,wide("授权服务  "+flow.service));
+            set(h,INFO,L"链接仅供本机本次登录，10 分钟内有效。请勿转发。");
+            if(!SetTimer(h,5,450,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
+            SetFocus(GetDlgItem(h,IDOK));return FALSE;
         }
         CheckDlgButton(h,FULL_SCOPE,flow.full?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,NOTICE_SCOPE,flow.notices && !flow.full?BST_CHECKED:BST_UNCHECKED);
@@ -350,8 +348,16 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_COMMAND && LOWORD(w)==REGISTER_APP) {
         browser(h,"https://github.com/settings/applications/new");return TRUE;
     }
+    if(msg==WM_COMMAND && LOWORD(w)==LOGIN_LINK) {
+        if(f.web?f.url.empty():(f.device.empty() || GetTickCount64()>=f.end))return TRUE;
+        Reader link;link.original=f.web?f.url:"https://github.com/login/device";
+        link.copy(h,f.web?L"已复制，请粘贴到本机目标浏览器。不要将链接发给他人。":
+            L"已复制 GitHub 网址，请在目标浏览器打开并输入上方设备码。",INFO,true);
+        return TRUE;
+    }
     if(f.web && msg==WM_COMMAND && LOWORD(w)==IDOK) {
-        browser(h,f.url);return TRUE;
+        if(!f.url.empty())browser(h,f.url);
+        return TRUE;
     }
     if(f.web && msg==WM_TIMER) {
         if(!f.task.valid()) {
@@ -365,7 +371,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 f.token=reply.at("token").get<std::string>();EndDialog(h,IDOK);
             } else {
                 set(h,INFO,wide(reply.value("error","")+"。请重试或使用设备码登录。"));
-                enabled(h,IDOK,false);
+                f.url.clear();enabled(h,LOGIN_LINK,false);enabled(h,IDOK,false);
             }
         }
         return TRUE;
@@ -405,7 +411,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             f.end=now+r.value("expires",900)*1000ULL;
             set(h,VERIFY_CODE,wide(r.value("code","")));
             f.devicePage(h,true);f.countdown(h,now);
-            set(h,INFO,L"不要将设备码发给他人。网页授权完成后，应用会自动验证并保存账号。");
+            set(h,INFO,L"可复制网址到其他浏览器或用户配置中。请勿转发设备码。");
             set(h,IDOK,L"打开 GitHub");enabled(h,IDOK,true);SetFocus(GetDlgItem(h,IDOK));
         }
         f.delay=r.value("interval",5);f.next=now+f.delay*1000ULL;
@@ -427,7 +433,7 @@ struct Editor {
 
 void enableFields(HWND h, bool ready) {
     if(GetDlgItem(h,ACCOUNT_MORE)) {
-        for(int id:{IDOK,ACCOUNT_MORE,OAUTH_FIELD,REGISTER_APP,WEB_SCOPE})enabled(h,id,ready);
+        for(int id:{IDOK,ACCOUNT_MORE,LOGIN_TOKEN,OAUTH_FIELD,REGISTER_APP,WEB_SCOPE})enabled(h,id,ready);
         enabled(h,NOTICE_SCOPE,ready && IsDlgButtonChecked(h,WEB_SCOPE)!=BST_CHECKED);
         return;
     }
@@ -495,11 +501,12 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 enabled(h,IDOK,validClientField(h));return TRUE;
             }
             if(action==REGISTER_APP){browser(h,"https://github.com/settings/applications/new");return TRUE;}
-            if(action==ACCOUNT_MORE && !e->task.valid()) {
+            if((action==ACCOUNT_MORE || action==LOGIN_TOKEN) && !e->task.valid()) {
+                if(action==LOGIN_TOKEN)e->quick=false;
                 e->full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
                 e->notices=IsDlgButtonChecked(h,NOTICE_SCOPE)==BST_CHECKED;
                 e->data=Json::object();
-                if(setup && validClientField(h))e->data["client"]=readField(h,OAUTH_FIELD);
+                if(action==ACCOUNT_MORE && setup && validClientField(h))e->data["client"]=readField(h,OAUTH_FIELD);
                 EndDialog(h,ACCOUNT_MORE);return TRUE;
             }
             if(action==IDOK && setup && !validClientField(h))return TRUE;
@@ -587,6 +594,13 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 flow.web=flow.automatic && !mygh::exchangeOrigin().empty();
                 flow.client=compact && e->setup?readField(h,OAUTH_FIELD):loginClient(p);
                 flow.route=std::move(route);
+                if(flow.web) {
+                    auto start=mygh::execute(flow.route,{{"op","browserStart"},{"privateRepos",flow.full},{"notifications",flow.notices}});
+                    if(!start.value("ok",false)){set(h,INFO,wide(start.value("error","")));return TRUE;}
+                    flow.service=mygh::exchangeOrigin();
+                    flow.session=start.at("session").get<std::string>();
+                    flow.url=start.at("url").get<std::string>();
+                }
                 if(DialogBoxParamW(app,MAKEINTRESOURCEW(flow.web?WEB_DIALOG:DEVICE_DIALOG),h,deviceProc,(LPARAM)&flow)!=IDOK)return TRUE;
                 p["token"]=flow.token;p["client"]=flow.client;
                 set(h,TOKEN_INPUT,wide(flow.token));e->save=true;

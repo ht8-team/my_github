@@ -2,6 +2,7 @@
 // dialogs used by the welcome page and preserve the user's scope choice.
 struct SignInDriver {
     int step=0;
+    bool token=false;
     ULONGLONG deadline=GetTickCount64()+12000;
     static void require(bool ok,int line) {
         if(!ok){std::cerr<<"Sign-in check failed at "<<line<<std::endl;std::exit(253);}
@@ -17,6 +18,10 @@ struct SignInDriver {
         if(self->step==0 && GetDlgItem(h,ACCOUNT_MORE)) {
             require(!GetDlgItem(h,TOKEN_INPUT) && !GetDlgItem(h,PASS_INPUT) &&
                 text(h,WEB_HINT).find(L"账号密码")!=std::wstring::npos && snapshot(h,L"signin"),__LINE__);
+            if(self->token) {
+                require(IsWindowEnabled(GetDlgItem(h,LOGIN_TOKEN)),__LINE__);
+                ++self->step;send(h,LOGIN_TOKEN,BM_CLICK);return;
+            }
             if(e->setup) {
                 set(h,OAUTH_FIELD,L"invalid id");
                 SendMessageW(h,WM_COMMAND,IDOK,0);
@@ -29,6 +34,11 @@ struct SignInDriver {
                 IsDlgButtonChecked(h,NOTICE_SCOPE)==BST_UNCHECKED,__LINE__);
             ++self->step;send(h,ACCOUNT_MORE,BM_CLICK);
         } else if(self->step==1 && GetDlgItem(h,AUTH_WEB)) {
+            if(self->token) {
+                require(IsDlgButtonChecked(h,AUTH_TOKEN)==BST_CHECKED && IsWindowVisible(GetDlgItem(h,TOKEN_INPUT)) &&
+                    !e->task.valid() && !e->data.contains("client"),__LINE__);
+                ++self->step;send(h,IDCANCEL,BM_CLICK);return;
+            }
             require(IsDlgButtonChecked(h,AUTH_WEB)==BST_CHECKED &&
                 IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED && !IsWindowEnabled(GetDlgItem(h,NOTICE_SCOPE)) &&
                 (!e->setup || e->data.at("client")=="example_client_id") && !e->task.valid(),__LINE__);
@@ -38,13 +48,39 @@ struct SignInDriver {
         }
     }
 };
+void checkLoginClipboard(HWND h,const std::wstring& expected) {
+    auto require=SignInDriver::require;
+    require(text(h,INFO).starts_with(L"已复制") && OpenClipboard(h),__LINE__);
+    auto memory=GetClipboardData(CF_UNICODETEXT);
+    auto data=static_cast<const wchar_t*>(GlobalLock(memory));
+    bool same=data && expected==data;
+    if(data)GlobalUnlock(memory);
+    bool localOnly=IsClipboardFormatAvailable(RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing"));
+    EmptyClipboard();CloseClipboard();
+    require(same && localOnly,__LINE__);
+}
 void signInWindows(HWND owner) {
     auto require=SignInDriver::require;
-    SignInDriver driver;
-    require(SetPropW(owner,L"SignInDriver",&driver) && SetTimer(owner,93,40,SignInDriver::tick),__LINE__);
-    SendMessageW(owner,WM_COMMAND,QUICK_LOGIN,0);
-    KillTimer(owner,93);RemovePropW(owner,L"SignInDriver");
-    require(driver.step==2 && accounts.empty() && selected<0,__LINE__);
+    for(bool token:{false,true}) {
+        SignInDriver driver;driver.token=token;
+        require(SetPropW(owner,L"SignInDriver",&driver) && SetTimer(owner,93,40,SignInDriver::tick),__LINE__);
+        SendMessageW(owner,WM_COMMAND,QUICK_LOGIN,0);
+        KillTimer(owner,93);RemovePropW(owner,L"SignInDriver");
+        require(driver.step==2 && accounts.empty() && selected<0,__LINE__);
+    }
+    DeviceFlow web;web.web=true;web.service="https://login.example.test";
+    web.url="https://github.com/login/oauth/authorize?client_id=localfixture&prompt=select_account&state=synthetic";
+    auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(WEB_DIALOG),owner,deviceProc,(LPARAM)&web);
+    require(chooser!=nullptr,__LINE__);
+    KillTimer(chooser,5);
+    require(!web.task.valid() && snapshot(chooser,L"login-browser"),__LINE__);
+    send(chooser,LOGIN_LINK,BM_CLICK);
+    checkLoginClipboard(chooser,wide(web.url));
+    std::promise<Json> denied;web.task=denied.get_future();
+    denied.set_value({{"ok",false},{"error","synthetic"}});
+    SendMessageW(chooser,WM_TIMER,5,0);
+    require(!IsWindowEnabled(GetDlgItem(chooser,LOGIN_LINK)) && web.url.empty(),__LINE__);
+    DestroyWindow(chooser);
     Editor known;known.quick=true;known.data={{"client","example_client_id"}};
     auto h=CreateDialogParamW(app,MAKEINTRESOURCEW(SIGNIN_DIALOG),owner,editProc,(LPARAM)&known);
     require(h && snapshot(h,L"signin-ready") && !IsWindowVisible(GetDlgItem(h,OAUTH_FIELD)) &&

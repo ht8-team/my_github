@@ -558,6 +558,14 @@ public final class MainActivity extends Activity {
             Toast.makeText(this,"请安装浏览器",Toast.LENGTH_LONG).show();
         }
     }
+    private void chooseLoginBrowser(String url) {
+        Intent view=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE);
+        try {
+            startActivity(Intent.createChooser(view,"选择登录 GitHub 的浏览器"));
+        } catch(android.content.ActivityNotFoundException e) {
+            toast("请安装可打开 GitHub 的浏览器");
+        }
+    }
     private void authorize() { authorize(""); }
     private void authorize(String sharedLink) {
         if(profiles.isEmpty()){choose();return;}
@@ -595,7 +603,7 @@ public final class MainActivity extends Activity {
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("等待 GitHub 授权")
             .setMessage("请在 github.com 核对账号和权限。完成后会自动验证并保存账号。\n\n授权服务  "+loginConfig.optString("origin"))
             .setPositiveButton("重新打开网页",null).setNegativeButton("取消",null).show();
-        Runnable launch=()->browser(flow.optString("url"));
+        Runnable launch=()->chooseLoginBrowser(flow.optString("url"));
         dialog.getButton(-1).setOnClickListener(v->launch.run());
         View timer=dialog.getWindow().getDecorView();
         Runnable poll=new Runnable() {
@@ -643,7 +651,10 @@ public final class MainActivity extends Activity {
                 d.getButton(-1).setText("重新获取");d.getButton(-1).setEnabled(true);device=null;
             }
             void start() {
-                if(device!=null){browser("https://github.com/login/device");return;}
+                if(device!=null){
+                    if(android.os.SystemClock.elapsedRealtime()>=end){error("设备码已过期");return;}
+                    chooseLoginBrowser("https://github.com/login/device");return;
+                }
                 id=client.getText().toString().trim();
                 client.setEnabled(false);full.setEnabled(false);inbox.setEnabled(false);d.getButton(-1).setEnabled(false);
                 info.setText("正在请求设备码…");
@@ -651,7 +662,7 @@ public final class MainActivity extends Activity {
                     device=r.optString("device");delay=r.optInt("interval");end=android.os.SystemClock.elapsedRealtime()+r.optLong("expires")*1000;
                     getPreferences(0).edit().putString("client",id).apply();
                     code.setText(r.optString("code"));
-                    info.setText("记住上方代码，在 GitHub 输入后返回。请勿转发。");
+                    info.setText("可在任意浏览器打开 github.com/login/device，核对账号并输入上方设备码。请勿转发。");
                     d.getButton(-1).setText("打开 GitHub");d.getButton(-1).setEnabled(true);
                     code.postDelayed(this,delay*1000L);
                 });
@@ -808,6 +819,10 @@ public final class MainActivity extends Activity {
                 info.setText((ssh.isChecked()?"":"@")+r.optString("login")+"  ·  已连接  "+r.optLong("ms")+" ms");
                 if(which==-3) return;
                 try {
+                    if(!adding && !old.getString("id").equals(r.getString("id"))) {
+                        token.setText(old.optString("token"));
+                        info.setText("登录的账号与当前档案不同。请切换浏览器账号或单独添加。");return;
+                    }
                     candidate.put("id",r.getString("id")); candidate.put("login",r.getString("login"));
                     for(JSONObject other:profiles) if(other!=old && other.optString("id").equals(r.optString("id"))) {
                         info.setText("此账号已存在，请切换到该账号编辑");return;

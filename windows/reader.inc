@@ -110,7 +110,7 @@ struct Reader {
         send(h,DETAIL,EM_SCROLLCARET);
         set(h,STATUS,source?L"第 "+std::to_wstring(std::upper_bound(starts.begin(),starts.end(),start)-starts.begin())+L" 行":L"已定位");
     }
-    void copy(HWND h,const wchar_t* success=L"已复制原文",int statusId=STATUS) const {
+    void copy(HWND h,const wchar_t* success=L"已复制原文",int statusId=STATUS,bool localOnly=false) const {
         auto w=wide(original);
         auto size=(w.size()+1)*sizeof(wchar_t);
         auto mem=GlobalAlloc(GMEM_MOVEABLE,size);
@@ -120,7 +120,16 @@ struct Reader {
                 memcpy(ptr,w.c_str(),size);
                 GlobalUnlock(mem);
                 if(OpenClipboard(h)) {
-                    done=EmptyClipboard() && SetClipboardData(CF_UNICODETEXT,mem);
+                    bool ready=EmptyClipboard()!=FALSE;
+                    if(ready && localOnly) {
+                        // Ask Windows to exclude per-login links from clipboard
+                        // history and cloud sync. The foreground clipboard remains usable.
+                        auto format=RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
+                        auto flag=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,sizeof(DWORD));
+                        ready=format && flag && SetClipboardData(format,flag);
+                        if(!ready && flag)GlobalFree(flag);
+                    }
+                    done=ready && SetClipboardData(CF_UNICODETEXT,mem);
                     CloseClipboard();
                 }
             }

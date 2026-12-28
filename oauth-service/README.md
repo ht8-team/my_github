@@ -15,6 +15,14 @@
 
 按 [GitHub 的回环回调规则](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#loopback-urls)，客户端运行时选择本机空闲端口。注册时不填端口，不需要通配符。请勿把换码服务地址注册为回调地址。
 
+同一应用的 Windows 和 Android 版本可以共用公开 Client ID。它标识开发者注册的应用，每个用户仍单独批准访问。不要使用其他应用的标识。只需要设备码时，开启 Device Flow 后直接跳到第 3 节，只配置 `MYGH_CLIENT_ID`。已有个人访问令牌的用户无需注册 OAuth App。
+
+### 配额和续期
+
+- [注册限制](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)按所有者计算，每个个人或组织最多拥有 100 个 OAuth App。访问受限制的组织资源可能需要管理员批准。
+- [设备码验证](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#rate-limits-for-the-device-flow)每个应用每小时限提交 50 次。不要在每次切换已保存账号时重新发起授权。[同一用户、应用、权限组合](https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/authorizing-oauth-apps)最多保留 10 个令牌。
+- GitHub [公告及续期协议](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#expiring-access-tokens)说明，2027 年 1 月 5 日起在 GitHub.com 新注册的应用仅支持过期令牌。短期访问令牌有效期为 8 小时。当前客户端和换码服务仅处理访问令牌，过期需要重新授权。自动续期需要同时更新客户端凭据存储、换码服务和多设备同步策略，不能把同一枚轮换令牌当成多台设备可独立使用的长期凭据。
+
 ## 2. 部署换码服务
 
 仅需要设备码登录时可以跳过本节。GitHub 网页授权即使使用 PKCE，换码仍需要 Client Secret。此目录提供一个独立的 Cloudflare Workers 模块，不使用数据库。也可以在自有 HTTPS 环境实现相同接口。

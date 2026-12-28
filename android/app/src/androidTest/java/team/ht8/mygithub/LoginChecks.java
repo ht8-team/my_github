@@ -57,8 +57,11 @@ final class LoginChecks {
         AtomicReference<Uri> target=new AtomicReference<>();
         Instrumentation.ActivityMonitor monitor=new Instrumentation.ActivityMonitor(){
             @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
-                if(!Intent.ACTION_VIEW.equals(intent.getAction()))return null;
-                target.set(intent.getData());
+                if(!Intent.ACTION_CHOOSER.equals(intent.getAction()))return null;
+                Intent view=intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                if(view==null || !Intent.ACTION_VIEW.equals(view.getAction()) || !view.hasCategory(Intent.CATEGORY_BROWSABLE))
+                    throw new AssertionError("missing browser choice");
+                target.set(view.getData());
                 return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null);
             }
         };
@@ -73,6 +76,7 @@ final class LoginChecks {
                 Uri url=target.get();
                 if(url==null || !"https".equals(url.getScheme()) || !"github.com".equals(url.getHost()) ||
                    !"/login/oauth/authorize".equals(url.getPath()) || !"localfixture".equals(url.getQueryParameter("client_id")) ||
+                   !"select_account".equals(url.getQueryParameter("prompt")) ||
                    !"S256".equals(url.getQueryParameter("code_challenge_method")) ||
                    !"read:user".equals(url.getQueryParameter("scope")) || url.getQueryParameter("client_secret")!=null)
                     throw new AssertionError("unexpected browser launch");

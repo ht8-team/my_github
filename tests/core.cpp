@@ -21,6 +21,7 @@ void browserTest(int port,const char* ca) {
     auto callback=[&](std::string suffix,long status) {
         std::string url=flow.at("url");
         require(url.starts_with("https://github.com/login/oauth/authorize?client_id=localfixture&"),"GitHub only");
+        require(url.find("&prompt=select_account&")!=std::string::npos,"browser account chooser");
         require(url.find("code_challenge_method=S256")!=std::string::npos,"PKCE required");
         auto query=[&](std::string key) {
             auto pos=url.find("&"+key+"=");

@@ -259,7 +259,28 @@ jobs:
             git -C "pictures-$theme" config user.name "Lin Chen"
             git -C "pictures-$theme" config user.email "fixture@example.invalid"
             git -C "pictures-$theme" config commit.gpgSign false
+            mkdir -p "projects-$theme/existing"
+            echo keep > "projects-$theme/existing/marker"
             build/Release/windows_reader_tests.exe "--$theme"
+            (
+              cd "projects-$theme"
+              test "$(cat existing/marker)" = keep
+              test ! -e existing/.git
+              test ! -e temporary
+              cd desktop-notes
+              test -d .git
+              test "$(git branch --show-current)" = main
+              test "$(git rev-list --count HEAD)" = 1
+              test "$(git log -1 --format='%an <%ae> %s')" = 'Lin Chen <notes@example.invalid> Initial commit'
+              test -z "$(git status --porcelain)"
+              test -z "$(git remote)"
+              test "$(git ls-files | wc -l)" = 4
+              grep -Fxq '# desktop-notes' README.md
+              grep -Fxq '在桌面上整理项目笔记。' README.md
+              grep -Fxq '* text=auto' .gitattributes
+              grep -Fxq 'MIT License' LICENSE
+              git check-ignore -q build/sample.o
+            )
             test -z "$(git -C preview-desktop status --porcelain)"
             test "$(git -C preview-desktop branch --show-current)" = feature/navigation
             test "$(git -C preview-desktop rev-parse HEAD)" = "$(git -C preview-desktop rev-parse origin/feature/navigation)"

@@ -22,6 +22,7 @@
 #include <ctime>
 #include <string_view>
 #include "local.hpp"
+#include "new_repository.hpp"
 #include "remote.hpp"
 #include <objidl.h>
 #include <wincodec.h>
@@ -913,6 +914,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
         bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
+        if(ctrl && !shift && w=='N' && GetKeyState(VK_MENU)>=0) {
+            if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,CREATE_REPO,0);
+            return 0;
+        }
         if(ctrl && shift && w=='O'){PostMessageW(h,WM_COMMAND,GIT_CLONE,0);return 0;}
         if(localMode) {
             if(ctrl && !shift && (w=='8' || w=='9')) {
@@ -1236,6 +1241,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(id==EMPTY_LOG)return desktop.command(h,LOCAL_HISTORY,0);
             if(id==EMPTY_NEW){createBranch(h);return TRUE;}
             if(id==LOCAL_INFO){ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);return TRUE;}
+        }
+        if(id==CREATE_REPO) {
+            if(!desktop.task.valid())createRepository(h);
+            else if(desktop.operation=="diff")desktop.deferred=id;
+            return TRUE;
         }
         if(id==LOCAL_OPEN){if(!desktop.task.valid())desktop.open(h);return TRUE;}
         if(localMode && id>=MENU_FILE && id<=MENU_HELP){mainMenu(h,id);return TRUE;}

@@ -213,6 +213,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 
 #include "windows_picker.inc"
 #include "windows_preview.inc"
+#include "windows_new_repository.inc"
 #include "windows_panes.inc"
 #include "windows_filter.inc"
 #include "windows_file_menu.inc"
@@ -784,6 +785,7 @@ int captureWindows(bool night) {
     send(h,LOG_MORE,BM_CLICK);
     selectAccount(h,1);
     if(!waitOlder() || localMode || !recentPaths.empty() || !recentOwners.empty() || rows.size()>=100)return 50;
+    if(auto error=newRepositoryWindows(h))return error;
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);
     return 0;

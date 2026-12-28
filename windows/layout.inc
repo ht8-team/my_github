@@ -67,15 +67,17 @@ void arrange(HWND h) {
         int button=(w-u(12))/2;
         place(QUICK_LOGIN,x,y+u(128),button,u(36));
         place(NEW_ACCOUNT,x+button+u(12),y+u(128),button,u(36));
-        place(LOCAL_OPEN,x,y+u(227),button,u(34));
-        place(GIT_CLONE,x+button+u(12),y+u(227),button,u(34));
+        int action=(w-u(20))/3;
+        place(CREATE_REPO,x,y+u(227),action,u(34));
+        place(LOCAL_OPEN,x+action+u(10),y+u(227),action,u(34));
+        place(GIT_CLONE,x+2*action+u(20),y+u(227),w-2*action-u(20),u(34));
         if(!recentPaths.empty())place(RECENT_LOCAL,x,y+u(268),w,u(30));
         set(h,ACCOUNT_CENTER,accounts.empty()?L"账号管理":L"切换已保存的账号");
         int footer=r.bottom-u(43);
         place(ACCOUNT_CENTER,x,footer,u(123),u(28));
         place(ROUTE_CENTER,x+u(134),footer,u(78),u(28));
         place(IMPORT_ZIP,x+u(229),footer,u(118),u(28));
-    } else for(int id:{GIT_CLONE,LOCAL_OPEN,QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP,ACCOUNT_CENTER,ROUTE_CENTER})hide(id);
+    } else for(int id:{GIT_CLONE,LOCAL_OPEN,CREATE_REPO,QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP,ACCOUNT_CENTER,ROUTE_CENTER})hide(id);
     splitStart=0;splitWidth=std::max(width,1);
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
     if(localMode) {

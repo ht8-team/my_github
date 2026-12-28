@@ -68,7 +68,8 @@ int pickerWindows(HWND h) {
     rememberLocal("D:\\Code\\desktop",{{"repo","octo-lab/desktop"}});
     Picker repos{REPOSITORY,{L"D:\\Code\\desktop",L"D:\\Code\\mobile",L"C:\\Dev\\archive\\desktop",L"C:\\Dev\\offline"},0};
     chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&repos);
-    if(!chooser || repos.tabs() || !snapshot(chooser,L"repositories") || repos.selectedRow(chooser)!=0 ||
+    if(!chooser || repos.tabs() || !snapshot(chooser,L"repositories") || !IsWindowVisible(GetDlgItem(chooser,CREATE_REPO)) ||
+       repos.selectedRow(chooser)!=0 ||
        send(chooser,PICKER_LIST,LB_GETITEMDATA,0)!=2 || repos.items[3].group!=L"本地仓库")return fail(__LINE__);
     set(chooser,QUERY,L"archive");
     if(repos.selectedRow(chooser)!=2 || send(chooser,PICKER_LIST,LB_GETCOUNT)!=1)return fail(__LINE__);

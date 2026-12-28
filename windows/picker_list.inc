@@ -112,7 +112,12 @@ void layout(HWND h) const {
     int bottom=r.bottom-u(49);
     place(PICKER_LIST,0,top+u(49),r.right,bottom-top-u(49));
     place(INFO,u(12),(r.bottom+top-u(36))/2,r.right-u(24),u(50));
-    if(anchor==LOG_COMPARE || anchor==PR_BASE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
+    if(repository()) {
+        int width=(r.right-u(125))/2;
+        place(CREATE_REPO,u(10),bottom+u(10),width,u(28));
+        ShowWindow(GetDlgItem(h,CREATE_REPO),SW_SHOWNA);
+        place(PICKER_EXTRA,u(18)+width,bottom+u(10),width,u(28));
+    } else if(anchor==LOG_COMPARE || anchor==PR_BASE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
     else if(pullTab) {
         place(PICKER_EXTRA,u(10),bottom+u(10),u(116),u(28));
         place(PULL_MORE,u(134),bottom+u(10),u(87),u(28));

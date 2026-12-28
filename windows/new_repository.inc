@@ -1,0 +1,151 @@
+// The form holds no online profile. Git's default identity is only a suggestion
+// for the initial commit and copyright line, never a change to global config.
+struct NewRepositoryForm {
+    std::future<LocalResult> task;
+    Json request,defaults;
+    std::string parent,path;
+    size_t ignore=0,license=0;
+    ULONGLONG due=0;
+    bool pending=false,writing=false,valid=false;
+    static std::wstring title(std::string_view name){return name.empty()?L"无":wide(std::string(name));}
+    static bool checked(HWND h,int id){return IsDlgButtonChecked(h,id)==BST_CHECKED;}
+    bool signing() const {return defaults.value("signing",false);}
+    void inputs(HWND h) {
+        for(int id:{REPO_NAME,CLONE_TARGET,CLONE_PICK,REPO_DESCRIPTION,REPO_README,REPO_IGNORE,REPO_LICENSE,IDCANCEL})
+            enabled(h,id,!writing);
+        enabled(h,REPO_COMMIT,!writing && !signing());
+        enabled(h,AUTHOR_NAME,!writing && (license || checked(h,REPO_COMMIT)));
+        enabled(h,AUTHOR_EMAIL,!writing && checked(h,REPO_COMMIT));
+    }
+    void changed(HWND h) {
+        if(writing)return;
+        valid=false;enabled(h,IDOK,false);
+        inputs(h);
+        pending=!text(h,REPO_NAME).empty();
+        due=GetTickCount64()+120;
+        set(h,REPO_LOCATION,pending?L"正在核对目标路径…":L"请填写仓库名称，并选择存放仓库的父目录。");
+        set(h,INFO,signing()?L"已启用 Git 签名，请在创建后自行签名提交。":L"仅在本机创建，不会发布到 GitHub。");
+    }
+    template<size_t N>
+    void preset(HWND h,int id,const std::array<std::string_view,N>& options,size_t& index,bool choose) {
+        if(choose) {
+            auto menu=CreatePopupMenu();
+            for(size_t i=0;i<N;++i)AppendMenuW(menu,MF_STRING|(i==index?MF_CHECKED:0),i+1,title(options[i]).c_str());
+            int selection=popup(h,id,menu);
+            if(selection<=0 || size_t(selection)>N)return;
+            index=size_t(selection-1);
+        }
+        set(h,id,title(options[index]));
+        if(choose)changed(h);
+    }
+    void presets(HWND h,int chosen=0) {
+        preset(h,REPO_IGNORE,mygh::gitdetail::ignorePresets,ignore,chosen==REPO_IGNORE);
+        preset(h,REPO_LICENSE,mygh::gitdetail::licensePresets,license,chosen==REPO_LICENSE);
+    }
+    void poll(HWND h) {
+        if(task.valid()) {
+            if(task.wait_for(0s)!=std::future_status::ready)return;
+            auto data=task.get().data;
+            if(writing) {
+                if(data.value("ok",false)) {
+                    path=data.at("path").get<std::string>();EndDialog(h,IDOK);return;
+                }
+                writing=false;inputs(h);set(h,IDOK,L"创建仓库");
+                set(h,REPO_LOCATION,wide(data.value("error","无法创建仓库")));
+                set(h,INFO,L"请检查路径、目录权限和提交身份。");
+                enabled(h,IDOK,valid);return;
+            }
+            if(!pending && !text(h,REPO_NAME).empty()) {
+                valid=data.value("ok",false);
+                set(h,REPO_LOCATION,valid?wide(data.value("path","")):wide(data.value("error","无法检查目标路径")));
+                if(valid) {
+                    auto files=std::to_wstring(data.value("count",0))+L" 个文件，含 .gitattributes";
+                    set(h,INFO,files+(checked(h,REPO_COMMIT)?L"\r\n将创建本地提交 Initial commit。":
+                        signing()?L"\r\n请使用支持签名的工具提交。":L"\r\n在变更页检查后自行提交。"));
+                }
+                enabled(h,IDOK,valid);
+            }
+        }
+        if(pending && GetTickCount64()>=due) {
+            pending=false;
+            parent=readField(h,CLONE_TARGET);
+            request={{"op","newRepository"},{"name",readField(h,REPO_NAME)},{"description",readField(h,REPO_DESCRIPTION)},
+                {"author",readField(h,AUTHOR_NAME)},{"email",readField(h,AUTHOR_EMAIL)},{"commit",checked(h,REPO_COMMIT)},
+                {"readme",checked(h,REPO_README)},{"ignore",std::string(mygh::gitdetail::ignorePresets[ignore])},
+                {"license",std::string(mygh::gitdetail::licensePresets[license])}};
+            task=readLocalAsync(parent,request);
+        }
+    }
+    void create(HWND h) {
+        if(writing || !valid || pending || task.valid())return;
+        writing=true;inputs(h);enabled(h,IDOK,false);
+        set(h,IDOK,L"正在创建…");set(h,INFO,L"正在准备本地文件…");
+        request["confirmed"]=true;
+        task=readLocalAsync(parent,request);
+    }
+};
+INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto form=reinterpret_cast<NewRepositoryForm*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG) {
+        form=reinterpret_cast<NewRepositoryForm*>(l);
+        styleDialog(h);
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        for(int id:{INFO,REPO_GUIDE,REPO_LOCATION})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        send(h,REPO_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 desktop-notes");
+        send(h,REPO_DESCRIPTION,EM_SETCUEBANNER,TRUE,(LPARAM)L"简单介绍这个项目，添加 README 时会写入文件");
+        send(h,CLONE_TARGET,EM_SETCUEBANNER,TRUE,(LPARAM)L"选择父目录");
+        send(h,AUTHOR_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"Git 姓名");
+        send(h,AUTHOR_EMAIL,EM_SETCUEBANNER,TRUE,(LPARAM)L"name@example.com");
+        send(h,REPO_NAME,EM_SETLIMITTEXT,255);
+        send(h,REPO_DESCRIPTION,EM_SETLIMITTEXT,512);
+        PWSTR docs=nullptr;
+        if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents,0,nullptr,&docs))) {
+            set(h,CLONE_TARGET,docs);CoTaskMemFree(docs);
+        }
+        auto name=wide(form->defaults.value("user.name","")),email=wide(form->defaults.value("user.email",""));
+        set(h,AUTHOR_NAME,name);set(h,AUTHOR_EMAIL,email);
+        CheckDlgButton(h,REPO_COMMIT,!form->signing() && !name.empty() && !email.empty()?BST_CHECKED:BST_UNCHECKED);
+        form->presets(h);
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        form->changed(h);
+        if(!SetTimer(h,1,40,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
+        SetFocus(GetDlgItem(h,REPO_NAME));return FALSE;
+    }
+    if(!form)return FALSE;
+    if(msg==WM_DRAWITEM && (w==REPO_DIVIDER || w==REPO_BADGE)) {
+        auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
+        fill(item.hDC,item.rcItem,surface);
+        if(w==REPO_BADGE)glyph(item.hDC,CREATE_REPO,0,0,px(h,20),accent);
+        else fill(item.hDC,{0,0,item.rcItem.right,1},border());
+        return TRUE;
+    }
+    if(msg==WM_TIMER && w==1){form->poll(h);return TRUE;}
+    if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)) {
+        if(!form->writing)EndDialog(h,IDCANCEL);
+        return TRUE;
+    }
+    if(msg!=WM_COMMAND || form->writing)return FALSE;
+    int id=LOWORD(w);
+    if(id==IDOK){form->create(h);return TRUE;}
+    if(id==CLONE_PICK) {
+        auto folder=chooseDirectory(h,L"选择存放新仓库的父目录");
+        if(!folder.empty())set(h,CLONE_TARGET,folder);
+        return TRUE;
+    }
+    if(id==REPO_LICENSE || id==REPO_IGNORE){form->presets(h,id);return TRUE;}
+    if(HIWORD(w)==EN_CHANGE || id==REPO_COMMIT || id==REPO_README){form->changed(h);return TRUE;}
+    return FALSE;
+}
+void createRepository(HWND h) {
+    NewRepositoryForm form;
+#ifndef MYGH_SCREEN_FIXTURE
+    form.defaults=mygh::local("",{{"op","repositoryDefaults"}});
+#else
+    form.defaults={{"user.name","Lin Chen"},{"user.email","lin@example.invalid"}};
+#endif
+    auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(CREATE_REPO_DIALOG),h,newRepositoryProc,(LPARAM)&form);
+    if(form.task.valid()) {
+        desktop.operation="discardPreview";desktop.task=std::move(form.task);desktop.controls(h);
+    }
+    if(answer==IDOK && !form.path.empty())desktop.open(h,form.path);
+}

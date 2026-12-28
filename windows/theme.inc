@@ -63,6 +63,9 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         g.DrawArc(&p,3,3,18,18,2,295);line(17,1,17,6);line(12,6,17,6);
     } else if(id==ACCOUNTS || id==ACCOUNT_CENTER || id==QUICK_LOGIN) {
         g.DrawEllipse(&p,7,2,10,10);g.DrawArc(&p,3,13,18,17,180,180);
+    } else if(id==CREATE_REPO) {
+        line(18,9,18,3);line(18,3,3,3);line(3,3,3,20);line(3,20,11,20);
+        line(3,15,11,15);line(7,3,7,15);line(17,12,17,22);line(12,17,22,17);
     } else if(id==LOCAL_OPEN) {
         Gdiplus::Point points[]={{2,19},{2,5},{9,5},{12,8},{22,8},{22,19},{2,19}};
         g.DrawLines(&p,points,7);line(2,11,22,11);
@@ -228,7 +231,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         bool active=tab && (id==nav || (id==LOCAL_HISTORY && localLog) || (id==LOCAL_CHANGES && !localLog) ||
             (id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0 && history.back().value("op","")==sections[id-REPO_TAB]));
         bool primary=id==STASH_RESTORE || id==QUICK_LOGIN || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH || id==EMPTY_ACTION;
-        bool welcomeAction=id==GIT_CLONE || id==QUICK_LOGIN || id==NEW_ACCOUNT || id==LOCAL_OPEN || id==IMPORT_ZIP;
+        bool welcomeAction=id==GIT_CLONE || id==QUICK_LOGIN || id==NEW_ACCOUNT || id==LOCAL_OPEN || id==CREATE_REPO || id==IMPORT_ZIP;
         fill(dc,r,id==LOCAL_COMMIT?canvas:id==EMPTY_ACTION?highlight:surface);
         if(tab) {
             if(hot && !disabled)fill(dc,r,canvas);

@@ -45,6 +45,10 @@ function Wait-MyGitHubDialog([int]$Control) {
     }
     throw "Timed out waiting for dialog control $Control"
 }
+Invoke-MyGitHubButton $main 1828
+$create = Wait-MyGitHubDialog 1829
+Invoke-MyGitHubButton $create 2
+$null = Wait-MyGitHubDialog 1828
 Invoke-MyGitHubButton $main 1650
 $clone = Wait-MyGitHubDialog 1654
 Invoke-MyGitHubButton $clone 2

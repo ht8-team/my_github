@@ -551,7 +551,7 @@ struct Desktop {
     bool busy() const {return task.valid() && operation!="diff";}
     void controls(HWND h) {
         bool ready=!busy();
-        for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,LOCAL_OPEN})
+        for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,LOCAL_OPEN,CREATE_REPO})
             enabled(h,id,ready);
         enabled(h,BRANCH_PICK,ready);
         enabled(h,EMPTY_NEW,ready && !branches.empty());
@@ -1080,6 +1080,7 @@ void branchFromHistory(HWND h,const Json& row) {
 }
 #include "picker.inc"
 #include "pull_preview.inc"
+#include "new_repository.inc"
 void toolbarMenu(HWND h,int id) {
     if(desktop.task.valid())return;
     if(id==BRANCH_PICK && !localMode) {
@@ -1097,7 +1098,7 @@ void toolbarMenu(HWND h,int id) {
     };
     auto separator=[&]{AppendMenuW(menu,MF_SEPARATOR,0,nullptr);};
     if(id==REPOSITORY) {
-        add(GIT_CLONE,L"克隆仓库…");add(LOCAL_OPEN,L"打开本地仓库…");
+        add(CREATE_REPO,L"新建仓库…");add(GIT_CLONE,L"克隆仓库…");add(LOCAL_OPEN,L"打开本地仓库…");
         if(localMode)add(LOCAL_INFO,L"在资源管理器中查看");
         if(!recentPaths.empty())separator();
         int n=2000;
@@ -1134,6 +1135,7 @@ void mainMenu(HWND h,int id) {
     bool input=!localLog && edit && IsWindowVisible(edit);
     switch(id) {
         case MENU_FILE:
+            add(CREATE_REPO,L"新建仓库…\tCtrl+N");separator();
             add(GIT_CLONE,L"克隆仓库…\tCtrl+Shift+O");
             add(LOCAL_OPEN,L"添加本地仓库…\tCtrl+O");add(REPOSITORY,L"切换仓库…\tCtrl+T");
             add(CLEAR_RECENT,L"清空最近打开的仓库",!recentPaths.empty());

@@ -52,7 +52,9 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
         return 0;
     }
     bool check=type==BS_AUTOCHECKBOX || radio;
-    bool primary=type==BS_DEFPUSHBUTTON || (check && (state&BST_CHECKED));
+    int id=GetDlgCtrlID(item);
+    bool drop=id==REPO_IGNORE || id==REPO_LICENSE;
+    bool primary=(!drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
     bool focus=GetFocus()==item;
     int unit=MulDiv(15,GetDpiForWindow(item),96);
     auto box=r;
@@ -81,7 +83,16 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     if(check)r.left=unit*3/2;
     auto old=SelectObject(dc,(HFONT)SendMessageW(item,WM_GETFONT,0,0));
     SetBkMode(dc,TRANSPARENT);SetTextColor(dc,!active?muted:primary && !check?RGB(255,255,255):ink);
-    DrawTextW(dc,caption.c_str(),-1,&r,DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX|(check?DT_LEFT:DT_CENTER));
+    auto content=r;
+    if(drop) {
+        content.left+=unit/2;content.right-=2*unit;
+        int x=r.right-unit,y=r.bottom/2;
+        auto arrow=CreatePen(PS_SOLID,1,active?ink:muted);
+        auto prev=SelectObject(dc,arrow);
+        MoveToEx(dc,x-unit/4,y-unit/8,nullptr);LineTo(dc,x,y+unit/8);LineTo(dc,x+unit/4,y-unit/8);
+        SelectObject(dc,prev);DeleteObject(arrow);
+    }
+    DrawTextW(dc,caption.c_str(),-1,&content,DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX|(check || drop?DT_LEFT:DT_CENTER));
     SelectObject(dc,old);
     if(focus && !(SendMessageW(item,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)){
         InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);
@@ -94,7 +105,7 @@ LRESULT CALLBACK dialogColors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN || msg==WM_CTLCOLORLISTBOX) {
         int id=GetDlgCtrlID((HWND)l);
         bool hint=(id==INFO && !GetDlgItem(h,PR_FOOTNOTE)) || id==PR_FOOTNOTE || id==PULL_META ||
-            id==PULL_ROUTE || id==NETWORK_HINT || id==WEB_HINT || id==WEB_SETUP_HINT;
+            id==PULL_ROUTE || id==NETWORK_HINT || id==WEB_HINT || id==WEB_SETUP_HINT || id==REPO_GUIDE;
         SetTextColor((HDC)w,hint?muted:ink);
         SetBkColor((HDC)w,surface);
         return (LRESULT)paper;
@@ -106,7 +117,7 @@ void styleDialog(HWND h) {
     DwmSetWindowAttribute(h,20,&useDark,sizeof useDark);
     SetWindowSubclass(h,dialogColors,1,0);
     bool decorate=GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
-        GetDlgItem(h,NEW_BRANCH) || (GetDlgItem(h,PICKER_LIST) && GetDlgItem(h,HEADING));
+        GetDlgItem(h,NEW_BRANCH) || GetDlgItem(h,REPO_NAME) || (GetDlgItem(h,PICKER_LIST) && GetDlgItem(h,HEADING));
     if(decorate) {
         SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);
         SetWindowSubclass(h,dialogFields,2,0);

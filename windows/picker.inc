@@ -257,6 +257,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE){state->selectSource(h);return TRUE;}
     if(id==IDCANCEL || (id==PICKER_ADD && (state->deleting || state->anchor==PR_BASE))){EndDialog(h,IDCANCEL);return TRUE;}
+    if(id==CREATE_REPO && state->repository()){EndDialog(h,id);return TRUE;}
     if(id==PICKER_EXTRA && !state->merge && !state->deleting && state->anchor!=LOG_COMPARE &&
        IsWindowEnabled(GetDlgItem(h,id))) {EndDialog(h,id);return TRUE;}
     if(id==PICKER_ADD && !state->merge && IsWindowEnabled(GetDlgItem(h,id))) {
@@ -340,6 +341,7 @@ void pickLocal(HWND h,int id) {
         else reviewPull(h,form);
         return;
     }
+    if(answer==CREATE_REPO && picker.repository()){SendMessageW(h,WM_COMMAND,CREATE_REPO,0);return;}
     if(answer==PICKER_EXTRA){SendMessageW(h,WM_COMMAND,picker.repository()?GIT_CLONE:BRANCH_MERGE,0);return;}
     if(answer!=IDOK && answer!=PICKER_ADD)return;
     bool add=answer==PICKER_ADD;

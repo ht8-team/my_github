@@ -14,7 +14,7 @@ void fonts(HWND h) {
         send(h,id,WM_SETFONT,(WPARAM)(id==HEADING?heading:(id==STATUS || id==DIFF_COUNT)?smallFont:bodyFont),TRUE);
     for(int id:{LOCAL_SUMMARY,LOCAL_BODY,CF_QUERY}) {
         send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
-        send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELONG(px(h,5),px(h,5)));
+        send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
     }
     send(h,LOG_MESSAGE,WM_SETFONT,(WPARAM)compactFont,TRUE);
     send(h,PATCH_VIEW,LB_SETITEMHEIGHT,0,px(h,19));
@@ -95,6 +95,21 @@ void drawDirectory(HWND h,const Directory& directory,const DRAWITEMSTRUCT& item)
     fill(dc,badge,picked?surface:canvas);label(dc,badge,routeName(profile),compactBold,ink,DT_CENTER);
     fill(dc,{u(56),rect.bottom-1,rect.right,rect.bottom},border());
 }
+void drawWorkspaceInputs(HWND h,HDC dc) {
+    for(int id:{LOCAL_SUMMARY,LOCAL_BODY,CF_QUERY,DIFF_QUERY}) {
+        auto field=GetDlgItem(h,id);
+        if(!IsWindowVisible(field))continue;
+        auto rect=inputBounds(h,field);
+        bool focus=GetFocus()==field;
+        auto brush=CreateSolidBrush(surface);
+        auto pen=CreatePen(PS_SOLID,px(h,focus?2:1),focus?(dark?RGB(88,166,255):blue):
+            dark?RGB(65,75,88):RGB(190,201,213));
+        auto oldPen=SelectObject(dc,pen),oldBrush=SelectObject(dc,brush);
+        RoundRect(dc,rect.left,rect.top,rect.right,rect.bottom,px(h,10),px(h,10));
+        SelectObject(dc,oldBrush);SelectObject(dc,oldPen);
+        DeleteObject(brush);DeleteObject(pen);
+    }
+}
 void paintFrame(HWND h,HDC dc) {
     RECT r{};GetClientRect(h,&r);
     auto u=[&](int n){return px(h,n);};
@@ -108,7 +123,7 @@ void paintFrame(HWND h,HDC dc) {
     if(divider.right) {
         fill(dc,divider,canvas);
         fill(dc,{divider.left,divider.top,divider.left+1,divider.bottom},border());
-        if(localMode)localFrame(h,dc,r,bar,ft);
+        if(localMode){localFrame(h,dc,r,bar,ft);drawWorkspaceInputs(h,dc);}
     }
 }
 #include "patch.inc"

@@ -800,9 +800,25 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "desktop.inc"
 #include "line_input.inc"
 
+void updateBodyScroll(HWND h) {
+    auto body=GetDlgItem(h,LOCAL_BODY);
+    RECT r{};GetClientRect(body,&r);
+    if(!r.bottom)return;
+    auto dc=GetDC(body);auto previous=SelectObject(dc,compactFont);
+    TEXTMETRICW metrics{};GetTextMetricsW(dc,&metrics);
+    SelectObject(dc,previous);ReleaseDC(body,dc);
+    if(!metrics.tmHeight)return;
+    int lines=int(send(h,LOCAL_BODY,EM_GETLINECOUNT));
+    bool needed=lines>r.bottom/metrics.tmHeight;
+    if(needed!=bool(GetWindowLongPtrW(body,GWL_STYLE)&WS_VSCROLL))ShowScrollBar(body,SB_VERT,needed);
+}
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(workspaceInput(id) && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
+        auto region=inputBounds(h,item);InflateRect(&region,2,2);
+        InvalidateRect(h,&region,TRUE);
+    }
     if(msg==WM_SETFOCUS && (id<MENU_FILE || id>MENU_HELP))panes.lastControl=id;
     if(id==PIC_VIEW && imageInput(h,item,msg,w,l))return 0;
     if(id==PATCH_VIEW && lineInput(h,item,msg,w,l))return 0;
@@ -913,6 +929,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(command){PostMessageW(h,WM_COMMAND,command,0);return 0;}
     }
     auto result=DefSubclassProc(item,msg,w,l);
+    if(id==LOCAL_BODY && (msg==WM_SIZE || msg==WM_SETTEXT || msg==WM_SETFONT))updateBodyScroll(h);
     if(id==PATCH_VIEW && msg==WM_SIZE && !patchView.lines.empty())patchView.extent(h);
     if(id==PATCH_VIEW && (msg==WM_HSCROLL || msg==WM_MOUSEHWHEEL))InvalidateRect(item,nullptr,FALSE);
     if(id==ITEMS && localMode && localLog && (msg==WM_MOUSEWHEEL || msg==WM_VSCROLL || msg==WM_KEYDOWN))
@@ -920,7 +937,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(id==LOCAL_BODY && (msg==WM_PAINT || msg==WM_PRINTCLIENT) && !GetWindowTextLengthW(item) && GetFocus()!=item) {
         auto dc=msg==WM_PAINT?GetDC(item):(HDC)w;
         RECT rect{};GetClientRect(item,&rect);
-        rect.left+=px(h,5);rect.top+=px(h,3);rect.bottom=rect.top+px(h,18);
+        rect.bottom=px(h,17);
         label(dc,rect,L"说明（可选）",compactFont,muted);
         if(msg==WM_PAINT)ReleaseDC(item,dc);
     }
@@ -992,6 +1009,12 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:
+        if(localMode)for(int id:{LOCAL_SUMMARY,LOCAL_BODY,CF_QUERY,DIFF_QUERY}) {
+            auto field=GetDlgItem(h,id);
+            if(!IsWindowVisible(field) || !IsWindowEnabled(field))continue;
+            auto rect=inputBounds(h,field);
+            if(PtInRect(&rect,POINT{short(LOWORD(l)),short(HIWORD(l))})){SetFocus(field);return TRUE;}
+        }
         return dividerDrag.begin(h,l,msg==WM_LBUTTONDBLCLK);
     case WM_MOUSEMOVE:
         if(dividerDrag.active){dividerDrag.move(h,short(LOWORD(l)));return TRUE;}
@@ -1067,6 +1090,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
         if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
         if(localMode && id>=PIC_TWO && id<=PIC_DIFF && imageReview.pair.paired()) {
             if(GetCapture()==GetDlgItem(h,PIC_VIEW))ReleaseCapture();

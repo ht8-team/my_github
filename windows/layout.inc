@@ -18,12 +18,22 @@ RECT emptyPanel(HWND h,int split,int width,int bar,int bottom) {
     int y=bar+std::max(px(h,14),(bottom-bar-px(h,260))/2);
     return {x,y,x+w,y+px(h,260)};
 }
+bool workspaceInput(int id) {
+    return id==LOCAL_SUMMARY || id==LOCAL_BODY || id==CF_QUERY || id==DIFF_QUERY;
+}
+RECT inputBounds(HWND h,HWND field) {
+    RECT rect{};GetWindowRect(field,&rect);
+    MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&rect),2);
+    InflateRect(&rect,px(h,6),px(h,4));
+    return rect;
+}
 void arrange(HWND h) {
     RECT r{};GetClientRect(h,&r);
     auto u=[&](int n){return px(h,n);};
     int width=r.right,bottom=footerTop(h),bar=toolbarHeight(h),top=contentTop(h);
     auto place=[&](int id,int x,int y,int w,int height) {
         auto item=GetDlgItem(h,id);
+        if(workspaceInput(id)){x+=u(6);y+=u(4);w-=2*u(6);height-=2*u(4);}
         MoveWindow(item,x,y,std::max(w,1),std::max(height,1),TRUE);
         ShowWindow(item,SW_SHOWNA);
     };

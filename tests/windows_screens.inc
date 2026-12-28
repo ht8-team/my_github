@@ -296,7 +296,16 @@ int captureWindows(bool night) {
     SendMessageW(h,WM_COMMAND,LOCAL_TOGGLE,0);
     if(localView.selection!=1 || desktop.version!=originalVersion || !localView.chosen(rows.at(1)))return 39;
     set(h,LOCAL_SUMMARY,L"调整仓库列表的显示顺序");
+    auto commitBody=GetDlgItem(h,LOCAL_BODY);
+    set(h,LOCAL_BODY,L"1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n10");
+    if(!(GetWindowLongPtrW(commitBody,GWL_STYLE)&WS_VSCROLL))return 206;
     set(h,LOCAL_BODY,L"先显示置顶项目，再显示最近访问。");
+    if(GetWindowLongPtrW(commitBody,GWL_STYLE)&WS_VSCROLL)return 207;
+    auto bounds=inputBounds(h,commitBody);
+    SetActiveWindow(h);
+    SendMessageW(h,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(bounds.left+2,bounds.top+2));
+    if(GetFocus()!=commitBody || !snapshot(h,L"commit-focus"))return 208;
+    SetFocus(GetDlgItem(h,ITEMS));
     if(!snapshot(h,L"changes"))return 29;
     desktop.changeDraft(h,{{"branch","another-branch"}});
     if(!text(h,LOCAL_SUMMARY).empty() || !text(h,LOCAL_BODY).empty())return 45;

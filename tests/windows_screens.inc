@@ -141,7 +141,7 @@ void pumpFixturePaint() {
     }
 }
 bool snapshot(HWND window,const wchar_t* name) {
-    ShowWindow(window,SW_SHOWNOACTIVATE);
+    if(!IsZoomed(window))ShowWindow(window,SW_SHOWNOACTIVATE);
     pumpFixturePaint();
     RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
     RECT rect{};
@@ -152,6 +152,13 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
+    if(ok && screen==L"title-hover") {
+        auto color=GetPixel(target,rect.right-px(window,8),px(window,12));
+        if(color!=RGB(232,17,35)) {
+            std::cerr<<"Close hover mismatch "<<color<<std::endl;
+            ok=false;
+        }
+    }
     if(ok && (screen==L"changes-multiple" || screen==L"changes-multiple-lines")) {
         auto list=GetDlgItem(window,ITEMS);
         for(int i=0;i<3;++i) {
@@ -246,6 +253,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_discard.inc"
 #include "windows_file_menu.inc"
 #include "windows_images.inc"
+#include "windows_title.inc"
 int captureWindows(bool night) {
     app=GetModuleHandleW(nullptr);
     // Never let PrintWindow receive a frozen replacement window on a slow VM.
@@ -262,7 +270,7 @@ int captureWindows(bool night) {
     auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
     if(!h)return 22;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
-    if(!snapshot(h,L"welcome"))return 23;
+    if(!snapshot(h,L"welcome") || !titleWindows(h,false))return 23;
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"welcome-small"))return 23;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
@@ -404,6 +412,7 @@ int captureWindows(bool night) {
     if(GetFocus()!=commitBody || !snapshot(h,L"commit-focus"))return 208;
     SetFocus(GetDlgItem(h,ITEMS));
     if(!snapshot(h,L"changes"))return 29;
+    if(!titleWindows(h,true))return 29;
     // Hover the first row without disturbing the selected second row.
     auto hoverAt=MAKELPARAM(px(h,42),px(h,10));
     send(h,ITEMS,WM_MOUSEMOVE,0,hoverAt);

@@ -2,7 +2,8 @@
 int px(HWND h,int n){return MulDiv(n,GetDpiForWindow(h),96);}
 #include "panes.inc"
 bool welcome(){return !localMode && selected<0;}
-int toolbarHeight(HWND h){return px(h,localMode?78:50);}
+#include "title_bar.inc"
+int toolbarHeight(HWND h){return px(h,localMode || titleBar.enabled?78:50);}
 int contentTop(HWND h){return toolbarHeight(h)+px(h,localMode?29:44);}
 int footerTop(HWND h){RECT r{};GetClientRect(h,&r);return r.bottom-px(h,localMode?22:30);}
 struct WelcomeLayout {int split,left,top,width;};
@@ -48,6 +49,7 @@ RECT inputBounds(HWND h,HWND field) {
 }
 void arrange(HWND h) {
     if(cloning.job){cloning.layout(h);return;}
+    titleBar.layout(h);
     RECT r{};GetClientRect(h,&r);
     auto u=[&](int n){return px(h,n);};
     int width=r.right,bottom=footerTop(h),bar=toolbarHeight(h),top=contentTop(h);
@@ -112,7 +114,7 @@ void arrange(HWND h) {
         for(int id=MENU_FILE;id<=MENU_HELP;++id) {
             place(id,x,0,u(50),u(28));x+=u(50);
         }
-        place(ACCOUNTS,width-u(185),0,u(185),u(28));
+        place(ACCOUNTS,width-titleBar.controlsWidth(h)-u(185),0,u(185),u(28));
         int center=std::min(u(300),(width-split)/2);
         place(REPOSITORY,0,u(28),split,u(50));
         place(BRANCH_PICK,split,u(28),center,u(50));
@@ -121,10 +123,11 @@ void arrange(HWND h) {
         for(int id=MENU_FILE;id<=MENU_HELP;++id)hide(id);
         if(online) {
             int first=std::clamp(split,u(244),std::max(u(244),width-u(505))),last=width-u(186);
-            place(REPOSITORY,0,0,first,bar);
-            place(BRANCH_PICK,first,0,last-first-u(142),bar);
-            place(RELOAD,last-u(142),0,u(142),bar);
-            place(ACCOUNTS,last,0,width-last,bar);
+            int y=bar-u(50);
+            place(REPOSITORY,0,y,first,bar-y);
+            place(BRANCH_PICK,first,y,last-first-u(142),bar-y);
+            place(RELOAD,last-u(142),y,u(142),bar-y);
+            place(ACCOUNTS,last,y,width-last,bar-y);
         } else for(int id:{REPOSITORY,BRANCH_PICK,RELOAD,ACCOUNTS})hide(id);
     }
     int rowHeight=u(!localMode?56:localLog?50:29);

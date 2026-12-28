@@ -150,7 +150,8 @@ void cloneWindows(HWND owner) {
     p.objects=100;p.received=64;p.indexed=64;p.bytes=1835008;
     tick();
     require(cloning.percent==64 && text(owner,CLONE_DETAILS).find(L"接收对象")!=std::wstring::npos &&
-        visible()==std::set<HWND>{GetDlgItem(owner,CLONE_DETAILS),GetDlgItem(owner,CLONE_CANCEL)} &&
+        visible()==std::set<HWND>{GetDlgItem(owner,CLONE_DETAILS),GetDlgItem(owner,CLONE_CANCEL),
+            GetDlgItem(owner,FRAME_MINIMIZE),GetDlgItem(owner,FRAME_MAXIMIZE),GetDlgItem(owner,FRAME_CLOSE)} &&
         snapshot(owner,L"clone-progress"),__LINE__);
     SendMessageW(owner,WM_COMMAND,WORKBENCH,0);
     require(selected==0 && history==previousHistory,__LINE__);

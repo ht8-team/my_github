@@ -943,6 +943,12 @@ void updateBodyScroll(HWND h,int id) {
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(titleBar.enabled && (TitleBar::control(id) || TitleBar::menu(id) || id==ACCOUNTS) &&
+       msg==WM_NCHITTEST && TitleBar::topGrip(h,TitleBar::point(h,l)))return HTTRANSPARENT;
+    if(TitleBar::control(id)) {
+        if(msg==WM_LBUTTONDOWN)titleBar.priorFocus=GetFocus();
+        if(msg==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,IDC_ARROW));return TRUE;}
+    }
     if(cloning.job) {
         // The workspace is hidden. Its accelerators must not change a draft,
         // resize a pane or queue another operation behind the progress view.
@@ -962,7 +968,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         auto region=inputBounds(h,item);InflateRect(&region,2,2);
         InvalidateRect(h,&region,TRUE);
     }
-    if(msg==WM_SETFOCUS && (id<MENU_FILE || id>MENU_HELP))panes.lastControl=id;
+    if(msg==WM_SETFOCUS && !TitleBar::menu(id) && !TitleBar::control(id))panes.lastControl=id;
     if(id==PIC_VIEW && imageInput(h,item,msg,w,l))return 0;
     if(id==PATCH_VIEW && lineInput(h,item,msg,w,l))return 0;
     if(msg==WM_SETFOCUS && (id==LOCAL_SUMMARY || id==LOCAL_BODY))localView.lastEdit=item;
@@ -1144,6 +1150,9 @@ bool overDivider(HWND h,const RECT& area=divider) {
 }
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_COMMAND && titleBar.enabled && TitleBar::control(LOWORD(w)) && HIWORD(w)==BN_CLICKED) {
+        titleBar.invoke(h,LOWORD(w));return TRUE;
+    }
     if(cloning.job) {
         if(msg==WM_TIMER){cloning.poll(h);return TRUE;}
         if(msg==WM_CLOSE){cloning.stop(h,true);return TRUE;}
@@ -1193,6 +1202,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(!vault::unavailable.empty())MessageBoxW(h,
             (std::to_wstring(vault::unavailable.size())+L" 个档案无法读取，其他账号仍可使用。请重新登录或恢复备份。原加密记录会保留。").c_str(),
             L"部分档案不可用",MB_ICONWARNING);
+        titleBar.install(h);
         arrange(h);SetTimer(h,1,100,nullptr);
         return TRUE;
     }

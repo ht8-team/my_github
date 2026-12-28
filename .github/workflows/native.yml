@@ -117,7 +117,7 @@ jobs:
             $app.Refresh()
             if ($app.HasExited -or $app.MainWindowTitle -ne 'MyGitHub') { throw "No MyGitHub window" }
             & ./tests/windows-ui.ps1 -App $app
-            if (!$app.CloseMainWindow() -or !$app.WaitForExit(5000) -or $app.ExitCode -ne 0) { throw "Unclean exit" }
+            if (!$app.WaitForExit(5000) -or $app.ExitCode -ne 0) { throw "Title bar close did not exit cleanly" }
           } finally { if (!$app.HasExited) { $app.Kill() } }
       - name: Capture native windows with synthetic accounts
         if: runner.os == 'Windows'

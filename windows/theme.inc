@@ -112,6 +112,7 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
 }
 #include "local_draw.inc"
 #include "welcome.inc"
+#include "title_draw.inc"
 void drawDirectory(HWND h,const Directory& directory,const DRAWITEMSTRUCT& item) {
     auto u=[&](int n){return px(h,n);};
     auto dc=item.hDC;auto rect=item.rcItem;
@@ -151,9 +152,10 @@ void paintFrame(HWND h,HDC dc) {
     auto u=[&](int n){return px(h,n);};
     fill(dc,r,surface);
     int ft=footerTop(h),bar=toolbarHeight(h);
-    if(cloning.job){cloning.draw(h,dc,r);return;}
+    if(cloning.job){cloning.draw(h,dc,r);titleBar.draw(h,dc,r);return;}
     if(welcome()){welcomeFrame(h,dc,r);return;}
     fill(dc,{0,0,r.right,bar},toolbar);
+    titleBar.draw(h,dc,r);
     fill(dc,{0,ft,r.right,r.bottom},canvas);
     fill(dc,{0,ft,r.right,ft+1},border());
     fill(dc,{0,contentTop(h),r.right,contentTop(h)+1},border());
@@ -172,6 +174,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     bool hit=(d.itemState&ODS_SELECTED)!=0;
     bool hot=hovered==d.hwndItem;
     bool disabled=(d.itemState&ODS_DISABLED)!=0;
+    if(TitleBar::control(id)){titleBar.button(h,d,hot,hit);return;}
     if(welcome() && (id==IMPORT_ZIP || id==ACCOUNT_CENTER || id==ROUTE_CENTER || id==APP_OPTIONS || id==RECENT_LOCAL)) {
         fill(dc,r,surface);
         label(dc,r,text(h,id),smallFont,hot?blue:accent);
@@ -236,14 +239,16 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         label(dc,{u(30),0,r.right-u(4),r.bottom},text(h,id),compactFont,ink,changeList.open?DT_LEFT:DT_CENTER);
         fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
     } else if(localMode && ((id>=MENU_FILE && id<=MENU_HELP) || id==ACCOUNTS)) {
-        fill(dc,r,hot || hit?RGB(62,68,76):RGB(30,34,39));
+        auto color=hot || hit || titleBar.active?white:RGB(164,170,178);
+        fill(dc,r,hot || hit?RGB(62,68,76):toolbar);
+        fill(dc,{0,r.bottom-1,r.right,r.bottom},RGB(0,0,0));
         if(id==ACCOUNTS) {
             auto name=text(h,id);
             int left=std::max<int>(u(34),r.right-u(30)-labelWidth(dc,name,compactFont));
-            glyph(dc,id,left-u(22),mid-u(8),u(16),white);
-            label(dc,{left,0,r.right-u(28),r.bottom},name,compactFont,white);
-            label(dc,{r.right-u(24),0,r.right-u(8),r.bottom},L"▾",compactFont,white,DT_CENTER);
-        } else label(dc,r,text(h,id),compactFont,white,DT_CENTER);
+            glyph(dc,id,left-u(22),mid-u(8),u(16),color);
+            label(dc,{left,0,r.right-u(28),r.bottom},name,compactFont,color);
+            label(dc,{r.right-u(24),0,r.right-u(8),r.bottom},L"▾",compactFont,color,DT_CENTER);
+        } else label(dc,r,text(h,id),compactFont,color,DT_CENTER);
     } else if(id==ITEMS) {
         fill(dc,r,hit?highlight:surface);
         if(d.itemID>=rows.size())return;

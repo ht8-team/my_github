@@ -155,8 +155,6 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
 }
 void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
     auto u=[&](int n){return px(h,n);};
-    fill(dc,{0,0,r.right,u(28)},RGB(30,34,39));
-    glyph(dc,BRAND,u(8),u(5),u(18),white);
     int split=divider.left;
     if(localLog) {
         int bottom=bar+u(localView.historyUnits()),x=fileDivider.right;

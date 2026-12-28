@@ -66,3 +66,4 @@ $library = Wait-MyGitHubDialog 1507
 Invoke-MyGitHubButton $library 2
 $null = Wait-MyGitHubDialog 1500
 Write-Output 'Account directory, proxy library and route editor opened and closed successfully.'
+Invoke-MyGitHubButton $main 1943

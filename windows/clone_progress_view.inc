@@ -29,6 +29,7 @@ void CloneProgress::launch(HWND h) {
 }
 
 void CloneProgress::layout(HWND h) const {
+    titleBar.layout(h);
     RECT r{};GetClientRect(h,&r);
     auto u=[&](int n){return px(h,n);};
     int center=r.right/2,y=r.bottom*2/5;
@@ -79,10 +80,11 @@ void CloneProgress::draw(HWND h,HDC dc,RECT r) const {
     auto u=[&](int n){return px(h,n);};
     int center=r.right/2,y=r.bottom*2/5,left=center-u(280);
     auto name=wide(job->query.value("repo",""));
-    fill(dc,{0,0,r.right,u(50)},toolbar);
-    glyph(dc,REPOSITORY,u(17),u(15),u(20),white);
-    label(dc,{u(48),0,center,u(50)},name,compactBold,white);
-    label(dc,{center,0,r.right-u(19),u(50)},job->route(),bodyFont,white,DT_RIGHT);
+    int top=titleBar.enabled?u(28):0;
+    fill(dc,{0,top,r.right,top+u(50)},toolbar);
+    glyph(dc,REPOSITORY,u(17),top+u(15),u(20),white);
+    label(dc,{u(48),top,center,top+u(50)},name,compactBold,white);
+    label(dc,{center,top,r.right-u(19),top+u(50)},job->route(),bodyFont,white,DT_RIGHT);
     auto title=std::wstring(failed()?L"克隆失败":L"正在克隆 ")+
         (failed()?std::wstring():name.substr(name.find(L'/')+1));
     int width=std::min(u(512),labelWidth(dc,title,cloneFont));

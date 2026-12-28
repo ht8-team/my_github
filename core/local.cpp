@@ -663,8 +663,9 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     if(op=="appendIgnore")return appendIgnore(repo,index,base,list,folder,q);
 #endif
     if(op=="replayPreview" || op=="replay") {
-        if(unborn || (count && (q.value("action","")!="pick" || q.value("switch",true))))
-            throw std::runtime_error("请先完成首次提交，并在切换或还原前提交或搁置当前更改");
+        bool touchesWorktree=q.value("action","")!="pick" || q.value("target","")==branch || q.value("switch",true);
+        if(unborn || (count && touchesWorktree))
+            throw std::runtime_error("请先完成首次提交，并在更新工作区前提交或搁置当前更改");
         return replayCommit(repo,tip,version,q);
     }
     if(op=="mergePreview" || op=="merge") {

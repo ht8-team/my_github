@@ -267,7 +267,7 @@ void filter(HWND h) {
     if(count)send(h,PICKER_LIST,LB_SETCURSEL,selection);
     send(h,PICKER_LIST,WM_SETREDRAW,TRUE);
     InvalidateRect(GetDlgItem(h,PICKER_LIST),nullptr,TRUE);
-    if(anchor==LOG_COMPARE)return;
+    if(anchor==LOG_COMPARE || anchor==LOG_PICK)return;
     if(merge){selectSource(h);return;}
     bool create=!count && canCreate() && !search.query.empty();
     set(h,INFO,repository()?L"没有匹配的仓库":create?L"没有匹配的分支\r\n按 Enter 继续新建分支":L"没有匹配的分支");
@@ -349,7 +349,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     ChangeList::Spans spans;
     auto font=item.alias?aliasFont:checked?compactBold:compactFont;
     if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(repository()?item.sortName:item.folded,&spans)) {
-        if(repository() || branchPanel() || anchor==LOG_COMPARE) {
+        if(repository() || branchPanel() || anchor==LOG_COMPARE || anchor==LOG_PICK) {
             int start=0;
             auto segment=[&](int end,HFONT face) {
                 if(end<=start)return;

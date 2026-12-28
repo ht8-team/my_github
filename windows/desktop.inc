@@ -361,7 +361,7 @@ struct Desktop {
     }
     void historyAction(HWND h,int id) {
         if(localView.comparing() && localView.incoming &&
-           (id==LOG_REVERT || id==LOG_PICK || id==LOG_BRANCH || id==TAG_CREATE))return;
+           (id==LOG_REVERT || id==LOG_BRANCH || id==TAG_CREATE))return;
         if(task.valid()) {
             if(operation=="diff")deferred=id;
             return;
@@ -414,18 +414,26 @@ struct Desktop {
             {"title",row.at("title")},{"sha",row.at("sha")},{"parents",row.at("parents")},
             {"author",author},{"email",email},{"targets",Json::array()}};
         if(pick) {
+            if(localView.incoming) {
+                if(!localView.comparing() || !branchTips.contains(branch))return;
+                q["compare"]=localView.compare;q["compareRemote"]=localView.compareRemote;
+                q["compareHead"]=localView.compareHead;
+                q["targets"].push_back({{"name",branch},{"tip",version.at("head")}});
+            }
             for(const auto& name:branches) {
                 auto label=name.get<std::string>();
+                if(localView.incoming && !localView.compareRemote && label==localView.compare)continue;
                 if(label!=branch && branchTips.contains(label))
                     q["targets"].push_back({{"name",label},{"tip",branchTips.at(label)}});
             }
             if(q.at("targets").empty()){set(h,STATUS,L"请先创建另一个本地分支，再拣选提交");return;}
         } else {
             q["target"]=branch;q["targetHead"]=version.at("head");
-            q["targets"].push_back({{"name",branch},{"tip",version.at("head")}});
         }
-        if((pick || row.value("parents",0)>1) &&
-           DialogBoxParamW(app,MAKEINTRESOURCEW(PICK_COMMIT_DIALOG),h,pickCommitProc,(LPARAM)&q)!=IDOK)return;
+        if(pick) {
+            if(!pickDestination(h,q))return;
+        } else if(row.value("parents",0)>1 &&
+           DialogBoxParamW(app,MAKEINTRESOURCEW(REVERT_PARENT_DIALOG),h,revertParentProc,(LPARAM)&q)!=IDOK)return;
         q.erase("targets");pendingReplay=q;start(h,std::move(q));
     }
     size_t stashPosition=0;
@@ -1267,7 +1275,8 @@ HMENU commitMenu(size_t row) {
         add(TAG_PUSH,L"发布标签到 origin…",desktop.origin.contains("repo") && selected>=0 && !accounts.at(selected).contains("sshRepo"));
         add(TAG_DELETE,L"删除本地标签…");
     }
-    add(LOG_PICK,L"拣选到其他分支…",own && desktop.branches.size()>1);
+    add(LOG_PICK,own?L"拣选到其他分支…":L"拣选提交…",own?desktop.branches.size()>1:
+        localView.comparing() && desktop.branchTips.contains(desktop.version.value("branch","")));
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     add(LOG_COPY,L"复制提交 ID\tCtrl+C");
     add(LOG_COPY_TAGS,tagged && group->second.size()>1?L"复制全部标签名":L"复制标签名",tagged);
@@ -1360,6 +1369,7 @@ void branchFromHistory(HWND h,const Json& row) {
 }
 #include "repository_actions.inc"
 #include "picker.inc"
+#include "pick_destination.inc"
 #include "pull_preview.inc"
 #include "new_repository.inc"
 #include "publish.inc"

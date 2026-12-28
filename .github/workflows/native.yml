@@ -324,6 +324,11 @@ jobs:
               git commit -m "初始化仓库列表"
               printf '%s\n' 'void Workspace::refresh() {' '    clearList();' '    loadPinned();' '    loadRecent();' '    updateView();' '  restoreFocus();' '}' > workspace.cpp
             )
+            git clone --local -c core.autocrlf=false "merge-$theme" "pick-$theme"
+            git -C "pick-$theme" config user.name "Review Fixture"
+            git -C "pick-$theme" config user.email "review@example.invalid"
+            git -C "pick-$theme" branch release/preview
+            git -C "pick-$theme" branch feature/layout
             git clone --local -c core.autocrlf=false "history-$theme" "branch-$theme"
             git -C "branch-$theme" pack-refs --all
             (
@@ -478,6 +483,18 @@ jobs:
             test "$(git -C "branch-$theme" rev-parse HEAD)" = "$(git -C "branch-$theme" rev-parse main^)"
             test "$(cat "branch-$theme/file.txt")" = base
             test -z "$(git -C "branch-$theme" status --porcelain)"
+            (
+              cd "pick-$theme"
+              test "$(git branch --show-current)" = main
+              test "$(git rev-list --count HEAD)" -eq 3
+              test "$(git rev-parse HEAD^)" = "$(git rev-parse origin/main)"
+              test "$(git rev-parse release/preview)" = "$(git rev-parse HEAD^)"
+              test "$(git rev-parse feature/layout)" = "$(git rev-parse HEAD^)"
+              test "$(git rev-parse origin/incoming)" = "$(git -C "../merge-$theme" rev-parse refs/remotes/origin/main)"
+              test "$(git log -1 --format='%an|%cn|%s')" = 'Lin Chen|Review Fixture|incoming'
+              test "$(git show HEAD:file.txt)" = '已合并两侧内容'
+              test -z "$(git status --porcelain)"
+            )
             test "$(git -C "history-$theme" branch --show-current)" = release/preview
             test "$(git -C "history-$theme" tag --list)" = v0.9.0
             test "$(git -C "history-$theme" rev-parse v0.9.0)" = "$(git -C "history-$theme" rev-parse main^)"

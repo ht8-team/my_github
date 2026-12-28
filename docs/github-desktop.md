@@ -44,10 +44,17 @@
 
 [紧凑历史页浅色](screenshots/light-history-small.png) · [紧凑历史页深色](screenshots/dark-history-small.png)
 
-- 按照 [Desktop 分支比较](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)的顺序，左侧先列「落后」，右侧列「领先」。选择本地或 origin 跟踪分支后默认查看对方的提交。[内嵌搜索](../windows/compare_search.inc)复用工具栏分支分组、模糊排序、匹配高亮与鼠标命中规则。焦点进入原生输入框后，分支列表替换左侧提交列表，右侧差异保持原位。暂不支持在落后列表直接拣选提交。
+- 按照 [Desktop 分支比较](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)的顺序，左侧先列「落后」，右侧列「领先」。选择本地或 origin 跟踪分支后默认查看对方的提交。[内嵌搜索](../windows/compare_search.inc)复用工具栏分支分组、模糊排序、匹配高亮与鼠标命中规则。焦点进入原生输入框后，分支列表替换左侧提交列表，右侧差异保持原位。从「落后」列表可直接选择单次提交进行拣选。
 - 对照 [Desktop 分支计数](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare-branch-list-item.tsx)，只为可见行发起后台计算，每批最多 16 个不同的提交。结果绑定打开列表时的分支和 HEAD，关闭或切换仓库后丢弃。相同提交的多个引用复用计数。无法读取时留空，选择后重新读取实际分支。
 - [历史读取](../core/local.cpp)对当前分支和所选分支分别计算独有提交。首屏在后台检查已提交的树，给出快进、无冲突、有冲突或待确认提示。与[拉取请求预览](../core/pull_preview.cpp)共用[合并检查](../core/merge.cpp)，中间对象留在本次请求的内存中。预检不包含工作区改动，执行前仍需通过索引、工作区和来源提交校验。
 - [窗口回归](../tests/windows_screens.inc)从分叉仓库选择与当前分支同名的 origin 跟踪分支，切换方向后预览合并，在冲突编辑后取消，检查工作区和分支保持原状。另用 205 条提交覆盖并发分页和切换。首轮[双主题检查](https://github.com/ht8-team/my_github/actions/runs/52315976150)覆盖新导航和取消操作。
+
+## 从比较历史拣选提交
+
+对照上游的[提交菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx)和[拣选目标窗口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/choose-target-branch.tsx)。[原生目标窗口](../windows/pick_destination.inc)按分组展示可用分支，支持筛选、方向键和回车预览。单击只选择目标。普通历史排除当前分支。上游目标窗口禁用当前分支，本项目在「落后」列表以比较分支为来源，因此允许直接拣选到当前分支。
+
+- [核心实现](../core/merge.cpp)核对所选提交能从来源到达且未包含在当前分支历史中。预览在内存中计算，确认时复核目标和来源，锁定引用后再写入。当前分支和需要切换的目标要求工作区干净。合并提交可指定主线父提交。暂不支持批量拣选和在此窗口新建目标。
+- [核心回归](../tests/merge.cpp)使用本地和 origin 跟踪引用，检查非顶端提交、过期来源、来源锁冲突及保留工作区。[原生回归](../tests/windows_compare.inc)分别取消和确认一次冲突拣选，再由 Git 命令核对父提交、作者、提交者及没有修改的分支。
 
 ## 主窗口标题栏
 

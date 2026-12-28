@@ -98,3 +98,26 @@ int compareSearchWindows(HWND h,const auto& waitForGit) {
     if(compareSearch.picker || IsWindowVisible(list) || !desktop.task.valid())return fail(__LINE__);
     return 0;
 }
+
+int pickComparisonWindows(HWND h,bool night,const auto& settle) {
+    const std::string folder=night?"pick-dark":"pick-light";
+    desktop.open(h,folder);
+    if(!settle() || !rows.empty() || localLog)return 286;
+    desktop.compareHistory(h,"origin/incoming",true,true);
+    if(!settle() || !localView.mergeOffer() || rows.size()!=1 || rows.front().at("title")!="incoming")return 287;
+    auto before=desktop.version;
+    for(bool cancel:{true,false}) {
+        MergeDriver driver{-1,cancel,GetTickCount64()+10000,true};
+        if(!SetPropW(h,L"MergeDriver",&driver) || !SetTimer(h,88,40,MergeDriver::tick))return 288;
+        SendMessageW(h,WM_COMMAND,LOG_PICK,0);
+        bool done=settle();
+        KillTimer(h,88);RemovePropW(h,L"MergeDriver");
+        auto state=mygh::local(folder,{{"op","changes"}});
+        if(!done || driver.step!=2 || !state.value("ok",false) || state.at("version")!=desktop.version ||
+           !state.at("rows").empty() || desktop.version.at("branch")!="main")return 289;
+        if(cancel && (before!=desktop.version || !localView.mergeOffer() || rows.size()!=1))return 290;
+    }
+    if(localLog || localView.comparing() || desktop.version.at("head")==before.at("head") ||
+       !rows.empty() || text(h,STATUS).find(L"已拣选到 main")==std::wstring::npos)return 291;
+    return 0;
+}

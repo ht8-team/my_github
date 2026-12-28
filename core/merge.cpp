@@ -108,21 +108,34 @@ void validateCommit(Handle<git_signature,git_signature_free>& signature,git_repo
        message.find_first_not_of(" \r\n\t")==std::string::npos)throw std::runtime_error("请填写提交说明、姓名和邮箱");
     check(git_signature_now(signature.out(),author.c_str(),email.c_str()),"提交身份无效");
 }
-void install(git_repository* repo,const Json& version,const std::string& ref,const git_oid* updated,const char* log="MyGitHub: merge branch") {
+// Keep a comparison source fixed until its changes have been installed. The
+// reference itself is never updated, even when it is an origin tracking ref.
+void lockSource(git_repository* repo,git_transaction* tx,git_reference* source) {
+    if(!source)return;
+    auto name=git_reference_name(source);
+    check(git_transaction_lock_ref(tx,name),"来源分支正在被其他程序使用");
+    Ref latest;
+    if(git_reference_lookup(latest.out(),repo,name)<0 || !git_reference_target(latest) ||
+       !git_oid_equal(git_reference_target(latest),git_reference_target(source)))
+        throw std::runtime_error("来源分支已变化，请重新比较");
+}
+void install(git_repository* repo,const Json& version,const std::string& ref,const git_oid* updated,
+             const char* log,git_reference* source=nullptr) {
     Handle<git_transaction,git_transaction_free> tx;
     check(git_transaction_new(tx.out(),repo));
     check(git_transaction_lock_ref(tx,"HEAD"),"无法锁定 HEAD，请稍后重试");
     check(git_transaction_lock_ref(tx,ref.c_str()),"当前分支正在被其他程序使用");
+    lockSource(repo,tx,source);
     auto now=local(git_repository_workdir(repo),{{"op","changes"}});
     if(!now.value("ok",false) || now.at("version")!=version || !now.at("rows").empty() ||
        git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE || git_repository_head_detached(repo)!=0)
-        throw std::runtime_error("合并期间工作区已变化，已停止写入");
+        throw std::runtime_error("工作区已变化，已停止写入");
     Commit dest;
     check(git_commit_lookup(dest.out(),repo,updated));
     check(git_transaction_set_target(tx,ref.c_str(),updated,nullptr,log));
     git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
     options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
-    check(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options),"本地文件阻止合并，请检查工作区");
+    check(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options),"本地文件阻止检出，请检查工作区");
     check(git_transaction_commit(tx),"文件已经检出，但分支更新失败，请检查工作区和磁盘");
 }
 }
@@ -189,7 +202,7 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
         check(git_commit_create(&id,repo,nullptr,signature,signature,nullptr,message.c_str(),tree,squash?1:2,parents),
             "无法创建合并提交");
     }
-    install(repo,version,"refs/heads/"+version.value("branch",""),&id);
+    install(repo,version,"refs/heads/"+version.value("branch",""),&id,"MyGitHub: merge branch",target);
     result["commit"]=oid(&id);
     return result;
 }
@@ -199,10 +212,30 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     if(apply && !q.value("confirmed",false))throw std::runtime_error("请先确认操作");
     const auto sha=q.value("sha",""),current=version.value("branch","");
     auto name=pick?q.value("target",""):current;
-    if(pick && (name==current || !validBranchName(name)))throw std::runtime_error("请选择另一个本地分支");
+    bool comparing=q.contains("compare");
+    if(pick && ((!comparing && name==current) || !validBranchName(name)))throw std::runtime_error("请选择有效的本地目标分支");
     git_oid id{};
-    if(sha.size()!=GIT_OID_HEXSZ || git_oid_fromstr(&id,sha.c_str())<0 ||
-       (!git_oid_equal(&id,git_commit_id(tip)) && git_graph_descendant_of(repo,git_commit_id(tip),&id)!=1))
+    if(sha.size()!=GIT_OID_HEXSZ || git_oid_fromstr(&id,sha.c_str())<0)
+        throw std::runtime_error("请选择有效的提交");
+    auto contains=[&](const git_oid* head) {
+        if(git_oid_equal(head,&id))return true;
+        int rc=git_graph_descendant_of(repo,head,&id);
+        check(rc,"无法核对提交历史，请刷新后重试");
+        return rc==1;
+    };
+    Ref comparison;
+    if(comparing) {
+        auto branch=q.value("compare","");
+        bool remote=q.value("compareRemote",false);
+        if(!pick || !validBranchName(branch) || (remote?(!branch.starts_with("origin/") || branch=="origin/HEAD"):
+           (branch==current || branch==name)))throw std::runtime_error("请选择有效的比较来源");
+        auto ref=(remote?"refs/remotes/":"refs/heads/")+branch;
+        check(git_reference_lookup(comparison.out(),repo,ref.c_str()),"比较分支不存在，请重新选择");
+        auto head=git_reference_target(comparison);
+        if(!head || q.value("compareHead","")!=oid(head))throw std::runtime_error("来源分支已更新，请重新比较");
+        if(!contains(head) || contains(git_commit_id(tip)))
+            throw std::runtime_error("该提交不在比较分支的独有历史中，请重新选择");
+    } else if(!contains(git_commit_id(tip)))
         throw std::runtime_error("提交不在当前分支的历史中，请重新选择");
     Commit source,destination;
     check(git_commit_lookup(source.out(),repo,&id));
@@ -214,8 +247,10 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     check(git_branch_lookup(target.out(),repo,name.c_str(),GIT_BRANCH_LOCAL),"目标分支不存在");
     auto before=git_reference_target(target);
     if(!before || q.value("targetHead","")!=oid(before))throw std::runtime_error("目标分支已改变，请重新选择");
-    if(pick && git_branch_is_checked_out(target)!=0)throw std::runtime_error("目标分支已在其他工作区打开");
+    if(name!=current && git_branch_is_checked_out(target)!=0)throw std::runtime_error("目标分支已在其他工作区打开");
+    if(comparing && name!=current && contains(before))throw std::runtime_error("目标分支已包含该提交");
     check(git_commit_lookup(destination.out(),repo,before));
+    if(!apply && !isolateMergeWrites(repo))throw std::runtime_error("无法在内存中预览提交");
     Index combined;
     git_merge_options options=GIT_MERGE_OPTIONS_INIT;
     if(pick)check(git_cherrypick_commit(combined.out(),repo,source,destination,mainline,&options),"无法计算拣选结果");
@@ -249,8 +284,8 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     check(git_commit_create(&created,repo,nullptr,author,signature,nullptr,message.c_str(),tree,1,&parent),"无法创建提交");
     auto ref="refs/heads/"+name;
     Json result={{"commit",oid(&created)},{"target",name},{"action",pick?"pick":"revert"}};
-    if(!pick) {
-        install(repo,version,ref,&created,"MyGitHub: revert commit");
+    if(name==current) {
+        install(repo,version,ref,&created,pick?"MyGitHub: cherry-pick":"MyGitHub: revert commit",comparison);
         return result;
     }
     // Update just the chosen branch. Checkout happens separately so a blocked
@@ -260,6 +295,7 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
         check(git_transaction_new(tx.out(),repo));
         for(const auto& locked:{std::string("HEAD"),"refs/heads/"+current,ref})
             check(git_transaction_lock_ref(tx,locked.c_str()),"分支正在被其他程序使用");
+        lockSource(repo,tx,comparison);
         auto now=local(git_repository_workdir(repo),{{"op","changes"}});
         if(!now.value("ok",false) || now.at("version")!=version || now.at("branchTips").value(name,"")!=oid(before) ||
            git_branch_is_checked_out(target)!=0 || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)

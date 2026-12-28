@@ -65,8 +65,9 @@ struct HistoryDriver {
             set(dlg,NEW_BRANCH,L"feature/from-history");
             if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !snapshot(dlg,L"branch-from-commit"))std::exit(125);
             ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
-        } else if(GetDlgItem(dlg,PICK_BRANCH) && state->step==0) {
-            if(send(dlg,PICK_BRANCH,CB_GETCOUNT)!=1 || IsDlgButtonChecked(dlg,PICK_SWITCH)!=BST_CHECKED ||
+        } else if(GetDlgItem(dlg,PICK_SWITCH) && state->step==0) {
+            if(send(dlg,PICKER_LIST,LB_GETCOUNT)!=1 || IsDlgButtonChecked(dlg,PICK_SWITCH)!=BST_CHECKED ||
+               !IsWindowVisible(GetDlgItem(dlg,PICK_SWITCH)) ||
                !snapshot(dlg,L"pick-target"))std::exit(96);
             ++state->step;send(dlg,IDOK,BM_CLICK);
         } else if(GetDlgItem(dlg,BODY_INPUT) && GetDlgItem(dlg,MERGE_NOTE)) {
@@ -93,6 +94,7 @@ struct MergeDriver {
     int step=0;
     bool cancel=false;
     ULONGLONG deadline=0;
+    bool picking=false;
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
         auto state=reinterpret_cast<MergeDriver*>(GetPropW(owner,L"MergeDriver"));
         if(!state)return;
@@ -100,7 +102,26 @@ struct MergeDriver {
         if(GetTickCount64()>driver.deadline)std::exit(75);
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
-        if(driver.step<0 && GetDlgItem(dlg,PICKER_LIST)) {
+        if(driver.picking && driver.step<0 && GetDlgItem(dlg,PICKER_LIST)) {
+            if(GetFocus()!=GetDlgItem(dlg,QUERY) || send(dlg,PICKER_LIST,LB_GETCOUNT)!=3 ||
+               !IsWindowVisible(GetDlgItem(dlg,PICK_CURRENT)) || IsWindowVisible(GetDlgItem(dlg,PICK_SWITCH)) ||
+               text(dlg,ROUTE_TITLE).find(L"origin/incoming")==std::wstring::npos ||
+               !snapshot(dlg,L"pick-incoming"))std::exit(278);
+            set(dlg,QUERY,L"missing-branch");
+            if(IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !IsWindowVisible(GetDlgItem(dlg,INFO)))std::exit(279);
+            set(dlg,QUERY,L"rlprv");
+            if(send(dlg,PICKER_LIST,LB_GETCOUNT)!=1 || !IsWindowVisible(GetDlgItem(dlg,PICK_SWITCH)) ||
+               text(dlg,IDOK).find(L"release/preview")==std::wstring::npos || !snapshot(dlg,L"pick-filtered"))std::exit(280);
+            set(dlg,QUERY,L"");
+            int row=int(send(dlg,PICKER_LIST,LB_GETCURSEL));
+            auto key=row==0?VK_DOWN:VK_UP;
+            send(dlg,QUERY,WM_KEYDOWN,key);
+            if(!IsWindowVisible(GetDlgItem(dlg,PICK_SWITCH)))std::exit(281);
+            send(dlg,QUERY,WM_KEYDOWN,key==VK_DOWN?VK_UP:VK_DOWN);
+            if(!IsWindowVisible(GetDlgItem(dlg,PICK_CURRENT)) ||
+               text(dlg,IDOK).find(L"main")==std::wstring::npos)std::exit(282);
+            driver.step=0;send(dlg,IDOK,BM_CLICK);
+        } else if(driver.step<0 && GetDlgItem(dlg,PICKER_LIST)) {
             if(text(dlg,IDCANCEL)!=L"取消" || GetDlgItem(dlg,PICKER_ADD))std::exit(92);
             if(driver.step==-4){driver.step=3;send(dlg,IDCANCEL,BM_CLICK);return;}
             if(driver.step==-3 && IsWindowEnabled(GetDlgItem(dlg,IDOK))) {
@@ -120,11 +141,17 @@ struct MergeDriver {
             send(dlg,CONFLICT_EDITOR,EM_EXGETSEL,0,(LPARAM)&selection);
             if(!conflictText(dlg,source) || source.find(L"current")==std::wstring::npos ||
                source.find(L"incoming")==std::wstring::npos || selection.cpMin!=selection.cpMax)std::exit(76);
+            if(driver.picking && (text(dlg,ROUTE_TITLE).find(L"origin/incoming")==std::wstring::npos ||
+               !snapshot(dlg,L"pick-conflict")))std::exit(283);
             send(dlg,CONFLICT_EDITOR,EM_SETSEL,0,-1);
             send(dlg,CONFLICT_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)L"已合并两侧内容\r");
             ++driver.step;
             send(dlg,IDOK,BM_CLICK);
         } else if(driver.step==1 && GetDlgItem(dlg,MERGE_NOTE)) {
+            if(driver.picking && (text(dlg,INFO).find(L"更新工作区")==std::wstring::npos ||
+               text(dlg,ROUTE_TITLE).find(L"origin/incoming")==std::wstring::npos ||
+               text(dlg,MERGE_NOTE).find(L"Lin Chen")==std::wstring::npos ||
+               !snapshot(dlg,L"pick-confirm")))std::exit(284);
             ++driver.step;
             send(dlg,driver.cancel?IDCANCEL:IDOK,BM_CLICK);
         }
@@ -635,7 +662,8 @@ int captureWindows(bool night) {
     if(text(h,RELOAD).find(L"↓ 1")==std::wstring::npos || text(h,RELOAD).find(L"↑ 1")==std::wstring::npos ||
        text(h,STATUS).find(L"1 / 1")!=std::wstring::npos)return 272;
     auto incomingMenu=commitMenu(0);
-    for(int cmd:{LOG_REVERT,LOG_PICK,LOG_BRANCH,TAG_CREATE})
+    if(GetMenuState(incomingMenu,LOG_PICK,MF_BYCOMMAND)&MF_GRAYED)return 285;
+    for(int cmd:{LOG_REVERT,LOG_BRANCH,TAG_CREATE})
         if(!(GetMenuState(incomingMenu,cmd,MF_BYCOMMAND)&MF_GRAYED))return 260;
     DestroyMenu(incomingMenu);
     send(h,COMPARE_AHEAD,BM_CLICK);
@@ -693,6 +721,7 @@ int captureWindows(bool night) {
     desktop.start(h,{{"op","deleteBranch"},{"target","incoming"},{"targetHead",desktop.branchTips.at("incoming")},
         {"version",desktop.version},{"confirmed",true}});
     if(!settle() || desktop.branchTips.contains("incoming") || desktop.version.at("head")!=mergedHead)return 87;
+    if(int error=pickComparisonWindows(h,night,settle))return error;
     desktop.open(h,night?"history-dark":"history-light");
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
     auto runHistory=[&](int command,bool cancel=false) {

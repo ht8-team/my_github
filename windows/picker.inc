@@ -172,7 +172,8 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             if(count>0) {
                 int current=int(send(dialog,PICKER_LIST,LB_GETCURSEL));
                 send(dialog,PICKER_LIST,LB_SETCURSEL,std::clamp(current+(w==VK_DOWN?1:-1),0,count-1));
-                state->selectSource(dialog);
+                if(state->anchor==LOG_PICK)SendMessageW(dialog,WM_COMMAND,MAKEWPARAM(PICKER_LIST,LBN_SELCHANGE),LPARAM(item));
+                else state->selectSource(dialog);
             }
             return 0;
         }
@@ -224,7 +225,10 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             return 0;
         }
         int result=state->pointer(dialog,item,msg,w,l);
-        if(result==2)SendMessageW(dialog,WM_COMMAND,IDOK,0);
+        if(state->anchor==LOG_PICK) {
+            if(result && (msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK))
+                SendMessageW(dialog,WM_COMMAND,MAKEWPARAM(PICKER_LIST,LBN_SELCHANGE),LPARAM(item));
+        } else if(result==2)SendMessageW(dialog,WM_COMMAND,IDOK,0);
         if(result)return 0;
     }
     return DefSubclassProc(item,msg,w,l);

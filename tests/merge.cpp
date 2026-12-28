@@ -153,5 +153,65 @@ int main() {
     q["answers"]["file.txt"]={{"choice","theirs"}};
     call(q);
     if(fs::exists(folder/"file.txt") || parents()!=2 || !changes().at("rows").empty())return 12;
+    // Compare against a non-tip change, with a same-named local branch and
+    // origin tracking ref. Copy only the selected patch, never the later one.
+    auto start=changes().at("version").value("head","");
+    action("createBranch",{{"target","copy-source"}});
+    auto selected=commit("selected");
+    auto last=commit("not selected");
+    action("checkout",{{"target","main"}});
+    action("createBranch",{{"target","copy-other"}});
+    action("checkout",{{"target","main"}});
+    auto track=[&](const std::string& sha) {
+        git_oid target{};check(git_oid_fromstr(&target,sha.c_str()));
+        Ref ref;
+        check(git_reference_create(ref.out(),repo,"refs/remotes/origin/copy-source",&target,1,nullptr));
+    };
+    track(last);
+    Json pick=author;
+    pick.update({{"op","replayPreview"},{"action","pick"},{"compare","copy-source"},
+        {"compareHead",last},{"compareRemote",false},{"target","main"},{"targetHead",start},
+        {"sha",selected},{"version",changes().at("version")},{"switch",false}});
+    auto pickedPlan=call(pick);
+    if(!pickedPlan.at("conflicts").empty() || fs::exists(folder/"file.txt"))return 35;
+    for(auto invalid: {start,feature,currentId}) {
+        auto bad=pick;bad["sha"]=invalid;call(bad,false);
+    }
+    auto bad=pick;bad["action"]="revert";call(bad,false);
+    bad=pick;bad.erase("compare");call(bad,false);
+    bad=pick;bad["target"]="copy-source";bad["targetHead"]=last;call(bad,false);
+    bad=pick;bad["compareRemote"]=true;call(bad,false);
+    bad=pick;bad["compareHead"]=selected;call(bad,false);
+    bad=pick;bad["targetHead"]=base;call(bad,false);
+    bad=pick;bad["mainline"]=1;call(bad,false);
+    pick["op"]="replay";pick["message"]=pickedPlan.at("message");
+    call(pick,false);
+    pick["confirmed"]=true;
+    std::ofstream(folder/"untracked.txt")<<"keep";
+    call(pick,false);
+    auto other=pick;other["target"]="copy-other";
+    auto copied=call(other);
+    if(changes().at("branchTips").at("copy-other")!=copied.at("commit") ||
+       !fs::exists(folder/"untracked.txt") || fs::exists(folder/"file.txt"))return 36;
+    fs::remove(folder/"untracked.txt");
+    pick["compareRemote"]=true;pick["compare"]="origin/copy-source";
+    auto remotePreview=pick;remotePreview["op"]="replayPreview";
+    call(remotePreview);
+    track(selected);call(pick,false);
+    track(last);
+    {
+        Handle<git_transaction,git_transaction_free> lock;
+        check(git_transaction_new(lock.out(),repo));
+        check(git_transaction_lock_ref(lock,"refs/remotes/origin/copy-source"));
+        call(pick,false);
+    }
+    if(changes().at("version")!=pick.at("version") || fs::exists(folder/"file.txt"))return 37;
+    auto done=call(pick);
+    if(content()!="selected" || parents()!=1 || !changes().at("rows").empty() ||
+       changes().at("branchTips").at("copy-source")!=last || changes().at("version").at("head")!=done.at("commit"))return 38;
+    git_oid unchanged{};
+    check(git_reference_name_to_id(&unchanged,repo,"refs/remotes/origin/copy-source"));
+    if(oid(&unchanged)!=last)return 39;
+    call(pick,false);
     std::cout<<"Preview, stale targets, fast-forward, diff3, manual conflict and squash passed\n";
 }

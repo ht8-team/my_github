@@ -29,12 +29,13 @@ struct CreateRepositoryDriver {
             require(!IsWindowEnabled(GetDlgItem(h,AUTHOR_EMAIL)),__LINE__);
             set(h,REPO_NAME,L"temporary");
             set(h,REPO_NAME,L"desktop-notes");
+            set(h,CLONE_TARGET,std::filesystem::temp_directory_path().wstring());
             set(h,REPO_DESCRIPTION,L"在桌面上整理项目笔记。");
             send(h,REPO_README,BM_CLICK);
             form->ignore=1;form->license=1;form->presets(h);form->changed(h);
             ++step;
         } else if(step==2) {
-            require(ready && !std::filesystem::exists(driver->parent/L"desktop-notes") &&
+            require(ready && !form->nested && !std::filesystem::exists(driver->parent/L"desktop-notes") &&
                 IsWindowEnabled(GetDlgItem(h,AUTHOR_NAME)) && text(h,REPO_LICENSE)==L"MIT" &&
                 text(h,REPO_IGNORE)==L"C++" && snapshot(h,L"new-repo-uncommitted"),__LINE__);
             send(h,REPO_COMMIT,BM_CLICK);set(h,AUTHOR_EMAIL,L"invalid");
@@ -42,10 +43,19 @@ struct CreateRepositoryDriver {
             ++step;
         } else if(step==3) {
             require(!ready && text(h,REPO_LOCATION).find(L"邮箱")!=std::wstring::npos,__LINE__);
+            set(h,CLONE_TARGET,driver->parent.wstring());set(h,REPO_NAME,L"taken");
             set(h,AUTHOR_EMAIL,L"notes@example.invalid");
             ++step;
         } else if(step==4) {
-            require(ready && text(h,REPO_LOCATION)==(driver->parent/L"desktop-notes").wstring() &&
+            require(ready && std::filesystem::create_directory(driver->parent/L"taken"),__LINE__);
+            ++step;send(h,IDOK,BM_CLICK);
+        } else if(step==5) {
+            require(!ready && form->error && !form->writing && std::filesystem::is_empty(driver->parent/L"taken") &&
+                text(h,REPO_LOCATION).find(L"已存在")!=std::wstring::npos,__LINE__);
+            set(h,REPO_NAME,L"desktop-notes");++step;
+        } else if(step==6) {
+            require(ready && text(h,REPO_GUIDE).find(L"嵌套仓库")!=std::wstring::npos &&
+                text(h,REPO_LOCATION)==(driver->parent/L"desktop-notes").wstring() &&
                 text(h,INFO).find(L"4 个文件")!=std::wstring::npos && snapshot(h,L"new-repo"),__LINE__);
             ++step;send(h,IDOK,BM_CLICK);
             require(form->writing && !IsWindowEnabled(GetDlgItem(h,IDOK)) && !IsWindowEnabled(GetDlgItem(h,IDCANCEL)),__LINE__);
@@ -65,7 +75,7 @@ int newRepositoryWindows(HWND h) {
     DispatchMessageW(&message);
     KillTimer(h,97);RemovePropW(h,L"CreateRepositoryDriver");
     for(int i=0;i<500 && desktop.task.valid();++i){pumpFixturePaint();Sleep(10);desktop.poll(h);}
-    if(driver.step!=5 || desktop.task.valid() || !localMode || localLog || !rows.empty() ||
+    if(driver.step!=7 || desktop.task.valid() || !localMode || localLog || !rows.empty() ||
        desktop.version.value("branch","")!="main" || desktop.version.value("head","").empty() ||
        recentPaths.size()!=1 || recentPaths.front()!=utfPath(driver.parent/L"desktop-notes"))return 244;
     return 0;

@@ -66,6 +66,10 @@ int main() {
     Commit tip;check(git_commit_lookup(tip.out(),repo,&id));
     if(git_commit_parentcount(tip)!=0 || std::string(git_commit_author(tip)->email)!="lin@example.invalid" ||
        std::string(git_commit_summary(tip))!="Initial commit")return 9;
+    Json nested={{"op","newRepository"},{"name","child"}};
+    if(!local(pathText(dest),nested).value("nested",false) || fs::exists(dest/"child"))return 13;
+    nested["confirmed"]=true;
+    if(local(pathText(dest/".git"/"objects"),nested).value("ok",true) || fs::exists(dest/".git"/"objects"/"child"))return 14;
     q["commit"]=false;q["readme"]=false;q["license"]="ISC";q.erase("email");
     for(auto preset:ignorePresets) {
         auto leaf=preset.empty()?std::string("defaults"):std::string(preset);
@@ -78,6 +82,17 @@ int main() {
         if(!pending.at("version").value("head","").empty() || pending.at("staged")!=0 ||
            pending.at("rows").size()!=result.at("count").get<size_t>())return 11;
     }
+    // This is a separate test process. Point libgit2 at synthetic defaults,
+    // including a signing requirement, without changing the machine's Git files.
+    std::ofstream(root/".gitconfig")<<"[user]\nname = Demo User\nemail = demo@example.invalid\n[commit]\ngpgSign = true\n";
+    check(git_libgit2_opts(GIT_OPT_SET_SEARCH_PATH,GIT_CONFIG_LEVEL_GLOBAL,parent.c_str()));
+    auto defaults=local("",{{"op","repositoryDefaults"}});
+    if(!defaults.value("signing",false) || defaults.value("user.name","")!="Demo User" ||
+       defaults.value("user.email","")!="demo@example.invalid")return 15;
+    q.update({{"name","signed"},{"commit",true},{"email","demo@example.invalid"}});
+    auto rejected=request(q,false);
+    if(rejected.value("error","").find("签名")==std::string::npos || fs::exists(root/"signed"))return 16;
+    q["commit"]=false;request(q);
     for(auto& item:fs::directory_iterator(root))if(pathText(item.path().filename()).starts_with(".mygithub-new-"))return 12;
     std::cout<<"New repository preview, templates, initial commit and concurrent destination checks passed\n";
 }

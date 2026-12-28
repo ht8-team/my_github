@@ -159,6 +159,11 @@ Json newRepository(const std::string& parent,const Json& q) try {
     if(parent.find('\0')!=parent.npos || parent.empty())throw std::runtime_error("请选择本地父目录");
     auto root=fs::u8path(parent);
     if(!root.is_absolute() || !fs::is_directory(root))throw std::runtime_error("请填写已存在的父目录绝对路径");
+    for(auto& part:fs::canonical(root)) {
+        auto component=utf8(part);
+        for(char& c:component)if(c>='A' && c<='Z')c+='a'-'A';
+        if(component==".git")throw std::runtime_error("请选择 Git 元数据目录之外的位置");
+    }
     auto dest=root/fs::u8path(name);
     if(fs::symlink_status(dest).type()!=fs::file_type::not_found)
         throw std::runtime_error("目标已存在，请更换名称或使用「打开本地仓库」");
@@ -177,7 +182,10 @@ Json newRepository(const std::string& parent,const Json& q) try {
     auto ignore=q.value("ignore","");
     if(!ignore.empty())files.emplace_back(".gitignore",ignoreText(ignore));
     if(!license.empty())files.emplace_back("LICENSE",licenseText(license,author));
-    Json result={{"path",utf8(dest)},{"count",files.size()}};
+    git_buf location=GIT_BUF_INIT;
+    bool nested=git_repository_discover(&location,parent.c_str(),0,nullptr)==0;
+    git_buf_dispose(&location);
+    Json result={{"path",utf8(dest)},{"count",files.size()},{"nested",nested}};
     if(q.value("confirmed",false)) {
         StagingFolder folder(root);
         populate(folder.path,q,description,files);

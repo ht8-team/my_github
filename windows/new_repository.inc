@@ -6,7 +6,17 @@ struct NewRepositoryForm {
     std::string parent,path;
     size_t ignore=0,license=0;
     ULONGLONG due=0;
-    bool pending=false,writing=false,valid=false;
+    bool pending=false,writing=false,valid=false,nested=false,error=false;
+    static LRESULT CALLBACK colors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
+        auto result=DefSubclassProc(h,msg,w,l);
+        if(msg==WM_CTLCOLORSTATIC) {
+            auto& form=*reinterpret_cast<NewRepositoryForm*>(data);
+            auto id=GetDlgCtrlID(HWND(l));
+            if(id==REPO_LOCATION && form.error)SetTextColor(HDC(w),dark?RGB(255,123,114):RGB(175,34,43));
+            if(id==REPO_GUIDE && form.nested)SetTextColor(HDC(w),dark?RGB(227,179,65):RGB(137,87,0));
+        }
+        return result;
+    }
     static std::wstring title(std::string_view name){return name.empty()?L"无":wide(std::string(name));}
     static bool checked(HWND h,int id){return IsDlgButtonChecked(h,id)==BST_CHECKED;}
     bool signing() const {return defaults.value("signing",false);}
@@ -19,7 +29,8 @@ struct NewRepositoryForm {
     }
     void changed(HWND h) {
         if(writing)return;
-        valid=false;enabled(h,IDOK,false);
+        valid=false;error=false;nested=false;enabled(h,IDOK,false);
+        set(h,REPO_GUIDE,L"本地 Git    ·    main");
         inputs(h);
         pending=!text(h,REPO_NAME).empty();
         due=GetTickCount64()+120;
@@ -50,13 +61,15 @@ struct NewRepositoryForm {
                 if(data.value("ok",false)) {
                     path=data.at("path").get<std::string>();EndDialog(h,IDOK);return;
                 }
-                writing=false;inputs(h);set(h,IDOK,L"创建仓库");
+                writing=false;valid=false;error=true;inputs(h);set(h,IDOK,L"创建仓库");
                 set(h,REPO_LOCATION,wide(data.value("error","无法创建仓库")));
-                set(h,INFO,L"请检查路径、目录权限和提交身份。");
-                enabled(h,IDOK,valid);return;
+                set(h,INFO,L"请修改名称、路径或提交设置后重试。");
+                SetFocus(GetDlgItem(h,REPO_NAME));return;
             }
             if(!pending && !text(h,REPO_NAME).empty()) {
                 valid=data.value("ok",false);
+                error=!valid;nested=data.value("nested",false);
+                if(nested)set(h,REPO_GUIDE,L"嵌套仓库    ·    不会添加为子模块");
                 set(h,REPO_LOCATION,valid?wide(data.value("path","")):wide(data.value("error","无法检查目标路径")));
                 if(valid) {
                     auto files=std::to_wstring(data.value("count",0))+L" 个文件，含 .gitattributes";
@@ -89,6 +102,7 @@ INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         form=reinterpret_cast<NewRepositoryForm*>(l);
         styleDialog(h);
+        SetWindowSubclass(h,NewRepositoryForm::colors,3,DWORD_PTR(form));
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         for(int id:{INFO,REPO_GUIDE,REPO_LOCATION})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         send(h,REPO_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 desktop-notes");

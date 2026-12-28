@@ -10,8 +10,9 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.21 Windows 发布仓库 · in progress
+### v0.21 Windows 发布仓库与设备码登录 · in progress
 
+- windows/main.cpp 将设备码登录分为权限设置和官网验证，显示剩余时间，过期后清除设备码并恢复输入。tests/windows_screens.inc 使用合成响应检查步骤切换和重试。
 - core/remote.cpp、core/network.cpp 核对登录身份、目标所有者、可见性和本地状态，按账号代理创建空仓库并尝试首次推送。未确认创建时不会向同名仓库推送。
 - tests/remote.cpp 与 tests/proxies.py 使用模拟 GitHub API 和临时 Git 服务，复核个人、组织、远程冲突及部分成功。windows/publish.inc 提供账号、组织、可见性和首次推送确认，tests/windows_new_repository.inc 从工作区打开表单并验证切换账号和取消。
 

@@ -1,5 +1,5 @@
 constexpr COLORREF toolbar=RGB(36,41,47), blue=RGB(9,105,218), white=RGB(255,255,255);
-HFONT bodyFont{},smallFont{},brandFont{},compactFont{},compactBold{};
+
 HWND hovered=nullptr;
 COLORREF border(){return dark?RGB(52,61,72):RGB(213,220,228);}
 void fonts(HWND h) {

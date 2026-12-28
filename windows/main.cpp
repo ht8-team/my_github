@@ -37,6 +37,7 @@ using mygh::Json;
 using namespace std::chrono_literals;
 HINSTANCE app;
 HFONT heading, mono;
+HFONT bodyFont{},smallFont{},brandFont{},compactFont{},compactBold{};
 HBRUSH rail, paper;
 bool dark=false,localMode=false,localLog=false;
 COLORREF canvas,surface,ink,accent,highlight,muted;
@@ -237,6 +238,24 @@ struct DeviceFlow {
     std::future<Json> task;
     ULONGLONG end=0,next=0;
     int delay=5;
+    ULONGLONG secondsShown=0;
+    void countdown(HWND h,ULONGLONG now) {
+        auto seconds=end>now?(end-now+999)/1000:0;
+        if(seconds==secondsShown)return;
+        secondsShown=seconds;
+        set(h,DEVICE_TIME,seconds?L"等待 GitHub 授权    ·    "+std::to_wstring(seconds/60)+L":"+
+            (seconds%60<10?L"0":L"")+std::to_wstring(seconds%60)+L" 后过期":L"设备码已过期");
+    }
+    void devicePage(HWND h,bool verify) {
+        for(int id:{OAUTH_FIELD,DEVICE_CLIENT,FULL_SCOPE,NOTICE_SCOPE,REGISTER_APP})
+            ShowWindow(GetDlgItem(h,id),verify?SW_HIDE:SW_SHOWNA);
+        for(int id:{VERIFY_CODE,DEVICE_TIME})ShowWindow(GetDlgItem(h,id),verify?SW_SHOWNA:SW_HIDE);
+        set(h,DEVICE_CAPTION,verify?L"在浏览器中登录":L"设置 GitHub 登录");
+        set(h,DEVICE_STEP,verify?L"第 2 步，共 2 步":L"第 1 步，共 2 步");
+        set(h,DEVICE_GUIDE,verify?L"打开 github.com/login/device，输入下方设备码。请核对登录账号、应用名称和权限，再决定是否授权。":
+            L"填写已启用 Device Flow 的 OAuth App 的公开 Client ID。账号密码和二次验证都在 GitHub 官网完成。");
+        RedrawWindow(h,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
+    }
 };
 bool validClientField(HWND h) {
     try {mygh::checkClient(readField(h,OAUTH_FIELD));return true;}
@@ -262,17 +281,27 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         CheckDlgButton(h,FULL_SCOPE,flow.full?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,NOTICE_SCOPE,flow.notices && !flow.full?BST_CHECKED:BST_UNCHECKED);
         enabled(h,NOTICE_SCOPE,!flow.full);
-        send(h,VERIFY_CODE,WM_SETFONT,(WPARAM)heading,TRUE);
+        send(h,DEVICE_CAPTION,WM_SETFONT,(WPARAM)heading,TRUE);
+        for(int id:{DEVICE_STEP,DEVICE_TIME,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        send(h,VERIFY_CODE,WM_SETFONT,(WPARAM)brandFont,TRUE);
+        flow.devicePage(h,false);
         send(h,OAUTH_FIELD,EM_SETCUEBANNER,TRUE,(LPARAM)L"OAuth Client ID");
         set(h,OAUTH_FIELD,wide(flow.client));
         bool ready=validClientField(h);
         enabled(h,IDOK,ready);
         if(flow.automatic && ready)PostMessageW(h,WM_COMMAND,IDOK,0);
-        if(flow.client.empty())set(h,INFO,L"没有 Client ID？可注册 OAuth App 并启用 Device Flow，或返回选择 Token 登录。请勿填写 Client Secret。");
+        if(flow.client.empty())set(h,INFO,L"没有 Client ID？可注册 OAuth App，或返回选择 Token 登录。请勿填写 Client Secret。");
         return TRUE;
     }
     if(!state)return FALSE;
     auto& f=*state;
+    if(msg==WM_DRAWITEM && w==DEVICE_DIVIDER) {
+        auto item=reinterpret_cast<DRAWITEMSTRUCT*>(l);
+        FillRect(item->hDC,&item->rcItem,paper);
+        RECT line=item->rcItem;line.bottom=line.top+1;
+        SetDCBrushColor(item->hDC,dark?RGB(52,61,72):RGB(213,220,228));
+        FillRect(item->hDC,&line,(HBRUSH)GetStockObject(DC_BRUSH));return TRUE;
+    }
     if(!f.web && msg==WM_COMMAND && LOWORD(w)==OAUTH_FIELD && HIWORD(w)==EN_CHANGE && !f.task.valid() && f.device.empty()) {
         bool ready=validClientField(h);
         enabled(h,IDOK,ready);
@@ -310,7 +339,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     }
     auto fail=[&](const std::wstring& message) {
-        KillTimer(h,5);f.device.clear();set(h,VERIFY_CODE,L"等待获取设备码");set(h,INFO,message);
+        KillTimer(h,5);f.device.clear();f.secondsShown=0;set(h,VERIFY_CODE,L"");f.devicePage(h,false);set(h,INFO,message);
         set(h,IDOK,L"重新获取");enabled(h,IDOK,true);enabled(h,OAUTH_FIELD,true);enabled(h,FULL_SCOPE,true);enabled(h,NOTICE_SCOPE,IsDlgButtonChecked(h,FULL_SCOPE)!=BST_CHECKED);
     };
     if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){
@@ -318,7 +347,10 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         EndDialog(h,IDCANCEL);return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(w)==IDOK){
-        if(!f.device.empty()){browser(h,"https://github.com/login/device");return TRUE;}
+        if(!f.device.empty()){
+            if(GetTickCount64()>=f.end){if(!f.task.valid())fail(L"设备码已过期");return TRUE;}
+            browser(h,"https://github.com/login/device");return TRUE;
+        }
         if(f.task.valid() || !validClientField(h))return TRUE;
         f.client=readField(h,OAUTH_FIELD);
         enabled(h,IDOK,false);enabled(h,OAUTH_FIELD,false);enabled(h,FULL_SCOPE,false);enabled(h,NOTICE_SCOPE,false);
@@ -328,6 +360,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg!=WM_TIMER)return FALSE;
     auto now=GetTickCount64();
+    if(!f.device.empty())f.countdown(h,now);
     if(f.task.valid()) {
         if(f.task.wait_for(0s)!=std::future_status::ready)return TRUE;
         auto r=f.task.get();
@@ -339,8 +372,9 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             f.device=r.value("device","");
             f.end=now+r.value("expires",900)*1000ULL;
             set(h,VERIFY_CODE,wide(r.value("code","")));
-            set(h,INFO,L"记住设备码，打开 GitHub 输入并确认，随后返回此窗口。请勿转发设备码。");
-            set(h,IDOK,L"打开 GitHub");enabled(h,IDOK,true);
+            f.devicePage(h,true);f.countdown(h,now);
+            set(h,INFO,L"不要将设备码发给他人。网页授权完成后，应用会自动验证并保存账号。");
+            set(h,IDOK,L"打开 GitHub");enabled(h,IDOK,true);SetFocus(GetDlgItem(h,IDOK));
         }
         f.delay=r.value("interval",5);f.next=now+f.delay*1000ULL;
     } else if(now>=f.end) fail(L"设备码已过期");

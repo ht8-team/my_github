@@ -277,6 +277,19 @@ int captureWindows(bool night) {
     if(IsWindowEnabled(GetDlgItem(setupDialog,IDOK)) || setupFlow.task.valid())return 227;
     set(setupDialog,OAUTH_FIELD,L"example_client_id");
     if(!IsWindowEnabled(GetDlgItem(setupDialog,IDOK)) || setupFlow.task.valid())return 228;
+    std::promise<Json> deviceReply;
+    setupFlow.task=deviceReply.get_future();
+    deviceReply.set_value(Json{{"ok",true},{"device","synthetic"},{"code","DEMO-CODE"},{"expires",600},{"interval",60}});
+    SendMessageW(setupDialog,WM_TIMER,5,0);
+    if(IsWindowVisible(GetDlgItem(setupDialog,OAUTH_FIELD)) || IsWindowVisible(GetDlgItem(setupDialog,REGISTER_APP)) ||
+       !IsWindowVisible(GetDlgItem(setupDialog,VERIFY_CODE)) || text(setupDialog,VERIFY_CODE)!=L"DEMO-CODE" ||
+       text(setupDialog,DEVICE_TIME).find(L"10:00")==std::wstring::npos ||
+       !snapshot(setupDialog,L"oauth-code"))return 248;
+    setupFlow.end=GetTickCount64();
+    SendMessageW(setupDialog,WM_TIMER,5,0);
+    if(!IsWindowVisible(GetDlgItem(setupDialog,OAUTH_FIELD)) || IsWindowVisible(GetDlgItem(setupDialog,VERIFY_CODE)) ||
+       !text(setupDialog,VERIFY_CODE).empty() || text(setupDialog,IDOK)!=L"重新获取" ||
+       text(setupDialog,INFO).find(L"已过期")==std::wstring::npos || !snapshot(setupDialog,L"oauth-expired"))return 249;
     DestroyWindow(setupDialog);
     accounts={Json{{"id","101"},{"login","lin-demo"},{"mode","socks5"},{"group","研发"}},
               Json{{"id","102"},{"login","cloud-demo"},{"mode","direct"}}};

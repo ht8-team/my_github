@@ -1,0 +1,33 @@
+# 平台和依赖审查
+
+## 共享代码与交付边界
+
+| 平台 | 界面和存储 | 链接与检查 |
+| --- | --- | --- |
+| Windows x64 | Win32、GDI/GDI+、DPAPI | MSVC /MT 和 x64-windows-static，单个 EXE。dumpbin 核对系统 DLL 并排除外置运行库。系统仍提供窗口、字体、加密和网络等 API。 |
+| Android ARM64 | Java 系统 View、Keystore、JNI，手机和平板共用 APK | C++ 运行库和第三方库静态链接进 libmygithub.so。Actions 检查 APK 内只有这一份原生库，readelf 检查系统依赖。x86_64 仅用于模拟器。 |
+| Linux x86-64 | C++ CLI，档案使用兼容的加密 ZIP | vcpkg 静态库加 GCC -static。readelf 拒绝 INTERP 和 NEEDED，隔离目录中只放程序、DNS 配置和根证书进行连通测试。使用 glibc，企业 NSS 插件和定制证书环境需单独核对。 |
+| [macOS](../macos/) | 预留平台代码目录，计划使用 Keychain | 尚无构建或安装包。 |
+
+`mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
+
+平台 SDK、编译器、系统组件和 GitHub 服务不属于随程序交付的第三方库。Windows 依赖微软系统 API，无法将整个 Windows 环境静态并入 EXE。Android 需要系统加载器和 ART。独立 EXE 和 ELF **超过 20 MiB** 时，工作流按 SHA-256 核对上游 [UPX 5.3.1](https://github.com/upx/upx/releases/tag/v5.3.1)，压缩后执行完整性检查和启动测试。APK 和 JNI 动态库不使用 UPX。
+
+## 随包开源依赖
+
+2026-12-28 根据 [vcpkg 基线](https://github.com/microsoft/vcpkg/tree/cc45850c99c93a2e423e923cd99a14096f242258/ports)、CMake、Gradle 和 Actions 安装清单复核。表中列出主要许可，完整文本见安装包 share 和 MD4C-LICENSE.md。没有引入第三方闭源客户端 SDK。仓库热度只是一项参考，本次是来源、许可证和链接方式审查，未逐行审计所有上游代码。
+
+| 源码 | 用途 | 许可证与注意事项 |
+| --- | --- | --- |
+| [libgit2](https://github.com/libgit2/libgit2) 1.9.8 | Git 对象和工作树 | GPLv2 带链接例外，Git HTTPS 使用本项目的 libcurl 传输 |
+| [curl](https://github.com/curl/curl) 8.24.0 | GitHub、WebDAV、代理 | curl license，Windows 使用系统 TLS |
+| [OpenSSL](https://github.com/openssl/openssl) 3.5.10 | 摘要、随机数、TLS | Apache-2.0 |
+| [libssh](https://gitlab.com/libssh/libssh-mirror) 0.12.2 | SSH 密钥、证书和分支访问 | LGPL-2.1-or-later，保留源码和重新链接路径 |
+| [libzip](https://github.com/nih-at/libzip) 1.11.4 | AES 加密 ZIP | BSD-3-Clause |
+| [JSON for Modern C++](https://github.com/nlohmann/json) 3.12.0 | 数据模型与序列化 | MIT |
+| [MD4C](https://github.com/mity/md4c) 0.5.2 | Markdown 解析 | MIT，固定源码 SHA-256，只编译解析器 |
+| [PCRE2](https://github.com/PCRE2Project/pcre2) 10.50 | libgit2 正则后端 | BSD 系列，显式替换默认的旧 PCRE |
+| [http-parser](https://github.com/nodejs/http-parser) 2.9.4 | 固定 libgit2 端口的传递依赖 | MIT，上游已归档。升级 libgit2 端口时评估迁移，应用的 HTTP 请求经 libcurl |
+| [zlib](https://github.com/madler/zlib) 1.4 | 压缩 | Zlib |
+
+发布包使用固定 vcpkg 基线，集成测试另用 Ubuntu 系统开发包验证兼容性。Android 应用未声明第三方 Java 运行依赖。vcpkg 的 CMake 辅助包仅用于构建。CI 根据实际安装清单检查包名和许可文件，新增依赖需要更新审查记录。重新链接 libssh 时可在派生仓库中替换对应开源端口并使用同一套 Actions，Android 需使用自己的签名。

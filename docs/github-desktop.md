@@ -116,9 +116,15 @@
 
 | 当前仓库 | 当前分支 |
 | --- | --- |
-| ![按所有者分组的仓库](screenshots/light-repositories.png) | ![带有最近分支和合并入口的分支面板](screenshots/dark-branches.png) |
+| ![仓库面板跟随侧栏宽度](screenshots/light-foldout-repositories.png) | ![分支面板下方的合并入口](screenshots/dark-foldout-branches.png) |
+| [深色仓库面板](screenshots/dark-foldout-repositories.png) | [浅色分支面板](screenshots/light-foldout-branches.png) |
 
-以上为 [仓库菜单](https://github.com/ht8-team/my_github/actions/runs/52255909491)和[分支菜单](https://github.com/ht8-team/my_github/actions/runs/52223270061)从原生窗口获取的截图。示例使用虚构路径和临时仓库。
+对照 Desktop 的[工具栏布局](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx)、[分支下拉面板](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx)、[展开后的遮罩](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/dropdown.tsx)和[宽度限制](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts)。
+
+- [Win32 面板](../windows/toolbar_foldout.inc)从工具栏按钮下方延伸至客户区底部，受显示器工作区限制。仓库面板与侧栏同宽，分支和拉取请求共用同一面板，宽度至少为 365 个逻辑像素。点击旁边的遮罩可关闭，点击另一个入口可直接切换。高对比度启动时省略遮罩。
+- [工具栏](../windows/panes.inc)的分支和同步按钮默认各宽 230 个逻辑像素。拖动右边缘时优先保证同步按钮可见。双击可复位，键盘聚焦按钮后可用 Ctrl+8 和 Ctrl+9 调整。[加宽示例](screenshots/light-toolbar-wide.png)使用测试注册表项，不读取实际偏好设置。
+- 搜索框的上下键分别跳到末项和首项，从列表两端可返回搜索框。分支面板底部保留合并操作。[筛选没有结果](screenshots/dark-foldout-create.png)时可按回车将输入名称带到创建窗口。只有确认后才会创建分支。
+- [Windows 窗口测试](../tests/windows_foldout.inc)检查实际按钮、选择器和两侧透明窗口的位置与关闭行为。上方工作区图由[同一轮 Actions](https://github.com/ht8-team/my_github/actions/runs/52308555561)中虚构账号与临时仓库的原生窗口生成。测试通过 PrintWindow 分别获取主窗口和选择器，再按系统报告的位置和透明度合成遮罩，不截取桌面。多显示器跨屏和实体触摸操作尚待验证。
 
 对照 [Desktop 分支分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/group-branches.ts)和[仓库分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repositories-list/group-repositories.ts)。[Win32 选择器](../windows/picker_list.inc)使用原生可变行高列表，组标题和首条记录共享一行，点击标题或空白处不执行操作。筛选结果与分组前的原始下标对应。
 

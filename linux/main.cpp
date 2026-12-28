@@ -1,6 +1,7 @@
 #include "local.hpp"
 #include "backup.hpp"
 #include "webdav.hpp"
+#include "route.hpp"
 #include <fcntl.h>
 #include <cstdlib>
 #include <ctime>
@@ -35,6 +36,9 @@ void help() {
   dav-pull URL 用户    下载并解密核对，保存为新档案，不覆盖已有文件
   check | repos | stars | issues | pulls | inbox
                       验证账号或查看仓库、收藏、议题、拉取请求、未读通知
+  --proxy 地址         login 或匿名 probe 使用 http://主机:端口 或 socks5://主机:端口
+  --proxy-user 用户    可选，另行隐藏输入代理密码
+  --base 文件          login 时读入原档案，增加一个账号并另存为新 --vault
   --vault 文件        指定加密 ZIP，默认为 ~/.config/mygithub/profiles.zip
   --account ID        按 ID 使用档案，多账号时必须指定，probe 使用其代理
   --version, --verison, -V   输出版本
@@ -43,6 +47,7 @@ void help() {
   -color              终端彩色日志，默认关闭，遵守 NO_COLOR
 示例
   mygithub status
+  mygithub --proxy socks5://localhost:1080 probe
   mygithub --vault ./new.zip dav-pull https://dav.example.org/team.zip alice
   mygithub -d -color --vault ./profiles.zip --account 123 repos
 密码从终端隐藏输入，管道按行读取。标准输出为 JSON，日志写入标准错误。
@@ -111,15 +116,15 @@ void selectProfile(Json& profiles,const std::string& id) {
 }
 int run(int argc,char** argv) {
     std::vector<std::string> args;
-    std::string path,id;
+    std::string path,id,proxy,proxyUser,base;
     for(int i=1;i<argc;++i) {
         std::string a=argv[i];
         if(a=="--version" || a=="--verison" || a=="-V"){std::cout<<"MyGitHub " MYGH_VERSION "\n";return 0;}
         if(a=="-h" || a=="--help"){help();return 0;}
         if(a=="-d" || a=="-debug" || a=="--debug" || a=="-v")debug=true;
         else if(a=="-color")color=isatty(STDERR_FILENO) && !std::getenv("NO_COLOR");
-        else if((a=="--vault" || a=="--account") && i+1<argc) {
-            auto& value=a=="--vault"?path:id;
+        else if((a=="--vault" || a=="--account" || a=="--proxy" || a=="--proxy-user" || a=="--base") && i+1<argc) {
+            auto& value=a=="--vault"?path:a=="--account"?id:a=="--proxy"?proxy:a=="--base"?base:proxyUser;
             if(!value.empty() || !*argv[i+1])throw std::runtime_error("参数为空或重复");
             value=argv[++i];
         } else if(a.starts_with("-"))throw std::runtime_error("无效选项，请查看 -h");
@@ -133,6 +138,10 @@ int run(int argc,char** argv) {
     if(local?args.size()>2:args.size()!=(dav?3u:copy?2u:1u))throw std::runtime_error("参数数量错误，请查看 -h");
     if(!id.empty() && (dav || cmd=="login" || cmd=="import" || cmd=="accounts"))
         throw std::runtime_error("该命令不支持 --account");
+    if(!base.empty() && cmd!="login")throw std::runtime_error("--base 只用于新增登录账号");
+    if(!proxyUser.empty() && proxy.empty())throw std::runtime_error("--proxy-user 需要 --proxy");
+    if(!proxy.empty() && cmd!="login" && !(cmd=="probe" && id.empty() && path.empty()))
+        throw std::runtime_error("不能覆盖已有账号的代理");
     logLine("INFO","开始处理请求");
     Json result;
     if(local) {
@@ -143,7 +152,11 @@ int run(int argc,char** argv) {
     } else {
         if(!copy && !dav && cmd!="login" && cmd!="accounts" && cmd!="probe" && cmd!="check" && cmd!="repos" && cmd!="stars" &&
             cmd!="issues" && cmd!="pulls" && cmd!="inbox")throw std::runtime_error("未知命令，请查看 -h");
-        Json profile=Json::object();
+        auto profile=parseRoute(proxy);
+        if(!proxyUser.empty()) {
+            profile["user"]=proxyUser;
+            profile["password"]=prompt("代理密码");
+        }
         if(cmd!="probe" || !id.empty() || !path.empty()) {
             if(path.empty()) {
                 auto home=std::getenv("HOME");
@@ -151,11 +164,17 @@ int run(int argc,char** argv) {
                 path=std::string(home)+"/.config/mygithub/profiles.zip";
             }
             if(cmd=="login") {
-                Json p={{"token",prompt("GitHub PAT")},{"mode","direct"}};
+                auto existing=Json::array();
+                if(!base.empty())existing=mygh::readBackup(readFile(base),prompt("原档案密码"));
+                auto p=profile;
+                p["token"]=prompt("GitHub PAT");
                 auto who=mygh::execute(p,{{"op","check"}});
                 if(!who.value("ok",false))throw std::runtime_error(who.value("error","验证失败"));
                 p["id"]=who.at("id");p["login"]=who.at("login");
-                saveNew(path,Json::array({p}),newPassword());
+                for(const auto& old:existing)if(old.at("id")==p.at("id"))
+                    throw std::runtime_error("该账号已存在，请单独创建档案");
+                existing.push_back(p);
+                saveNew(path,existing,newPassword());
                 std::cout<<who.dump()<<'\n';return 0;
             }
             Json profiles=nullptr;

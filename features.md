@@ -2,7 +2,7 @@
 
 ## 项目目标
 
-在 Windows 与 Android 上使用同一套 C++ 业务逻辑管理多个 GitHub 账号，保留各平台的原生交互。
+在 Windows、Android 和 Linux 上使用同一套 C++ 业务逻辑管理多个 GitHub 账号，保留各平台的原生交互。
 
 ## 状态说明
 
@@ -10,9 +10,15 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.33 Windows 仓库和分支面板 · in progress
+### v0.34 共享登录档案、WebDAV 和 Linux CLI · implemented
 
-- 按 GitHub Desktop 对齐工具栏与展开面板的尺寸、展开状态、背景和键盘导航。待 Actions 检查筛选、切换、取消、草稿保留和双主题窗口。
+- core/webdav.cpp 复用 libcurl 和 core/backup.cpp。手动上传按 ID 合并，下载不自动覆盖。WebDAV 登录和备份密码分开，服务器须支持强 ETag 才能更新已有文件。tests/webdav.py 覆盖 HTTPS 实际连接和 CLI 文件权限。第三方 WebDAV 服务兼容性待实测。
+- linux/main.cpp 复用 GitHub 视图和本地 Git。支持 PAT 新建、组合账号、代理测试、加密导入导出和按 ID 查询。工作树操作只读。Windows 和 Android 显示版本并接入原生同步窗口。
+- .github/workflows/native.yml 核对包清单、许可和静态链接，超过 20 MiB 的独立可执行文件使用 UPX。平台约束见 [依赖审查](docs/platforms.md)。
+
+### v0.33 Windows 仓库和分支面板 · implemented
+
+- 按 GitHub Desktop 对齐工具栏与展开面板的尺寸、展开状态、背景和键盘导航。Actions 已检查筛选、切换、取消、草稿保留和双主题窗口。
 
 ### v0.32 Windows 主菜单 · implemented
 
@@ -250,19 +256,24 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 后续功能
 
+- deferred · [macOS](macos/README.md) 预留 mygh、Keychain、文件权限和界面接入边界，暂不构建。
+
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
 - planned · 增加外部冲突接管、变基和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
 
-优先使用系统控件与成熟依赖。网络和凭据不依赖全局登录账号。会话不写日志。浏览器授权必须由用户核对最终身份。两端源码和构建工作流位于同一仓库。
+优先使用系统控件与成熟依赖。网络和凭据不依赖全局登录账号。会话不写日志。浏览器授权必须由用户核对最终身份。三端源码和构建工作流位于同一仓库。
 
 ## 交付计划
 
-通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
+通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.34.0 增加 Linux 静态 CLI、三端版本显示与 WebDAV 同步，切换 PCRE2，记录各端链接边界。
+- 2026-12-28 v0.33.0 完成 Windows 工具栏仓库与分支面板以及宽度调整。
 
 - 2026-12-28 v0.31.0 Windows 主窗口合并标题栏与菜单，增加键盘导航和焦点恢复。
 - 2026-12-28 v0.30.0 统一和分栏差异支持原生代码着色，保留查找命中与行内增删底色。

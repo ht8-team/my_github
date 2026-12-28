@@ -2,7 +2,9 @@
 
 [![Native CI](https://github.com/ht8-team/my_github/actions/workflows/native.yml/badge.svg)](https://github.com/ht8-team/my_github/actions/workflows/native.yml)
 
-MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户端。两端共享一套 C++20 核心，通过 libcurl 访问 GitHub REST 和 GraphQL API，通过 libgit2 计算并核对文件的 Git blob ID。Windows 还使用 libgit2 处理本地仓库与 Git 协议，用 libcurl 传输 Git HTTPS 数据。无需安装 Git 或 GitHub CLI。设备码、Token 和 SSH 可直接连接 GitHub。自动回调登录需要项目维护者配置 OAuth App 以及可信的 HTTPS 换码服务。
+MyGitHub 是面向 Windows、Android 手机和平板、Linux 终端的第三方 GitHub 客户端。三端共享一套 C++20 核心，通过 libcurl 访问 GitHub REST 和 GraphQL API，通过 libgit2 计算并核对文件的 Git blob ID。Windows 还使用 libgit2 处理本地仓库与 Git 协议，用 libcurl 传输 Git HTTPS 数据。无需安装 Git 或 GitHub CLI。设备码、Token 和 SSH 可直接连接 GitHub。自动回调登录需要项目维护者配置 OAuth App 以及可信的 HTTPS 换码服务。
+
+[Linux CLI](#linux-cli) · [WebDAV 同步](#webdav-同步) · [平台与开源依赖审查](docs/platforms.md) · [macOS 预留](macos/README.md)
 
 ## 公开下载
 
@@ -14,10 +16,48 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | --- | --- | --- |
 | [MyGitHub.apk](https://github.com/ht8-team/my_github/releases/latest/download/MyGitHub.apk) | Android 8.0 及以上的 ARM64 手机和平板 | 安装前请查看发布页的签名说明。另附 [Android 依赖许可](https://github.com/ht8-team/my_github/releases/latest/download/MyGitHub-android-notices.zip) |
 | [MyGitHub-x64-windows.zip](https://github.com/ht8-team/my_github/releases/latest/download/MyGitHub-x64-windows.zip) | Windows 10/11 x64 | 解压后打开 MyGitHub.exe。程序未做商业代码签名 |
+| [MyGitHub-x64-linux.tar.gz](https://github.com/ht8-team/my_github/releases/latest/download/MyGitHub-x64-linux.tar.gz) | Linux x86-64 | 解压后运行 `./mygithub -h`。HTTPS 需要系统根证书 |
 
 **调试签名预览包可能无法覆盖升级。** 卸载会删除本机账号，请先导出并核对加密备份。建议先用权限受限的测试账号。可使用 PowerShell 的 `Get-FileHash .\MyGitHub.apk -Algorithm SHA256` 核对下载文件，Windows 压缩包请换成对应文件名。
 
 [Native CI](https://github.com/ht8-team/my_github/actions/workflows/native.yml?query=branch%3Amain) 仍提供按提交构建的临时测试包。这些 Artifacts 需要登录 GitHub 且有保留期限。
+
+## Linux CLI
+
+解压后直接运行。Windows 在标题栏或欢迎页上方、Android 在顶部标题下方显示版本。Linux 支持 `--version`、`--verison` 和 `-V`。
+
+```sh
+./mygithub --version
+./mygithub status
+./mygithub history /path/to/repo
+./mygithub --proxy socks5://127.0.0.1:1080 probe
+./mygithub --vault ./work.zip login
+./mygithub --base ./work.zip --vault ./both.zip --proxy http://127.0.0.1:8080 login
+./mygithub --vault ./both.zip accounts
+./mygithub -d -color --vault ./both.zip --account 123 repos
+./mygithub --vault ./both.zip --account 123 export ./one.zip
+./mygithub --vault ./restored.zip import ./one.zip
+```
+
+- `login` 在终端隐藏输入 PAT，验证后输入两次新备份密码。使用 `--base` 时先解锁原档案，新增账号后另存到新文件。代理需要认证时加 `--proxy-user 用户名`，先输入代理密码。默认直连。账号请求沿用该档案的代理。
+- 默认档案是 `~/.config/mygithub/profiles.zip`。可直接把 Windows 或 Android 导出的加密 ZIP 传给 `--vault`。新文件权限为 0600，不覆盖已有文件。导入导出先输入原密码，再输入两次新密码。多账号用 `accounts` 查 ID，再用 `--account` 指定。
+- `probe` 测试到 GitHub 的连接，`check` 验证身份，`repos`、`stars`、`issues`、`pulls`、`inbox` 读取第一页。SSH 档案的 `repos` 显示绑定仓库的分支。命令结果写到标准输出，诊断写到标准错误。运行 `-h` 查看完整选项。令牌和密码不要放到命令行、脚本或历史记录中。
+
+## WebDAV 同步
+
+Windows 在欢迎页选择「备份与同步」或打开右上角账号菜单。Android 在首屏或「我的」选择「WebDAV 同步」。这是手动同步，范围与[加密 ZIP](#导出加密-zip)相同，包含登录令牌、绑定代理、SSH 私钥与口令、备注和分组，不包含浏览器登录状态、独立代理库、本地仓库和界面偏好。
+
+1. 在自己的可信 WebDAV 服务中先创建目录。填写完整的 HTTPS 文件地址，例如 `https://dav.example.org/backups/mygithub.zip`。服务需支持 Basic 认证、GET 和条件 PUT。WebDAV 直连，不跟随重定向，不使用账号代理。
+2. 输入 WebDAV 用户名、应用密码和**另一个独立的备份密码**。应用不会记住这两个密码。首次上传请先妥善保管备份密码，建议使用随机长密码。
+3. 上传时先读取远端。新文件仅在不存在时创建。已有文件必须能解密且提供强 ETag。按 ID 合并，同一账号以本机为准，远端独有账号保留。删除本机账号不会删除云端副本。若遇并发修改，请先重新下载核对。
+4. 下载预览后逐个选择档案，核对身份和代理再保存。更新已有账号需确认。令牌或证书过期时仍须重新授权。服务端需正确执行条件请求，云端历史版本的保留策略由服务端决定。
+
+```sh
+./mygithub --vault ./both.zip dav-push https://dav.example.org/backups/mygithub.zip alice
+./mygithub --vault ./received.zip dav-pull https://dav.example.org/backups/mygithub.zip alice
+```
+
+CLI 按顺序输入备份密码、WebDAV 应用密码。上传沿用本地 ZIP 密码。下载写入新的加密文件，可先用 `accounts` 核对，再逐个用 `check` 验证。服务器登录信息不会写入 ZIP。
 
 ## Windows 本地工作区
 
@@ -98,14 +138,18 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 ### 切换仓库与分支
 
-[按所有者查看仓库](docs/screenshots/light-repositories.png) · [最近使用](docs/screenshots/dark-repositories-recent.png) · [分支分组](docs/screenshots/dark-branches.png) · [模糊搜索](docs/screenshots/dark-branches-filter.png) · [合并预检](docs/screenshots/dark-merge-source.png)
+[展开仓库面板](docs/screenshots/light-foldout-repositories.png) · [最近使用](docs/screenshots/dark-repositories-recent.png) · [展开分支面板](docs/screenshots/dark-foldout-branches.png) · [模糊搜索](docs/screenshots/dark-branches-filter.png) · [合并预检](docs/screenshots/dark-merge-source.png)
 
+按 `Ctrl+T` 打开仓库面板，按 `Ctrl+B` 打开分支面板。在两个面板之间切换时，可以直接点击另一个工具栏按钮。按 `Esc`、再次点击当前按钮或点击面板旁的暗色区域可关闭面板。
+
+- 在筛选框按 ↓ 跳到列表首项，按 ↑ 跳到末项。在首项按 ↑ 或末项按 ↓ 可返回筛选框。单击列表项或按回车确认。
 - 点「当前仓库」查看当前账号的全部本地仓库。输入别名、原名、本地路径或 GitHub 的所有者和仓库名即可筛选。悬停或按 F1 查看完整路径。右上角「添加」可克隆、新建或添加已有仓库。
 - 右键单击仓库可[设置别名](docs/screenshots/light-repository-alias.png)、复制真实名称或路径、打开资源管理器或前往 GitHub。[移除仓库](docs/screenshots/dark-repository-remove.png)只移除当前账号的记录，磁盘文件和远程仓库都会保留。
 - 每个账号的完整列表与最近 10 条记录在本机用 Windows DPAPI 加密保存。仓库超过 7 个时，顶部列出最近用过的 3 个其他仓库。「文件 → 清空最近记录」保留完整列表和别名。
 - [找不到原目录](docs/screenshots/dark-repository-missing.png)时，可重试原路径或[选择移动后的仓库](docs/screenshots/light-repository-locate.png)。请核对新位置，打开成功后会保留原别名。重新定位不会初始化新仓库。
-- 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选，用上下键选择，按 Enter 确认，Esc 关闭。[没有匹配项](docs/screenshots/light-branches-empty.png)时按 Enter 会把输入内容带入[新建分支窗口](docs/screenshots/light-branch-proposed.png)，取消不会创建分支。
+- 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选。[没有匹配项](docs/screenshots/light-foldout-create.png)时按 Enter 会把输入内容带入[新建分支窗口](docs/screenshots/light-branch-proposed.png)，取消不会创建分支。
 - 需要合并时，在列表底部选「选择分支合并到…」，核对目标分支和冲突预览。
+- 分支名显示不全时，可拖动「当前分支」右边缘[加宽按钮](docs/screenshots/dark-toolbar-wide.png)。同步按钮也可单独调整。双击边缘恢复默认宽度，临时缩小窗口会保留设置。
 
 ### 创建拉取请求前先看差异
 
@@ -375,7 +419,7 @@ Windows 在右上角账号菜单选「导出加密 ZIP」，Android 在「我的
 
 归档只包含本应用已保存的全部档案，包含账号标识、PAT 或 OAuth 令牌、代理配置与密码、SSH 私钥、私钥口令和证书。GitHub 网页密码、浏览器 Cookie、系统密钥不会写入。应用在内存中生成 WinZip AES-256 格式的 ZIP，将密文交给所选目录或文档提供方。云盘目录可能会同步文件。导出后请限制访问范围。
 
-用支持 AES ZIP 的工具（如 7-Zip）输入导出时设置的密码即可读取 `profiles.json`。解密后的 JSON 包含明文凭据，请勿分享、提交到仓库或长期保存。在 Android 首屏或「我的」、Windows 欢迎页或右上角账号菜单选择「从加密备份恢复」，输入备份密码，再选择一个档案。已有账号会跳过，请逐一确认代理和仓库，点击保存时会重新验证身份。应用只读取本项目格式的单条目 AES-256 ZIP，压缩包上限 64 MiB，解压内容上限 16 MiB，最多 500 个档案，每个档案最多 512 KiB。备份不会延长令牌或证书有效期。
+用支持 AES ZIP 的工具（如 7-Zip）输入导出时设置的密码即可读取 `profiles.json`。解密后的 JSON 包含明文凭据，请勿分享、提交到仓库或长期保存。在 Android 首屏或「我的」、Windows 欢迎页的「备份与同步」或右上角账号菜单选择本机 ZIP 恢复，输入备份密码，再选择一个档案。已有账号会跳过，请逐一确认代理和仓库，点击保存时会重新验证身份。应用只读取本项目格式的单条目 AES-256 ZIP，压缩包上限 64 MiB，解压内容上限 16 MiB，最多 500 个档案，每个档案最多 512 KiB。备份不会延长令牌或证书有效期。
 
 ## 仓库浏览与下载
 
@@ -434,13 +478,15 @@ Windows 在右上角账号菜单选「导出加密 ZIP」，Android 在「我的
 | --- | --- |
 | core | 共享 C++ 请求、OAuth、Git 校验及展示数据模型 |
 | oauth-service | 可选的 HTTPS 换码服务及部署说明 |
+| linux | C++ 命令行、加密档案和连接测试 |
+| macos | 仅预留适配说明 |
 | windows | Win32 原生控件、资源脚本、DPAPI |
 | android | Java 原生 Views、JNI、Android Keystore。窗口宽度达到 720dp 启用双栏 |
 | tests | C++ 回归测试、两种本地 TLS 代理模拟服务、模拟器启动脚本 |
 | .github/workflows/native.yml | 所有编译、测试及产物打包 |
 | .github/workflows/release.yml | 通过版本标签将同一提交的主分支构建发布到 GitHub Releases |
 
-维护者发布时，先同步 `CMakeLists.txt` 与 `android/app/build.gradle` 的版本号，推送到 `main`，再为同一提交创建并推送 `vX.Y.Z` 注解标签。发布流程等待该提交的 Native CI 成功，核对产物及包内文件的 SHA-256，优先选用正式签名 APK。发布页自动追加 GitHub 更新记录。发布后工作流会匿名下载并逐一校验附件。
+维护者发布时，先同步 `CMakeLists.txt`、`vcpkg.json` 与 `android/app/build.gradle` 的版本号，推送到 `main`，再为同一提交创建并推送 `vX.Y.Z` 注解标签。发布流程等待该提交的 Native CI 成功，核对产物及包内文件的 SHA-256，优先选用正式签名 APK。发布页自动追加 GitHub 更新记录。发布后工作流会匿名下载并逐一校验附件。
 
 在 [Actions](https://github.com/ht8-team/my_github/actions/workflows/native.yml) 选择 Run workflow，或通过推送和 PR 触发。工作流使用固定的 vcpkg 基线和 Action 提交。Windows 检查窗口启动退出、工作台、本地仓库、整文件和分块暂存、图片解码和差异像素、搁置恢复、原生冲突编辑与合并、分支管理、外部编辑器参数传递和返回工作区后的刷新、原生阅读器，并用虚构账号采集浅色和深色窗口截图，Android 用 API 34 的 x86_64 模拟器验证两种布局、账号窗口、JNI 和凭据存取。Windows 主分支构建还会用原生窗口匿名克隆公开仓库。Linux 在本地回环模拟网络上通过两种代理访问临时 Git 服务，验证克隆、抓取、快进拉取、推送和远程检出，另验证并发隔离、OAuth 兑换、模拟行内审查、提交冲突、工作流派发、批量已读部分失败、附件下载与摘要校验、SSH 私钥和证书认证及分支读取。使用临时密钥和模拟档案验证主机指纹拒绝与 AES ZIP 解密回读。主分支推送另用临时只读权限校验当前仓库的 README，不发送真实 Issue。
 

@@ -105,7 +105,14 @@ jobs:
           if grep -E 'INTERP|NEEDED' elf.txt; then exit 1; fi
           bash .github/pack.sh build/mygithub
           ctest --test-dir build -R '^cli$' --output-on-failure
-          build/mygithub probe
+          # Exercise DNS and TLS with no shared libraries or dynamic loader.
+          jail=$(mktemp -d)
+          mkdir -p "$jail/etc/ssl/certs"
+          cp -L /etc/{hosts,resolv.conf} "$jail/etc/"
+          cp -L /etc/ssl/certs/ca-certificates.crt "$jail/etc/ssl/certs/"
+          cp build/mygithub "$jail/"
+          sudo chroot --userspec="$(id -u):$(id -g)" "$jail" /mygithub --verison
+          sudo chroot --userspec="$(id -u):$(id -g)" "$jail" /mygithub probe
           mkdir -p dist/linux
           cp LICENSE build/MD4C-LICENSE.md build/mygithub dist/linux/
           (cd vcpkg_installed/$TRIPLET && find share -name copyright -exec cp --parents '{}' ../../dist/linux/ \;)

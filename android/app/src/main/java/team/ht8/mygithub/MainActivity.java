@@ -121,8 +121,14 @@ public final class MainActivity extends Activity {
         });
         top=box(true);
         LinearLayout branding=box(false);
-        appTitle=label("MyGitHub",20,INK,true);branding.addView(appTitle);
-        branding.addView(label("v"+BuildConfig.VERSION_NAME,11,MUTED,false));
+        appTitle=label("MyGitHub",20,INK,true);
+        appTitle.setPadding(dp(12),dp(2),dp(8),0);
+        appTitle.setIncludeFontPadding(false);
+        branding.addView(appTitle);
+        TextView versionLabel=label("v"+BuildConfig.VERSION_NAME,11,MUTED,false);
+        versionLabel.setPadding(dp(12),0,dp(8),dp(2));
+        versionLabel.setIncludeFontPadding(false);
+        branding.addView(versionLabel);
         top.addView(branding);
         account = button("添加账号",this::choose);
         account.setContentDescription("切换或添加账号");

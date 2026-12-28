@@ -23,3 +23,9 @@ for flag in -d -debug --debug -v; do
 done
 "$app" history | grep -F 'Test CLI history'
 if "$app" --invalid || "$app" status missing; then exit 1; fi
+
+for address in http://host:0 socks5://host:65536 http://example.invalid:80/path http://user:mock-password@host:8080; do
+  if "$app" --proxy "$address" probe > out 2> log; then exit 1; fi
+  if grep -q mock-password out log; then exit 1; fi
+done
+if "$app" --account 123 --proxy http://localhost:1234 probe; then exit 1; fi

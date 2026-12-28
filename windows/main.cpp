@@ -11,6 +11,7 @@
 #include <commctrl.h>
 #include <shellapi.h>
 #include <future>
+#include <memory>
 #include <utility>
 #include <map>
 #include <set>
@@ -917,6 +918,8 @@ struct LocalView {
 } localView;
 #include "change_filter.inc"
 int tagWidth(HWND h,HDC dc,const std::wstring& value);
+#include "sync.inc"
+#include "clone_progress.inc"
 #include "layout.inc"
 #include "list_tips.inc"
 #include "theme.inc"
@@ -1105,6 +1108,20 @@ bool overDivider(HWND h,const RECT& area=divider) {
 }
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(cloning.job) {
+        if(msg==WM_TIMER){cloning.poll(h);return TRUE;}
+        if(msg==WM_CLOSE){cloning.stop(h,true);return TRUE;}
+        if(msg==WM_COMMAND) {
+            if(HIWORD(w)!=BN_CLICKED)return TRUE;
+            int id=LOWORD(w);
+            if(id==CLONE_CANCEL || id==IDCANCEL)cloning.stop(h,false);
+            if(id==CLONE_RETRY && cloning.failed())cloning.launch(h);
+            return TRUE;
+        }
+        if(msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK || msg==WM_CONTEXTMENU)return TRUE;
+        if(msg==WM_DROPFILES){DragFinish(HDROP(w));return TRUE;}
+        if(msg==WM_SETCURSOR)return FALSE;
+    }
     switch(msg) {
     case WM_INITDIALOG: {
         BOOL useDark=dark;
@@ -1457,6 +1474,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     if(Gdiplus::GdiplusStartup(&graphics,&options,nullptr)!=Gdiplus::Ok)return 1;
     auto com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     auto result=DialogBoxW(instance,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
+    if(cloning.job){cloning.job->progress.cancel=true;cloning.job.reset();}
     transfer.cancel=true;
     if(transfer.task.valid())transfer.task.wait();
     jobs.clear();

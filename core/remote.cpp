@@ -226,6 +226,11 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             git_clone_options opts=GIT_CLONE_OPTIONS_INIT;
             opts.fetch_opts=fetch;
             opts.local=GIT_CLONE_NO_LOCAL;
+            opts.checkout_opts.progress_payload=&progress;
+            opts.checkout_opts.progress_cb=[](const char*,size_t done,size_t total,void* data) {
+                auto& transfer=*static_cast<Transfer*>(data);
+                transfer.files=total;transfer.checkedOut=done;
+            };
             opts.remote_cb=[](git_remote** out,git_repository* r,const char* key,const char* url,void*){
                 git_remote_create_options create=GIT_REMOTE_CREATE_OPTIONS_INIT;
                 create.repository=r;create.name=key;create.flags=GIT_REMOTE_CREATE_SKIP_INSTEADOF;

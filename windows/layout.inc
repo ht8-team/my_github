@@ -32,6 +32,7 @@ RECT inputBounds(HWND h,HWND field) {
     return rect;
 }
 void arrange(HWND h) {
+    if(cloning.job){cloning.layout(h);return;}
     RECT r{};GetClientRect(h,&r);
     auto u=[&](int n){return px(h,n);};
     int width=r.right,bottom=footerTop(h),bar=toolbarHeight(h),top=contentTop(h);

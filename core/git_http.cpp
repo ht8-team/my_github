@@ -157,8 +157,12 @@ git_remote_callbacks GitHttp::callbacks() {
         git_smart_subtransport_definition def{makeTunnel,1,data};
         return git_transport_smart(out,owner,&def);
     };
-    cb.transfer_progress=[](const git_indexer_progress*,void* data){
-        return static_cast<GitHttp*>(data)->progress.cancel?-1:0;
+    cb.transfer_progress=[](const git_indexer_progress* stats,void* data){
+        auto& progress=static_cast<GitHttp*>(data)->progress;
+        progress.objects=stats->total_objects;
+        progress.received=stats->received_objects;
+        progress.indexed=stats->indexed_objects;
+        return progress.cancel?-1:0;
     };
     cb.push_negotiation=[](const git_push_update** updates,size_t count,void* data){
         auto& h=*static_cast<GitHttp*>(data);

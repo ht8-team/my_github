@@ -1,4 +1,3 @@
-#include "sync.inc"
 #include "stash.inc"
 #include "merge.inc"
 #include "history.inc"
@@ -178,7 +177,6 @@ struct Desktop {
         if(task.valid())return;
         GitJob job;
         if(selected>=0)job.account=accounts.at(selected);
-        int cloneOwner=selected;
         if(id!=GIT_CLONE && job.account.contains("sshRepo")){
             MessageBoxW(h,L"SSH 档案仅用于读取分支。请先切换到 OAuth 或 Token 账号。",L"GitHub HTTPS",MB_ICONINFORMATION);return;
         }
@@ -187,7 +185,7 @@ struct Desktop {
             if(!localMode && selected>=0 && overviewIndex()>=0)job.query["repo"]=history.at(overviewIndex()).at("repo");
             CloneForm form{job};
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(CLONE_DIALOG),h,cloneProc,(LPARAM)&form)!=IDOK)return;
-            cloneOwner=form.profile;
+            cloning.begin(h,job,form.profile);return;
         } else {
             if(!localMode || !origin.contains("repo")){set(h,STATUS,L"请配置 GitHub HTTPS 类型的 origin");return;}
             job.path=path;
@@ -206,17 +204,10 @@ struct Desktop {
         if(!job.result.value("ok",false)) {
             auto error=wide(job.result.value("error","传输失败"));
             MessageBoxW(h,error.c_str(),job.title.c_str(),MB_ICONWARNING);
-            if(id==GIT_CLONE){set(h,STATUS,error);return;}
             notice=error;
         } else if(job.result.contains("warning"))notice=wide(job.result.value("warning",""));
         else notice=job.title+L"完成    ·    "+wide(job.query.value("repo",""));
-        if(id==GIT_CLONE) {
-            // The new repository and all subsequent sync operations must use
-            // the profile shown in the clone window. Cancellation never switches.
-            if(cloneOwner!=selected){remember(h);selectAccount(h,cloneOwner);}
-            open(h,job.path);
-        }
-        else start(h,{{"op",localLog?"history":"changes"},{"compare",localView.compare}});
+        start(h,{{"op",localLog?"history":"changes"},{"compare",localView.compare}});
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
     Json branchTips=Json::object();
@@ -1226,3 +1217,5 @@ void mainMenu(HWND h,int id) {
     }
     else SendMessageW(h,WM_COMMAND,choice,0);
 }
+
+#include "clone_progress_view.inc"

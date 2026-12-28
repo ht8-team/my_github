@@ -131,4 +131,98 @@ void cloneWindows(HWND owner) {
     DispatchMessageW(&msg);
     KillTimer(owner,95);RemovePropW(owner,L"CloneDriver");
     require(driver.done && selected==0 && !desktop.task.valid() && !localMode,__LINE__);
+
+    auto visible=[&] {
+        std::set<HWND> result;
+        for(auto item=GetWindow(owner,GW_CHILD);item;item=GetWindow(item,GW_HWNDNEXT))
+            if(IsWindowVisible(item))result.insert(item);
+        return result;
+    };
+    auto before=visible();
+    auto status=text(owner,STATUS);
+    auto previousHistory=history;
+    SetFocus(GetDlgItem(owner,ACCOUNTS));
+    GitJob preview;preview.account=accounts[1];preview.path=utfPath(custom);
+    preview.query={{"op","clone"},{"repo","cloud-demo/portal"}};
+    cloning.simulate=true;cloning.begin(owner,preview,1);
+    auto tick=[&]{SendMessageW(owner,WM_TIMER,1,0);};
+    auto& p=cloning.job->progress;
+    p.objects=100;p.received=64;p.indexed=64;p.bytes=1835008;
+    tick();
+    require(cloning.percent==64 && text(owner,CLONE_DETAILS).find(L"接收对象")!=std::wstring::npos &&
+        visible()==std::set<HWND>{GetDlgItem(owner,CLONE_DETAILS),GetDlgItem(owner,CLONE_CANCEL)} &&
+        snapshot(owner,L"clone-progress"),__LINE__);
+    SendMessageW(owner,WM_COMMAND,WORKBENCH,0);
+    require(selected==0 && history==previousHistory,__LINE__);
+    p.received=100;p.indexed=80;tick();
+    require(cloning.percent==80 && text(owner,CLONE_DETAILS).find(L"索引对象")!=std::wstring::npos,__LINE__);
+    p.files=50;p.checkedOut=25;tick();
+    require(cloning.percent==50 && text(owner,CLONE_DETAILS).find(L"检出文件")!=std::wstring::npos,__LINE__);
+    cloning.response.set_value({{"ok",false},{"error","连接中断，请检查代理。"}});tick();
+    require(cloning.failed() && IsWindowVisible(GetDlgItem(owner,CLONE_RETRY)) &&
+        text(owner,CLONE_DETAILS)==L"连接中断，请检查代理。" && snapshot(owner,L"clone-failed"),__LINE__);
+    send(owner,CLONE_RETRY,BM_CLICK);
+    require(cloning.job && cloning.job->task.valid() && cloning.job->account==preview.account &&
+        cloning.job->path==preview.path && !p.files && !p.bytes && !p.objects && !p.cancel,__LINE__);
+    send(owner,CLONE_CANCEL,BM_CLICK);
+    require(p.cancel && !IsWindowEnabled(GetDlgItem(owner,CLONE_CANCEL)),__LINE__);
+    cloning.response.set_value({{"ok",false},{"error","已取消"}});tick();
+    require(!cloning.job && selected==0 && !localMode && visible()==before &&
+        text(owner,STATUS)==status && history==previousHistory && !std::filesystem::exists(custom) &&
+        GetFocus()==GetDlgItem(owner,ACCOUNTS),__LINE__);
+    cloning.simulate=false;
+}
+
+// Enter the public URL through the real modal dialog, then let the main
+// window run the native transfer and open the resulting checkout.
+struct PublicCloneDriver {
+    ULONGLONG deadline=GetTickCount64()+15000;
+    std::filesystem::path target=std::filesystem::absolute(L"public-clone");
+    bool filled=false,started=false;
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto self=reinterpret_cast<PublicCloneDriver*>(GetPropW(owner,L"PublicCloneDriver"));
+        if(!self || self->started)return;
+        CloneDriver::require(GetTickCount64()<self->deadline,__LINE__);
+        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!h || h==owner || !IsWindowVisible(h) || !GetDlgItem(h,CLONE_URL))return;
+        if(!self->filled) {
+            self->filled=true;
+            set(h,CLONE_SOURCE,L"https://github.com/octocat/Hello-World.git");
+            set(h,CLONE_TARGET,self->target.wstring());
+        } else if(IsWindowEnabled(GetDlgItem(h,IDOK))) {
+            self->started=true;send(h,IDOK,BM_CLICK);
+        }
+    }
+};
+int publicClone() {
+    app=GetModuleHandleW(nullptr);
+    InitCommonControls();
+    if(!LoadLibraryW(L"Msftedit.dll"))return 60;
+    ULONG_PTR token=0;
+    Gdiplus::GdiplusStartupInput options;
+    if(Gdiplus::GdiplusStartup(&token,&options,nullptr)!=Gdiplus::Ok)return 61;
+    applyPalette();
+    auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
+    PublicCloneDriver driver;
+    if(!h || !SetPropW(h,L"PublicCloneDriver",&driver) || !SetTimer(h,94,40,PublicCloneDriver::tick))return 62;
+    ShowWindow(h,SW_SHOWNORMAL);
+    SendMessageW(h,WM_COMMAND,GIT_CLONE,0);
+    KillTimer(h,94);RemovePropW(h,L"PublicCloneDriver");
+    auto path=utfPath(driver.target);
+    if(!driver.started || !cloning.job || !cloning.job->account.empty() || cloning.job->path!=path)return 63;
+    auto end=GetTickCount64()+90000;
+    while((cloning.job || desktop.task.valid()) && GetTickCount64()<end) {
+        pumpFixturePaint();SendMessageW(h,WM_TIMER,1,0);
+        if(cloning.failed()){std::cerr<<cloning.job->result.dump()<<std::endl;break;}
+        Sleep(20);
+    }
+    bool opened=!cloning.job && !desktop.task.valid() && localMode && desktop.path==path && selected<0;
+    if(cloning.job){cloning.job->progress.cancel=true;cloning.job.reset();}
+    if(desktop.task.valid())desktop.task.wait();
+    DestroyWindow(h);
+    Gdiplus::GdiplusShutdown(token);
+    if(!opened)return 64;
+    auto state=mygh::local(path,{{"op","changes"}});
+    return state.value("ok",false) && state.at("origin").value("repo","")=="octocat/Hello-World" &&
+        state.at("rows").empty()?0:65;
 }

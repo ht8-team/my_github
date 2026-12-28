@@ -7,18 +7,7 @@
 INT_PTR CALLBACK fixtureProc(HWND,UINT,WPARAM,LPARAM){return FALSE;}
 
 int main(int argc,char** argv) {
-    if(argc==2 && std::string(argv[1])=="--public-clone") {
-        app=GetModuleHandleW(nullptr);
-        InitCommonControls();applyPalette();
-        GitJob job;
-        job.title=L"克隆";job.path="public-clone";
-        job.query={{"op","clone"},{"repo","octocat/Hello-World"}};
-        if(DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),nullptr,syncProc,(LPARAM)&job)!=IDOK)return 62;
-        if(!job.result.value("ok",false))std::cerr<<job.result.dump()<<std::endl;
-        auto state=mygh::local(job.path,{{"op","changes"}});
-        return job.result.value("ok",false) && job.progress.bytes && state.value("ok",false) &&
-            state.at("origin").value("repo","")=="octocat/Hello-World" && state.at("rows").empty()?0:63;
-    }
+    if(argc==2 && std::string(argv[1])=="--public-clone")return publicClone();
     if(argc==2)return captureWindows(std::string(argv[1])=="--dark");
     auto failure=[](int n) {
         std::cerr<<"Windows reader check "<<n<<" failed (Win32 error "<<GetLastError()<<")\n";

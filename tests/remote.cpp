@@ -28,6 +28,9 @@ int main(int argc,char** argv) {
         q.update(extra);
         Transfer progress;
         auto r=remote(path,p,q,progress,argv[3]);
+        if(ok && op=="clone" && (!progress.objects || progress.received.load()!=progress.objects.load() ||
+            !progress.files || progress.checkedOut.load()!=progress.files.load()))
+            throw std::runtime_error("missing clone progress counters");
         if(r.value("ok",false)!=ok || (ok && !progress.bytes)) {
             std::cerr<<path<<" "<<op<<" "<<r.dump()<<std::endl;
             throw std::runtime_error("unexpected transport result");

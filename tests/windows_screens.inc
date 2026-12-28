@@ -152,6 +152,11 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
+    if(ok && screen==L"clone-progress") {
+        int y=rect.bottom*2/5+px(window,2);
+        ok=GetPixel(target,rect.right/2-px(window,100),y)==blue &&
+           GetPixel(target,rect.right/2+px(window,220),y)==border();
+    }
     if(ok && (screen==L"history" || screen==L"history-file")) {
         for(int id:{ITEMS,LOG_FILES}) {
             auto list=GetDlgItem(window,id);

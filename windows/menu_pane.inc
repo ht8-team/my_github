@@ -46,6 +46,12 @@ struct MenuPane {
         RECT r=d.rcItem;
         auto dc=d.hDC;
         bool selected=entry.enabled && (d.itemState&ODS_SELECTED);
+        if(d.itemID+1==entries.size()) {
+            int bottom=r.bottom;
+            r.bottom-=px(h,5);
+            fill(dc,{r.left,r.bottom,r.right,bottom},border());
+            fill(dc,{r.left+1,r.bottom,r.right-1,bottom-1},surface);
+        }
         fill(dc,r,selected?blue:surface);
         fill(dc,{r.left,r.top,r.left+1,r.bottom},border());
         fill(dc,{r.right-1,r.top,r.right,r.bottom},border());
@@ -90,7 +96,7 @@ struct MenuPane {
         SendMessageW(list,LB_RESETCONTENT,0,0);
         entries=menuEntries(h,id);
         auto dc=GetDC(list);
-        int names=0,keys=0,height=u(5);
+        int names=0,keys=0,height=0;
         for(int n=0;n<int(entries.size());++n) {
             const auto& entry=entries[n];
             names=std::max(names,labelWidth(dc,entry.title,compactFont));
@@ -98,6 +104,7 @@ struct MenuPane {
             auto name=entry.title+(entry.shortcut.empty()?L"":L"\t"+entry.shortcut);
             if(entry.command && !entry.enabled)name+=L"（不可用）";
             int row=entry.command?u(30):2*u(5)+1;
+            if(n+1==int(entries.size()))row+=u(5);
             SendMessageW(list,LB_ADDSTRING,0,LPARAM(name.c_str()));
             SendMessageW(list,LB_SETITEMHEIGHT,n,row);
             height+=row;
@@ -169,7 +176,9 @@ struct MenuPane {
         }
         int n=LOWORD(SendMessageW(list,LB_ITEMFROMPOINT,0,l));
         RECT row{};
-        if(SendMessageW(list,LB_GETITEMRECT,n,LPARAM(&row))==LB_ERR || !PtInRect(&row,p))n=-1;
+        if(SendMessageW(list,LB_GETITEMRECT,n,LPARAM(&row))==LB_ERR)n=-1;
+        if(n+1==int(entries.size()))row.bottom-=px(h,5);
+        if(!PtInRect(&row,p))n=-1;
         select(n);
         if(msg==WM_LBUTTONDOWN)pressed=n;
         if(msg==WM_LBUTTONUP && std::exchange(pressed,-1)==n)invoke(h,n);

@@ -10,10 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.22 Windows 选项 · in progress
+### v0.22 Windows 选项 · implemented
 
 - core/new_repository.cpp 和 core/local.cpp 对新建目录、模板预览和已有目录初始化使用相同的初始分支校验。tests/new_repository.cpp 覆盖多级分支、无效引用、首次提交与未提交目录。
-- 计划在 Windows 选项中管理账号、Git 身份和初始分支，加入外观预览和差异显示设置。
+- windows/preferences.inc 提供账号、Git、外观和网络四页。Ctrl+, 打开选项，网络测试只读取所选账号的连接参数。浅色、深色和系统主题可预览并撤销。
+- windows/preferences.hpp 使用独立的 DPAPI 文件存放本机选项。提交身份和初始分支按账号隔离，制表符宽度、默认分栏和历史日期格式由本机用户共享。设置不写入全局 Git 配置或账号备份。
+- tests/windows_preferences.inc 与 tests/windows_vault.cpp 检查快捷键、双主题、逐行选择、账号切换、存储损坏及并发保存。后续补充编辑器集成和日期格式选择。
 
 ### v0.21 Windows 发布仓库与设备码登录 · implemented
 
@@ -197,6 +199,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.22.0 Windows 增加原生选项窗口、分账号 Git 身份和初始分支、主题预览及连接测试。
 
 - 2026-12-28 v0.21.0 Windows 新增发布仓库、独立账号及组织选择，设备码登录增加分步提示、倒计时和过期重试。
 

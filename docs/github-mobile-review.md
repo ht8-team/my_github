@@ -12,6 +12,8 @@
 
 MyGitHub Android 已加入带图标的四栏导航和长按「我的」切换账号。手机与平板的 [Actions 用例](../android/app/src/androidTest/java/team/ht8/mygithub/DeviceChecks.java)覆盖切换、返回、界面重建和关闭后重新打开。用户名、分组和连接类型可在列表中查看。应用请求使用账号代理，系统浏览器的网络由浏览器管理。
 
+[GitHub REST 认证文档](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api#authenticating-with-username-and-password)明确说明，直接用用户名和账号密码请求 API 会收到 4xx。MyGitHub 的「账号密码」入口会引导用户在 GitHub 官网完成身份验证，再由客户端使用授权令牌。官网可能复用已有会话。切换应用内账号不会切换系统浏览器的会话，授权前请核对官网显示的用户名。
+
 ## v0.17 首页对照
 
 [Google Play 的官方首页示例](https://play.google.com/store/apps/details?id=com.github.android)用一行工具栏承载标题、搜索、新建和更多操作。工作入口按彩色图标排列，收藏仓库分两行显示所有者与名称，底部选中项带有浅色背景。

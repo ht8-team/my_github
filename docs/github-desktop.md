@@ -29,6 +29,21 @@
 
 对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
 
+## Windows 选项
+
+| [账号](screenshots/dark-options-accounts.png) | [外观](screenshots/light-options-appearance.png) |
+| --- | --- |
+| ![账号、分组和当前连接方式](screenshots/light-options-accounts.png) | ![浅色、深色和系统主题预览](screenshots/dark-options-appearance.png) |
+| [Git 身份和初始分支](screenshots/dark-options-git.png) | [按账号测试代理](screenshots/light-options-network.png) |
+| ![仅对选中账号生效的提交身份](screenshots/light-options-git.png) | ![查看代理并测试连接](screenshots/dark-options-network.png) |
+
+对照 [Desktop 选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/preferences.tsx)、[600 像素窗口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_dialog.scss#L530)和[外观页](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/appearance.tsx)。[Win32 窗口](../windows/preferences.inc)保留系统标题栏，左侧列表支持方向键。按 `Ctrl+,` 默认打开账号页。三张主题图按当前 DPI 绘制，系统主题以左右各半的明暗工作区表示。
+
+- 参照[上游账号页](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/accounts.tsx)，[未登录](screenshots/light-options-empty.png)时右上角可添加账号。登录后可通过行末菜单编辑或切换，保留本机头像缩写和连接类型。切换账号会退出选项窗口。网络页选择测试账号只改变测试对象。「编辑代理」打开该账号的设置，代理库中的模板不会自动覆盖已有账号。测试只访问 GitHub API，不校验令牌或 SSH 仓库权限。
+- [本机选项](../windows/preferences.hpp)与凭据分开加密存放。提交身份和初始分支按账号 ID 保存，未登录时使用独立档案。外观由同一 Windows 用户共享。保存时检查其他进程是否修改了选项，写入失败时保留原记录。
+- 外观页在保存前预览主题。制表符重排沿用原始补丁和 Git 行号，保留逐行选择。完整日期按本地时区显示到分钟。尚未实现上游的自选日期格式、编辑器集成和 Git 钩子设置。
+- [窗口测试](../tests/windows_preferences.inc)在 [GitHub Actions](https://github.com/ht8-team/my_github/actions/runs/52244951285) 的两个主题下打开真实选项窗口，使用临时 DPAPI 目录、虚构账号和模拟网络响应。[连接结果](screenshots/dark-options-connected.png)中的耗时来自模拟响应。[存储测试](../tests/windows_vault.cpp)验证并发修改及损坏记录保护。
+
 ## 新建本地仓库
 
 | 模板和首次提交 | 保留未提交文件 |
@@ -37,9 +52,9 @@
 
 对照 [Desktop 新建仓库](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/add-repository/create-repository.tsx)和[文件菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts)。[Win32 表单](../windows/new_repository.inc)从欢迎页、文件菜单、仓库选择器和 Ctrl+N 打开。编辑期间合并连续输入，后台检查目录，只使用最新结果。创建操作开始后，关闭按钮和重复确认都不会打断写入。
 
-- [仓库核心](../core/new_repository.cpp)只接受尚不存在的子目录。保留中文名称和中间空格，拒绝路径分隔符和 Windows 保留名称。先在同级临时目录初始化 main 并写入用户选择的文件，释放 Git 句柄后再移动到目标路径。若此时出现同名目录，保留原目录及内容。
+- [仓库核心](../core/new_repository.cpp)只接受尚不存在的子目录。保留中文名称和中间空格，拒绝路径分隔符和 Windows 保留名称。先在同级临时目录初始化指定分支（默认 main） 并写入用户选择的文件，释放 Git 句柄后再移动到目标路径。若此时出现同名目录，保留原目录及内容。
 - 默认写入 `* text=auto`。内置精简的 C++、Visual Studio、Android、Java、Node、Python 和 Rust 忽略规则，以及 MIT 和 ISC 许可证。没有引入上游模板库。新建操作只处理本地文件，不会设置远程地址。
-- 表单预填 Git 配置中的姓名和邮箱。没有完整身份时，默认保留未提交文件。修改姓名和邮箱只影响本次创建，不写全局 Git 配置，也不会用当前登录账号替代提交身份。
+- 表单优先预填当前档案专用的姓名和邮箱，未指定时使用 Git 配置。没有完整身份时，默认保留未提交文件。修改姓名和邮箱只影响本次创建，不写全局 Git 配置，也不会用当前登录账号替代提交身份。
 - 在其他仓库内部创建时会提示嵌套关系，不会注册为子模块。不能在 `.git` 元数据目录中创建。选择已有目录时可改用 Ctrl+O，原来的初始化流程会保留已有文件，不自动生成模板。
 - [核心测试](../tests/new_repository.cpp)检查中文路径、并发创建同一目录、已有文件保护、签名设置和未提交文件。[原生交互](../tests/windows_new_repository.inc)用虚构身份操作对话框，模拟预览后同名目录被占用并改名重试，再由 Git 独立核对首次提交、工作区、忽略规则和远程列表。
 
@@ -148,7 +163,7 @@
 - 在本机选择已有工作区的根目录，或确认在普通文件夹中初始化 main 分支。最近 10 个路径按账号通过 DPAPI 在本机保存，可在文件菜单清空。提交说明草稿按账号、仓库、分支在进程内保存。Windows 同一系统用户可从不同在线账号访问同一工作区。Git 索引和文件由该工作区共享。
 - 仓库操作在后台串行执行。预览期间连续选择多个文件会合并请求。文字补丁最多显示约 256 KiB，超过 2 MiB 的文件按二进制处理。图片采用独立的预览上限。大于一万项的变更列表会提示缩小范围。
 - 写入前核对当前分支、HEAD 和索引校验值。暂存采用操作时磁盘上的文件内容。取消暂存只更新索引，不改工作区文件。检测到冲突、分离 HEAD 或未完成的操作时拒绝写入。
-- 分支切换使用安全检出。可以携带未提交的更改，或将它们搁置在原分支。提交默认采用本机 Git 身份，已配置强制签名的仓库会拒绝创建提交。需要钩子、LFS 过滤器或签名的工作流，请用原有 Git 工具完成写入。
+- 分支切换使用安全检出。可以携带未提交的更改，或将它们搁置在原分支。提交默认采用当前档案的专用身份或本机 Git 身份，已配置强制签名的仓库会拒绝创建提交。需要钩子、LFS 过滤器或签名的工作流，请用原有 Git 工具完成写入。
 
 ## 分支、搁置与合并
 

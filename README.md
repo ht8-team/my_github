@@ -33,12 +33,25 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [历史操作](docs/screenshots/dark-history.png) · [撤销提交](docs/screenshots/light-undo.png) · [选择拣选目标](docs/screenshots/dark-pick-target.png)
 
+### Windows 选项
+
+按 `Ctrl+,`，或在「文件 → 选项」、右上角账号菜单、欢迎页底部打开。左侧可用方向键切换页面。
+
+| 页面 | 可以做什么 |
+| --- | --- |
+| [账号](docs/screenshots/light-options-accounts.png) | 点右上角「添加账号」可登录 GitHub.com 或使用 Token、SSH。双击切换账号，点行末的「···」或按 `Shift+F10` 打开编辑和移除入口。 |
+| [Git](docs/screenshots/dark-options-git.png) | 为当前账号设置提交姓名、邮箱及初始分支。默认沿用 Git 身份和 `main`。未登录时单独保存本地档案。 |
+| [外观](docs/screenshots/light-options-appearance.png) | 预览浅色、深色或跟随系统。选择制表符宽度、默认分栏和历史日期格式。点「取消」或按 Esc 恢复原主题。 |
+| [网络](docs/screenshots/dark-options-network.png) | 选择任一已保存账号测试 GitHub API 连通性。测试不会切换账号，也不会发送 GitHub 令牌。要改连接方式，点「编辑代理」。 |
+
+Git 和外观选项点「保存」后生效，保存在这台电脑的 Windows 用户档案中，不随账号 ZIP 导出。姓名和邮箱会写入提交历史，提交前可以再次核对。选项不会修改全局 Git 配置、重命名已有分支或更改附注标签使用的 Git 身份。
+
 ### 新建本地仓库
 
 1. 在[欢迎页](docs/screenshots/light-welcome.png)或[当前仓库列表](docs/screenshots/light-repositories.png)点「新建仓库」，也可以按 `Ctrl+N`。无需登录 GitHub。
 2. 填写名称和本地父目录，在[窗口底部](docs/screenshots/light-new-repo.png)核对完整路径。比如名称填 `desktop-notes`，父目录选 `D:\Code`，仓库就会建在 `D:\Code\desktop-notes`。如果[目录已存在](docs/screenshots/dark-new-repo-existing.png)，请关闭新建窗口，按 `Ctrl+O` 打开或初始化。
 3. 默认生成 `.gitattributes`。可添加 README、选择忽略规则和 MIT 或 ISC 许可证。描述会写入仓库说明，勾选 README 后也会写入正文。选择许可证时请确认版权所有者姓名。
-4. 勾选「创建首次提交」会将本次生成的文件提交到 `main`，姓名和邮箱将写入 Git 历史。也可[取消勾选](docs/screenshots/dark-new-repo-uncommitted.png)，创建后在变更页检查文件再提交。开启 Git 提交签名时，请使用支持签名的工具提交。
+4. 勾选「创建首次提交」会将本次生成的文件提交到所选初始分支（默认 `main`），姓名和邮箱将写入 Git 历史。也可[取消勾选](docs/screenshots/dark-new-repo-uncommitted.png)，创建后在变更页检查文件再提交。开启 Git 提交签名时，请使用支持签名的工具提交。
 
 如果右上角提示「嵌套仓库」，说明父目录在另一个 Git 仓库内。继续会创建独立的 Git 仓库，不会将它注册为子模块。想让两个项目完全分开，可以选择与原仓库同级的目录。
 
@@ -188,6 +201,7 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 | 操作 | 快捷键 |
 | --- | --- |
+| 打开选项 | `Ctrl+,` |
 | 新建本地仓库 / 打开本地仓库 | `Ctrl+N` / `Ctrl+O` |
 | 克隆 GitHub 仓库 | `Ctrl+Shift+O` |
 | 抓取 origin | `Ctrl+Shift+F` |
@@ -212,7 +226,7 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 | 缩窄或加宽当前栏 | `Ctrl+8` / `Ctrl+9` |
 | 聚焦变更页提交摘要 | `Ctrl+G` |
 
-[与 GitHub Desktop 的实现对照和限制](docs/github-desktop.md) · 本地仓库和索引由同一 Windows 用户共享，切换在线账号不会切换本地 Git 身份。当前的本地刷新不包含远程拉取。
+[与 GitHub Desktop 的实现对照和限制](docs/github-desktop.md) · 本地仓库和索引由同一 Windows 用户共享，切换在线账号会使用对应档案的提交身份。没有单独设置时沿用 Git 配置。当前的本地刷新不包含远程拉取。
 
 ## Android 手机与平板首页
 

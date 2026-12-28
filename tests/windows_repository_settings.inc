@@ -23,7 +23,8 @@ struct RepositorySettingsDriver {
         }
         s->stage=2;
         auto active=[&](int id){return IsWindowEnabled(GetDlgItem(h,id))!=FALSE;};
-        check(!active(IDOK) && form->custom==(s->mode!=Save),__LINE__);
+        check(!active(IDOK) && form->custom==(s->mode!=Save) &&
+              LOWORD(SendMessageW(h,DM_GETDEFID,0,0))==IDOK,__LINE__);
         if(s->mode==Profile) {
             check(text(h,AUTHOR_NAME)==L"林晨" && text(h,IDENTITY_PREVIEW).find(L"Taylor")!=std::wstring::npos &&
                   snapshot(h,L"repository-settings-profile"),__LINE__);

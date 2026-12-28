@@ -38,6 +38,8 @@ struct RepositorySettings {
         custom=local;
         changing=true;
         CheckRadioButton(h,IDENTITY_INHERIT,IDENTITY_LOCAL,custom?IDENTITY_LOCAL:IDENTITY_INHERIT);
+        send(h,AUTHOR_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)(custom?L"提交姓名":L"Git 未设置默认姓名"));
+        send(h,AUTHOR_EMAIL,EM_SETCUEBANNER,TRUE,(LPARAM)(custom?L"name@example.com":L"Git 未设置默认邮箱"));
         auto& person=custom?draft:defaults;
         set(h,AUTHOR_NAME,person.name);set(h,AUTHOR_EMAIL,person.email);
         enable(h,true);changing=false;
@@ -73,7 +75,8 @@ struct RepositorySettings {
         defaults={wide(base.value("name","")),wide(base.value("email",""))};
         draft={wide(local.value("name",base.value("name",""))),wide(local.value("email",base.value("email","")))};
         select(h,!local.empty());
-        SetFocus(GetDlgItem(h,custom?IDENTITY_LOCAL:IDENTITY_INHERIT));
+        SendMessageW(h,WM_NEXTDLGCTL,(WPARAM)GetDlgItem(h,custom?IDENTITY_LOCAL:IDENTITY_INHERIT),TRUE);
+        SendMessageW(h,DM_SETDEFID,IDOK,0);
     }
 };
 

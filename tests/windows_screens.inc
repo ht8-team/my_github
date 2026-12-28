@@ -227,10 +227,11 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
-    if(ok && (screen==L"rebase-fast-forward" || screen==L"rebase-undo" || screen==L"merge-abort")) {
+    bool savingIdentity=screen==L"repository-settings" || screen==L"repository-settings-inherit";
+    if(ok && (savingIdentity || screen==L"rebase-fast-forward" || screen==L"rebase-undo" || screen==L"merge-abort")) {
         POINT point{px(window,12),px(window,12)};
         MapWindowPoints(GetDlgItem(window,IDOK),window,&point,1);
-        auto expected=screen==L"rebase-fast-forward"?blue:RGB(199,34,53);
+        auto expected=(savingIdentity || screen==L"rebase-fast-forward")?blue:RGB(199,34,53);
         if(GetPixel(target,point.x,point.y)!=expected) {
             std::cerr<<"Unexpected confirmation color"<<std::endl;ok=false;
         }

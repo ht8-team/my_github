@@ -50,8 +50,13 @@ public final class DeviceChecks extends Instrumentation {
         });
         check(passed[0],"Missing or inactive dialog control: "+label);
     }
-    private void switchProfile(View root,String name) {
-        runOnMainSync(()->find(root,"@fixture-").performClick());
+    private void switchProfile(View root,String name,boolean fromProfile) {
+        runOnMainSync(()->{
+            if(fromProfile) {
+                TextView profile=root.findViewWithTag("profile-tab");
+                check(profile.getCompoundDrawablesRelative()[1]!=null && profile.performLongClick(),"profile shortcut");
+            } else find(root,"@fixture-").performClick();
+        });
         waitForIdleSync();
         boolean[] clicked={false};
         runOnMainSync(()->{
@@ -248,9 +253,9 @@ public final class DeviceChecks extends Instrumentation {
             waitForIdleSync();
             check(find(work,"搜索 GitHub")!=null,"explore");
             String first=find(work,"@fixture-one")!=null?"@fixture-one":"@fixture-two";
-            switchProfile(work,first.equals("@fixture-one")?"@fixture-two":"@fixture-one");
+            switchProfile(work,first.equals("@fixture-one")?"@fixture-two":"@fixture-one",true);
             check(find(work,"我的工作")!=null && find(work,"搜索 GitHub")==null,"independent workspace");
-            switchProfile(work,first);
+            switchProfile(work,first,false);
             check(find(work,"搜索 GitHub")!=null,"restore active tab");
             Activity rebuilt=recreate(dashboard);
             View restored=rebuilt.getWindow().getDecorView();

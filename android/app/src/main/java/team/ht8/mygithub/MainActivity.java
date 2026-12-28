@@ -148,20 +148,29 @@ public final class MainActivity extends Activity {
             body.addView(preview,new LinearLayout.LayoutParams(0,-1,1));
         }
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
-        nav=box(true);nav.setPadding(dp(4),dp(6),dp(4),dp(6));paint(nav,SURFACE);
+        nav=box(true);nav.setPadding(0,dp(4),0,dp(4));nav.setBackgroundColor(SURFACE);
+        int[] icons={R.drawable.tab_home,R.drawable.tab_inbox,R.drawable.tab_explore,R.drawable.tab_profile};
         for(String name:new String[]{"首页","消息","探索","我的"}) {
             int index=nav.getChildCount();
-            nav.addView(button(name,()->{
+            TextView item=button(name,()->{
                 if(tab==index && history.size()>1) {while(history.size()>1)history.pop();refresh();}
                 else switchTab(index);
-            }),stretch());
+            });
+            item.setTextSize(12);item.setPadding(0,dp(3),0,dp(3));
+            item.setCompoundDrawablesRelativeWithIntrinsicBounds(0,icons[index],0,0);
+            item.setCompoundDrawablePadding(dp(3));
+            if(index==3) {
+                item.setTag("profile-tab");item.setContentDescription("我的，长按切换账号");
+                item.setOnLongClickListener(v->{choose();return true;});
+            }
+            nav.addView(item,stretch());
         }
         root.addView(nav);
         setContentView(root);
         try { profiles.addAll(vault.load()); }
         catch (Exception e) { status.setText("无法解锁本地账号，请检查系统密钥库"); return; }
         String last = saved == null ? getPreferences(0).getString("last","") : saved.getString("id","");
-        JSONObject selected = profiles.isEmpty()? null : profiles.get(0);
+        JSONObject selected = last.isEmpty() && !profiles.isEmpty()? profiles.get(0) : null;
         for (JSONObject p:profiles) if (p.optString("id").equals(last)) selected = p;
         select(selected);
         if(vault.failedCount()>0)new AlertDialog.Builder(this).setTitle("部分档案不可用")
@@ -197,9 +206,9 @@ public final class MainActivity extends Activity {
     private void select(JSONObject p) {
         remember(); ++version;
         filePane.clear();scroll.setVisibility(View.VISIBLE);document=null;displayedList=null;active=p; history=new ArrayDeque<>(); list.removeAllViews();
-        getPreferences(0).edit().putString("last",p==null?"":p.optString("id")).apply();
-        account.setText(p==null?"＋ 添加账号":display(p)+"  ▾");
-        account.setContentDescription(p==null?"添加账号":display(p)+"，切换账号");
+        getPreferences(0).edit().putString("last",p==null?(profiles.isEmpty()?"":"choose"):p.optString("id")).apply();
+        account.setText(p==null?(profiles.isEmpty()?"＋ 添加账号":"选择账号  ▾"):display(p)+"  ▾");
+        account.setContentDescription(p==null?(profiles.isEmpty()?"添加账号":"选择已保存的账号"):display(p)+"，切换账号");
         boolean git=p!=null && p.has("sshRepo");
         nav.setVisibility(p==null?View.GONE:View.VISIBLE);
         nav.getChildAt(1).setVisibility(git?View.GONE:View.VISIBLE);
@@ -211,7 +220,7 @@ public final class MainActivity extends Activity {
         if (p!=null) { switchTab(workspace.forProfile(p).activeTab); return; }
         status.setText("从这里连接 GitHub");
         list.addView(label("你的代码与协作",25,INK,true));
-        list.addView(label("在 GitHub 官网登录或使用访问令牌。也可通过 SSH 私钥和证书查看仓库分支。",16,MUTED,false));
+        list.addView(label("在 GitHub 官网用账号密码或通行密钥登录。授权后会在本机加密保存，下次可直接使用。",16,MUTED,false));
         TextView signIn=button("用 GitHub 账号登录",()->edit(null,true));
         paint(signIn,0xff1055b7);signIn.setTextColor(Color.WHITE);list.addView(signIn);
         list.addView(button("添加 GitHub 账号 · Token、SSH 或代理",()->edit(null)));
@@ -643,7 +652,7 @@ public final class MainActivity extends Activity {
             .setMessage("从本机移除 "+display(p)+"？").setNegativeButton("取消",null)
             .setPositiveButton("移除",(x,i)->{
                 if((places!=null && !places.remove(p.optString("id"))) || !vault.remove(p.optString("id"))) { info.setText("无法删除"); return; }
-                profiles.remove(p); workspace.forget(p); d.dismiss(); select(profiles.isEmpty()?null:profiles.get(0));
+                profiles.remove(p); workspace.forget(p); d.dismiss(); if(active==p)select(null);
             }).show()));
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         d.show();
@@ -726,7 +735,7 @@ public final class MainActivity extends Activity {
             TextView item=(TextView)nav.getChildAt(i);
             item.setTextColor(i==index?BLUE:MUTED);
             item.setSelected(i==index);
-            paint(item,i==index?TINT:Color.TRANSPARENT);
+            item.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(i==index?BLUE:MUTED));
         }
         if(history.isEmpty())history.push(req(new String[]{"home","inbox","explore","profile"}[tab]));
         refresh();

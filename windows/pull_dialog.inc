@@ -28,9 +28,10 @@ INT_PTR CALLBACK pullProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         const auto& pr=form->pr;
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,HEADING,L"#"+wide(pr.value("number",""))+L"   "+wide(pr.value("title","")));
-        set(h,PULL_META,wide(pr.value("author",""))+(pr.value("draft",false)?L"  ·  草稿":L"")+
-            L"    "+wide(pr.value("head",""))+L"  →  "+wide(pr.value("base",""))+
-            L"    ·    "+wide(pr.value("sha","").substr(0,8)));
+        send(h,PULL_META,WM_SETFONT,(WPARAM)compactFont,TRUE);
+        send(h,PULL_ROUTE,WM_SETFONT,(WPARAM)compactFont,TRUE);
+        set(h,PULL_META,wide(pr.value("sha","").substr(0,8))+L"    ·    "+wide(pr.value("author",""))+(pr.value("draft",false)?L"  ·  草稿":L"")+
+            L"    "+wide(pr.value("head",""))+L"  →  "+wide(pr.value("base","")));
         set(h,PULL_ROUTE,wide(form->repo)+L"    ·    "+form->route);
         auto body=pr.value("body","");
         if(body.empty())body="此拉取请求没有填写说明。";
@@ -71,7 +72,7 @@ void reviewPull(HWND h,PullReview& form) {
         set(h,STATUS,error);MessageBoxW(h,error.c_str(),job.title.c_str(),MB_ICONWARNING);return;
     }
     Json checkout={{"op","checkout"},{"target",form.name},{"version",job.query.at("version")},{"confirmed",true}};
-    if(desktop.branchTips.contains(form.name))checkout["expectedTip"]=pr.at("sha");
-    else checkout.update({{"pullTip",pr.at("sha")},{"number",pr.at("number")},{"repo",form.repo}});
+    checkout.update({{"pullTip",pr.at("sha")},{"number",pr.at("number")},{"repo",form.repo},
+        {"reuseBranch",desktop.branchTips.contains(form.name)}});
     desktop.start(h,std::move(checkout));
 }

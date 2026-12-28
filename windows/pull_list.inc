@@ -28,6 +28,7 @@ void pullCaption(HWND h) const {
     auto label=std::wstring(L"拉取请求");
     if(loadedPage)label+=L"   "+std::to_wstring(pulls.size())+(more?L"+":L"");
     set(h,PICKER_PULLS,label);
+    InvalidateRect(GetDlgItem(h,PICKER_PULLS),nullptr,FALSE);
 }
 void filterPulls(HWND h) {
     auto list=GetDlgItem(h,PICKER_LIST);
@@ -150,7 +151,7 @@ void drawPull(HWND h,const DRAWITEMSTRUCT& d) const {
     fill(dc,r,active?blue:picked?highlight:int(d.itemID)==hot?canvas:surface);
     int mid=(r.top+r.bottom)/2;
     auto color=active?white:row.data.value("draft",false)?muted:dark?RGB(63,185,80):RGB(26,127,55);
-    glyph(dc,PICKER_PULLS,u(10),mid-u(9),u(17),color);
+    glyph(dc,PICKER_PULLS,u(11),r.top+u(5),u(16),color);
     r.left+=u(36);r.right-=u(9);
     ChangeList::Spans spans;
     if(!search.query.empty() && labelWidth(dc,row.title,compactBold)<=r.right-r.left && search.rank(row.key,&spans)) {

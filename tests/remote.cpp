@@ -81,6 +81,16 @@ int main(int argc,char** argv) {
         fs::remove(path+"/notes.txt");
         if(!local(path,{{"op","checkout"},{"version",status(path).at("version")},{"target","main"},
             {"expectedTip",old.at("head")}}).value("ok",false) || status(path).at("version").at("head")!=old.at("head"))return 22;
+        open["version"]=status(path).at("version");
+        if(local(path,open).value("ok",false))return 23;
+        open["reuseBranch"]=true;
+        for(auto key:{"repo","number","target"}) {
+            auto stale=open;stale[key]=std::string(key)=="target"?"main":std::string(key)=="repo"?"other/project":"41";
+            if(local(path,stale).value("ok",false) || status(path).at("version")!=open.at("version"))return 24;
+        }
+        if(!local(path,open).value("ok",false) || status(path).at("version").at("head")!=pr.at("sha"))return 25;
+        if(!local(path,{{"op","checkout"},{"version",status(path).at("version")},{"target","main"},
+            {"expectedTip",old.at("head")}}).value("ok",false))return 26;
     }
     auto original=status(a).at("version");
     commit(a,"first");run(a,"push",false,{{"version",original}});

@@ -24,7 +24,26 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
         FillRect(dc,&rule,(HBRUSH)GetStockObject(DC_BRUSH));
         auto font=SelectObject(dc,(HFONT)SendMessageW(item,WM_GETFONT,0,0));
         SetTextColor(dc,!active?muted:on?accent:ink);SetBkMode(dc,TRANSPARENT);
-        DrawTextW(dc,caption.c_str(),-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX);
+        constexpr UINT format=DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX;
+        auto split=caption.find(L"   ");
+        if(GetDlgCtrlID(item)==PICKER_PULLS && split!=caption.npos) {
+            // Keep the count in the accessible window text as well as the badge.
+            auto count=caption.substr(split+3);caption.resize(split);
+            SIZE title{},digits{};
+            GetTextExtentPoint32W(dc,caption.c_str(),int(caption.size()),&title);
+            GetTextExtentPoint32W(dc,count.c_str(),int(count.size()),&digits);
+            auto unit=[&](int n){return MulDiv(n,GetDpiForWindow(item),96);};
+            int width=digits.cx+unit(12),height=unit(16);
+            RECT name=r;name.left=(r.right-title.cx-unit(6)-width)/2;name.right=name.left+title.cx;
+            DrawTextW(dc,caption.c_str(),-1,&name,format);
+            RECT badge{name.right+unit(6),(r.bottom-height)/2,name.right+unit(6)+width,(r.bottom-height)/2+height};
+            auto pen=SelectObject(dc,GetStockObject(NULL_PEN));
+            auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+            SetDCBrushColor(dc,dark?RGB(52,61,72):RGB(225,231,237));
+            RoundRect(dc,badge.left,badge.top,badge.right,badge.bottom,height,height);
+            SelectObject(dc,brush);SelectObject(dc,pen);SetTextColor(dc,ink);
+            DrawTextW(dc,count.c_str(),-1,&badge,format);
+        } else DrawTextW(dc,caption.c_str(),-1,&r,format);
         SelectObject(dc,font);
         if(GetFocus()==item && !(SendMessageW(item,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
             InflateRect(&r,-4,-4);DrawFocusRect(dc,&r);
@@ -74,7 +93,7 @@ LRESULT CALLBACK dialogColors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_CTLCOLORDLG)return (LRESULT)paper;
     if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN || msg==WM_CTLCOLORLISTBOX) {
         int id=GetDlgCtrlID((HWND)l);
-        SetTextColor((HDC)w,id==INFO || id==NETWORK_HINT || id==WEB_HINT || id==WEB_SETUP_HINT?muted:ink);
+        SetTextColor((HDC)w,id==INFO || id==PULL_META || id==PULL_ROUTE || id==NETWORK_HINT || id==WEB_HINT || id==WEB_SETUP_HINT?muted:ink);
         SetBkColor((HDC)w,surface);
         return (LRESULT)paper;
     }

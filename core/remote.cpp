@@ -2,23 +2,11 @@
 #include "git_handles.hpp"
 #include "local.hpp"
 #include "tags.hpp"
+#include "new_repository.hpp"
 #include <filesystem>
 
 namespace mygh {
 using namespace gitdetail;
-std::string githubRepository(std::string input) {
-    constexpr std::string_view prefix="https://github.com/";
-    if(input.starts_with(prefix))input.erase(0,prefix.size());
-    if(input.ends_with('/'))input.pop_back();
-    if(input.ends_with(".git"))input.resize(input.size()-4);
-    auto slash=input.find('/');
-    if(slash==std::string::npos || slash==0 || slash>39 || input.size()<=slash+1 ||
-       input.size()>slash+101 || input.find('/',slash+1)!=std::string::npos ||
-       input.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./")!=std::string::npos ||
-       input.substr(0,slash).find('.')!=std::string::npos || input.substr(slash+1)=="." || input.substr(slash+1)=="..")
-        throw std::runtime_error("请填写 owner/repo 或 https://github.com/owner/repo.git");
-    return input;
-}
 std::string pullCacheRef(const std::string& number) {
     if(number.empty() || number.size()>20 || number.front()=='0' || number.find_first_not_of("0123456789")!=number.npos)
         throw std::runtime_error("拉取请求编号无效");
@@ -233,9 +221,8 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
         git_fetch_options fetch=GIT_FETCH_OPTIONS_INIT;
         fetch.callbacks=http.callbacks();
         if(clone) {
-            auto target=std::filesystem::u8path(folder);
-            if(folder.empty() || std::filesystem::exists(target))
-                throw std::runtime_error("请选择尚不存在的新目录，克隆不会覆盖现有文件夹");
+            if(folder.empty() || folder.find('\0')!=folder.npos)throw std::runtime_error("请选择克隆目录");
+            auto target=std::filesystem::absolute(std::filesystem::u8path(folder));
             git_clone_options opts=GIT_CLONE_OPTIONS_INIT;
             opts.fetch_opts=fetch;
             opts.local=GIT_CLONE_NO_LOCAL;
@@ -244,7 +231,12 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 create.repository=r;create.name=key;create.flags=GIT_REMOTE_CREATE_SKIP_INSTEADOF;
                 return git_remote_create_with_opts(out,url,&create);
             };
-            http.check(git_clone(repo.out(),http.url.c_str(),folder.c_str(),&opts),"克隆失败，请检查目标路径、磁盘空间和仓库权限");
+            installRepository(target,[&](const std::string& temporary) {
+                Handle<git_repository,git_repository_free> checkout;
+                http.check(git_clone(checkout.out(),http.url.c_str(),temporary.c_str(),&opts),
+                           "克隆失败，请检查目标路径、磁盘空间和仓库权限");
+                http.check(0,"");
+            });
         } else {
             Handle<git_remote,git_remote_free> server;
             git_remote_create_options opts=GIT_REMOTE_CREATE_OPTIONS_INIT;

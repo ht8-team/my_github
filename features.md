@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.23 Windows 克隆仓库 · in progress
+
+- core/views.cpp 从当前账号分页读取仓库、私有状态、派生和归档标记。仅允许规范的 owner/repo 名称进入 Git 传输，不采用列表返回的克隆地址。
+- core/new_repository.cpp 和 core/remote.cpp 在同级临时目录完成克隆，关闭 Git 句柄后再移动，避免覆盖传输期间出现的同名目录。tests/new_repository.cpp、tests/remote.cpp 和 tests/proxies.py 检查中断、目录冲突和两类代理下的仓库隔离。
+- 后续接入 Win32 双标签、仓库筛选、账号选择与可编辑的本地目标路径。
+
 ### v0.22 Windows 选项 · implemented
 
 - core/new_repository.cpp 和 core/local.cpp 对新建目录、模板预览和已有目录初始化使用相同的初始分支校验。tests/new_repository.cpp 覆盖多级分支、无效引用、首次提交与未提交目录。

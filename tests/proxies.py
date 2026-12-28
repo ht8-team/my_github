@@ -85,6 +85,8 @@ class Proxy(socketserver.BaseRequestHandler):
                 assert payload["redirect_uri"].startswith("http://127.0.0.1:")
                 self.server.exchanges += 1
                 body=b'{"access_token":"mock-browser"}'
+            elif request[0].startswith(b"GET /user/repos?sort=full_name&direction=asc&per_page=100&page=2 "):
+                body=json.dumps([dict(full_name=f"user{i}/private-demo",private=True,fork=i==2,archived=False)]).encode()
             elif request[0].startswith(b"GET /user/orgs?per_page=100 "):
                 body=json.dumps([dict(id=80+i,login=f"org{i}")]).encode()
             elif request[0].startswith((b"POST /user/repos ",b"POST /orgs/")):

@@ -47,6 +47,10 @@ int main(int argc,char** argv) {
         auto p=profile(i);
         auto login="user"+std::to_string(i);
         p["login"]=login;
+        auto directory=execute(p,{{"op","cloneRepositories"},{"page",2}},argv[3]);
+        if(!directory.value("ok",false) || directory.at("repositories").size()!=1 ||
+           directory.at("repositories").at(0).at("repo")!=login+"/private-demo" ||
+           directory.at("repositories").at(0).at("fork")!=(i==2))return 34;
         auto owners=execute(p,{{"op","publishOwners"}},argv[3]);
         if(!owners.at("ok") || owners.at("orgs").size()!=1 || owners.at("orgs").at(0).at("id")!=std::to_string(80+i))return 28;
         auto path=std::string(argv[4])+"/publish"+std::to_string(i);

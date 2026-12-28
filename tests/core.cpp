@@ -235,6 +235,24 @@ int main(int argc, char** argv) {
     require(!execute({{"token","x\r\nHeader"}},{{"op","check"}}).at("ok").get<bool>(), "token validation");
     require(!execute({{"mode","http"},{"host","a/b"},{"port",8080},{"token","fake"}},{{"op","check"}}).at("ok").get<bool>(), "invalid proxy");
     require(!execute(Json::object(),{{"op","repos"}}).at("ok").get<bool>(), "unverified account");
+    Json catalog={{"op","cloneRepositories"},{"page",2}};
+    require(endpoint(catalog)=="/user/repos?sort=full_name&direction=asc&per_page=100&page=2","clone pagination");
+    Json sample={{"full_name","Team/Notes"},{"private",true},{"fork",false},{"archived",true},
+                 {"clone_url","https://example.invalid/unrelated.git"},{"owner",{{"login","Team"}}}};
+    auto directory=render(catalog,Json::array({sample}));
+    require(directory.at("repositories").at(0).size()==4 && !directory.at("more") &&
+        directory.at("repositories").at(0).at("repo")=="Team/Notes" &&
+        directory.at("repositories").at(0).at("archived")==true,"clone metadata only");
+    auto catalogPage=Json::array();
+    for(int i=0;i<100;++i)catalogPage.push_back(sample);
+    require(render(catalog,catalogPage).at("more").get<bool>(),"clone full page");
+    for(auto invalid:{"bad","a/../b","a/b.git","https://github.com/a/b","a/b?query"}) {
+        sample["full_name"]=invalid;
+        bool bad=false;
+        try{render(catalog,Json::array({sample}));}catch(const std::runtime_error&){bad=true;}
+        require(bad,"only canonical repository names in directory");
+    }
+    require(!execute(Json::object(),catalog).value("ok",false),"clone list requires a saved profile");
     auto list = render({{"op","repos"}}, Json::array({Json{{"full_name","a/b"},{"language",nullptr}}}));
     require(list["rows"][0]["next"]["repo"] == "a/b", "repo navigation");
     require(list.at("rows")[0]["next"]["op"]=="repo","repository overview");

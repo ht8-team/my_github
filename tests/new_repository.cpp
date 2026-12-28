@@ -25,6 +25,24 @@ int main() {
         ~Cleanup(){std::error_code ec;fs::remove_all(path,ec);}
     } cleanup{root};
     auto parent=pathText(root);
+    for(bool race:{false,true}) {
+        auto output=root/"clone-target";
+        bool rejected=false;
+        try {
+            installRepository(output,[&](const std::string& temp) {
+                std::ofstream(fs::u8path(temp)/"file.txt")<<"partial";
+                if(!race)throw std::runtime_error("interrupted checkout");
+                fs::create_directory(output);
+                std::ofstream(output/"existing")<<"original";
+            });
+        } catch(const std::runtime_error&){rejected=true;}
+        if(!rejected || fs::exists(output/"file.txt"))return 21;
+        if(race) {
+            if(bytes(output/"existing")!="original")return 22;
+            fs::remove_all(output);
+        }
+        if(!fs::is_empty(root))return 23;
+    }
     auto request=[&](Json q,bool expected=true) {
         auto result=local(parent,q);
         if(result.value("ok",false)!=expected)throw std::runtime_error(q.dump()+" => "+result.dump());

@@ -40,6 +40,20 @@ std::string decode64(const std::string& src) {
 }
 } // namespace
 
+std::string githubRepository(std::string input) {
+    constexpr std::string_view prefix="https://github.com/";
+    if(input.starts_with(prefix))input.erase(0,prefix.size());
+    if(input.ends_with('/'))input.pop_back();
+    if(input.ends_with(".git"))input.resize(input.size()-4);
+    auto slash=input.find('/');
+    if(slash==std::string::npos || slash==0 || slash>39 || input.size()<=slash+1 ||
+       input.size()>slash+101 || input.find('/',slash+1)!=std::string::npos ||
+       input.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./")!=std::string::npos ||
+       input.substr(0,slash).find('.')!=std::string::npos || input.substr(slash+1)=="." || input.substr(slash+1)=="..")
+        throw std::runtime_error("请填写 owner/repo 或 https://github.com/owner/repo.git");
+    return input;
+}
+
 std::string encode(const std::string& input) {
     const char hex[] = "0123456789ABCDEF";
     std::string output;
@@ -171,6 +185,7 @@ std::string endpoint(const Json& q) {
     if (page < 1 || page > 10000) throw std::runtime_error("页码无效");
     const auto pages = "per_page=30&page=" + std::to_string(page);
     if (op == "check") return "/user";
+    if (op == "cloneRepositories") return "/user/repos?sort=full_name&direction=asc&per_page=100&page="+std::to_string(page);
     if (op == "repos") return "/user/repos?sort=updated&" + pages;
     if (op == "stars") return "/user/starred?" + pages;
     if (op == "inbox") return std::string("/notifications?")+(q.value("all",false)?"all=true&":"")+
@@ -216,6 +231,19 @@ std::string endpoint(const Json& q) {
 
 Json render(const Json& q, const Json& response) {
     const auto op = q.at("op").get<std::string>();
+    if(op=="cloneRepositories") {
+        if(!response.is_array() || response.size()>100)throw std::runtime_error("仓库目录格式无效");
+        Json entries=Json::array();
+        for(const auto& item:response) {
+            auto name=field(item,"full_name");
+            // Only a canonical short name enters the transport. Ignore URLs,
+            // credentials and unrelated profile metadata in the API result.
+            if(githubRepository(name)!=name)throw std::runtime_error("仓库名称无效");
+            entries.push_back({{"repo",name},{"private",item.at("private").get<bool>()},
+                               {"fork",item.value("fork",false)},{"archived",item.value("archived",false)}});
+        }
+        return {{"repositories",std::move(entries)},{"more",response.size()==100}};
+    }
     if(op=="patch")return reviewLines(q,response);
     if(op=="reviewPulls" || op=="reviewPull") {
         auto parse=[&](const Json& pr) {

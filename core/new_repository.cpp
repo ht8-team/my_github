@@ -163,21 +163,34 @@ Json repositoryDefaults() {
     }
     return result;
 }
-Json newRepository(const std::string& parent,const Json& q) try {
-    auto branch=initialBranch(q);
-    auto name=q.value("name",""),description=q.value("description","");
+void checkRepositoryTarget(const fs::path& dest) {
+    auto name=utf8(dest.filename());
     if(!validName(name))throw std::runtime_error("请填写有效的文件夹名称，不能包含路径、保留名称或末尾的点和空格");
-    if(parent.find('\0')!=parent.npos || parent.empty())throw std::runtime_error("请选择本地父目录");
-    auto root=fs::u8path(parent);
+    auto root=dest.parent_path();
     if(!root.is_absolute() || !fs::is_directory(root))throw std::runtime_error("请填写已存在的父目录绝对路径");
     for(auto& part:fs::canonical(root)) {
         auto component=utf8(part);
         for(char& c:component)if(c>='A' && c<='Z')c+='a'-'A';
         if(component==".git")throw std::runtime_error("请选择 Git 元数据目录之外的位置");
     }
-    auto dest=root/fs::u8path(name);
     if(fs::symlink_status(dest).type()!=fs::file_type::not_found)
         throw std::runtime_error("目标已存在，请更换名称或使用「打开本地仓库」");
+}
+// The producer must release its handles before returning. Both clone and
+// create publish a complete working tree or leave the destination untouched.
+void installRepository(const fs::path& dest,const std::function<void(const std::string&)>& producer) {
+    checkRepositoryTarget(dest);
+    StagingFolder folder(dest.parent_path());
+    producer(utf8(folder.path));
+    folder.finish(dest);
+}
+Json newRepository(const std::string& parent,const Json& q) try {
+    auto branch=initialBranch(q);
+    auto name=q.value("name",""),description=q.value("description","");
+    if(parent.find('\0')!=parent.npos || parent.empty())throw std::runtime_error("请选择本地父目录");
+    if(!validName(name))throw std::runtime_error("请填写有效的文件夹名称，不能包含路径、保留名称或末尾的点和空格");
+    auto dest=fs::u8path(parent)/fs::u8path(name);
+    checkRepositoryTarget(dest);
     if(description.find_first_of("\r\n")!=description.npos || description.find('\0')!=description.npos)
         throw std::runtime_error("请使用单行描述");
     bool commit=q.value("commit",false);
@@ -198,9 +211,7 @@ Json newRepository(const std::string& parent,const Json& q) try {
     git_buf_dispose(&location);
     Json result={{"branch",branch},{"path",utf8(dest)},{"count",files.size()},{"nested",nested}};
     if(q.value("confirmed",false)) {
-        StagingFolder folder(root);
-        populate(folder.path,q,description,files);
-        folder.finish(dest);
+        installRepository(dest,[&](const std::string& temp){populate(fs::u8path(temp),q,description,files);});
     }
     return result;
 } catch(const fs::filesystem_error&) {

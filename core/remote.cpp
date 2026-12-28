@@ -191,7 +191,7 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 auto ownerId=q.at("ownerId").get<std::string>(),description=q.value("description","");
                 if(!q.value("confirmed",false) || q.at("repo")!=name || name.ends_with(".git") ||
                    p.value("login","")!=login || ownerId.empty() || ownerId.find_first_not_of("0123456789")!=ownerId.npos ||
-                   (personal?(owner!=login || ownerId!=p.at("id")):(owner==login || ownerId==p.at("id"))))
+                   (personal?(owner!=login || ownerId!=p.value("id","")):(owner==login || ownerId==p.value("id",""))))
                     throw std::runtime_error("请重新确认发布账号、所有者和仓库名称");
                 auto preflight=[&]{
                     http.check(0,"");

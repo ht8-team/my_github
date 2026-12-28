@@ -68,38 +68,13 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     }
 }
 #include "local_draw.inc"
+#include "welcome.inc"
 void paintFrame(HWND h,HDC dc) {
     RECT r{};GetClientRect(h,&r);
     auto u=[&](int n){return px(h,n);};
     fill(dc,r,surface);
     int ft=footerTop(h),bar=toolbarHeight(h);
-    if(welcome()) {
-        int w=r.right*42/100, y=welcomeY(h), mid=w/2;
-        fill(dc,{0,0,w,r.bottom},RGB(24,32,46));
-        {
-            Gdiplus::Graphics g(dc);
-            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-            g.SetClip(Gdiplus::Rect(0,0,w,r.bottom));
-            g.TranslateTransform(float(mid),float(y+u(130)));
-            g.ScaleTransform(u(100)/100.f,u(100)/100.f);
-            for(int i=0;i<3;++i) {
-                Gdiplus::Pen p(rgb(i==0?RGB(105,182,255):i==1?RGB(63,205,163):RGB(177,146,255)),3.f);
-                auto node=[&](int x,int y) {
-                    Gdiplus::SolidBrush dot(rgb(RGB(24,32,46)));
-                    g.FillEllipse(&dot,x-7,y-7,14,14);g.DrawEllipse(&p,x-7,y-7,14,14);
-                };
-                if(!i){g.DrawLine(&p,-125,0,125,0);for(int n:{-125,-72,0,72,125})node(n,0);}
-                if(i==1){g.DrawBezier(&p,-72,-7,-72,-84,69,-18,72,-75);node(72,-75);node(-6,-44);}
-                if(i==2){g.DrawBezier(&p,72,7,72,84,-69,18,-72,75);node(-72,75);node(6,44);}
-            }
-        }
-        label(dc,{0,y+u(238),w,y+u(284)},L"MyGitHub",brandFont,white,DT_CENTER);
-        label(dc,{0,y+u(289),w,y+u(318)},L"本地 Git  ·  多账号协作",bodyFont,RGB(179,198,220),DT_CENTER);
-        int x=w+(r.right-w-std::min<int>(r.right-w-u(64),u(360)))/2;
-        label(dc,{x,y,r.right,y+u(46)},L"开始使用",brandFont,ink);
-        label(dc,{x,y+u(48),r.right,y+u(74)},L"拖入仓库文件夹，或登录 GitHub 浏览在线项目。",bodyFont,muted);
-        return;
-    }
+    if(welcome()){welcomeFrame(h,dc,r);return;}
     fill(dc,{0,0,r.right,bar},toolbar);
     fill(dc,{0,ft,r.right,r.bottom},canvas);
     fill(dc,{0,ft,r.right,ft+1},border());
@@ -119,6 +94,12 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     bool hit=(d.itemState&ODS_SELECTED)!=0;
     bool hot=hovered==d.hwndItem;
     bool disabled=(d.itemState&ODS_DISABLED)!=0;
+    if(welcome() && (id==IMPORT_ZIP || id==ACCOUNT_CENTER || id==ROUTE_CENTER || id==RECENT_LOCAL)) {
+        fill(dc,r,surface);
+        label(dc,r,text(h,id),smallFont,hot?blue:accent);
+        if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
+        return;
+    }
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
     if(id==PIC_VIEW){paintPictures(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}
@@ -196,7 +177,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         bool tab=(id>=NAV && id<NAV+5) || id==WORKBENCH || (id>=REPO_TAB && id<REPO_TAB+7) || id==LOCAL_HISTORY || id==LOCAL_CHANGES;
         bool active=tab && (id==nav || (id==LOCAL_HISTORY && localLog) || (id==LOCAL_CHANGES && !localLog) ||
             (id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0 && history.back().value("op","")==sections[id-REPO_TAB]));
-        bool primary=id==STASH_RESTORE || id==GIT_CLONE || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH;
+        bool primary=id==STASH_RESTORE || id==QUICK_LOGIN || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH;
         bool welcomeAction=id==GIT_CLONE || id==QUICK_LOGIN || id==NEW_ACCOUNT || id==LOCAL_OPEN || id==IMPORT_ZIP;
         fill(dc,r,id==LOCAL_COMMIT?canvas:surface);
         if(tab) {
@@ -213,7 +194,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         if(welcomeAction)
             glyph(dc,id,u(16),mid-u(9),u(18),fg);
         auto box=r;
-        if(welcomeAction)box.left=u(48);
+        if(welcomeAction)box.left=u(42);
         if(id==LOCAL_CHANGES) {
             auto count=text(h,id);
             auto number=count.substr(count.find_last_of(L' ')+1);

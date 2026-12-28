@@ -203,6 +203,9 @@ int captureWindows(bool night) {
     if(!h)return 22;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     if(!snapshot(h,L"welcome"))return 23;
+    SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
+    if(!snapshot(h,L"welcome-small"))return 23;
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     Editor editor;editor.data=Json::object();
     auto dialog=CreateDialogParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&editor);
     if(!dialog || !snapshot(dialog,L"account"))return 24;

@@ -5,7 +5,13 @@ bool welcome(){return !localMode && selected<0;}
 int toolbarHeight(HWND h){return px(h,localMode?78:50);}
 int contentTop(HWND h){return toolbarHeight(h)+px(h,localMode?29:44);}
 int footerTop(HWND h){RECT r{};GetClientRect(h,&r);return r.bottom-px(h,localMode?22:30);}
-int welcomeY(HWND h){RECT r{};GetClientRect(h,&r);return (r.bottom-px(h,370))/2;}
+struct WelcomeLayout {int split,left,top,width;};
+WelcomeLayout welcomeLayout(HWND h,RECT r) {
+    int split=r.right*60/100;
+    int margin=std::clamp(split/11,px(h,32),px(h,84));
+    return {split,margin,std::max(px(h,18),int(r.bottom-px(h,347))/2),
+            std::min(px(h,500),split-2*margin)};
+}
 RECT emptyPanel(HWND h,int split,int width,int bar,int bottom) {
     int w=std::min(px(h,600),width-split-px(h,68));
     int x=split+(width-split-w)/2;
@@ -42,17 +48,19 @@ void arrange(HWND h) {
     for(int id:{BRAND,EDIT_ACCOUNT,EXPORT_ZIP,AUTHORIZE})hide(id);
     hide(RECENT_LOCAL);
     if(start) {
-        int x=width*42/100, w=std::min(width-x-u(64),u(360));
-        x+=(width-x-w)/2;
-        int y=welcomeY(h)+u(92);
-        place(GIT_CLONE,x,y,w/2-u(4),u(43));
-        place(LOCAL_OPEN,x+w/2+u(4),y,w/2-u(4),u(43));y+=u(52);
-        for(int id:{QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP}) {
-            place(id,x,y,w,u(43));y+=u(52);
-        }
-        place(ACCOUNT_CENTER,x,y+u(12),w/2-u(4),u(35));
-        place(ROUTE_CENTER,x+w/2+u(4),y+u(12),w/2-u(4),u(35));
-        if(!recentPaths.empty())place(RECENT_LOCAL,x,y+u(55),w,u(34));
+        auto area=welcomeLayout(h,r);
+        int x=area.left,y=area.top,w=area.width;
+        int button=(w-u(12))/2;
+        place(QUICK_LOGIN,x,y+u(128),button,u(36));
+        place(NEW_ACCOUNT,x+button+u(12),y+u(128),button,u(36));
+        place(LOCAL_OPEN,x,y+u(227),button,u(34));
+        place(GIT_CLONE,x+button+u(12),y+u(227),button,u(34));
+        if(!recentPaths.empty())place(RECENT_LOCAL,x,y+u(268),w,u(30));
+        set(h,ACCOUNT_CENTER,accounts.empty()?L"账号管理":L"切换已保存的账号");
+        int footer=r.bottom-u(43);
+        place(ACCOUNT_CENTER,x,footer,u(123),u(28));
+        place(ROUTE_CENTER,x+u(134),footer,u(78),u(28));
+        place(IMPORT_ZIP,x+u(229),footer,u(118),u(28));
     } else for(int id:{GIT_CLONE,LOCAL_OPEN,QUICK_LOGIN,NEW_ACCOUNT,IMPORT_ZIP,ACCOUNT_CENTER,ROUTE_CENTER})hide(id);
     splitStart=0;splitWidth=std::max(width,1);
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
@@ -265,7 +273,12 @@ void arrange(HWND h) {
             place(DETAIL,left+gutter+u(14),top+u(12),width-left-gutter-u(14),bottom-top-u(16));
         }
     }
-    int margin=start?width*42/100+u(14):u(14);
+    if(start){
+        auto a=welcomeLayout(h,r);
+        place(STATUS,a.left,a.top+u(301),a.width,u(22));
+        InvalidateRect(h,nullptr,TRUE);return;
+    }
+    int margin=u(14);
     place(STATUS,margin,bottom+1,width-margin-u(10),u(localMode?20:28));
     InvalidateRect(h,nullptr,TRUE);
 }

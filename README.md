@@ -25,7 +25,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [欢迎页](docs/screenshots/light-welcome.png) · [克隆仓库](docs/screenshots/light-clone-github.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png) · [比较分支](docs/screenshots/light-compare.png) · [干净工作区](docs/screenshots/light-clean.png) · [分支列表](docs/screenshots/light-branches.png) · [紧凑历史页](docs/screenshots/dark-history-small.png)
 
-1. 按 `Ctrl+O` 或拖入一个仓库文件夹。也可选择普通文件夹，核对路径后确认初始化。文件菜单可返回 GitHub 工作台或清空最近列表。每个账号独立加密保存最近打开的 10 个路径。
+1. 按 `Ctrl+O` [选择或粘贴仓库根目录](docs/screenshots/light-repository-add.png)，也可以直接拖入文件夹。选中普通文件夹后，点「初始化…」并核对初始分支才会创建仓库。
 2. 在「变更」中单击文件查看差异，点击复选框或按空格切换是否包含在本次提交中。顶部复选框只切换可见且允许勾选的文件。没有已暂存文件时默认选中可提交项，已有暂存时默认只勾选暂存版本。外部修改后按 `F5` 刷新。
 3. **只有勾选的文件会进入本次提交。** 勾选本身不会改动 Git 索引。「暂存文件」和「取消暂存」则立即更新索引。同一路径存在两种版本时，只能直接勾选暂存版本，若需提交工作区完整内容请先显式暂存。未暂存文件会读取提交时的磁盘内容。
 4. 填写摘要和可选说明，按 `Ctrl+Enter` 核对文件、分支和本次提交身份。未勾选的暂存文件仍留在索引中。不会自动推送、修改全局 Git 身份或执行钩子。需要签名、LFS 或钩子时请用原有 Git 工具完成写入。
@@ -48,7 +48,7 @@ Git 和外观选项点「保存」后生效，保存在这台电脑的 Windows �
 
 ### 新建本地仓库
 
-1. 在[欢迎页](docs/screenshots/light-welcome.png)或[当前仓库列表](docs/screenshots/light-repositories.png)点「新建仓库」，也可以按 `Ctrl+N`。无需登录 GitHub。
+1. 在[欢迎页](docs/screenshots/light-welcome.png)点「新建仓库」，或在[当前仓库列表](docs/screenshots/light-repositories.png)中点「添加 → 新建仓库」，也可以按 `Ctrl+N`。无需登录 GitHub。
 2. 填写名称和本地父目录，在[窗口底部](docs/screenshots/light-new-repo.png)核对完整路径。比如名称填 `desktop-notes`，父目录选 `D:\Code`，仓库就会建在 `D:\Code\desktop-notes`。如果[目录已存在](docs/screenshots/dark-new-repo-existing.png)，请关闭新建窗口，按 `Ctrl+O` 打开或初始化。
 3. 默认生成 `.gitattributes`。可添加 README、选择忽略规则和 MIT 或 ISC 许可证。描述会写入仓库说明，勾选 README 后也会写入正文。选择许可证时请确认版权所有者姓名。
 4. 勾选「创建首次提交」会将本次生成的文件提交到所选初始分支（默认 `main`），姓名和邮箱将写入 Git 历史。也可[取消勾选](docs/screenshots/dark-new-repo-uncommitted.png)，创建后在变更页检查文件再提交。开启 Git 提交签名时，请使用支持签名的工具提交。
@@ -70,7 +70,10 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 [按所有者查看仓库](docs/screenshots/light-repositories.png) · [最近使用](docs/screenshots/dark-repositories-recent.png) · [分支分组](docs/screenshots/dark-branches.png) · [模糊搜索](docs/screenshots/dark-branches-filter.png) · [合并预检](docs/screenshots/dark-merge-source.png)
 
-- 点「当前仓库」按 GitHub 所有者查找最近打开的仓库。超过 7 个时，顶部还会列出最近用过的 3 个其他仓库。同名项目可按完整路径区分，也能直接新建、克隆或添加本地仓库。没有可识别的 GitHub HTTPS 来源时会归入「本地仓库」。
+- 点「当前仓库」查看当前账号的全部本地仓库。输入别名、原名、本地路径或 GitHub 的所有者和仓库名即可筛选。悬停或按 F1 查看完整路径。右上角「添加」可克隆、新建或添加已有仓库。
+- 右键单击仓库可[设置别名](docs/screenshots/light-repository-alias.png)、复制真实名称或路径、打开资源管理器或前往 GitHub。[移除仓库](docs/screenshots/dark-repository-remove.png)只移除当前账号的记录，磁盘文件和远程仓库都会保留。
+- 每个账号的完整列表与最近 10 条记录在本机用 Windows DPAPI 加密保存。仓库超过 7 个时，顶部列出最近用过的 3 个其他仓库。「文件 → 清空最近记录」保留完整列表和别名。
+- [找不到原目录](docs/screenshots/dark-repository-missing.png)时，可重试原路径或[选择移动后的仓库](docs/screenshots/light-repository-locate.png)。请核对新位置，打开成功后会保留原别名。重新定位不会初始化新仓库。
 - 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选，用上下键选择，按 Enter 确认，Esc 关闭。[没有匹配项](docs/screenshots/light-branches-empty.png)时按 Enter 会把输入内容带入[新建分支窗口](docs/screenshots/light-branch-proposed.png)，取消不会创建分支。
 - 需要合并时，在列表底部选「选择分支合并到…」，核对目标分支和冲突预览。
 
@@ -215,7 +218,8 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 | 快进拉取 | `Ctrl+Shift+L` |
 | 发布新仓库或推送当前分支 | `Ctrl+P` |
 | 切换到变更或历史 | `Ctrl+1` / `Ctrl+2` |
-| 搜索最近仓库或分支 | `Ctrl+T` / `Ctrl+B` |
+| 搜索本地仓库或分支 | `Ctrl+T` / `Ctrl+B` |
+| 从列表移除当前仓库 / 在 GitHub 上查看 | `Ctrl+Backspace` / `Ctrl+Shift+G` |
 | 在分支面板切换分支与拉取请求 / 刷新拉取请求 | `Ctrl+Tab` / `F5` |
 | 快速预览拉取请求 / 关闭预览 | `F1` / `Esc` |
 | 创建拉取请求前，在本地比较分支和检查冲突 | `Ctrl+Alt+P` |

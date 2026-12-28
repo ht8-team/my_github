@@ -94,13 +94,28 @@
 | --- | --- |
 | ![按所有者分组的仓库](screenshots/light-repositories.png) | ![带有最近分支和合并入口的分支面板](screenshots/dark-branches.png) |
 
-以上为 [仓库菜单](https://github.com/ht8-team/my_github/actions/runs/52236142116)和[分支菜单](https://github.com/ht8-team/my_github/actions/runs/52223270061)从原生窗口获取的截图。示例使用虚构路径和临时仓库。
+以上为 [仓库菜单](https://github.com/ht8-team/my_github/actions/runs/52255909491)和[分支菜单](https://github.com/ht8-team/my_github/actions/runs/52223270061)从原生窗口获取的截图。示例使用虚构路径和临时仓库。
 
 对照 [Desktop 分支分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/group-branches.ts)和[仓库分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repositories-list/group-repositories.ts)。[Win32 选择器](../windows/picker_list.inc)使用原生可变行高列表，组标题和首条记录共享一行，点击标题或空白处不执行操作。筛选结果与分组前的原始下标对应。
 
 - [本地核心](../core/local.cpp)从 HEAD 日志的最近 2500 条记录中寻找至多 5 个仍存在的非默认分支，按提交 ID 去重读取至多 256 个分支尖端的作者时间。日志缺失时仍可选分支。没有 origin/HEAD 时，main 或 master 仅用作界面展示的默认分支。
-- 每份最近仓库列表至多保存 10 条路径和对应的 GitHub 所有者。旧版记录可直接读取，重新打开该仓库后更新分组。超过 7 个仓库时，按原版取最近 3 个非当前仓库置于顶部，各组按名称排序。搜索时同一路径只出现一次。仓库列表不自动同步线上所有仓库。
+- [本地仓库列表](../windows/repositories.hpp)按账号分别保存全部已添加仓库和最近 10 条记录。可直接读取 v0.23 的最近列表，旧版未保存的路径需要重新添加。超过 7 个仓库时，顶部另列最近的 3 个非当前仓库，各组按显示名称排序。清空最近记录会保留仓库和别名。
+- [仓库单行列表](screenshots/dark-repositories-alias.png)使用 29 个逻辑像素的行高。斜体表示别名，圆点表示当前工作区有改动，箭头和数字表示相对本机跟踪分支的提交差距。其他仓库不做后台扫描。鼠标悬停或按 F1 查看完整路径。
+- 输入名称、别名、路径或远程名称可[筛选仓库](screenshots/light-repositories-filter.png)。搜索时同一路径只出现一次。右键或 Shift+F10 打开[仓库菜单](../windows/repository_actions.inc)。别名只影响本机当前账号的显示，不修改目录或远程名称。
 - [窗口用例](../tests/windows_picker.inc)核对分组与筛选后选中的原始条目、表头和行外鼠标操作，并在新建窗口取消后复查工作区。合并来源仍需异步预检和二次确认。
+
+## 添加、移动和移除本地仓库
+
+| [添加已有工作区](screenshots/light-repository-add.png) | [找不到原目录](screenshots/dark-repository-missing.png) |
+| --- | --- |
+| ![原生添加本地仓库窗口](screenshots/light-repository-add.png) | ![原生重新定位窗口](screenshots/dark-repository-missing.png) |
+
+对照 Desktop 的[添加现有仓库](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/add-repository/add-existing-repository.tsx)、[找不到仓库](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/missing-repository.tsx)与[移除确认](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/remove-repository/confirm-remove-repository.tsx)。
+
+- 按 Ctrl+O 打开[本地路径窗口](../windows/add_local.inc)。支持粘贴带引号的绝对路径，输入后在后台检查，只接收当前内容对应的结果。普通文件夹可在二次确认后初始化，写入前重新检查。子目录、裸仓库和所有权异常的路径不提供初始化。应用不会代为添加 Git 信任例外。
+- 已记录的仓库失效时，可以重试原路径、选择新位置或移除。重新定位前请核对目标是否为原仓库。应用会检查目标是否为有效工作区以及是否已在列表中，无法证明两个目录的历史相同。成功读取并保存新记录后才切换工作区。
+- [移除](screenshots/dark-repository-remove.png)只清理当前账号的记录，取消为默认操作。这里没有上游的移入回收站选项，也不会删除远程仓库。重新添加同一路径后，本次会话中同一分支的普通提交草稿仍可用。
+- [Windows 回归](../tests/windows_add_local.inc)覆盖旧检查结果、取消、移除当前仓库、路径失效与迁移。[列表回归](../tests/windows_library.inc)覆盖别名、提示、筛选、非当前仓库移除与清空最近记录。[加密存储回归](../tests/windows_vault.cpp)使用临时目录验证升级、账号隔离和损坏记录保护。
 
 ## 没有本地更改时的操作
 
@@ -175,7 +190,7 @@
 
 ## 数据和写入边界
 
-- 在本机选择已有工作区的根目录，或确认在普通文件夹中初始化 main 分支。最近 10 个路径按账号通过 DPAPI 在本机保存，可在文件菜单清空。提交说明草稿按账号、仓库、分支在进程内保存。Windows 同一系统用户可从不同在线账号访问同一工作区。Git 索引和文件由该工作区共享。
+- 在本机选择已有工作区的根目录，或确认在普通文件夹中初始化所选分支。仓库列表、别名和最近 10 条记录由 DPAPI 在本机按账号加密保存。文件菜单可以单独清空最近记录。提交说明草稿按账号、仓库、分支在进程内保存。Windows 同一系统用户可从不同在线账号访问同一工作区。Git 索引和文件由该工作区共享。
 - 仓库操作在后台串行执行。预览期间连续选择多个文件会合并请求。文字补丁最多显示约 256 KiB，超过 2 MiB 的文件按二进制处理。图片采用独立的预览上限。大于一万项的变更列表会提示缩小范围。
 - 写入前核对当前分支、HEAD 和索引校验值。暂存采用操作时磁盘上的文件内容。取消暂存只更新索引，不改工作区文件。检测到冲突、分离 HEAD 或未完成的操作时拒绝写入。
 - 分支切换使用安全检出。可以携带未提交的更改，或将它们搁置在原分支。提交默认采用当前档案的专用身份或本机 Git 身份，已配置强制签名的仓库会拒绝创建提交。需要钩子、LFS 过滤器或签名的工作流，请用原有 Git 工具完成写入。

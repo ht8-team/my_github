@@ -10,11 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.24 Windows 本地仓库管理 · in progress
+### v0.24 Windows 本地仓库管理 · implemented
 
 - core/local.cpp 提供只读的仓库根目录检查，区分普通文件夹、子目录、裸仓库和不可用路径。tests/local.cpp 验证检查不会创建仓库。
 - windows/repositories.hpp 将账号的完整仓库列表与最近记录分开，兼容 v0.23 的 DPAPI 文件。tests/windows_vault.cpp 覆盖迁移、跨账号隔离、移动路径和损坏记录。
-- 后续在原生选择器接入别名、右键操作、移除和重新定位。
+- windows/picker_list.inc 和 windows/repository_actions.inc 采用单行分组、顶部添加菜单、悬停提示及右键操作。可按路径、别名或远程名称查询。移除仅影响当前账号的本地记录。tests/windows_library.inc 验证别名、筛选、清空最近记录与移除后磁盘文件保留。
+- windows/add_local.inc 在后台检查路径，并丢弃编辑前的旧结果。普通文件夹需单独确认和复核后才会初始化。已记录的仓库可以重试或重新定位，成功读取新位置后沿用原别名。tests/windows_add_local.inc 驱动真实窗口进行检查。
 
 ### v0.23 Windows 克隆仓库与官网登录 · implemented
 
@@ -212,6 +213,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.24.0 Windows 重构本地仓库列表，支持别名、独立的最近记录、路径检查、移除与重新定位。
 
 - 2026-12-28 v0.23.0 Windows 支持按账号浏览和克隆仓库、编辑目标路径、查看传输阶段、取消和重试。精简首次登录，重新授权时校验账号 ID。
 

@@ -53,7 +53,29 @@
 
 [详情窗口](screenshots/dark-pull-detail.png)先显示 Markdown 和目标分支，需要明确确认才检出。[传输层](../core/remote.cpp)从当前仓库的 `refs/pull/<编号>/head` 下载，核对 Git 公布的提交、最新 API 状态、工作区和 origin。成功后更新本仓库的 `refs/mygithub/pulls/<编号>`，不写 FETCH_HEAD。缓存引用不随删除本地分支自动清理，同一 PR 再次成功抓取时会更新它。
 
-[本地切换](../core/local.cpp)复查缓存与仓库，创建新分支或复用已指向同一提交的本地分支。不会增加 fork 远程。当前缺少原版的独立工作树、检查状态图标和悬停预览。窗口操作使用[模拟响应](../tests/windows_pulls.inc)，HTTP 和 SOCKS5 的 [Git 检出测试](../tests/remote.cpp)使用临时仓库。
+[本地切换](../core/local.cpp)复查缓存与仓库，创建新分支或复用已指向同一提交的本地分支。不会增加 fork 远程。暂不支持在独立工作树检出。窗口操作使用[模拟响应](../tests/windows_pulls.inc)，HTTP 和 SOCKS5 的 [Git 检出测试](../tests/remote.cpp)使用临时仓库。
+
+### 快速预览与提交检查
+
+| 键盘预览 | 鼠标悬停在草稿上 |
+| --- | --- |
+| ![开放的 PR 和检查总结果](screenshots/light-pull-quick.png) | ![深色主题下的草稿与等待中状态](screenshots/dark-pull-quick-draft.png) |
+
+对照 [Desktop 快速预览](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/pull-request-quick-view.tsx)和[检查图标](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/ci-status.tsx)。
+
+- [原生预览](../windows/pull_quick.inc)在悬停 250 毫秒后打开，允许鼠标在 500 毫秒内移到卡片。按 F1 查看选中行，Esc 先关卡片。窗口优先出现在列表右侧，靠近屏幕边缘时切到左侧或缩窄。两侧都放不下时可打开详情。
+- [核心查询](../core/checks.cpp)使用 GraphQL 的 `statusCheckRollup`，包括 Check Run 与旧式提交状态。每批最多 30 个不同提交，按返回的完整 ID 复核。总结果取自 GitHub，遇到权限错误或 ID 错位时显示不可用。[检查明细](screenshots/dark-pull-checks.png)展示前 12 项。
+- [结果缓存](../windows/pull_checks.inc)跟随本次选择器和详情窗口。快速翻页后打开详情会补查对应提交。未登录时只加载公开 PR。已登录时沿用当前账号和代理，不自动轮询远程变化，按 F5 刷新。
+
+### 没有开放的 PR 时
+
+| 默认分支 | 已和 origin 同步的其他分支 |
+| --- | --- |
+| ![新建分支](screenshots/light-pulls-empty.png) | ![在浏览器比较](screenshots/dark-pulls-compare.png) |
+
+对照 [Desktop 空列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/no-pull-requests.tsx)。[筛选无结果](screenshots/light-pulls-missing.png)时可以清除条件。加载错误时可以重试。默认分支上的新建入口会打开对话框。Ctrl+R 需要本地已有 origin/HEAD，且非默认分支与同名远程跟踪分支既不领先也不落后。浏览器打开带有两个分支名的比较页，实际账号、远程状态及创建操作均由用户在 GitHub 核对。
+
+以上 PR 窗口来自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52227383726)，使用虚构账号和请求。另有[真实 API 用例](../tests/core.cpp)使用 Actions 只读令牌查询本仓库当前构建提交，以及[代理用例](../tests/proxies.py)验证 HTTP 和 SOCKS5 下的批量响应。
 
 ## 提交摘要和列表焦点
 

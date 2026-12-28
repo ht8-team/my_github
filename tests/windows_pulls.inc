@@ -150,6 +150,19 @@ struct PullDriver {
             if(link)GlobalUnlock(buffer);
             CloseClipboard();check(copied,__LINE__);
             send(h,IDCANCEL,BM_CLICK);
+        } else if(driver->step==2 && GetDlgItem(h,PICKER_LIST)) {
+            ++driver->step;
+            auto& picker=*reinterpret_cast<Picker*>(GetWindowLongPtrW(h,DWLP_USER));
+            set(h,QUERY,L"unused-branch-filter");
+            send(h,PICKER_PULLS,BM_CLICK);
+            check(picker.pullTask.valid() && !ready(),__LINE__);
+            picker.simulated.set_value(page(0,0));SendMessageW(h,WM_TIMER,2,0);
+            check(picker.emptyAction()==Picker::Empty::branch && !ready() && !picker.checks.task.valid(),__LINE__);
+            send(h,PICKER_EXTRA,BM_CLICK);
+        } else if(driver->step==3 && GetDlgItem(h,NEW_BRANCH)) {
+            ++driver->step;
+            check(text(h,NEW_BRANCH).empty() && !ready() && text(h,HEADING).find(L"main")!=std::wstring::npos,__LINE__);
+            send(h,IDCANCEL,BM_CLICK);
         }
     }
 };

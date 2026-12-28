@@ -2,7 +2,7 @@
 
 [![Native CI](https://github.com/ht8-team/my_github/actions/workflows/native.yml/badge.svg)](https://github.com/ht8-team/my_github/actions/workflows/native.yml)
 
-MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户端。两端共享一套 C++20 核心，通过 libcurl 访问 GitHub REST API，通过 libgit2 计算并核对文件的 Git blob ID。Windows 还使用 libgit2 处理本地仓库与 Git 协议，用 libcurl 传输 Git HTTPS 数据。无需安装 Git 或 GitHub CLI。设备码、Token 和 SSH 可直接连接 GitHub。自动回调登录需要项目维护者配置 OAuth App 以及可信的 HTTPS 换码服务。
+MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户端。两端共享一套 C++20 核心，通过 libcurl 访问 GitHub REST 和 GraphQL API，通过 libgit2 计算并核对文件的 Git blob ID。Windows 还使用 libgit2 处理本地仓库与 Git 协议，用 libcurl 传输 Git HTTPS 数据。无需安装 Git 或 GitHub CLI。设备码、Token 和 SSH 可直接连接 GitHub。自动回调登录需要项目维护者配置 OAuth App 以及可信的 HTTPS 换码服务。
 
 ## 公开下载
 
@@ -45,7 +45,12 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 1. 打开带 GitHub HTTPS `origin` 的仓库，按 `Ctrl+B`，选择[拉取请求](docs/screenshots/light-pulls.png)。只有打开这个标签时才联网。未登录时可匿名读取公开仓库，已登录时使用当前 OAuth 或 Token 账号及其代理。
 2. 输入 `#42`、作者、标题或分支名[筛选已加载的请求](docs/screenshots/dark-pulls-filter.png)。每页最多 30 条，点「加载更多」继续。右键可复制链接或在浏览器查看。浏览器使用自己的登录状态和网络。
-3. 点击一条请求，或用方向键选择后按 Enter，在[详情窗口](docs/screenshots/dark-pull-detail.png)核对提交、来源、账号和代理。确认后才会从 origin 抓取代码。同名本地分支指向其他提交时不会覆盖。未提交的更改可以留在原分支或带到审查分支。
+3. 悬停在列表项上，或用方向键选择后按 `F1`，[快速查看说明、目标分支和检查结果](docs/screenshots/light-pull-quick.png)。按 `Esc` 关闭预览，搜索词和选中行都会保留。空间不足时可以直接打开详情。
+4. 点击一条请求或按 Enter，在[详情窗口](docs/screenshots/dark-pull-detail.png)核对提交、来源、账号和代理。点检查摘要查看[前 12 项检查](docs/screenshots/dark-pull-checks.png)。确认检出后才会从 origin 抓取代码。同名本地分支指向其他提交时不会覆盖。未提交的更改可以留在原分支或带到审查分支。
+
+检查结果需要登录并有权读取仓库的检查和提交状态。总结果由 GitHub 汇总。未登录、没有检查和读取失败会分别提示，按 `F5` 可重新查询。
+
+[没有开放的请求](docs/screenshots/light-pulls-empty.png)时，可以从默认分支新建分支。已知 origin 默认分支且当前非默认分支与本地记录的远程分支同步时，按 `Ctrl+R` 可在浏览器比较并创建 PR。若同步状态过旧，请先抓取。应用不会自动推送或提交 PR。
 
 审查分支不会自动跟踪贡献者的 fork。检出不会运行项目，请先审查代码。若远端已更新或关闭，按 `F5` 刷新列表后再选。
 
@@ -161,6 +166,8 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | 切换到变更或历史 | `Ctrl+1` / `Ctrl+2` |
 | 搜索最近仓库或分支 | `Ctrl+T` / `Ctrl+B` |
 | 在分支面板切换分支与拉取请求 / 刷新拉取请求 | `Ctrl+Tab` / `F5` |
+| 快速预览拉取请求 / 关闭预览 | `F1` / `Esc` |
+| 在 GitHub 比较当前分支并准备创建拉取请求 | `Ctrl+R` |
 | 新建本地分支 | `Ctrl+Shift+N` |
 | 重命名当前分支 / 删除已合并的其他分支 | `Ctrl+Shift+R` / `Ctrl+Shift+D` |
 | 搁置全部更改 / 显示或隐藏搁置记录 | `Ctrl+Shift+S` / `Ctrl+H` |

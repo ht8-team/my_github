@@ -10,9 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.18 Windows PR 检查和快速预览 · in progress
+### v0.18 Windows PR 检查和快速预览 · implemented
 
-- core/checks.cpp 通过 GraphQL 按当前仓库和提交 ID 批量读取检查。tests/core.cpp、tests/proxies.py 与 Actions 核对真实提交、部分失败、两种代理和返回顺序。接下来接入原生悬停窗口和快捷键。
+- core/checks.cpp 通过 GraphQL 按当前仓库和提交 ID 批量读取检查。tests/core.cpp、tests/proxies.py 与 Actions 核对真实提交、部分失败、两种代理和返回顺序。汇总采用 GitHub 的结论，明细最多显示 12 项。
+- windows/pull_quick.inc 使用不激活的原生预览窗口，支持悬停、F1 和 Esc。windows/pull_checks.inc 按选择器生命周期缓存，翻页后直接打开详情会等待上一批完成，再补查所选提交。F5 丢弃旧结果。暂无后台持续刷新。
+- windows/picker.inc 和 pull_list.inc 区分筛选无结果、加载失败、默认分支和已同步分支。Ctrl+R 仅打开浏览器比较页。tests/windows_pulls.inc 覆盖预览焦点、延迟结果、分支名编码及未推送分支。
 
 ### v0.17 Android 首页 · implemented
 
@@ -23,7 +25,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - core/views.cpp 和 core/network.cpp 分页读取当前仓库开放的 PR。core/remote.cpp 只从已核对的 GitHub HTTPS origin 抓取指定 PR，检查 Git 公布的目标和 REST 返回的最新状态。core/local.cpp 复核缓存引用和工作区后再创建本地审查分支。
 - tests/proxies.py 和 tests/remote.cpp 通过两种代理使用独立 Git 仓库验证 fork、过期提交、关闭、同名分支与本地更改。
-- windows/pull_list.inc 和 pull_dialog.inc 按需加载、分页去重、筛选并预览说明。tests/windows_pulls.inc 验证后台返回、重试、分支名校验和取消。暂不支持新工作树、CI 状态图标或跟踪贡献者远程。
+- windows/pull_list.inc 和 pull_dialog.inc 按需加载、分页去重、筛选并预览说明。tests/windows_pulls.inc 验证后台返回、重试、分支名校验和取消。暂不支持新工作树或跟踪贡献者远程。
 
 ### v0.16 Windows 仓库与分支选择器 · implemented
 
@@ -172,6 +174,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.18.0 Windows PR 面板新增检查状态、快速预览、空列表操作与浏览器比较快捷键。
 
 - 2026-12-28 v0.17.0 Windows 分支选择器增加 PR 列表、Markdown 预览和本地检出。Android 重排手机与平板首页，增加仓库搜索与新建 Issue 快捷入口。
 

@@ -99,8 +99,10 @@ int pickerWindows(HWND h) {
     PullDriver pulls;
     if(!SetPropW(h,L"PullDriver",&pulls) || !SetTimer(h,93,40,PullDriver::tick))return fail(__LINE__);
     SendMessageW(h,WM_COMMAND,BRANCH_PICK,0);
-    KillTimer(h,93);RemovePropW(h,L"PullDriver");
     if(pulls.step!=2 || desktop.task.valid() || desktop.version!=old)return fail(__LINE__);
+    SendMessageW(h,WM_COMMAND,BRANCH_PICK,0);
+    KillTimer(h,93);RemovePropW(h,L"PullDriver");
+    if(pulls.step!=4 || desktop.task.valid() || desktop.version!=old)return fail(__LINE__);
     auto after=mygh::local(desktop.path,{{"op","changes"}});
     if(!after.value("ok",false) || after.at("version")!=old || after.at("branchTips").contains("feature/NewPanel"))return fail(__LINE__);
     return 0;

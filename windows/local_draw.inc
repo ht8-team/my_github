@@ -48,7 +48,7 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d) {
         return;
     }
     if(!files) {
-        if(localView.selectable(row))tickBox(h,dc,u(10),mid,localView.chosen(row),false,selected);
+        if(localView.selectable(row))tickBox(h,dc,u(10),mid,localView.chosen(row),row.contains("pickedLines"),selected);
         else glyph(dc,LOCAL_CHANGES,u(9),mid-u(8),u(16),secondary);
     }
     std::wstring name=wide(row.value("title",""));

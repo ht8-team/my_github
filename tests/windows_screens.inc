@@ -14,7 +14,11 @@ struct HistoryDriver {
         if(GetTickCount64()>state->deadline)std::exit(95);
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
-        if(state->command==LOG_BRANCH && GetDlgItem(dlg,NEW_BRANCH)) {
+        if(state->command==LOCAL_COMMIT && GetDlgItem(dlg,BODY_INPUT)) {
+            if(text(dlg,BODY_INPUT).find(L"仅选 2 / 3 行")==std::wstring::npos ||
+               !IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !snapshot(dlg,L"line-confirm"))std::exit(131);
+            ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
+        } else if(state->command==LOG_BRANCH && GetDlgItem(dlg,NEW_BRANCH)) {
             if(text(dlg,HEADING).find(L"初始化工作区")==std::wstring::npos)std::exit(124);
             set(dlg,NEW_BRANCH,L"feature/from-history");
             if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !snapshot(dlg,L"branch-from-commit"))std::exit(125);
@@ -384,6 +388,50 @@ int captureWindows(bool night) {
     if(!runHistory(LOG_BRANCH,true) || !localLog || desktop.version.at("head")!=initialTip)return 129;
     if(!runHistory(LOG_BRANCH) || localLog || !rows.empty() || desktop.version.at("head")!=startPoint ||
        desktop.version.at("branch")!="feature/from-history" || desktop.branchTips.at("main")!=initialTip)return 130;
+    desktop.open(h,night?"lines-dark":"lines-light");
+    if(!waitForGit() || rows.size()!=1 || patchView.total!=3 || patchView.checked!=3)return 132;
+    auto beforeLines=desktop.version;
+    auto selectLines=[&](int first,int last) {
+        auto point=[&](int key) {
+            for(size_t i=0;i<patchView.lines.size();++i)if(patchView.lines[i].key==key) {
+                RECT rect{};
+                if(send(h,PATCH_VIEW,LB_GETITEMRECT,i,(LPARAM)&rect)==LB_ERR)std::exit(133);
+                return MAKELPARAM(px(h,13),(rect.top+rect.bottom)/2);
+            }
+            std::exit(134);
+        };
+        send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,point(first));
+        send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,point(last));
+        send(h,PATCH_VIEW,WM_LBUTTONUP,0,point(last));
+    };
+    send(h,PICK_ALL,BM_CLICK);
+    if(patchView.checked || localView.selection)return 135;
+    selectLines(3,4);
+    if(patchView.checked!=2 || !localView.mixed || desktop.version!=beforeLines ||
+       text(h,LOCAL_HUNK)!=L"暂存 2 行")return 136;
+    send(h,LOCAL_HUNK,BM_CLICK);
+    if(!waitForGit() || desktop.staged!=1 || patchView.total!=2 || rows.size()!=2)return 137;
+    selectLines(4,4);
+    if(patchView.checked!=1 || text(h,LOCAL_HUNK)!=L"取消暂存 1 行")return 138;
+    send(h,LOCAL_HUNK,BM_CLICK);
+    if(!waitForGit() || patchView.total!=1 || rows.size()!=2)return 139;
+    send(h,LOCAL_STAGE,BM_CLICK);
+    if(!waitForGit() || desktop.staged || patchView.total!=3 || patchView.checked!=3)return 140;
+    selectLines(5,5);
+    if(patchView.checked!=2 || rows.front().value("pickedLines",0)!=2)return 141;
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_SPACE);
+    if(patchView.checked!=3 || localView.mixed)return 142;
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_SPACE);
+    set(h,LOCAL_SUMMARY,L"加载置顶仓库和最近访问");
+    set(h,LOCAL_BODY,L"保留调试输出供本地使用。");
+    if(!snapshot(h,L"line-selection") || patchView.checked!=2)return 143;
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit() || patchView.total || !localLog)return 144;
+    send(h,LOCAL_CHANGES,BM_CLICK);
+    if(!waitForGit() || patchView.checked!=2 || !localView.mixed || !runHistory(LOCAL_COMMIT,true) ||
+       desktop.version.at("head")!=beforeLines.at("head") || patchView.checked!=2)return 145;
+    if(!runHistory(LOCAL_COMMIT) || desktop.version.at("head")==beforeLines.at("head") || rows.size()!=1 ||
+       desktop.staged || patchView.total!=1 || patchView.preview.find("+    debugWorkspace();")==std::string::npos)return 146;
     desktop.open(h,"long-history");
     if(!settle() || localLog || !rows.empty())return 116;
     send(h,LOCAL_HISTORY,BM_CLICK);

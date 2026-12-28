@@ -10,9 +10,9 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### Windows 按行暂存与提交 · in progress
+### Windows 按行暂存与提交 · implemented
 
-- core/lines.cpp 通过 libgit2 的原始行号和补丁字节生成所选内容，core/local.cpp 提供按行暂存、撤回与部分提交。tests/lines.cpp 覆盖多块、末行、换行符、增删和过期补丁。接下来将选择状态接入 Win32 差异行、文件勾选与提交确认。
+- core/lines.cpp 通过 libgit2 的原始行号和补丁字节生成所选内容，core/local.cpp 提供按行暂存、撤回与部分提交。tests/lines.cpp 覆盖多块、末行、换行符、增删和过期补丁。windows/patch.inc、line_input.inc、desktop.inc 支持拖选、键盘、文件半选与提交确认。部分暂存路径的工作区行需要先暂存，避免覆盖已有索引内容。
 
 ### v0.10 Windows 从历史创建分支 · implemented
 
@@ -99,7 +99,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ## 后续功能
 
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
-- planned · 增加外部冲突接管、变基、按行暂存和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
+- planned · 增加外部冲突接管、变基和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
@@ -111,6 +111,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 接入 Win32 差异行勾选、跨页保持选择和按行提交，加入独立 Git 校验。
 
 - 2026-12-28 开始对齐 GitHub Desktop 行选择，增加部分提交与暂存区往返测试。
 

@@ -17,8 +17,12 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
             note+=L"原作者    "+wide(q.value("originalAuthor",""))+L"\r\n";
             note+=q.value("count",0)?L"加入以下更改\r\n":L"只修改提交说明，文件内容不变。\r\n";
         }
-        for(const auto& row:rows)if(localView.chosen(row))note+=wide(row.value("path",""))+
-            (row.value("staged",false)?L"  ·  暂存版本\r\n":L"  ·  工作区版本\r\n");
+        for(const auto& row:rows)if(localView.chosen(row)) {
+            note+=wide(row.value("path",""))+(row.value("staged",false)?L"  ·  暂存版本":L"  ·  工作区版本");
+            if(row.contains("pickedLines"))note+=L"  ·  仅选 "+std::to_wstring(row.value("pickedLines",0))+
+                L" / "+std::to_wstring(row.value("lineTotal",0))+L" 行";
+            note+=L"\r\n";
+        }
         set(h,BODY_INPUT,note);
         if(text(h,BODY_INPUT)!=note) {
             set(h,INFO,L"提交内容无法完整显示，请取消并检查说明与所选文件。");
@@ -263,15 +267,27 @@ struct Desktop {
     bool revealStash=false;
     void updateSelection(HWND h,int toggle=-1) {
         auto& view=localView;
-        bool all=view.selection<view.eligible;
-        view.selection=0;view.eligible=0;
+        bool all=view.selection<view.eligible || view.mixed;
+        view.selection=0;view.eligible=0;view.mixed=false;
         for(size_t i=0;i<rows.size();++i) {
             auto& row=rows.at(i);
             if(!view.selectable(row))continue;
             auto name=row.value("path","");
             auto [item,inserted]=view.choices.try_emplace(name,staged==0 || row.value("staged",false));
-            if(toggle==-2)item->second=all;
-            else if(toggle==int(i))item->second=!item->second;
+            auto part=view.parts.find(name);
+            if(toggle==-2 || toggle==int(i)) {
+                item->second=toggle==-2?all:part!=view.parts.end() || !item->second;
+                if(part!=view.parts.end()){view.parts.erase(part);part=view.parts.end();}
+            }
+            row.erase("pickedLines");row.erase("lineTotal");
+            if(part!=view.parts.end()) {
+                if(part->second.staged!=row.value("staged",false)) {
+                    item->second=false;view.parts.erase(part);
+                } else {
+                    item->second=true;view.mixed=true;
+                    row["pickedLines"]=part->second.keys.size();row["lineTotal"]=part->second.total;
+                }
+            }
             row["included"]=item->second;
             if(item->second)++view.selection;
             ++view.eligible;
@@ -279,7 +295,39 @@ struct Desktop {
         set(h,PICK_ALL,std::to_wstring(rows.size())+L" 项变更   ·   已选 "+std::to_wstring(view.selection));
         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
         InvalidateRect(GetDlgItem(h,PICK_ALL),nullptr,FALSE);
+        if(toggle!=-1 && !task.valid() && !view.stash && size_t(cursor)<rows.size() &&
+           (toggle==-2 || toggle==cursor) && view.selectable(rows.at(cursor))) {
+            patchView.restore(view.chosen(rows.at(cursor)));
+            showLineCount(h);
+        }
         controls(h);
+    }
+    void showLineCount(HWND h) {
+        if(localLog || localView.stash || size_t(cursor)>=rows.size() || !patchView.total)return;
+        const auto& row=rows.at(cursor);
+        auto suffix=localView.selectable(row)?L" 行将提交":L" 行待暂存";
+        set(h,HEADING,wide(row.value("title",""))+L"    ·    "+std::to_wstring(patchView.checked)+
+            L"/"+std::to_wstring(patchView.total)+suffix);
+        InvalidateRect(GetDlgItem(h,PATCH_VIEW),nullptr,FALSE);
+    }
+    bool canPickLines() const {
+        return localMode && !localLog && !localView.stash && !task.valid() && patchView.total && size_t(cursor)<rows.size();
+    }
+    void linesChanged(HWND h) {
+        if(!canPickLines())return;
+        const auto& row=rows.at(cursor);
+        if(localView.selectable(row)) {
+            auto path=row.value("path","");
+            localView.choices[path]=patchView.checked!=0;
+            if(patchView.partial())localView.parts[path]={patchView.preview,patchView.picked(),patchView.total,row.value("staged",false)};
+            else localView.parts.erase(path);
+            updateSelection(h);
+            set(h,STATUS,L"蓝色行号将纳入提交    ·    拖动选择多行，空格切换当前行");
+        } else {
+            controls(h);
+            set(h,STATUS,L"此文件已有暂存内容，请先暂存选中的工作区行，再核对暂存版本");
+        }
+        showLineCount(h);
     }
     // Prefetch independently of file previews. A navigation invalidates the
     // result even when two repositories happen to have identical branch tips.
@@ -338,10 +386,13 @@ struct Desktop {
         enabled(h,STASH_PREV,ready && stashPosition>0);
         enabled(h,STASH_NEXT,ready && stashPosition+1<localView.stashes.size());
         bool canApply=!localLog && !localView.stash && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
-        enabled(h,LOCAL_HUNK,canApply);
+        bool some=canPickLines() && patchView.partial();
+        enabled(h,LOCAL_HUNK,canApply || some);
         if(!localLog && size_t(cursor)<rows.size()) {
             auto action=rows.at(cursor).value("staged",false)?L"取消暂存块":L"暂存此块";
-            set(h,LOCAL_HUNK,canApply?std::wstring(action)+L"  "+std::to_wstring(patchView.selected(h)+1)+L"/"+
+            if(some)set(h,LOCAL_HUNK,(rows.at(cursor).value("staged",false)?L"取消暂存 ":L"暂存 ")+
+                std::to_wstring(patchView.checked)+L" 行");
+            else set(h,LOCAL_HUNK,canApply?std::wstring(action)+L"  "+std::to_wstring(patchView.selected(h)+1)+L"/"+
                 std::to_wstring(patchView.headers.size()):action);
         }
         enabled(h,LOCAL_STAGE,ready && !localView.stash && !rows.empty() && !localLog && !task.valid());
@@ -396,7 +447,11 @@ struct Desktop {
         fileIndex=0;
         localView.files=Json::array();localView.meta.clear();localView.stats.clear();
         send(h,LOG_FILES,LB_RESETCONTENT);
-        if(version!=result.at("version"))localView.choices.clear();
+        if(version!=result.at("version")) {
+            if(version.is_object() && version.at("head")==result.at("version").at("head") &&
+               version.at("branch")==result.at("version").at("branch"))localView.choices.clear();
+            else localView.clearChoices();
+        }
         version=result.at("version");
         localView.undo=result.at("undo");
         if(!localView.undo.contains("message") || localView.undo.value("sha","")!=localView.amendSha)stopAmend(h);
@@ -475,7 +530,19 @@ struct Desktop {
                     std::to_wstring(result.value("added",0))+L"  −"+std::to_wstring(result.value("removed",0));
                 InvalidateRect(h,nullptr,TRUE);
             }
-            patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0));
+            patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),result.value("lineKeys",Json::array()));
+            if(!localLog && size_t(cursor)<rows.size() && localView.selectable(rows.at(cursor))) {
+                auto& row=rows.at(cursor);
+                auto name=row.value("path","");
+                auto part=localView.parts.find(name);
+                if(part!=localView.parts.end() && (part->second.preview!=patchView.preview || part->second.total!=patchView.total)) {
+                    localView.parts.erase(part);part=localView.parts.end();
+                    localView.choices[name]=false;updateSelection(h);
+                    set(h,STATUS,L"差异已变化，已取消该文件的行选择。请重新核对。");
+                }
+                patchView.restore(localView.chosen(row),part==localView.parts.end()?nullptr:&part->second);
+            }
+            showLineCount(h);
             controls(h);return;
         }
         if(operation=="checkout" && result.value("chooseStrategy",false)) {
@@ -525,7 +592,7 @@ struct Desktop {
         if(operation=="changes" || operation=="history") {
             bool opened=!pendingPath.empty();
             if(opened) {
-                localView.compare.clear();localView.choices.clear();
+                localView.compare.clear();localView.clearChoices();
                 path=std::move(pendingPath);pendingPath.clear();cursor=0;
                 std::erase(recentPaths,path);recentPaths.insert(recentPaths.begin(),path);
                 if(recentPaths.size()>10)recentPaths.resize(10);
@@ -570,6 +637,11 @@ struct Desktop {
             if(operation=="stash")notice=L"已搁置全部更改，按 Ctrl+H 查看";
             if(operation=="restoreStash")notice=wide(result.value("warning","已恢复工作区和暂存区"));
             if(operation=="dropStash")notice=L"已丢弃所选搁置记录";
+            if((operation=="stage" || operation=="unstage" || operation=="applyHunk" || operation=="applyLines")
+               && size_t(cursor)<rows.size()) {
+                localView.parts.erase(rows.at(cursor).value("path",""));
+                if(operation=="applyLines")notice=rows.at(cursor).value("staged",false)?L"已取消暂存所选行":L"已暂存所选行";
+            }
             if(operation=="commit") {
                 messages.erase(draftKey);
                 set(h,LOCAL_SUMMARY,L"");set(h,LOCAL_BODY,L"");
@@ -624,6 +696,10 @@ struct Desktop {
         if(id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD) {
             if(id!=RELOAD)cursor=0;
             start(h,{{"op",id==LOCAL_HISTORY || (id==RELOAD && localLog)?"history":"changes"},{"compare",localView.compare}});
+        } else if(id==LOCAL_HUNK && canPickLines() && patchView.partial()) {
+            const auto& row=rows.at(cursor);
+            start(h,{{"op","applyLines"},{"path",row.at("path")},{"staged",row.at("staged")},
+                {"version",version},{"lines",patchView.picked()},{"preview",patchView.preview}});
         } else if(id==LOCAL_HUNK && !localView.stash && !localLog && size_t(cursor)<rows.size() && patchView.selected(h)>=0) {
             auto& row=rows.at(cursor);
             start(h,{{"op","applyHunk"},{"path",row.at("path")},{"staged",row.at("staged")},
@@ -642,8 +718,13 @@ struct Desktop {
                 if(!messageChanged(h))message=localView.undo.value("message","");
                 q["message"]=message;
             }
-            for(const auto& row:rows)if(localView.chosen(row))
-                q["files"].push_back({{"path",row.at("path")},{"staged",row.at("staged")}});
+            for(const auto& row:rows)if(localView.chosen(row)) {
+                Json item={{"path",row.at("path")},{"staged",row.at("staged")}};
+                if(auto part=localView.parts.find(row.value("path",""));part!=localView.parts.end()) {
+                    item["lines"]=part->second.keys;item["preview"]=part->second.preview;
+                }
+                q["files"].push_back(std::move(item));
+            }
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&q)==IDOK) {
                 q["confirmed"]=true;
                 start(h,std::move(q));

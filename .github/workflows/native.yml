@@ -185,8 +185,25 @@ jobs:
               echo current > file.txt
               git commit -am current
             )
+            (
+              git init -b main "lines-$theme"
+              cd "lines-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              printf '%s\n' 'void Workspace::refresh() {' '    repositories.clear();' '    updateView();' '}' > workspace.cpp
+              git add workspace.cpp
+              git commit -m "添加工作区刷新"
+              sed -i '/updateView/i\    loadPinned();\n    loadRecent();\n    debugWorkspace();' workspace.cpp
+            )
             git clone --local -c core.autocrlf=false "history-$theme" "branch-$theme"
             build/Release/windows_reader_tests.exe "--$theme"
+            test "$(git -C "lines-$theme" rev-list --count HEAD)" = 2
+            git -C "lines-$theme" diff --cached --exit-code
+            git -C "lines-$theme" show HEAD:workspace.cpp > included.cpp
+            sed '/debugWorkspace/d' "lines-$theme/workspace.cpp" > expected.cpp
+            cmp expected.cpp included.cpp
+            grep -Fq 'debugWorkspace();' "lines-$theme/workspace.cpp"
             test "$(git -C "branch-$theme" branch --show-current)" = feature/from-history
             test "$(git -C "branch-$theme" rev-parse HEAD)" = "$(git -C "branch-$theme" rev-parse main^)"
             test "$(cat "branch-$theme/file.txt")" = base

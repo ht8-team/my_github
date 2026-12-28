@@ -12,6 +12,7 @@
 #include <shellapi.h>
 #include <future>
 #include <map>
+#include <set>
 #include <dwmapi.h>
 #include <algorithm>
 #include <chrono>
@@ -683,6 +684,12 @@ void syncToolbar(HWND h) {
     enabled(h,BRANCH_PICK,index>=0);
     set(h,RELOAD,L"在线数据");
 }
+struct LineChoice {
+    std::string preview;
+    std::vector<int> keys;
+    int total;
+    bool staged;
+};
 struct LocalView {
     HWND lastEdit=nullptr;
     int side=250,filesWidth=250,preferredFilesWidth=250,selection=0;
@@ -694,6 +701,9 @@ struct LocalView {
     std::wstring meta,syncTitle,stats;
     std::wstring author;
     std::map<std::string,bool> choices;
+    std::map<std::string,LineChoice> parts;
+    bool mixed=false;
+    void clearChoices(){choices.clear();parts.clear();mixed=false;}
     bool selectable(const Json& row) const {
         return (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
     }
@@ -703,10 +713,12 @@ struct LocalView {
 #include "layout.inc"
 #include "theme.inc"
 #include "desktop.inc"
+#include "line_input.inc"
 
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(id==PATCH_VIEW && lineInput(h,item,msg,w,l))return 0;
     if(msg==WM_SETFOCUS && (id==LOCAL_SUMMARY || id==LOCAL_BODY))localView.lastEdit=item;
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW) {
         if(msg==WM_MOUSEMOVE && hovered!=item) {
@@ -724,7 +736,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         }
         return 0;
     }
-    if(localMode && msg==WM_GETDLGCODE && ((id==ITEMS && w==VK_SPACE) ||
+    if(localMode && msg==WM_GETDLGCODE && (((id==ITEMS || id==PATCH_VIEW) && w==VK_SPACE) ||
         (w==VK_RETURN && (GetKeyState(VK_CONTROL)&0x8000))))return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(msg==WM_GETDLGCODE && w==VK_RETURN && (id==QUERY || id==FIND_TERM || id==ITEMS))
         return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);

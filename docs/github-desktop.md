@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx) | [布局](../windows/layout.inc)、[绘制](../windows/theme.inc)、[菜单](../windows/desktop.inc) | 仓库、分支、抓取、拉取、推送与账号。F5 单独刷新本地状态。 |
 | Git 同步 | [原生对话框](../windows/sync.inc)、[Git 操作](../core/remote.cpp)、[HTTPS 传输](../core/git_http.cpp) | 支持 GitHub HTTPS、origin 同名分支、快进拉取和非强制推送。暂不支持自定义远程、SSH 传输和自动合并。 |
-| [状态与索引](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git) | [本地接口](../core/local.cpp) | 通过 libgit2 直接读取 Git 数据。同一文件的已暂存和未暂存差异分开显示，普通文本修改可按块暂存和撤回。 |
+| [状态与索引](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git) | [本地接口](../core/local.cpp) | 通过 libgit2 直接读取 Git 数据。同一文件的已暂存和未暂存差异分开显示，普通文本修改可按块或按行暂存和撤回。 |
 | [分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts) | [筛选与管理](../windows/picker.inc)、[分支操作](../core/local.cpp) | 可从当前分支或历史中的指定提交创建并切换本地分支，支持重命名当前分支。仅允许删除已合入的其他本地分支，不提供强制或远程删除。 |
 | [带更改切换](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stash-changes) 与 [搁置预览](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stashing) | [切换窗口](../windows/stash.inc)、[搁置记录](../core/stash.cpp) | 允许每个分支保留多条应用创建的记录，分别查看暂存、工作区和未跟踪文件。 |
 | [合并来源与状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/merge-choose-branch-dialog.tsx) | [选择器](../windows/picker.inc)、[冲突编辑器](../windows/merge.inc)、[合并核心](../core/merge.cpp) | 后台预检提交和冲突，支持快进、双亲或压缩合并。在写入真实索引前解决冲突。 |
@@ -47,7 +47,8 @@
 - libgit2 处理协议协商和 Git 对象。每次 Git Smart HTTP 请求单独创建 libcurl 连接，复用账号代理策略，显式验证 TLS，禁用跨地址重定向。仅允许 github.com 的标准仓库路径。令牌与代理密码不会进入仓库配置或命令行。传输数据写入临时文件，关闭时删除。
 - 远程操作与本地读取分开。工具栏依据上次抓取的同名分支计算领先和落后数。推送前调用 GitHub 用户接口复核账号 ID，再由 libgit2 协商回调确认目标引用和提交 ID。服务器拒绝更新时不得报告成功。
 - 拉取只用本次抓取实际公布的分支，锁定 HEAD 和当前分支后复核本地状态，再安全检出并快进。抓取不会自动清理远程已删除的跟踪引用。切换未在本地创建的 origin 分支会核对所选提交，再设置上游。
-- 按块操作只更新索引。工作区暂存按最新完整差异和预览逐字核对，取消暂存用反向差异。仅接受同路径、同文件模式的普通文本修改。未支持按任意连续行暂存。
+- 按块操作只更新索引。工作区暂存按最新完整差异和预览逐字核对，取消暂存用反向差异。仅接受同路径、同文件模式的普通文本修改。按行操作还支持普通文件的新增和删除。
+- 对照[官方差异行与拖动选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff.tsx)，[原生行号栏](../windows/line_input.inc)可跨块勾选增删行。[行选择核心](../core/lines.cpp)按原始行号处理补丁，旧行使用负数，新行使用正数。选择状态与原始补丁绑定，提交时只对勾选版本构造新树，撤回暂存则从 HEAD 重建未撤回的内容。[回归](../tests/lines.cpp)直接比较 Git 对象、索引与磁盘版本。
 
 ## 验证与剩余范围
 

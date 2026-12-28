@@ -137,8 +137,9 @@ bool resolveFiles(HWND h,Json& request,Json& plan) {
         auto current=action=="pick"?request.value("target",""):request.at("version").value("branch","");
         auto incoming=action.empty()?request.value("target",""):request.value("sha","").substr(0,8);
         if(request.contains("compare"))incoming=request.value("compare","")+"  "+incoming;
+        auto side=request.contains("createBase")?"新分支 "+current+"（基于 "+request.value("createBase","")+"）":"当前 "+current;
         item["caption"]="冲突 "+std::to_string(++position)+" / "+std::to_string(conflicts.size())+
-            "    ·    当前 "+current+(action=="revert"?"    ·    还原至提交前 ":"    ·    来源 ")+incoming;
+            "    ·    "+side+(action=="revert"?"    ·    还原至提交前 ":"    ·    来源 ")+incoming;
         if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&item)!=IDOK)return false;
         request["answers"][item.at("path").get<std::string>()]=std::move(item.at("answer"));
     }

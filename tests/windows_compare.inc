@@ -106,8 +106,8 @@ int pickComparisonWindows(HWND h,bool night,const auto& settle) {
     desktop.compareHistory(h,"origin/incoming",true,true);
     if(!settle() || !localView.mergeOffer() || rows.size()!=1 || rows.front().at("title")!="incoming")return 287;
     auto before=desktop.version;
-    for(bool cancel:{true,false}) {
-        MergeDriver driver{-1,cancel,GetTickCount64()+10000,true};
+    for(bool create:{true,false})for(bool cancel:{true,false}) {
+        MergeDriver driver{-1,cancel,GetTickCount64()+10000,true,create};
         if(!SetPropW(h,L"MergeDriver",&driver) || !SetTimer(h,88,40,MergeDriver::tick))return 288;
         SendMessageW(h,WM_COMMAND,LOG_PICK,0);
         bool done=settle();
@@ -116,6 +116,13 @@ int pickComparisonWindows(HWND h,bool night,const auto& settle) {
         if(!done || driver.step!=2 || !state.value("ok",false) || state.at("version")!=desktop.version ||
            !state.at("rows").empty() || desktop.version.at("branch")!="main")return 289;
         if(cancel && (before!=desktop.version || !localView.mergeOffer() || rows.size()!=1))return 290;
+        if(create) {
+            if(before!=desktop.version || state.at("branchTips").contains("backport/issue-42")==cancel)return 300;
+            if(!cancel) {
+                desktop.compareHistory(h,"origin/incoming",true,true);
+                if(!settle() || !localView.mergeOffer() || rows.size()!=1)return 301;
+            }
+        }
     }
     if(localLog || localView.comparing() || desktop.version.at("head")==before.at("head") ||
        !rows.empty() || text(h,STATUS).find(L"已拣选到 main")==std::wstring::npos)return 291;

@@ -213,6 +213,9 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     const auto sha=q.value("sha",""),current=version.value("branch","");
     auto name=pick?q.value("target",""):current;
     bool comparing=q.contains("compare");
+    const bool creating=q.contains("createBase");
+    if(creating && (!pick || name==current || name.starts_with("refs/") || name=="@"))
+        throw std::runtime_error("请使用新的本地分支名称");
     if(pick && ((!comparing && name==current) || !validBranchName(name)))throw std::runtime_error("请选择有效的本地目标分支");
     git_oid id{};
     if(sha.size()!=GIT_OID_HEXSZ || git_oid_fromstr(&id,sha.c_str())<0)
@@ -243,12 +246,29 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     auto mainline=q.value("mainline",0u);
     if(parents>1?(mainline==0 || mainline>parents):mainline!=0)
         throw std::runtime_error("请选择有效的合并主线父提交");
+    // A new branch has no target ref until confirmation. Resolve the selected
+    // base, never an arbitrary commit supplied by the caller.
+    auto baseName=creating?q.at("createBase").get<std::string>():name;
     Ref target;
-    check(git_branch_lookup(target.out(),repo,name.c_str(),GIT_BRANCH_LOCAL),"目标分支不存在");
-    auto before=git_reference_target(target);
-    if(!before || q.value("targetHead","")!=oid(before))throw std::runtime_error("目标分支已改变，请重新选择");
-    if(name!=current && git_branch_is_checked_out(target)!=0)throw std::runtime_error("目标分支已在其他工作区打开");
-    if(comparing && name!=current && contains(before))throw std::runtime_error("目标分支已包含该提交");
+    if(creating) {
+        Ref existing;
+        if(git_reference_lookup(existing.out(),repo,("refs/heads/"+name).c_str())!=GIT_ENOTFOUND)
+            throw std::runtime_error("新分支名称已被占用或无法读取，请换一个名称");
+    }
+    const git_oid* before=nullptr;
+    if(creating && baseName.empty()) {
+        if(comparing || !parents)throw std::runtime_error("请选择有效的新分支起点");
+        before=git_commit_parent_id(source,parents>1?mainline-1:0);
+    } else {
+        if(creating && (!validBranchName(baseName) || baseName==name))
+            throw std::runtime_error("新分支起点无效");
+        check(git_branch_lookup(target.out(),repo,baseName.c_str(),GIT_BRANCH_LOCAL),"目标或起点分支不存在");
+        before=git_reference_target(target);
+    }
+    if(!before || ((apply || !baseName.empty() || q.contains("targetHead")) && q.value("targetHead","")!=oid(before)))
+        throw std::runtime_error("目标或起点分支已改变，请重新选择");
+    if(!creating && name!=current && git_branch_is_checked_out(target)!=0)throw std::runtime_error("目标分支已在其他工作区打开");
+    if((creating || (comparing && name!=current)) && contains(before))throw std::runtime_error("目标分支已包含该提交");
     check(git_commit_lookup(destination.out(),repo,before));
     if(!apply && !isolateMergeWrites(repo))throw std::runtime_error("无法在内存中预览提交");
     Index combined;
@@ -293,15 +313,27 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     {
         Handle<git_transaction,git_transaction_free> tx;
         check(git_transaction_new(tx.out(),repo));
-        for(const auto& locked:{std::string("HEAD"),"refs/heads/"+current,ref})
+        for(const auto& locked:{std::string("HEAD"),"refs/heads/"+current})
             check(git_transaction_lock_ref(tx,locked.c_str()),"分支正在被其他程序使用");
+        if(!baseName.empty() && baseName!=current)lockSource(repo,tx,target);
         lockSource(repo,tx,comparison);
         auto now=local(git_repository_workdir(repo),{{"op","changes"}});
-        if(!now.value("ok",false) || now.at("version")!=version || now.at("branchTips").value(name,"")!=oid(before) ||
-           git_branch_is_checked_out(target)!=0 || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
+        if(!now.value("ok",false) || now.at("version")!=version ||
+           (!baseName.empty() && now.at("branchTips").value(baseName,"")!=oid(before)) ||
+           (!creating && git_branch_is_checked_out(target)!=0) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
             throw std::runtime_error("分支或工作区状态已变化，已停止拣选");
-        check(git_transaction_set_target(tx,ref.c_str(),&created,nullptr,"MyGitHub: cherry-pick"));
-        check(git_transaction_commit(tx),"无法更新目标分支");
+        if(creating) {
+            // Create directly at the final commit. libgit2 checks absence while
+            // holding the destination lock, including packed refs and races.
+            Commit finalCommit;
+            check(git_commit_lookup(finalCommit.out(),repo,&created));
+            Ref branch;
+            check(git_branch_create(branch.out(),repo,name.c_str(),finalCommit,0),"无法新建目标分支，请检查名称是否已占用");
+            result["createdBranch"]=true;
+        } else {
+            check(git_transaction_set_target(tx,ref.c_str(),&created,nullptr,"MyGitHub: cherry-pick"));
+            check(git_transaction_commit(tx),"无法更新目标分支");
+        }
     }
     if(q.value("switch",true)) {
         auto switched=local(git_repository_workdir(repo),{{"op","checkout"},{"version",version},

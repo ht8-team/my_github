@@ -62,7 +62,8 @@ INT_PTR CALLBACK replayProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         bool pick=q->at("action")=="pick";
         SetWindowTextW(h,pick?L"确认拣选提交":L"确认还原更改");
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
-        set(h,HEADING,(pick?L"拣选到  ":L"还原到分支  ")+wide(q->value("target","")));
+        bool creating=q->contains("createBase");
+        set(h,HEADING,(creating?L"新建并拣选到  ":pick?L"拣选到  ":L"还原到分支  ")+wide(q->value("target","")));
         auto route=wide(q->value("sha","").substr(0,8))+L"    ·    "+wide(q->value("title",""));
         if(q->value("mainline",0)>0)route=L"相对父提交 "+std::to_wstring(q->value("mainline",0))+L"    ·    "+route;
         if(q->contains("compare"))route=wide(q->value("compare",""))+L"    ·    "+route;
@@ -73,9 +74,14 @@ INT_PTR CALLBACK replayProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,BODY_INPUT,EM_SETLIMITTEXT,1024*1024);
         auto message=commitText(q->value("message",""));
         set(h,BODY_INPUT,message);
-        set(h,IDOK,pick?L"确认拣选":L"确认还原");
+        set(h,IDOK,creating?L"新建并拣选":pick?L"确认拣选":L"确认还原");
         if(text(h,BODY_INPUT)!=message) {
             set(h,INFO,L"无法完整读取提交说明，请取消并检查原提交。");enabled(h,IDOK,false);
+        } else if(creating) {
+            auto base=wide(q->value("createBase",""));
+            if(base.empty())base=L"所选提交的父提交";
+            set(h,INFO,(q->value("switch",true)?L"完成后切换至新分支。":L"保留当前分支和工作区。")+
+                std::wstring(L"起点 ")+wide(q->value("targetHead","").substr(0,8))+L"  ·  "+base);
         } else if(pick && q->at("target")==q->at("version").at("branch")) {
             set(h,INFO,L"将在当前分支创建一个提交并更新工作区。不会推送。");
         } else set(h,INFO,pick?(q->value("switch",true)?L"完成后切换到目标分支。不会推送。":L"保留当前分支和工作区。不会推送。"):

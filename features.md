@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.38 Windows 拣选到新分支 · implemented
+
+- windows/pick_destination.inc 支持搜索无结果时新建、主动新建和返回列表。可选本地起点、普通历史的父提交和完成后是否切换。
+- core/merge.cpp 在确认后直接从拣选结果创建本地分支。tests/history.cpp、tests/merge.cpp、tests/windows_compare.inc 检查取消、冲突、分支移动、并发创建和工作区保留。仍一次处理一个提交。
+
 ### v0.37 多浏览器登录 · implemented
 
 - 本仓库发行版通过 MYGH_CLIENT_ID 为 Windows 和 Android 预置应用标识。快速登录隐藏手填项并保留权限选择。Native CI 核对 EXE 与 ARM64 APK 中的配置，独立的 Verify GitHub Device Flow 仅手动请求一次设备码，不验证用户授权。
@@ -18,7 +23,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.37 Windows 分支比较拣选 · implemented
 
-- windows/pick_destination.inc 将原下拉框换成可搜索的本地分支列表。历史页「落后」默认选当前分支，也可选其他已有本地分支。一次一个提交，保留原作者。暂不支持在选择器新建分支或多选提交。
+- windows/pick_destination.inc 将原下拉框换成可搜索的本地分支列表。历史页「落后」默认选当前分支，也可选其他已有本地分支。一次一个提交，保留原作者。v0.38 增加新建目标入口。
 - core/merge.cpp 在预览与执行时校验所选提交、来源、目标和工作树状态，锁定来源并复核后写入。tests/merge.cpp、tests/windows_compare.inc 和 Actions 中的 Git 检查覆盖非顶端提交、冲突、取消与切换目标。
 
 ### v0.36 Windows 历史页内嵌分支搜索 · implemented
@@ -293,6 +298,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.38.0 Windows 拣选提交时支持直接新建目标分支，最终确认前保留原仓库状态。
 - 2026-12-28 v0.37.0 支持从比较历史拣选单个提交、搜索本地目标分支和选择登录浏览器。
 - 2026-12-28 v0.36.0 Windows 历史页在侧栏搜索比较分支，并异步显示可见分支的双向计数。
 - 2026-12-28 v0.35.0 Windows 分支比较增加落后与领先切换、方向空状态和合并预览。

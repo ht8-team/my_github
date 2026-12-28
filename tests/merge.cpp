@@ -184,6 +184,48 @@ int main() {
     bad=pick;bad["compareHead"]=selected;call(bad,false);
     bad=pick;bad["targetHead"]=base;call(bad,false);
     bad=pick;bad["mainline"]=1;call(bad,false);
+    {
+        auto fresh=pick;
+        fresh["createBase"]="copy-other";fresh["target"]="backport/selected";
+        auto plan=call(fresh);
+        if(!plan.at("conflicts").empty() || changes().at("branchTips").contains("backport/selected"))return 40;
+        for(auto name:{"main","copy-other","copy-source","refs/heads/new","../bad","@"}) {
+            auto invalid=fresh;invalid["target"]=name;call(invalid,false);
+        }
+        for(auto name:{"","missing","copy-source","../invalid"}) {
+            auto invalid=fresh;invalid["createBase"]=name;call(invalid,false);
+        }
+        fresh["op"]="replay";fresh["message"]=plan.at("message");
+        call(fresh,false);
+        fresh["confirmed"]=true;
+        for(auto locked:{"refs/heads/copy-other","refs/heads/backport/selected","refs/heads/copy-source"}) {
+            Handle<git_transaction,git_transaction_free> lock;
+            check(git_transaction_new(lock.out(),repo));
+            check(git_transaction_lock_ref(lock,locked));
+            call(fresh,false);
+        }
+        git_oid id{};check(git_oid_fromstr(&id,last.c_str()));
+        Ref concurrent;
+        check(git_reference_create(concurrent.out(),repo,"refs/heads/backport/selected",&id,0,nullptr));
+        call(fresh,false);
+        if(changes().at("branchTips").at("backport/selected")!=last)return 41;
+        check(git_reference_delete(concurrent));
+        Ref moved;
+        check(git_reference_create(moved.out(),repo,"refs/heads/copy-other",&id,1,nullptr));
+        call(fresh,false);
+        check(git_oid_fromstr(&id,start.c_str()));
+        Ref restored;
+        check(git_reference_create(restored.out(),repo,"refs/heads/copy-other",&id,1,nullptr));
+        std::ofstream(folder/"untracked.txt")<<"keep";
+        auto switching=fresh;switching["switch"]=true;call(switching,false);
+        auto done=call(fresh);
+        auto after=changes();
+        if(!done.value("createdBranch",false) || after.at("version")!=pick.at("version") ||
+           after.at("branchTips").at("backport/selected")!=done.at("commit") || after.at("branchTips").at("copy-other")!=start ||
+           !fs::exists(folder/"untracked.txt") || fs::exists(folder/"file.txt"))return 42;
+        call(fresh,false);
+        fs::remove(folder/"untracked.txt");
+    }
     pick["op"]="replay";pick["message"]=pickedPlan.at("message");
     call(pick,false);
     pick["confirmed"]=true;

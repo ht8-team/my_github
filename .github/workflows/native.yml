@@ -493,6 +493,9 @@ jobs:
               test "$(git rev-parse HEAD^)" = "$(git rev-parse origin/main)"
               test "$(git rev-parse release/preview)" = "$(git rev-parse HEAD^)"
               test "$(git rev-parse feature/layout)" = "$(git rev-parse HEAD^)"
+              test "$(git rev-parse backport/issue-42^)" = "$(git rev-parse release/preview)"
+              test "$(git show backport/issue-42:file.txt)" = '新分支的解决结果'
+              test "$(git log -1 --format='%an|%cn|%s' backport/issue-42)" = 'Lin Chen|Review Fixture|incoming'
               test "$(git rev-parse origin/incoming)" = "$(git -C "../merge-$theme" rev-parse refs/remotes/origin/main)"
               test "$(git log -1 --format='%an|%cn|%s')" = 'Lin Chen|Review Fixture|incoming'
               test "$(git show HEAD:file.txt)" = '已合并两侧内容'

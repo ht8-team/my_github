@@ -69,6 +69,13 @@ struct HistoryDriver {
             if(send(dlg,PICKER_LIST,LB_GETCOUNT)!=1 || IsDlgButtonChecked(dlg,PICK_SWITCH)!=BST_CHECKED ||
                !IsWindowVisible(GetDlgItem(dlg,PICK_SWITCH)) ||
                !snapshot(dlg,L"pick-target"))std::exit(96);
+            send(dlg,PICKER_ADD,BM_CLICK);
+            if(send(dlg,PICK_START,CB_GETCOUNT)!=2 || !IsWindowVisible(GetDlgItem(dlg,PICK_START)) ||
+               IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(294);
+            set(dlg,QUERY,L"release/preview");
+            if(IsWindowEnabled(GetDlgItem(dlg,IDOK)) || text(dlg,INFO).find(L"同名")==std::wstring::npos)std::exit(295);
+            send(dlg,PICKER_ADD,BM_CLICK);
+            if(!IsWindowVisible(GetDlgItem(dlg,PICKER_LIST)) || !IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(296);
             ++state->step;send(dlg,IDOK,BM_CLICK);
         } else if(GetDlgItem(dlg,BODY_INPUT) && GetDlgItem(dlg,MERGE_NOTE)) {
             bool pick=state->command==LOG_PICK;
@@ -95,6 +102,7 @@ struct MergeDriver {
     bool cancel=false;
     ULONGLONG deadline=0;
     bool picking=false;
+    bool create=false;
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
         auto state=reinterpret_cast<MergeDriver*>(GetPropW(owner,L"MergeDriver"));
         if(!state)return;
@@ -103,12 +111,25 @@ struct MergeDriver {
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
         if(driver.picking && driver.step<0 && GetDlgItem(dlg,PICKER_LIST)) {
-            if(GetFocus()!=GetDlgItem(dlg,QUERY) || send(dlg,PICKER_LIST,LB_GETCOUNT)!=3 ||
+            if(GetFocus()!=GetDlgItem(dlg,QUERY) || send(dlg,PICKER_LIST,LB_GETCOUNT)!=(driver.create?3:4) ||
                !IsWindowVisible(GetDlgItem(dlg,PICK_CURRENT)) || IsWindowVisible(GetDlgItem(dlg,PICK_SWITCH)) ||
                text(dlg,ROUTE_TITLE).find(L"origin/incoming")==std::wstring::npos ||
                !snapshot(dlg,L"pick-incoming"))std::exit(278);
-            set(dlg,QUERY,L"missing-branch");
-            if(IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !IsWindowVisible(GetDlgItem(dlg,INFO)))std::exit(279);
+            set(dlg,QUERY,L"bad..branch");
+            if(IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !IsWindowVisible(GetDlgItem(dlg,INFO)) ||
+               !IsWindowVisible(GetDlgItem(dlg,PICK_START)))std::exit(279);
+            if(driver.create) {
+                set(dlg,QUERY,L"backport/issue-42");
+                send(dlg,QUERY,WM_KEYDOWN,VK_DOWN);
+                auto base=send(dlg,PICK_START,CB_FINDSTRINGEXACT,-1,(LPARAM)L"release/preview");
+                if(base<0 || GetFocus()!=GetDlgItem(dlg,PICK_START) || text(dlg,PICK_START)!=L"main")std::exit(297);
+                send(dlg,PICK_START,CB_SETCURSEL,base);
+                SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(PICK_START,CBN_SELCHANGE),0);
+                send(dlg,PICK_SWITCH,BM_CLICK);
+                if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) || IsWindowVisible(GetDlgItem(dlg,PICKER_LIST)) ||
+                   !snapshot(dlg,L"pick-new"))std::exit(298);
+                driver.step=0;send(dlg,IDOK,BM_CLICK);return;
+            }
             set(dlg,QUERY,L"rlprv");
             if(send(dlg,PICKER_LIST,LB_GETCOUNT)!=1 || !IsWindowVisible(GetDlgItem(dlg,PICK_SWITCH)) ||
                text(dlg,IDOK).find(L"release/preview")==std::wstring::npos || !snapshot(dlg,L"pick-filtered"))std::exit(280);
@@ -142,13 +163,16 @@ struct MergeDriver {
             if(!conflictText(dlg,source) || source.find(L"current")==std::wstring::npos ||
                source.find(L"incoming")==std::wstring::npos || selection.cpMin!=selection.cpMax)std::exit(76);
             if(driver.picking && (text(dlg,ROUTE_TITLE).find(L"origin/incoming")==std::wstring::npos ||
-               !snapshot(dlg,L"pick-conflict")))std::exit(283);
+               !snapshot(dlg,driver.create?L"pick-new-conflict":L"pick-conflict")))std::exit(283);
             send(dlg,CONFLICT_EDITOR,EM_SETSEL,0,-1);
-            send(dlg,CONFLICT_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)L"已合并两侧内容\r");
+            send(dlg,CONFLICT_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)(driver.create?L"新分支的解决结果\r":L"已合并两侧内容\r"));
             ++driver.step;
             send(dlg,IDOK,BM_CLICK);
         } else if(driver.step==1 && GetDlgItem(dlg,MERGE_NOTE)) {
-            if(driver.picking && (text(dlg,INFO).find(L"更新工作区")==std::wstring::npos ||
+            if(driver.create && (text(dlg,INFO).find(L"release/preview")==std::wstring::npos ||
+               text(dlg,HEADING).find(L"backport/issue-42")==std::wstring::npos ||
+               text(dlg,IDOK)!=L"新建并拣选" || !snapshot(dlg,L"pick-new-confirm")))std::exit(299);
+            if(driver.picking && !driver.create && (text(dlg,INFO).find(L"更新工作区")==std::wstring::npos ||
                text(dlg,ROUTE_TITLE).find(L"origin/incoming")==std::wstring::npos ||
                text(dlg,MERGE_NOTE).find(L"Lin Chen")==std::wstring::npos ||
                !snapshot(dlg,L"pick-confirm")))std::exit(284);

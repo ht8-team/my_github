@@ -426,7 +426,7 @@ struct Desktop {
                 if(label!=branch && branchTips.contains(label))
                     q["targets"].push_back({{"name",label},{"tip",branchTips.at(label)}});
             }
-            if(q.at("targets").empty()){set(h,STATUS,L"请先创建另一个本地分支，再拣选提交");return;}
+            if(q.at("targets").empty() && !row.value("parents",0)){set(h,STATUS,L"首次提交没有父提交，请先创建另一个本地分支");return;}
         } else {
             q["target"]=branch;q["targetHead"]=version.at("head");
         }
@@ -1017,7 +1017,7 @@ struct Desktop {
         }
         if(operation=="replayPreview") {
             auto q=std::move(pendingReplay);
-            for(auto key:{"originalAuthor","originalEmail","message"})q[key]=result.at(key);
+            for(auto key:{"originalAuthor","originalEmail","message","targetHead"})q[key]=result.at(key);
             if(resolveFiles(h,q,result) &&
                DialogBoxParamW(app,MAKEINTRESOURCEW(REPLAY_DIALOG),h,replayProc,(LPARAM)&q)==IDOK) {
                 start(h,std::move(q));return;
@@ -1058,7 +1058,7 @@ struct Desktop {
                     notice=draft?L"提交已撤销，保留现有草稿":L"提交已撤销，已恢复提交说明";
                     if(result.value("keptIndex",false))notice+=L"    ·    已保留暂存区";
                 } else {
-                    notice=(result.at("action")=="pick"?L"已拣选到 ":L"已还原更改到 ")+wide(result.value("target",""))+
+                    notice=(result.value("createdBranch",false)?L"已新建并拣选到 ":result.at("action")=="pick"?L"已拣选到 ":L"已还原更改到 ")+wide(result.value("target",""))+
                         L"    ·    "+wide(result.value("commit","").substr(0,8));
                 }
                 if(result.contains("warning")) {
@@ -1275,7 +1275,7 @@ HMENU commitMenu(size_t row) {
         add(TAG_PUSH,L"发布标签到 origin…",desktop.origin.contains("repo") && selected>=0 && !accounts.at(selected).contains("sshRepo"));
         add(TAG_DELETE,L"删除本地标签…");
     }
-    add(LOG_PICK,own?L"拣选到其他分支…":L"拣选提交…",own?desktop.branches.size()>1:
+    add(LOG_PICK,own?L"拣选到其他分支…":L"拣选提交…",own?(desktop.branches.size()>1 || rows.at(row).value("parents",0)>0):
         localView.comparing() && desktop.branchTips.contains(desktop.version.value("branch","")));
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     add(LOG_COPY,L"复制提交 ID\tCtrl+C");

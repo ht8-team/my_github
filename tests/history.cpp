@@ -167,6 +167,22 @@ int main() {
         q["op"]="replay";q["confirmed"]=true;q["message"]=plan.at("message");return q;
     };
     auto pick=replay(true,feature,"main");
+    {
+        auto fresh=pick;
+        fresh["target"]="topic/replayed";fresh["createBase"]="";fresh.erase("targetHead");
+        auto preview=call(fresh);
+        if(preview.at("targetHead")!=base || status().at("branchTips").contains("topic/replayed"))return 59;
+        auto create=apply(fresh,preview);
+        call(create,false); // No confirmed base.
+        create["targetHead"]=feature;call(create,false);
+        create["targetHead"]=base;
+        auto invalid=fresh;invalid["sha"]=base;call(invalid,false);
+        auto created=call(create);
+        if(!created.value("createdBranch",false) || status().at("version").at("branch")!="topic/replayed" ||
+           read()!="topic" || status().at("branchTips").at("source")!=feature || status().at("branchTips").at("main")!=base)return 60;
+        action("checkout",{{"target","source"}});
+        pick=replay(true,feature,"main");
+    }
     auto plan=call(pick);
     if(plan.at("originalAuthor")!="Original Author" || !plan.at("conflicts").empty() || status().at("version").at("branch")!="source")return 7;
     auto submit=apply(pick,plan);

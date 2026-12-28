@@ -9,7 +9,7 @@
 | Linux x86-64 | C++ CLI，档案使用兼容的加密 ZIP | vcpkg 静态库加 GCC -static。readelf 拒绝 INTERP 和 NEEDED，隔离目录中只放程序、DNS 配置和根证书进行连通测试。使用 glibc，企业 NSS 插件和定制证书环境需单独核对。 |
 | [macOS](../macos/) | 预留平台代码目录，计划使用 Keychain | 尚无构建或安装包。 |
 
-`mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
+`mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
 Windows 和 Android 发行包通过构建变量 MYGH_CLIENT_ID 预置公开应用标识。Native CI 在压缩前检查 EXE，并读取 ARM64 APK 中的 JNI 库核对配置。模拟器与集成测试单独使用模拟应用和换码地址。设备码登录不依赖换码服务，令牌过期需重新登录。
 

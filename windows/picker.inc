@@ -17,6 +17,7 @@ struct Picker {
     std::vector<std::wstring> entries;
     int current=-1,choice=-1;
     bool hasRemote=false,merge=false,squash=false,deleting=false;
+    bool newPick=false;
     std::vector<std::string> sources;
     size_t localCount=0;
     int requested=-1,running=-1;
@@ -164,6 +165,11 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             if(w==VK_TAB)state->switchTab(dialog,!state->pullTab);else state->loadPulls(dialog,1);
             return 0;
         }
+    }
+    if(search && state->anchor==LOG_PICK && IsWindowVisible(GetDlgItem(dialog,PICK_START)) &&
+       (w==VK_DOWN || w==VK_UP) && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        SetFocus(GetDlgItem(dialog,PICK_START));return 0;
     }
     if(search && (w==VK_DOWN || w==VK_UP)) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);

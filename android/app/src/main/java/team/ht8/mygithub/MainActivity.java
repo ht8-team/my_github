@@ -169,7 +169,8 @@ public final class MainActivity extends Activity {
         setContentView(root);
         try { profiles.addAll(vault.load()); }
         catch (Exception e) { status.setText("无法解锁本地账号，请检查系统密钥库"); return; }
-        String last = saved == null ? getPreferences(0).getString("last","") : saved.getString("id","");
+        String last = getPreferences(0).getString("last","");
+        if(saved!=null)last=saved.getString("id",last);
         JSONObject selected = last.isEmpty() && !profiles.isEmpty()? profiles.get(0) : null;
         for (JSONObject p:profiles) if (p.optString("id").equals(last)) selected = p;
         select(selected);
@@ -643,7 +644,7 @@ public final class MainActivity extends Activity {
         fields.addView(library);
         EditText group=input(fields,"分组（可选）",p.optString("group"),false);
         EditText note=input(fields,"账号备注（可选）",p.optString("note"),false);
-        TextView info=label("保存前会验证 GitHub 身份",13,MUTED,false); fields.addView(info);
+        TextView info=label("保存前会验证身份。留空 Token 可先测试网络。浏览器使用自己的网络。",13,MUTED,false); fields.addView(info);
         ScrollView frame=new ScrollView(this); frame.addView(fields);
         AlertDialog d=new AlertDialog.Builder(this).setTitle(restored!=null?"恢复 · "+display(p):adding?"添加账号":display(p))
             .setView(frame).setPositiveButton("保存",null).setNegativeButton("取消",null)
@@ -694,15 +695,19 @@ public final class MainActivity extends Activity {
                 else oauth(candidate,extra.isChecked(),inbox.isChecked(),which==0,receive);
                 return;
             }
+            boolean probe=which==-3 && !ssh.isChecked() && candidate.optString("token").isEmpty();
+            JSONObject connection=probe?json("mode",modes[pos],"port",number,"host",candidate.optString("host"),
+                "user",candidate.optString("user"),"password",candidate.optString("password")):candidate;
             for(View field:controls) field.setEnabled(false);
-            info.setText("正在验证连接…");
+            info.setText(probe?"正在测试 GitHub API 连接…":"正在验证连接…");
             d.getButton(-1).setEnabled(false); d.getButton(-3).setEnabled(false);
-            run(candidate,req("check"),r->{
+            run(connection,req(probe?"routeCheck":"check"),r->{
                 if(!d.isShowing()) return;
                 for(View field:controls) field.setEnabled(true);
                 inbox.setEnabled(!extra.isChecked());
                 d.getButton(-1).setEnabled(true); d.getButton(-3).setEnabled(true);
                 if(!r.optBoolean("ok")){info.setText(r.optString("error"));return;}
+                if(probe){info.setText("已连通 GitHub API  ·  "+r.optLong("ms")+" ms");return;}
                 info.setText((ssh.isChecked()?"":"@")+r.optString("login")+"  ·  已连接  "+r.optLong("ms")+" ms");
                 if(which==-3) return;
                 try {

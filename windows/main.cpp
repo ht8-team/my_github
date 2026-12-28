@@ -151,17 +151,28 @@ INT_PTR CALLBACK zipProc(HWND h,UINT msg,WPARAM w,LPARAM) {
     return TRUE;
 }
 
+std::string loginClient(const Json& profile) {
+    auto client=mygh::defaultClient();
+    if(client.empty())client=profile.value("client","");
+    if(client.empty())for(const auto& account:accounts) {
+        client=account.value("client","");
+        if(!client.empty())break;
+    }
+    return client;
+}
 void updateMode(HWND h,const Json& p) {
     bool ssh=IsDlgButtonChecked(h,SSH_MODE)==BST_CHECKED;
     bool web=IsDlgButtonChecked(h,AUTH_WEB)==BST_CHECKED;
     auto show=[&](int id,bool on){ShowWindow(GetDlgItem(h,id),on?SW_SHOWNA:SW_HIDE);};
     for(int id:{SSH_HINT,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE})show(id,ssh);
     for(int id:{WEB_HINT,WEB_SCOPE,NOTICE_SCOPE})show(id,web);
-    show(DEVICE_LOGIN,web && (!mygh::exchangeOrigin().empty() || !mygh::defaultClient().empty() ||
-        !p.value("client","").empty() || std::any_of(accounts.begin(),accounts.end(),
-            [](const Json& a){return !a.value("client","").empty();})));
+    bool setup=web && mygh::exchangeOrigin().empty() && loginClient(p).empty();
+    show(DEVICE_LOGIN,web && !setup);
+    show(WEB_SETUP_HINT,setup);
+    if(web)set(h,WEB_HINT,setup?L"首次使用需设置 OAuth Client ID。设置后，在 GitHub 官网输入密码或使用通行密钥。":
+        L"在 GitHub.com 使用账号密码或通行密钥登录，按官网提示完成验证。");
     for(int id:{TOKEN_INPUT,TOKEN_HINT,AUTH_VERIFY})show(id,!web && !ssh);
-    set(h,IDOK,web?L"继续登录 GitHub.com":p.contains("id")?L"保存设置":L"验证并保存");
+    set(h,IDOK,setup?L"设置 GitHub 登录…":web?L"继续登录 GitHub.com":p.contains("id")?L"保存设置":L"验证并保存");
     set(h,SSH_KEY,p.value("sshKey","").empty()?L"选择私钥":L"更换私钥");
     set(h,SSH_CERT,p.value("sshCert","").empty()?L"选择证书（可选）":L"更换证书");
     set(h,INFO,web?L"授权保存在当前 Windows 用户下。网页登录使用系统浏览器自己的网络。":
@@ -222,6 +233,10 @@ struct DeviceFlow {
     ULONGLONG end=0,next=0;
     int delay=5;
 };
+bool validClientField(HWND h) {
+    try {mygh::checkClient(readField(h,OAUTH_FIELD));return true;}
+    catch(const std::runtime_error&) {return false;}
+}
 INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto state=reinterpret_cast<DeviceFlow*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG){
@@ -245,12 +260,21 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,VERIFY_CODE,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,OAUTH_FIELD,EM_SETCUEBANNER,TRUE,(LPARAM)L"OAuth Client ID");
         set(h,OAUTH_FIELD,wide(flow.client));
-        if(flow.automatic && !flow.client.empty())PostMessageW(h,WM_COMMAND,IDOK,0);
-        if(flow.client.empty())set(h,INFO,L"此版本尚未绑定 OAuth App。可先注册应用，或返回使用个人访问令牌。");
+        bool ready=validClientField(h);
+        enabled(h,IDOK,ready);
+        if(flow.automatic && ready)PostMessageW(h,WM_COMMAND,IDOK,0);
+        if(flow.client.empty())set(h,INFO,L"没有 Client ID？可注册 OAuth App 并启用 Device Flow，或返回选择 Token 登录。请勿填写 Client Secret。");
         return TRUE;
     }
     if(!state)return FALSE;
     auto& f=*state;
+    if(!f.web && msg==WM_COMMAND && LOWORD(w)==OAUTH_FIELD && HIWORD(w)==EN_CHANGE && !f.task.valid() && f.device.empty()) {
+        bool ready=validClientField(h);
+        enabled(h,IDOK,ready);
+        set(h,INFO,ready?L"请在 GitHub 官网核对应用名称和所申请的权限，再决定是否授权。":
+            L"请填写启用了 Device Flow 的有效公开 Client ID。请勿填写 Client Secret。");
+        return TRUE;
+    }
     if(msg==WM_COMMAND && LOWORD(w)==FULL_SCOPE) {
         bool full=IsDlgButtonChecked(h,FULL_SCOPE)==BST_CHECKED;
         if(full)CheckDlgButton(h,NOTICE_SCOPE,BST_UNCHECKED);
@@ -281,7 +305,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     }
     auto fail=[&](const std::wstring& message) {
-        KillTimer(h,5);f.device.clear();set(h,VERIFY_CODE,L"");set(h,INFO,message);
+        KillTimer(h,5);f.device.clear();set(h,VERIFY_CODE,L"等待获取设备码");set(h,INFO,message);
         set(h,IDOK,L"重新获取");enabled(h,IDOK,true);enabled(h,OAUTH_FIELD,true);enabled(h,FULL_SCOPE,true);enabled(h,NOTICE_SCOPE,IsDlgButtonChecked(h,FULL_SCOPE)!=BST_CHECKED);
     };
     if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){
@@ -290,7 +314,7 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg==WM_COMMAND && LOWORD(w)==IDOK){
         if(!f.device.empty()){browser(h,"https://github.com/login/device");return TRUE;}
-        if(f.task.valid())return TRUE;
+        if(f.task.valid() || !validClientField(h))return TRUE;
         f.client=readField(h,OAUTH_FIELD);
         enabled(h,IDOK,false);enabled(h,OAUTH_FIELD,false);enabled(h,FULL_SCOPE,false);enabled(h,NOTICE_SCOPE,false);
         set(h,INFO,L"正在请求设备码…");
@@ -457,12 +481,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 flow.full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
                 flow.notices=IsDlgButtonChecked(h,NOTICE_SCOPE)==BST_CHECKED;
                 flow.web=flow.automatic && !mygh::exchangeOrigin().empty();
-                flow.client=mygh::defaultClient();
-                if(flow.client.empty())flow.client=p.value("client","");
-                if(flow.client.empty())for(const auto& account:accounts) {
-                    flow.client=account.value("client","");
-                    if(!flow.client.empty())break;
-                }
+                flow.client=loginClient(p);
                 flow.route=std::move(route);
                 if(DialogBoxParamW(app,MAKEINTRESOURCEW(flow.web?WEB_DIALOG:DEVICE_DIALOG),h,deviceProc,(LPARAM)&flow)!=IDOK)return TRUE;
                 p["token"]=flow.token;p["client"]=flow.client;

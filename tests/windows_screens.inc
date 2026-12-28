@@ -228,6 +228,9 @@ int captureWindows(bool night) {
     auto shown=[&](int id){return IsWindowVisible(GetDlgItem(dialog,id))!=FALSE;};
     if(!shown(WEB_HINT) || shown(TOKEN_INPUT) || shown(SERVER) || !shown(NETWORK_HINT) ||
        IsDlgButtonChecked(dialog,AUTH_WEB)!=BST_CHECKED || editor.task.valid())return 254;
+    bool setup=mygh::exchangeOrigin().empty() && mygh::defaultClient().empty();
+    if(shown(WEB_SETUP_HINT)!=setup || shown(DEVICE_LOGIN)==setup ||
+       (setup && text(dialog,IDOK).find(L"设置")==std::wstring::npos))return 225;
     SetActiveWindow(dialog);
     send(dialog,NET_HTTP,BM_CLICK);
     if(accountRoute(dialog)!=1 || !shown(PORT_INPUT))return 255;
@@ -236,7 +239,7 @@ int captureWindows(bool night) {
     if(editor.task.valid() || text(dialog,INFO).find(L"端口")==std::wstring::npos || !shown(SERVER))return 255;
     set(dialog,SERVER,L"127.0.0.1");set(dialog,PORT_INPUT,L"1080");
     send(dialog,AUTH_TOKEN,BM_CLICK);
-    if(!shown(TOKEN_INPUT) || shown(WEB_HINT) || !shown(AUTH_VERIFY) ||
+    if(!shown(TOKEN_INPUT) || shown(WEB_HINT) || shown(WEB_SETUP_HINT) || !shown(AUTH_VERIFY) ||
        !snapshot(dialog,L"account-token"))return 201;
     send(dialog,SSH_MODE,BM_CLICK);
     if(!shown(SSH_REPO) || shown(TOKEN_INPUT) || shown(AUTH_VERIFY) || !snapshot(dialog,L"account-ssh"))return 202;
@@ -247,7 +250,20 @@ int captureWindows(bool night) {
     if(accountRoute(dialog)!=1 || text(dialog,PORT_INPUT)!=L"8080")return 209;
     send(dialog,NET_DIRECT,BM_CLICK);
     if(accountRoute(dialog)!=0 || shown(USER_INPUT) || !shown(NETWORK_HINT))return 210;
+    editor.data["client"]="example_client_id";
+    updateMode(dialog,editor.data);
+    if(!shown(DEVICE_LOGIN) || shown(WEB_SETUP_HINT) || text(dialog,IDOK)!=L"继续登录 GitHub.com")return 229;
     DestroyWindow(dialog);
+    DeviceFlow setupFlow;
+    auto setupDialog=CreateDialogParamW(app,MAKEINTRESOURCEW(DEVICE_DIALOG),h,deviceProc,(LPARAM)&setupFlow);
+    if(!setupDialog || IsWindowEnabled(GetDlgItem(setupDialog,IDOK)) ||
+       !snapshot(setupDialog,L"oauth-setup"))return 226;
+    set(setupDialog,OAUTH_FIELD,L"invalid id");
+    SendMessageW(setupDialog,WM_COMMAND,IDOK,0);
+    if(IsWindowEnabled(GetDlgItem(setupDialog,IDOK)) || setupFlow.task.valid())return 227;
+    set(setupDialog,OAUTH_FIELD,L"example_client_id");
+    if(!IsWindowEnabled(GetDlgItem(setupDialog,IDOK)) || setupFlow.task.valid())return 228;
+    DestroyWindow(setupDialog);
     accounts={Json{{"id","101"},{"login","lin-demo"},{"mode","socks5"},{"group","研发"}},
               Json{{"id","102"},{"login","cloud-demo"},{"mode","direct"}}};
     places["101"]={{"id","101"},{"pins",Json::array({"ht8-team/my_github","octo-lab/desktop"})},

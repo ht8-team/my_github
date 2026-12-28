@@ -74,7 +74,7 @@ LRESULT CALLBACK dialogColors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_CTLCOLORDLG)return (LRESULT)paper;
     if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN || msg==WM_CTLCOLORLISTBOX) {
         int id=GetDlgCtrlID((HWND)l);
-        SetTextColor((HDC)w,id==INFO || id==NETWORK_HINT || id==WEB_HINT?muted:ink);
+        SetTextColor((HDC)w,id==INFO || id==NETWORK_HINT || id==WEB_HINT || id==WEB_SETUP_HINT?muted:ink);
         SetBkColor((HDC)w,surface);
         return (LRESULT)paper;
     }

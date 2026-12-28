@@ -167,7 +167,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 ## 登录与切换
 
-Windows 在欢迎页点「登录 GitHub.com」，默认进入「账号密码」。先选择直连、HTTP 或 SOCKS5，再点「继续登录 GitHub.com」。账号密码、通行密钥和二次验证只在 GitHub 官网输入。Android 在首页点「用 GitHub 账号登录」，需要先设置代理时点「添加 GitHub 账号 · Token、SSH 或代理」。
+Windows 在欢迎页点「登录 GitHub.com」，默认进入「账号密码」。先选择直连、HTTP 或 SOCKS5。未配置时点「设置 GitHub 登录…」，已有配置时点「继续登录 GitHub.com」。账号密码、通行密钥和二次验证只在 GitHub 官网输入。Android 在首页点「用 GitHub 账号登录」，需要先设置代理时点「添加 GitHub 账号 · Token、SSH 或代理」。
 
 **首次使用**　当前公开版未预置 OAuth Client ID。首次用账号密码登录时，需要填写一个开启 Device Flow 的 GitHub OAuth App 的公开 Client ID。请勿填写 Client Secret。如果已有个人访问令牌，可直接选 Token。
 

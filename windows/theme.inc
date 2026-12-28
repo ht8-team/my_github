@@ -43,6 +43,9 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     if(id==BRANCH_PICK || id==BRAND) {
         g.DrawEllipse(&p,3,2,5,5);g.DrawEllipse(&p,3,17,5,5);g.DrawEllipse(&p,16,2,5,5);
         line(6,7,6,17);g.DrawBezier(&p,18,7,18,15,8,10,6,17);
+    } else if(id==LOG_TAGS) {
+        Gdiplus::Point points[]={{3,3},{12,3},{22,13},{13,22},{3,12},{3,3}};
+        g.DrawLines(&p,points,6);g.DrawEllipse(&p,7,7,3,3);
     } else if(id==RELOAD) {
         g.DrawArc(&p,3,3,18,18,2,295);line(17,1,17,6);line(12,6,17,6);
     } else if(id==ACCOUNTS || id==ACCOUNT_CENTER || id==QUICK_LOGIN) {
@@ -116,7 +119,10 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}
     if(localMode && (id==ITEMS || id==LOG_FILES))localRow(h,d);
-    else if(id==STASH_VIEW) {
+    else if(id==LOG_TAGS) {
+        fill(dc,r,surface);
+        tagBadge(h,dc,r,text(h,id),false,hot || hit);
+    } else if(id==STASH_VIEW) {
         auto fg=localView.stash?white:ink;
         fill(dc,r,localView.stash?blue:hot?highlight:surface);
         fill(dc,{0,0,r.right,1},border());

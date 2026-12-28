@@ -151,11 +151,14 @@ jobs:
             printf 'commit refs/heads/main\ncommitter Lin Chen <fixture@example.invalid> %d +0000\ndata %d\n%s\n\n' "$((1700000000+i))" "${#title}" "$title"
           done | git -C long-history fast-import --quiet
           git -C long-history branch base HEAD~200
+          git -C long-history tag page-two HEAD~105
           test "$(git -C long-history rev-list --count HEAD)" = 205
           for theme in light dark; do
             (
               git init -b main "history-$theme"
               cd "history-$theme"
+              git remote add origin https://github.com/octo-lab/desktop.git
+              git config tag.gpgSign false
               git config user.name "Lin Chen"
               git config user.email "fixture@example.invalid"
               git config core.autocrlf false
@@ -165,6 +168,7 @@ jobs:
               git branch release/preview
               echo updated > file.txt
               git commit -am "按更新时间排列仓库" -m "保留置顶仓库的原有顺序。"
+              git tag v0.9.0 HEAD~1
             )
             (
               git init -b main "merge-$theme"
@@ -223,6 +227,8 @@ jobs:
             test "$(cat "branch-$theme/file.txt")" = base
             test -z "$(git -C "branch-$theme" status --porcelain)"
             test "$(git -C "history-$theme" branch --show-current)" = release/preview
+            test "$(git -C "history-$theme" tag --list)" = v0.9.0
+            test "$(git -C "history-$theme" rev-parse v0.9.0)" = "$(git -C "history-$theme" rev-parse main^)"
             test "$(git -C "history-$theme" rev-list --count HEAD)" -eq 2
             test "$(git -C "history-$theme" show HEAD:file.txt)" = updated
             test "$(git -C "history-$theme" log -1 --format=%b main | tail -n1)" = "按最近更新时间排列其余仓库。"

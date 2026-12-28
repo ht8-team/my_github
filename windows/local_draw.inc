@@ -29,6 +29,17 @@ void tickBox(HWND h,HDC dc,int x,int mid,bool on,bool mixed,bool active) {
         g.DrawLine(&mark,x+size*2/5,y+size*3/4,x+size*4/5,y+size/4);
     }
 }
+void tagBadge(HWND h,HDC dc,RECT r,const std::wstring& value,bool selected,bool hot=false) {
+    auto u=[&](int n){return px(h,n);};
+    auto bg=selected?RGB(7,78,162):hot?highlight:dark?RGB(42,51,62):RGB(234,239,244);
+    auto brush=CreateSolidBrush(bg);
+    auto old=SelectObject(dc,brush),pen=SelectObject(dc,GetStockObject(NULL_PEN));
+    RoundRect(dc,r.left,r.top,r.right,r.bottom,u(9),u(9));
+    SelectObject(dc,old);SelectObject(dc,pen);DeleteObject(brush);
+    auto fg=selected?white:hot?accent:ink;
+    glyph(dc,LOG_TAGS,r.left+u(5),(r.top+r.bottom-u(13))/2,u(13),fg);
+    label(dc,{r.left+u(22),r.top,r.right-u(5),r.bottom},value,compactFont,fg);
+}
 void localRow(HWND h,const DRAWITEMSTRUCT& d) {
     auto dc=d.hDC;auto r=d.rcItem;int mid=(r.top+r.bottom)/2;
     auto u=[&](int n){return px(h,n);};
@@ -44,7 +55,17 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d) {
         auto author=wide(row.value("author",""));
         label(dc,{u(10),r.top+u(4),r.right-u(8),mid},wide(row.value("title","")),compactBold,fg);
         avatar(h,dc,u(10),mid+u(2),u(16),author);
-        label(dc,{u(31),mid,r.right-u(8),r.bottom-u(4)},author+L" · "+relativeTime(row),smallFont,secondary);
+        int right=r.right-u(8);
+        auto tag=localView.tagLabel(row);
+        if(!tag.empty()) {
+            SIZE size{};
+            auto old=SelectObject(dc,compactFont);
+            GetTextExtentPoint32W(dc,tag.data(),int(tag.size()),&size);SelectObject(dc,old);
+            int w=std::min(int(r.right)/2,u(30)+int(size.cx));
+            tagBadge(h,dc,{right-w,mid+1,right,r.bottom-u(4)},tag,selected);
+            right-=w+u(4);
+        }
+        label(dc,{u(31),mid,right,r.bottom-u(4)},author+L" · "+relativeTime(row),smallFont,secondary);
         return;
     }
     if(!files) {
@@ -80,7 +101,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,{fileDivider.left,bottom,fileDivider.left+1,ft},border());
         auto metadata=localView.expanded?std::wstring():localView.meta;
         if(!metadata.empty() && !localView.stats.empty())metadata+=L"   ·   ";
-        label(dc,{split+u(12),bottom-u(34),r.right-u(12),bottom-u(5)},metadata+localView.stats,compactFont,muted);
+        label(dc,{split+u(12),bottom-u(34),r.right-u(localView.tagTitle.empty()?12:170),bottom-u(5)},metadata+localView.stats,compactFont,muted);
         fill(dc,{x+1,bottom,r.right,bottom+u(29)},canvas);
         auto i=send(h,LOG_FILES,LB_GETCURSEL);
         if(i>=0 && size_t(i)<localView.files.size())

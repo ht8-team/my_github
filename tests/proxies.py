@@ -212,6 +212,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert git("rev-parse", "feature/topic", cwd=tmp+"/example/testing.git") == git("rev-parse", "HEAD", cwd=tmp+"/alice")
     assert not git("branch", "--list", "protected", cwd=tmp+"/example/testing.git")
     assert git("show", "refs/tags/release/v1:test.txt", cwd=tmp+"/example/testing.git") == b"first\n"
+    release = "refs/tags/release/v1"
+    assert git("cat-file", "-t", release, cwd=tmp+"/example/testing.git").strip() == b"tag"
+    assert git("rev-parse", release, cwd=tmp+"/example/testing.git") == git("rev-parse", release, cwd=tmp+"/alice")
+    assert git("cat-file", "tag", release, cwd=tmp+"/example/testing.git").rstrip().endswith(b"First stable release")
+    assert git("cat-file", "-t", "refs/tags/old-tip", cwd=tmp+"/example/testing.git").strip() == b"commit"
     assert git("show", "refs/tags/old-tip:test.txt", cwd=tmp+"/example/testing.git") == b"original\n"
     assert not git("tag", "--list", "protected", cwd=tmp+"/example/testing.git")
     for folder in ("alice", "bob"):

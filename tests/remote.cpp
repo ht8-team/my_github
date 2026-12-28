@@ -47,13 +47,15 @@ int main(int argc,char** argv) {
     if(status(a).at("origin").value("ahead",0)!=1)return 5;
     run(a,"push");
     if(status(a).at("origin").value("ahead",-1)!=0)return 6;
-    auto tag=[&](const std::string& path,const std::string& name) {
+    std::ofstream(fs::path(a)/".git"/"config",std::ios::app)
+        <<"\n[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n[tag]\n\tgpgSign = false\n";
+    auto tag=[&](const std::string& path,const std::string& name,const std::string& message="") {
         auto version=status(path).at("version");
-        auto r=local(path,{{"op","createTag"},{"name",name},{"sha",version.at("head")},{"version",version},{"confirmed",true}});
+        auto r=local(path,{{"op","createTag"},{"name",name},{"message",message},{"sha",version.at("head")},{"version",version},{"confirmed",true}});
         if(!r.value("ok",false))throw std::runtime_error(r.dump());
         auto request=r.at("tag");request["confirmed"]=true;return request;
     };
-    auto release=tag(a,"release/v1");
+    auto release=tag(a,"release/v1","First stable release");
     auto stale=release;stale["target"]=original.at("head");run(a,"pushTag",false,stale);
     stale=release;stale["confirmed"]=false;run(a,"pushTag",false,stale);
     stale=release;stale["confirmedId"]="2";run(a,"pushTag",false,stale);

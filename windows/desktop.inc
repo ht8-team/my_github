@@ -2,6 +2,7 @@
 #include "stash.inc"
 #include "merge.inc"
 #include "history.inc"
+#include "tags.inc"
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -141,6 +142,51 @@ struct Desktop {
     int staged=0,cursor=0,deferred=0,fileIndex=0;
     Json pendingCheckout,pendingMerge,trackingNames=Json::array();
     Json pendingReplay;
+    void updateTagTitle(HWND h) {
+        auto title=localLog && size_t(cursor)<rows.size()?localView.tagLabel(rows.at(cursor)):std::wstring();
+        if(title==localView.tagTitle)return;
+        localView.tagTitle=title;
+        set(h,LOG_TAGS,title);arrange(h);
+    }
+    void tagAction(HWND h,int id,const Json& row) {
+        auto sha=row.value("sha","");
+        auto group=localView.byCommit.find(sha);
+        if(id!=TAG_CREATE && group==localView.byCommit.end())return;
+        bool publish=id==TAG_PUSH;
+        GitJob job;
+        if(publish) {
+            if(!origin.contains("repo") || selected<0 || accounts.at(selected).contains("sshRepo")) {
+                set(h,STATUS,L"发布标签需要 GitHub HTTPS 类型的 origin 和已登录的 OAuth 或 Token 账号");return;
+            }
+            job.account=accounts.at(selected);job.title=L"发布标签";job.path=path;
+        }
+        TagDialog form{id};
+        form.request={{"version",version},{"title",row.at("title")},{"sha",sha}};
+        form.route=wide(version.value("branch",""))+L"    ·    "+wide(sha.substr(0,12));
+        if(id!=TAG_CREATE)form.tags=group->second;
+        if(publish) {
+            form.route=job.route();
+            form.request["repo"]=origin.at("repo");
+            form.request["confirmedId"]=job.account.at("id");
+        }
+        if(DialogBoxParamW(app,MAKEINTRESOURCEW(id==TAG_CREATE?CREATE_TAG_DIALOG:CHOOSE_TAG_DIALOG),
+           h,tagProc,(LPARAM)&form)!=IDOK)return;
+        if(id==LOG_TAGS) {
+            Reader copy;copy.original=form.request.value("name","");copy.copy(h);return;
+        }
+        if(publish) {
+            job.query=std::move(form.request);job.query["op"]="pushTag";
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job)!=IDOK) {
+                set(h,STATUS,L"无法打开同步窗口");return;
+            }
+            if(job.result.value("ok",false))
+                set(h,STATUS,L"已发布标签  "+wide(job.query.value("name",""))+L"    ·    "+wide(job.query.value("repo","")));
+            else MessageBoxW(h,wide(job.result.value("error","未确认标签发布，请核对远程")).c_str(),L"发布标签",MB_ICONWARNING);
+            return;
+        }
+        form.request["op"]=id==TAG_CREATE?"createTag":"deleteTag";
+        start(h,std::move(form.request));
+    }
     void historyAction(HWND h,int id) {
         if(task.valid()) {
             if(operation=="diff")deferred=id;
@@ -183,6 +229,7 @@ struct Desktop {
         }
         if(!localLog || size_t(cursor)>=rows.size())return;
         const auto& row=rows.at(cursor);
+        if(id>=LOG_TAGS && id<=TAG_PUSH){tagAction(h,id,row);return;}
         if(id==LOG_BRANCH){branchFromHistory(h,row);return;}
         if(id==LOG_WEB) {
             if(origin.contains("repo"))browser(h,"https://github.com/"+origin.value("repo","")+"/commit/"+row.value("sha",""));
@@ -409,6 +456,7 @@ struct Desktop {
         enabled(h,PICK_ALL,ready && !localLog && localView.eligible);
         enabled(h,LOG_COPY,ready && localLog && !rows.empty());
         enabled(h,LOG_ACTIONS,ready && localLog && !rows.empty());
+        enabled(h,LOG_TAGS,ready && localLog && !localView.tagTitle.empty());
         enabled(h,LOG_UNDO,ready && localView.undo.is_object() && localView.amendSha.empty());
         enabled(h,LOG_AMEND,ready && localView.undo.contains("message"));
         enabled(h,LOG_COMPARE,ready && !task.valid());
@@ -437,7 +485,7 @@ struct Desktop {
         set(h,HEADING,wide(q.value("title","")));
         set(h,LOCAL_STAGE,q.value("staged",false)?L"取消暂存":L"暂存文件");
         if(localLog) {
-            localView.stats.clear();
+            localView.stats.clear();updateTagTitle(h);
             if(!fileIndex)set(h,LOG_MESSAGE,L"");
             q["fileIndex"]=fileIndex;
             localView.meta=wide(q.value("author",""))+L"  ·  "+relativeTime(q)+L"  ·  "+wide(q.value("sha","").substr(0,8));
@@ -452,6 +500,8 @@ struct Desktop {
         nextPage=result.value("page",Json(nullptr));
         localView.more=nextPage.is_object();
         localView.expanded=false;
+        localView.tagTitle.clear();localView.byCommit.clear();localView.tagNames.clear();
+        if(log)for(const auto& tag:result.at("tags"))localView.addTag(tag);
         set(h,LOG_MESSAGE,L"");
         reset(h);
         fileIndex=0;
@@ -584,6 +634,19 @@ struct Desktop {
             set(h,STATUS,wide(result.value("error","操作失败")));
             controls(h);if(!localMode)syncToolbar(h);
             return;
+        }
+        if(operation=="createTag" || operation=="deleteTag") {
+            if(operation=="createTag") {
+                localView.addTag(result.at("tag"));
+                set(h,STATUS,L"已创建本地标签  "+wide(result.at("tag").value("name",""))+L"    ·    尚未推送");
+            } else {
+                localView.removeTag(result.value("sha",""),result.value("deleted",""));
+                set(h,STATUS,L"已删除本地标签  "+wide(result.value("deleted",""))+L"    ·    远程保持不变");
+            }
+            localView.undo=result.at("undo");
+            if(!localView.undo.contains("message"))stopAmend(h);
+            updateTagTitle(h);controls(h);
+            InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);return;
         }
         if(operation=="mergePreview") {
             if(result.value("mode","")=="current")set(h,STATUS,L"当前分支已经包含所有来源提交");
@@ -760,6 +823,13 @@ HMENU commitMenu(size_t row) {
     add(LOG_REVERT,L"还原此提交的更改…");
     add(LOG_BRANCH,L"从此提交创建分支…",desktop.branchTips.contains(desktop.version.value("branch","")));
     add(LOG_PICK,L"拣选到其他分支…",desktop.branches.size()>1);
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    add(TAG_CREATE,L"创建标签…");
+    if(localView.byCommit.contains(rows.at(row).value("sha",""))) {
+        add(LOG_TAGS,L"查看或复制标签…");
+        add(TAG_PUSH,L"发布标签到 origin…",desktop.origin.contains("repo") && selected>=0 && !accounts.at(selected).contains("sshRepo"));
+        add(TAG_DELETE,L"删除本地标签…");
+    }
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     add(LOG_COPY,L"复制提交 ID");
     add(LOG_WEB,L"在 GitHub 上查看",desktop.origin.contains("repo"));

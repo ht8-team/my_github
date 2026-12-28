@@ -14,7 +14,29 @@ struct HistoryDriver {
         if(GetTickCount64()>state->deadline)std::exit(95);
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
-        if(state->command==LOCAL_COMMIT && GetDlgItem(dlg,BODY_INPUT)) {
+        if(state->command==TAG_CREATE && GetDlgItem(dlg,TAG_NAME)) {
+            if(IsWindowEnabled(GetDlgItem(dlg,IDOK)) || text(dlg,INFO).find(L"v0.9.0")==std::wstring::npos)std::exit(180);
+            for(auto bad:{L"bad..tag",L"bad name",L"v0.9.0"}) {
+                set(dlg,TAG_NAME,bad);
+                if(IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(181);
+            }
+            set(dlg,TAG_NAME,L"v1.0.0");
+            if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) || text(dlg,INFO).find(L"轻量")==std::wstring::npos)std::exit(182);
+            send(dlg,TAG_MESSAGE,EM_REPLACESEL,TRUE,(LPARAM)L"发布首个稳定版本。\r\n保留置顶仓库顺序。");
+            if(text(dlg,INFO).find(L"附注")==std::wstring::npos || !snapshot(dlg,L"tag-create"))std::exit(183);
+            ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
+        } else if(GetDlgItem(dlg,TAG_CHOICE)) {
+            bool publish=state->command==TAG_PUSH,remove=state->command==TAG_DELETE;
+            auto detail=text(dlg,TAG_DETAILS);
+            if(send(dlg,TAG_CHOICE,CB_GETCOUNT)!=1 || detail.find(L"v1.0.0")==std::wstring::npos ||
+               detail.find(L"标签对象")==std::wstring::npos || !IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(184);
+            if((publish || remove) && GetFocus()!=GetDlgItem(dlg,IDCANCEL))std::exit(185);
+            if(publish && (detail.find(L"octo-lab/desktop")==std::wstring::npos ||
+               text(dlg,ROUTE_TITLE).find(L"@lin-demo")==std::wstring::npos ||
+               text(dlg,ROUTE_TITLE).find(L"SOCKS5")==std::wstring::npos))std::exit(186);
+            if(!snapshot(dlg,publish?L"tag-publish":remove?L"tag-delete":L"tag-details"))std::exit(187);
+            ++state->step;send(dlg,publish || state->cancel?IDCANCEL:IDOK,BM_CLICK);
+        } else if(state->command==LOCAL_COMMIT && GetDlgItem(dlg,BODY_INPUT)) {
             if(text(dlg,BODY_INPUT).find(L"仅选 2 / 3 行")==std::wstring::npos ||
                !IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !snapshot(dlg,L"line-confirm"))std::exit(131);
             ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
@@ -363,6 +385,7 @@ int captureWindows(bool night) {
         HistoryDriver driver{command};driver.cancel=cancel;
         if(!SetPropW(h,L"HistoryDriver",&driver) || !SetTimer(h,89,40,HistoryDriver::tick))return false;
         if(command==LOG_AMEND)send(h,LOCAL_COMMIT,BM_CLICK);
+        else if(command==LOG_TAGS)send(h,LOG_TAGS,BM_CLICK);
         else if(command==LOG_UNDO)send(h,LOG_UNDO,BM_CLICK);
         else SendMessageW(h,WM_COMMAND,command,0);
         bool done=settle();
@@ -376,6 +399,19 @@ int captureWindows(bool night) {
        (GetMenuState(actions,LOG_PICK,MF_BYCOMMAND)&MF_GRAYED))return 101;
     DestroyMenu(actions);
     auto beforeEdit=desktop.version;
+    if(localView.tagLabel(rows.at(1))!=L"v0.9.0" || !runHistory(TAG_CREATE,true) ||
+       localView.tagNames.size()!=1 || IsWindowVisible(GetDlgItem(h,LOG_TAGS)))return 188;
+    if(!runHistory(TAG_CREATE) || !localView.tagNames.contains("v1.0.0") || !localView.undo.is_null() ||
+       !IsWindowVisible(GetDlgItem(h,LOG_TAGS)) || !snapshot(h,L"history-tags"))return 189;
+    actions=commitMenu(0);
+    if(GetMenuState(actions,LOG_UNDO,MF_BYCOMMAND)!=UINT(-1) || GetMenuState(actions,LOG_AMEND,MF_BYCOMMAND)!=UINT(-1) ||
+       (GetMenuState(actions,TAG_PUSH,MF_BYCOMMAND)&MF_GRAYED) || (GetMenuState(actions,TAG_DELETE,MF_BYCOMMAND)&MF_GRAYED))return 190;
+    DestroyMenu(actions);
+    SendMessageW(h,WM_COMMAND,RELOAD,0);
+    if(!waitForGit() || localView.tagTitle!=L"v1.0.0" || !runHistory(LOG_TAGS) ||
+       !runHistory(TAG_PUSH,true) || !runHistory(TAG_DELETE,true) || !localView.undo.is_null())return 191;
+    if(!runHistory(TAG_DELETE) || localView.tagNames.size()!=1 || !localView.undo.contains("message") ||
+       IsWindowVisible(GetDlgItem(h,LOG_TAGS)) || desktop.version!=beforeEdit || desktop.cursor!=0)return 192;
     set(h,LOCAL_SUMMARY,L"保留普通草稿");set(h,LOCAL_BODY,L"原来的说明");
     SendMessageW(h,WM_COMMAND,LOG_AMEND,0);
     if(!settle() || localLog || text(h,LOCAL_SUMMARY)!=L"按更新时间排列仓库" ||
@@ -549,6 +585,7 @@ int captureWindows(bool night) {
     send(h,LOG_MORE,BM_CLICK);
     if(!waitOlder() || rows.size()!=205 || rows.back().at("title")!="Revision 1" ||
        IsWindowVisible(GetDlgItem(h,LOG_MORE)))return 120;
+    if(localView.tagLabel(rows.at(105))!=L"page-two")return 193;
     localView.compare="base";send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || rows.size()!=100 || !localView.more)return 121;
     send(h,LOG_MORE,BM_CLICK);

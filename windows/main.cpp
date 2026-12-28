@@ -699,7 +699,34 @@ struct LocalView {
     Json files=Json::array(),stashes=Json::array(),undo;
     bool stash=false;
     std::string compare,amendSha;
-    std::wstring meta,syncTitle,stats;
+    std::wstring meta,syncTitle,stats,tagTitle;
+    std::map<std::string,Json> byCommit;
+    std::set<std::string> tagNames;
+    void addTag(const Json& tag) {
+        auto& group=byCommit[tag.at("sha").get<std::string>()];
+        if(group.is_null() || group.back().at("name")<tag.at("name"))group.push_back(tag);
+        else group.insert(std::lower_bound(group.begin(),group.end(),tag,
+            [](const Json& a,const Json& b){return a.at("name")<b.at("name");}),tag);
+        tagNames.insert(tag.at("name").get<std::string>());
+    }
+    void removeTag(const std::string& sha,const std::string& name) {
+        auto group=byCommit.find(sha);
+        if(group==byCommit.end())return;
+        auto& tags=group->second;
+        for(auto it=tags.begin();it!=tags.end();++it)if(it->at("name")==name) {
+            tags.erase(it);break;
+        }
+        if(tags.empty())byCommit.erase(group);
+        tagNames.erase(name);
+    }
+    std::wstring tagLabel(const Json& row) const {
+        auto group=byCommit.find(row.value("sha",""));
+        if(group==byCommit.end())return {};
+        auto& tags=group->second;
+        auto label=wide(tags.front().value("name",""));
+        if(tags.size()>1)label+=L"  +"+std::to_wstring(tags.size()-1);
+        return label;
+    }
     std::wstring author;
     std::map<std::string,bool> choices;
     // Only parts may be used to construct a commit. A second, unstaged

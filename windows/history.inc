@@ -1,5 +1,5 @@
 bool historyCommand(int id) {
-    return (id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_AMEND || id==LOG_BRANCH;
+    return (id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_AMEND || id==LOG_BRANCH || (id>=LOG_TAGS && id<=TAG_PUSH);
 }
 void branchFromHistory(HWND h,const Json& row);
 std::wstring commitText(const std::string& raw) {

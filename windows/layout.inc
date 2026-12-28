@@ -30,6 +30,7 @@ void arrange(HWND h) {
     bool undo=changes && localView.undo.is_object();
     int composeBottom=bottom-(undo?u(47):0);
     hide(LOG_UNDO);hide(LOG_AMEND);
+    if(!localMode || !localLog || rows.empty() || localView.tagTitle.empty())hide(LOG_TAGS);
     fileDivider={};
     if(!localMode || !localLog || rows.empty()) {
         hide(LOG_ACTIONS);hide(LOG_EXPAND);hide(LOG_MESSAGE);
@@ -137,6 +138,7 @@ void arrange(HWND h) {
                 else hide(LOG_MESSAGE);
             } else hide(LOG_COPY);
             patchTop=bar+u(localView.historyUnits());
+            if(!rows.empty() && !localView.tagTitle.empty())place(LOG_TAGS,width-u(162),patchTop-u(29),u(151),u(24));
             localView.filesWidth=std::clamp(u(localView.preferredFilesWidth),u(145),std::max(u(145),width-split-u(320)));
             place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
             patchLeft+=localView.filesWidth;

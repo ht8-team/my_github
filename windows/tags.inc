@@ -1,0 +1,88 @@
+// Dialog data is a copy. History can finish loading another page while a
+// modal dialog pumps messages, invalidating references to the original row.
+struct TagDialog {
+    int command;
+    Json request,tags;
+    std::wstring route;
+    int index=-1;
+    void validate(HWND h) {
+        auto name=readField(h,TAG_NAME);
+        auto message=readField(h,TAG_MESSAGE);
+        message.erase(std::remove(message.begin(),message.end(),'\r'),message.end());
+        std::wstring note;
+        if(name.empty())note=L"请填写标签名称。";
+        else if(!mygh::validTagName(name))note=L"名称无效，请检查空格、连续的点或斜杠等字符。";
+        else if(localView.tagNames.contains(name))note=L"本地已有同名标签，请使用其他名称。";
+        else if(!message.empty() && message.find_first_not_of(" \t\n")==std::string::npos)
+            note=L"请填写附注，或清空说明以创建轻量标签。";
+        bool valid=note.empty();
+        if(valid) {
+            request["name"]=name;request["message"]=message;
+            note=message.empty()?L"将创建轻量标签。不会切换分支或推送到远程。":
+                L"将使用本地 Git 姓名和邮箱创建附注标签。不会自动推送。";
+        }
+        if((name.empty() || valid) && !localView.tagNames.empty()) {
+            std::wstring hints;
+            int count=0;
+            auto& names=localView.tagNames;
+            for(auto it=names.lower_bound(name);it!=names.end() && count<3 && it->starts_with(name);++it) {
+                if(count++)hints+=L"   ";
+                hints+=wide(*it);
+            }
+            if(count)note+=L"\r\n已有标签    "+hints;
+        }
+        set(h,INFO,note);enabled(h,IDOK,valid);
+    }
+    void select(HWND h) {
+        index=int(send(h,TAG_CHOICE,CB_GETCURSEL));
+        if(size_t(index)>=tags.size()){enabled(h,IDOK,false);return;}
+        const auto& tag=tags.at(index);
+        std::wstring detail=(tag.value("annotated",false)?L"附注标签    ":L"轻量标签    ")+wide(tag.value("name",""));
+        detail+=L"\r\n提交    "+wide(tag.value("sha",""));
+        if(tag.value("annotated",false))detail+=L"\r\n标签对象    "+wide(tag.value("target",""));
+        if(command==TAG_PUSH)detail+=L"\r\n远程    "+wide(request.value("repo",""));
+        set(h,TAG_DETAILS,detail);
+        enabled(h,IDOK,text(h,TAG_DETAILS)==detail);
+    }
+};
+INT_PTR CALLBACK tagProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    auto form=reinterpret_cast<TagDialog*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_INITDIALOG) {
+        form=reinterpret_cast<TagDialog*>(l);
+        SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        set(h,HEADING,wide(form->request.value("title","")));
+        set(h,ROUTE_TITLE,form->route);
+        if(form->command==TAG_CREATE) {
+            send(h,TAG_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 v1.0.0");
+            send(h,TAG_MESSAGE,EM_SETCUEBANNER,TRUE,(LPARAM)L"留空创建轻量标签");
+            send(h,TAG_MESSAGE,EM_SETLIMITTEXT,65535);
+            form->validate(h);SetFocus(GetDlgItem(h,TAG_NAME));return FALSE;
+        }
+        bool publish=form->command==TAG_PUSH,remove=form->command==TAG_DELETE;
+        SetWindowTextW(h,publish?L"发布标签到 origin":remove?L"删除本地标签":L"提交标签");
+        set(h,IDOK,publish?L"确认发布":remove?L"删除本地标签":L"复制标签名");
+        set(h,INFO,publish?L"将上传此标签和关联的 Git 对象，可能触发自动发布。不会覆盖远程同名标签。":
+            remove?L"只删除选中的本地标签，不删除远程标签或提交。附注或签名可能无法恢复。":
+            L"显示此提交的本地标签。可从「提交操作」单独发布或删除标签。");
+        for(const auto& tag:form->tags) {
+            auto name=wide(tag.value("name",""));
+            if(send(h,TAG_CHOICE,CB_ADDSTRING,0,(LPARAM)name.c_str())<0){EndDialog(h,IDCANCEL);return TRUE;}
+        }
+        send(h,TAG_CHOICE,CB_SETCURSEL,0);
+        form->select(h);
+        SetFocus(GetDlgItem(h,publish || remove?IDCANCEL:TAG_CHOICE));return FALSE;
+    }
+    if(msg!=WM_COMMAND || !form)return FALSE;
+    int id=LOWORD(w);
+    if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if((id==TAG_NAME || id==TAG_MESSAGE) && HIWORD(w)==EN_CHANGE){form->validate(h);return TRUE;}
+    if(id==TAG_CHOICE && HIWORD(w)==CBN_SELCHANGE){form->select(h);return TRUE;}
+    if(id!=IDOK)return FALSE;
+    if(form->command==TAG_CREATE)form->validate(h);
+    else form->select(h);
+    if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
+    if(form->command!=TAG_CREATE)form->request.update(form->tags.at(form->index));
+    form->request["confirmed"]=true;
+    EndDialog(h,IDOK);return TRUE;
+}

@@ -80,3 +80,54 @@ int newRepositoryWindows(HWND h) {
        recentPaths.size()!=1 || recentPaths.front()!=utfPath(driver.parent/L"desktop-notes"))return 244;
     return 0;
 }
+
+// Follow the toolbar into the real publish dialog. No online account or
+// write request is used by the native window fixture.
+struct PublishDriver {
+    bool inspected=false;
+    ULONGLONG deadline=GetTickCount64()+10000;
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto self=reinterpret_cast<PublishDriver*>(GetPropW(owner,L"PublishDriver"));
+        if(!self || self->inspected)return;
+        auto require=CreateRepositoryDriver::require;
+        require(GetTickCount64()<self->deadline,__LINE__);
+        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!h || h==owner || !IsWindowVisible(h) || !GetDlgItem(h,PUBLISH_ACCOUNT))return;
+        auto form=reinterpret_cast<Publication*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(!form)return;
+        self->inspected=true;
+        auto& q=form->job.query;
+        require(form->account==1 && form->privateRepo(h) && q.at("repo")=="cloud-demo/desktop-notes" &&
+            q.at("personal") && !q.contains("confirmed") && IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+        set(h,REPO_DESCRIPTION,L"在桌面上整理项目笔记。");
+        require(snapshot(h,L"publish-repo"),__LINE__);
+        set(h,REPO_NAME,L"");
+        require(!IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+        set(h,REPO_NAME,L"demo.git");
+        require(!IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+        set(h,REPO_NAME,L"desktop notes");
+        form->org=0;form->preview(h);
+        send(h,PUBLISH_PRIVATE,BM_CLICK);
+        require(q.at("repo")=="cloud-team/desktop-notes" && !q.at("private") && !q.at("personal") &&
+            form->summary().find(L"公开仓库")!=std::wstring::npos && snapshot(h,L"publish-public"),__LINE__);
+        form->selectProfile(h,0);
+        require(q.at("repo")=="lin-demo/desktop-notes" && q.at("private") && q.at("personal") &&
+            q.at("ownerId")=="101" && q.at("confirmedId")=="101" && form->org==-1 &&
+            text(h,PUBLISH_ACCOUNT).find(L"SOCKS5")!=std::wstring::npos,__LINE__);
+        form->org=0;set(h,REPO_NAME,L"desktop-notes");form->preview(h);
+        require(q.at("repo")=="octo-lab/desktop-notes" && q.at("ownerId")=="819" &&
+            q.at("description")=="在桌面上整理项目笔记。" && selected==1 && snapshot(h,L"publish-org"),__LINE__);
+        send(h,IDCANCEL,BM_CLICK);
+    }
+};
+int publishWindows(HWND h) {
+    PublishDriver driver;
+    if(desktop.syncAction()!=PUBLISH_REPO || text(h,RELOAD)!=L"发布仓库" ||
+       localView.suggestions.empty() || localView.suggestions.front().command!=PUBLISH_REPO ||
+       !snapshot(h,L"publish-worktree"))return 245;
+    if(!SetPropW(h,L"PublishDriver",&driver) || !SetTimer(h,98,50,PublishDriver::tick))return 246;
+    send(h,RELOAD,BM_CLICK);
+    KillTimer(h,98);RemovePropW(h,L"PublishDriver");
+    if(!driver.inspected || selected!=1 || desktop.task.valid() || desktop.syncAction()!=PUBLISH_REPO)return 247;
+    return 0;
+}

@@ -13,7 +13,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.21 Windows 发布仓库 · in progress
 
 - core/remote.cpp、core/network.cpp 核对登录身份、目标所有者、可见性和本地状态，按账号代理创建空仓库并尝试首次推送。未确认创建时不会向同名仓库推送。
-- tests/remote.cpp 与 tests/proxies.py 使用模拟 GitHub API 和临时 Git 服务，复核个人、组织、远程冲突及部分成功。Win32 发布窗口和交互检查正在接入。
+- tests/remote.cpp 与 tests/proxies.py 使用模拟 GitHub API 和临时 Git 服务，复核个人、组织、远程冲突及部分成功。windows/publish.inc 提供账号、组织、可见性和首次推送确认，tests/windows_new_repository.inc 从工作区打开表单并验证切换账号和取消。
 
 ### v0.20 Windows 新建本地仓库 · implemented
 

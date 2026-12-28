@@ -59,6 +59,10 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     } else if(id==LOG_TAGS) {
         Gdiplus::Point points[]={{3,3},{12,3},{22,13},{13,22},{3,12},{3,3}};
         g.DrawLines(&p,points,6);g.DrawEllipse(&p,7,7,3,3);
+    } else if(id==PUBLISH_REPO || id==GIT_PUSH || id==GIT_PULL) {
+        int from=id==GIT_PULL?3:15,to=id==GIT_PULL?15:3;
+        line(12,from,12,to);line(7,to+(from-to)/2,12,to);line(17,to+(from-to)/2,12,to);
+        line(3,15,3,20);line(3,20,21,20);line(21,15,21,20);
     } else if(id==RELOAD) {
         g.DrawArc(&p,3,3,18,18,2,295);line(17,1,17,6);line(12,6,17,6);
     } else if(id==ACCOUNTS || id==ACCOUNT_CENTER || id==QUICK_LOGIN) {
@@ -214,7 +218,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     } else if(id==REPOSITORY || id==BRANCH_PICK || id==RELOAD || id==ACCOUNTS) {
         fill(dc,r,hit?RGB(20,24,29):hot && !disabled?RGB(52,60,70):toolbar);
         fill(dc,{0,0,1,r.bottom},RGB(67,74,83));
-        glyph(dc,id,u(12),mid-u(8),u(16),white);
+        glyph(dc,id==RELOAD && localMode?localView.syncIcon:id,u(12),mid-u(8),u(16),white);
         auto title=id==REPOSITORY?L"当前仓库":id==BRANCH_PICK?(localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
             id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";
         auto value=text(h,id);

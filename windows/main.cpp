@@ -790,6 +790,7 @@ struct LocalView {
         std::wstring title,subtitle,caption;
     };
     std::vector<Suggestion> suggestions;
+    int syncIcon=RELOAD;
     HWND lastEdit=nullptr;
     int filesWidth=250,selection=0;
     bool expanded=false,more=false;
@@ -1225,6 +1226,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && (id==BRANCH_MERGE || id==BRANCH_SQUASH || id==MERGE_ORIGIN)){
             if(desktop.operation=="diff" && desktop.task.valid())desktop.deferred=id;
             else chooseMerge(h,id);
+            return TRUE;
+        }
+        if(localMode && (id==PUBLISH_REPO || (id==GIT_PUSH && desktop.syncAction()==PUBLISH_REPO))) {
+            if(desktop.operation=="diff" && desktop.task.valid())desktop.deferred=PUBLISH_REPO;
+            else if(!desktop.task.valid())publishRepository(h);
             return TRUE;
         }
         if(id>=GIT_CLONE && id<=GIT_PUSH) {

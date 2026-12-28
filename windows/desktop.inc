@@ -112,6 +112,7 @@ struct Desktop {
     Json origin=Json::object();
     std::wstring notice;
     int syncAction() const {
+        if(origin.value("canPublish",false))return PUBLISH_REPO;
         if(!origin.contains("repo"))return RELOAD;
         if(origin.value("behind",0) && origin.value("ahead",0))return MERGE_ORIGIN;
         if(origin.value("behind",0))return GIT_PULL;
@@ -130,11 +131,13 @@ struct Desktop {
             suggest(STASH_VIEW,REPOSITORY,L"查看此分支上搁置的更改",L"分支  ›  查看已搁置的更改    Ctrl+H",L"查看搁置");
         else if(onBranch && syncAction()==MERGE_ORIGIN)
             suggest(MERGE_ORIGIN,BRANCH_PICK,L"本地和远程分支各有新提交",L"先预览差异和冲突，再决定是否合并。",L"预览合并");
+        else if(onBranch && syncAction()==PUBLISH_REPO)
+            suggest(PUBLISH_REPO,PUBLISH_REPO,L"将仓库发布到 GitHub",L"仓库  ›  发布仓库    Ctrl+P",L"发布仓库…");
         else if(onBranch && syncAction()==GIT_PUSH)
-            suggest(GIT_PUSH,RELOAD,origin.value("publish",false)?L"将当前分支发布到 GitHub":
+            suggest(GIT_PUSH,GIT_PUSH,origin.value("publish",false)?L"将当前分支发布到 GitHub":
                 L"推送 "+std::to_wstring(origin.value("ahead",0))+L" 个本地提交",L"仓库  ›  推送当前分支    Ctrl+P",L"推送到 origin…");
         else if(onBranch && syncAction()==GIT_PULL)
-            suggest(GIT_PULL,RELOAD,L"从 origin 拉取 "+std::to_wstring(origin.value("behind",0))+L" 个新提交",
+            suggest(GIT_PULL,GIT_PULL,L"从 origin 拉取 "+std::to_wstring(origin.value("behind",0))+L" 个新提交",
                 L"仓库  ›  快进拉取    Ctrl+Shift+L",L"拉取 origin");
         else if(github && onBranch && branch!=defaultBranch &&
                 (trackingNames.size()>1 || (trackingNames.size()==1 && trackingNames.front()!="origin/"+branch)))
@@ -155,6 +158,8 @@ struct Desktop {
         auto ahead=origin.value("ahead",0),behind=origin.value("behind",0);
         localView.syncTitle=action==RELOAD?L"本地 Git    ·    F5":wide(origin.value("repo",""));
         auto value=action==GIT_FETCH?std::wstring(L"抓取 origin"):action==GIT_PUSH?L"推送 origin":action==GIT_PULL?L"拉取 origin":L"刷新工作区";
+        localView.syncIcon=action==PUBLISH_REPO || action==GIT_PUSH || action==GIT_PULL?action:RELOAD;
+        if(action==PUBLISH_REPO){localView.syncTitle=L"GitHub.com";value=L"发布仓库";}
         if(action==MERGE_ORIGIN)value=L"预览合并 origin";
         if(action==GIT_PUSH && origin.value("publish",false))value=L"发布分支";
         if(behind)value+=L"    ↓ "+std::to_wstring(behind);
@@ -1081,6 +1086,7 @@ void branchFromHistory(HWND h,const Json& row) {
 #include "picker.inc"
 #include "pull_preview.inc"
 #include "new_repository.inc"
+#include "publish.inc"
 void toolbarMenu(HWND h,int id) {
     if(desktop.task.valid())return;
     if(id==BRANCH_PICK && !localMode) {
@@ -1160,7 +1166,8 @@ void mainMenu(HWND h,int id) {
         case MENU_REPO:
             add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+F",desktop.origin.contains("repo"));
             add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+L",desktop.origin.contains("repo"));
-            add(GIT_PUSH,L"推送当前分支…\tCtrl+P",desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
+            if(desktop.syncAction()==PUBLISH_REPO)add(PUBLISH_REPO,L"发布仓库…\tCtrl+P");
+            else add(GIT_PUSH,L"推送当前分支…\tCtrl+P",desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
             separator();
             add(LOCAL_INFO,L"在资源管理器中显示");
             add(LOG_COPY,L"复制提交 ID",localLog && !rows.empty());

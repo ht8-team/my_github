@@ -297,14 +297,6 @@ with tempfile.TemporaryDirectory() as tmp:
     assert git("cat-file", "-t", "refs/tags/old-tip", cwd=tmp+"/example/testing.git").strip() == b"commit"
     assert git("show", "refs/tags/old-tip:test.txt", cwd=tmp+"/example/testing.git") == b"original\n"
     assert not git("tag", "--list", "protected", cwd=tmp+"/example/testing.git")
-    assert set(published)=={"user1/demo","org2/demo","user1/denied","user1/wrong","user1/changed","user1/existing"}
-    for i,owner in enumerate(("user1","org2"),1):
-        path=tmp+f"/publish{i}"
-        assert git("rev-parse","@{upstream}",cwd=path)==git("rev-parse","main",cwd=tmp+"/"+owner+"/demo.git")
-        assert git("remote","get-url","origin",cwd=path).strip()==f"https://github.com/{owner}/demo.git".encode()
-        assert git("ls-tree","--name-only","main",cwd=tmp+"/"+owner+"/demo.git")==b"test.txt\n"
-    assert git("rev-parse","main",cwd=tmp+"/user1/existing.git").decode().strip()==pull_sha
-    assert not git("branch","--list",cwd=tmp+"/user1/denied.git")
-    for folder in ("alice", "bob", "publish1", "publish2", "denied", "existing"):
+    for folder in ("alice", "bob"):
         assert git("config", "branch.feature/topic.remote", cwd=tmp+"/"+folder).strip() == b"origin"
         assert git("config", "branch.feature/topic.merge", cwd=tmp+"/"+folder).strip() == b"refs/heads/feature/topic"

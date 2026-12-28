@@ -786,6 +786,7 @@ int captureWindows(bool night) {
     selectAccount(h,1);
     if(!waitOlder() || localMode || !recentPaths.empty() || !recentOwners.empty() || rows.size()>=100)return 50;
     if(auto error=newRepositoryWindows(h))return error;
+    if(auto error=publishWindows(h))return error;
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);
     return 0;

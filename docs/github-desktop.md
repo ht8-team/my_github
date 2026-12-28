@@ -31,6 +31,13 @@
 
 ## 双向比较与合并预检
 
+| 历史侧栏分支搜索 | 模糊匹配远程分支 |
+| --- | --- |
+| ![分组显示本地和远程分支，右侧保留差异](screenshots/light-compare-search.png) | ![在深色主题搜索 origin/main](screenshots/dark-compare-filtered.png) |
+| [没有匹配的分支](screenshots/light-compare-no-match.png) | [落后列表和冲突提示](screenshots/dark-compare-behind.png) |
+
+以上实图来自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52320327013)，使用临时仓库和虚构账号。[窗口测试](../tests/windows_compare.inc)还使用 40 个指向不同提交的跟踪分支，检查滚动到底部后才计算末行，回到顶部复用已有结果。
+
 | 当前分支独有的提交 | 当前分支已包含对方的提交 |
 | --- | --- |
 | [浅色](screenshots/light-compare.png) · [深色](screenshots/dark-compare.png) | [浅色](screenshots/light-compare-empty.png) · [深色](screenshots/dark-compare-empty.png) |

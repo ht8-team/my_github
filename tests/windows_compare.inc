@@ -1,3 +1,31 @@
+bool compareScrollWindows(HWND h) {
+    auto settle=[](HWND h) {
+        for(int i=0;i<500;++i) {
+            compareSearch.poll(h);
+            if(!compareSearch.worker.valid() && !compareSearch.scan)return true;
+            Sleep(10);
+        }
+        return false;
+    };
+    auto fail=[&](int line){
+        std::cerr<<"Branch scrolling failed at "<<line<<", count="<<send(h,PICKER_LIST,LB_GETCOUNT)
+                 <<", top="<<send(h,PICKER_LIST,LB_GETTOPINDEX)<<", requested="<<compareSearch.requested.size()<<std::endl;
+        return false;
+    };
+    if(!settle(h) || !compareSearch.picker || send(h,PICKER_LIST,LB_GETCOUNT)!=41)return fail(__LINE__);
+    size_t first=compareSearch.requested.size();
+    auto& view=*compareSearch.picker;
+    auto last=size_t(send(h,PICKER_LIST,LB_GETITEMDATA,40));
+    if(!first || first>=41 || last>=view.entries.size() || view.entries[last]!=L"origin/updates/40" ||
+       !view.items[last].description.empty())return fail(__LINE__);
+    send(h,PICKER_LIST,LB_SETTOPINDEX,40);
+    if(!settle(h) || compareSearch.requested.size()<=first || view.items[last].description!=L"0 ↓    40 ↑")return fail(__LINE__);
+    auto loaded=compareSearch.requested.size();
+    send(h,PICKER_LIST,LB_SETTOPINDEX,0);
+    if(!settle(h) || compareSearch.requested.size()!=loaded)return fail(__LINE__);
+    return snapshot(h,L"compare-many");
+}
+
 // Run through the workspace controls, including the accelerator's transition
 // from Changes to History. The diff remains in place while the list is filtered.
 int compareSearchWindows(HWND h,const auto& waitForGit) {
@@ -23,6 +51,15 @@ int compareSearchWindows(HWND h,const auto& waitForGit) {
     if(send(h,PICKER_LIST,LB_GETCURSEL)!=2 || GetFocus()!=field)return fail(__LINE__);
     send(h,COMPARE_QUERY,WM_KEYDOWN,VK_DOWN);
     if(send(h,PICKER_LIST,LB_GETCURSEL)!=0)return fail(__LINE__);
+    set(h,COMPARE_QUERY,L"origin/stable");
+    send(h,COMPARE_QUERY,EM_SETSEL,13,13);
+    BYTE saved[256]{},ctrl[256]{};ctrl[VK_CONTROL]=0x80;
+    if(!GetKeyboardState(saved) || !SetKeyboardState(ctrl))return fail(__LINE__);
+    send(h,COMPARE_QUERY,WM_KEYDOWN,VK_BACK);
+    send(h,COMPARE_QUERY,WM_CHAR,127);
+    send(h,COMPARE_QUERY,WM_KEYDOWN,'A');
+    if(!SetKeyboardState(saved) || text(h,COMPARE_QUERY)!=L"origin/" ||
+       send(h,COMPARE_QUERY,EM_GETSEL)!=MAKELONG(0,7))return fail(__LINE__);
     set(h,COMPARE_QUERY,L"nonexistent");
     send(h,COMPARE_QUERY,WM_KEYDOWN,VK_RETURN);
     if(!compareSearch.picker || IsWindowVisible(list) || desktop.task.valid() || localView.summary.sha!=original ||

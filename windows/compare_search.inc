@@ -3,9 +3,11 @@
 struct CompareSearch {
     std::unique_ptr<Picker> picker;
     std::vector<std::string> tips;
+    std::map<std::string,std::vector<size_t>> byTip;
     std::future<Json> worker;
     std::set<std::string> requested;
     unsigned revision=0,running=0;
+    bool scan=false;
     bool inField(HWND h,LPARAM point) const {
         auto area=compareBounds(h,divider.left);
         return PtInRect(&area,POINT{short(LOWORD(point)),short(HIWORD(point))});
@@ -17,7 +19,7 @@ struct CompareSearch {
         listTips.clear();
         auto list=GetDlgItem(h,PICKER_LIST);
         if(GetCapture()==list)ReleaseCapture();
-        picker.reset();tips.clear();requested.clear();
+        picker.reset();tips.clear();byTip.clear();requested.clear();scan=false;
         send(h,PICKER_LIST,LB_RESETCONTENT);
         set(h,COMPARE_QUERY,localMode && localLog?wide(localView.compare):L"");
         send(h,COMPARE_QUERY,EM_SETSEL,0,0);
@@ -32,7 +34,9 @@ struct CompareSearch {
             auto name=value.get<std::string>();
             if(remote==localView.compareRemote && name==localView.compare)view.current=int(view.entries.size());
             view.entries.push_back(wide(name));
-            tips.push_back(refs.value(name,""));
+            auto tip=refs.value(name,"");
+            if(!tip.empty())byTip[tip].push_back(tips.size());
+            tips.push_back(std::move(tip));
         };
         for(const auto& branch:desktop.branches)add(branch,desktop.branchTips,false);
         view.localCount=view.entries.size();
@@ -48,7 +52,7 @@ struct CompareSearch {
         listTips.clear();
         picker->filter(h);
         arrange(h);
-        poll(h);
+        scan=true;poll(h);
     }
     void poll(HWND h) {
         if(worker.valid()) {
@@ -56,16 +60,18 @@ struct CompareSearch {
             auto reply=worker.get();
             if(picker && running==revision && reply.value("ok",false)) {
                 const auto& counts=reply.at("counts");
-                for(size_t i=0;i<tips.size();++i) {
-                    auto found=counts.find(tips[i]);
-                    if(found==counts.end() || !found->is_object())continue;
-                    picker->items[i].description=std::to_wstring(found->value("behind",size_t{}))+L" ↓    "+
-                        std::to_wstring(found->value("ahead",size_t{}))+L" ↑";
+                for(const auto& [key,count]:counts.items()) {
+                    auto group=byTip.find(key);
+                    if(group==byTip.end() || !count.is_object())continue;
+                    auto value=std::to_wstring(count.value("behind",size_t{}))+L" ↓    "+
+                        std::to_wstring(count.value("ahead",size_t{}))+L" ↑";
+                    for(auto index:group->second)picker->items[index].description=value;
                 }
                 InvalidateRect(GetDlgItem(h,PICKER_LIST),nullptr,FALSE);
             }
         }
-        if(!picker || !localView.choosingBranch() || !IsWindowVisible(GetDlgItem(h,PICKER_LIST)))return;
+        if(!scan || !picker || !localView.choosingBranch() || !IsWindowVisible(GetDlgItem(h,PICKER_LIST)))return;
+        scan=false;
         RECT area{};GetClientRect(GetDlgItem(h,PICKER_LIST),&area);
         auto batch=Json::array();
         int count=int(send(h,PICKER_LIST,LB_GETCOUNT));
@@ -77,6 +83,9 @@ struct CompareSearch {
                 batch.push_back(tips[index]);
         }
         if(batch.empty())return;
+        // Only revisit the viewport if there may be another batch, or if a
+        // scroll/filter/resize changes it. An idle list does no polling I/O.
+        scan=batch.size()==16;
         running=revision;
         Json q={{"op","branchCounts"},{"head",desktop.version.at("head")},
                 {"branch",desktop.version.at("branch")},{"tips",std::move(batch)}};
@@ -123,7 +132,27 @@ struct CompareSearch {
            HWND(w)!=GetDlgItem(h,PICKER_LIST) && HWND(w)!=GetDlgItem(h,COMPARE_END)) {
             dismiss(h);return false;
         }
+        if(id==COMPARE_QUERY) {
+            if(msg==WM_CHAR && (w==1 || w==127))return true;
+            if(msg==WM_KEYDOWN && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_MENU)>=0) {
+                if(w=='A'){send(h,COMPARE_QUERY,EM_SETSEL,0,-1);return true;}
+                if(w==VK_BACK) {
+                    DWORD first=0,last=0;
+                    send(h,COMPARE_QUERY,EM_GETSEL,(WPARAM)&first,(LPARAM)&last);
+                    if(first==last && first) {
+                        auto query=text(h,COMPARE_QUERY);
+                        while(first && query[first-1]==L'/')--first;
+                        while(first && query[first-1]!=L'/')--first;
+                        send(h,COMPARE_QUERY,EM_SETSEL,first,last);
+                    }
+                    if(first!=last)send(h,COMPARE_QUERY,EM_REPLACESEL,TRUE,(LPARAM)L"");
+                    return true;
+                }
+            }
+        }
         if(id==PICKER_LIST) {
+            if(msg==WM_MOUSEWHEEL || msg==WM_VSCROLL || msg==WM_SIZE || msg==WM_KEYDOWN ||
+               msg==LB_SETTOPINDEX || msg==LB_SETCURSEL || msg==WM_LBUTTONUP)scan=true;
             if(msg==WM_MOUSELEAVE || msg==WM_MOUSEWHEEL || msg==WM_VSCROLL || msg==WM_LBUTTONDOWN ||
                msg==WM_SIZE || msg==WM_KEYDOWN || (msg==WM_MOUSEMOVE && picker->hot!=picker->hitRow(h,l)))listTips.clear();
             if(msg==WM_MOUSEHOVER && !(w&MK_LBUTTON)){describe(h,picker->hitRow(h,l),false);return true;}

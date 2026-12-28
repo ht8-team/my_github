@@ -1058,7 +1058,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,command,0);
                 return 0;
             }
-            if(ctrl && !shift && w==VK_BACK && !workspaceInput(id) && id!=DETAIL && GetKeyState(VK_MENU)>=0) {
+            if(ctrl && !shift && w==VK_BACK && !workspaceInput(id) && id!=COMPARE_QUERY && id!=PICKER_LIST && id!=DETAIL && GetKeyState(VK_MENU)>=0) {
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,LIB_REMOVE,0);
                 return 0;
             }
@@ -1626,6 +1626,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     if(transfer.task.valid())transfer.task.wait();
     jobs.clear();
     if(desktop.task.valid())desktop.task.wait();
+    if(desktop.older.valid())desktop.older.wait();
+    if(compareSearch.worker.valid())compareSearch.worker.wait();
     if(SUCCEEDED(com))CoUninitialize();
     Gdiplus::GdiplusShutdown(graphics);
     for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)compactFont,(HGDIOBJ)compactBold,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)cloneFont,(HGDIOBJ)aliasFont,(HGDIOBJ)bodyFont,(HGDIOBJ)cleanFont })DeleteObject(obj);

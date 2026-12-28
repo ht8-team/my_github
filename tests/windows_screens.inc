@@ -931,6 +931,7 @@ int captureWindows(bool night) {
     SendMessageW(h,WM_COMMAND,LOG_COMPARE,0);
     if(!waitOlder() || !compareSearch.picker || IsWindowVisible(GetDlgItem(h,ITEMS)) ||
        !IsWindowVisible(GetDlgItem(h,PICKER_LIST)))return 274;
+    if(!compareScrollWindows(h))return 277;
     send(h,COMPARE_QUERY,WM_KEYDOWN,VK_ESCAPE);
     if(compareSearch.picker || !IsWindowVisible(GetDlgItem(h,ITEMS)) || rows.size()!=205 || rows.back().at("title")!="Revision 1" ||
        IsWindowVisible(GetDlgItem(h,LOG_MORE)))return 120;

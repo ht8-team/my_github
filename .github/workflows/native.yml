@@ -228,6 +228,10 @@ jobs:
             printf 'commit refs/heads/main\ncommitter Lin Chen <fixture@example.invalid> %d +0000\ndata %d\n%s\n\n' "$((1700000000+i))" "${#title}" "$title"
           done | git -C long-history fast-import --quiet
           git -C long-history branch base HEAD~200
+          # More unique tips than fit in the sidebar, to exercise lazy counts.
+          for i in {1..40}; do
+            printf 'update refs/remotes/origin/updates/%02d %s\n' "$i" "$(git -C long-history rev-parse HEAD~$i)"
+          done | git -C long-history update-ref --stdin
           git -C long-history tag page-two HEAD~105
           test "$(git -C long-history rev-list --count HEAD)" = 205
           (

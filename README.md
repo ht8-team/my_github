@@ -63,7 +63,7 @@ CLI 按顺序输入备份密码、WebDAV 应用密码。上传沿用本地 ZIP �
 
 ![Windows 本地工作区，左侧显示文件变更和提交区，右侧显示带双行号的差异](docs/screenshots/light-changes.png)
 
-[欢迎页](docs/screenshots/light-welcome.png) · [克隆仓库](docs/screenshots/light-clone-github.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png) · [比较分支](docs/screenshots/light-compare.png) · [干净工作区](docs/screenshots/light-clean.png) · [分支列表](docs/screenshots/light-branches.png) · [紧凑历史页](docs/screenshots/dark-history-small.png)
+[欢迎页](docs/screenshots/light-welcome.png) · [克隆仓库](docs/screenshots/light-clone-github.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png) · [内嵌分支搜索](docs/screenshots/light-compare-search.png) · [比较分支](docs/screenshots/dark-compare-behind.png) · [干净工作区](docs/screenshots/light-clean.png) · [分支列表](docs/screenshots/light-branches.png) · [紧凑历史页](docs/screenshots/dark-history-small.png)
 
 1. 按 `Ctrl+O` [选择或粘贴仓库根目录](docs/screenshots/light-repository-add.png)，也可以直接拖入文件夹。选中普通文件夹后，点「初始化…」并核对初始分支才会创建仓库。
 2. 在「变更」中单击文件查看差异，点击复选框或按空格切换是否包含在本次提交中。顶部复选框只切换可见且允许勾选的文件。没有已暂存文件时默认选中可提交项，已有暂存时默认只勾选暂存版本。外部修改后按 `F5` 刷新。
@@ -183,7 +183,7 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 在变更页或历史页按 `Ctrl+Shift+B`，或点击历史页左栏的分支搜索框。直接输入名称的一部分即可筛选本地分支和已抓取的 `origin/分支名`。右侧保留原来的提交差异。分支旁的 ↓ 表示当前分支落后多少次提交，↑ 表示领先多少次。
 
-用上下键选中分支，按回车或单击开始比较。按 `F1` 查看完整名称。移开焦点保留原来的比较，按 `Esc` 或点击 × 返回完整历史。默认的「落后」列出对方独有的提交，「领先」列出当前分支独有的提交。点击方向按钮或聚焦后按左右键切换。
+用上下键选中分支，按回车或单击开始比较。按 `F1` 查看完整名称。搜索框内的 `Ctrl+Backspace` 可删除选中文字或光标前一段分支名。移开焦点保留原来的比较，按 `Esc` 或点击 × 返回完整历史。默认的「落后」列出对方独有的提交，「领先」列出当前分支独有的提交。点击方向按钮或聚焦后按左右键切换。
 
 「落后」有提交时，左栏底部会提示是否可快进或存在冲突。点击合并按钮或旁边的下拉菜单，可预览普通合并或压缩合并。确认前会检查分支位置、索引和工作区。远程比较只读取本机跟踪引用，应先抓取最新状态。不会自动推送。
 

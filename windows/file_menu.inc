@@ -88,8 +88,8 @@ struct FileTarget {
         }
     }
 };
-FileTarget fileTarget(int id,int row) {
-    if(id==ITEMS)row=changeList.source(row);
+FileTarget fileTarget(int id,int row,bool sourceRow=false) {
+    if(id==ITEMS && !sourceRow)row=changeList.source(row);
     const auto& data=id==ITEMS?rows:localView.files;
     if(!fileList(id) || size_t(row)>=data.size() || desktop.path.empty())return {};
     const auto& entry=data.at(row);

@@ -227,12 +227,12 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
-    if(ok && (screen==L"rebase-fast-forward" || screen==L"rebase-undo")) {
+    if(ok && (screen==L"rebase-fast-forward" || screen==L"rebase-undo" || screen==L"merge-abort")) {
         POINT point{px(window,12),px(window,12)};
         MapWindowPoints(GetDlgItem(window,IDOK),window,&point,1);
         auto expected=screen==L"rebase-fast-forward"?blue:RGB(199,34,53);
         if(GetPixel(target,point.x,point.y)!=expected) {
-            std::cerr<<"Unexpected rebase confirmation color"<<std::endl;ok=false;
+            std::cerr<<"Unexpected confirmation color"<<std::endl;ok=false;
         }
     }
     if(ok && (screen==L"drag-squash" || screen==L"drag-reorder" || screen==L"reorder-keyboard")) {
@@ -393,6 +393,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_drop.inc"
 #include "windows_rebase.inc"
 #include "windows_merge_continue.inc"
+#include "windows_merge_abort.inc"
 #include "windows_picker.inc"
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
@@ -852,6 +853,7 @@ int captureWindows(bool night) {
     if(!dropWindows(h,night,settle))return 346;
     if(!rebaseWindows(h,night,settle))return 349;
     if(!continueWindows(h,night,settle))return 357;
+    if(!abortWindows(h,night,settle))return 363;
     desktop.open(h,night?"history-dark":"history-light");
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
     auto runHistory=[&](int command,bool cancel=false) {

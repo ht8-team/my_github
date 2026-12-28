@@ -255,6 +255,9 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             glyph(dc,id,(r.right-u(17))/2,mid-u(8),u(17),changeList.open?accent:muted);
             fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
         } else label(dc,r,L"×",bodyFont,disabled?muted:ink,DT_CENTER);
+    } else if(id==MERGE_OVERVIEW) {
+        fill(dc,r,hot || hit?highlight:canvas);
+        label(dc,r,text(h,id)+L"  ›",compactFont,disabled?muted:accent,DT_CENTER);
     } else if(id==CF_REVIEW) {
         auto fg=dark?RGB(255,210,119):RGB(124,76,0);
         fill(dc,r,dark?(hot?RGB(85,66,32):RGB(61,48,26)):(hot?RGB(255,232,169):RGB(255,245,210)));

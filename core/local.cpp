@@ -490,7 +490,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     if(op=="stashPreview")return stashPreview(repo,branch,q,images);
     if(op=="tagDetails")return tagDetails(repo,q);
 #ifdef _WIN32
-    if(op=="mergeFilePreview" || op=="resolveMergeFile" || op=="finishMerge" ||
+    if(op=="abortMergePreview" || op=="abortMerge" || op=="mergeFilePreview" || op=="resolveMergeFile" || op=="finishMerge" ||
        (op=="diff" && q.value("conflict",false)))return continueMerge(repo,index,tip,version,q);
 #endif
     if(op=="diff") {

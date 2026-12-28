@@ -1,6 +1,7 @@
 #include "discard.hpp"
 #include "worktree_win.hpp"
 #include <wincrypt.h>
+#include <map>
 
 namespace mygh::gitdetail {
 using namespace worktree;
@@ -46,6 +47,41 @@ fs::path save(const fs::path& dir,Bytes& payload) {
     return path;
 }
 
+std::pair<Json,fs::path> recoveryScope(git_repository* repo,const fs::path& root,const Json& q) {
+    auto& version=q.at("version");
+    auto scope=Json{{"repo",utf(fs::canonical(fs::u8path(git_repository_path(repo))))},{"work",utf(fs::canonical(root))},
+        {"owner",q.at("owner")},{"head",version.at("head")},{"branch",version.at("branch")}};
+    auto dir=fs::u8path(q.at("recovery").get<std::string>())/blobId(scope.dump());
+    require(dir.is_absolute(),"无法定位本机恢复目录");
+    return {std::move(scope),std::move(dir)};
+}
+void publishFiles(const fs::path& root,const Json& files,const std::vector<Json>& clean,
+                  bool restore,const fs::path& record,IndexLock& lock) {
+    size_t done=0;
+    auto change=[&](size_t i,bool reverse) {
+        auto& item=files.at(i);
+        const auto& work=item.at("work");
+        replace(root,item.value("path",""),reverse?clean[i]:work,reverse?work:clean[i]);
+    };
+    try {
+        for(;done<files.size();++done)change(done,restore);
+        lock.publish();
+    } catch(...) {
+        bool failed=false;
+        // A failed write can also fail while undoing its own partial output.
+        // Never retire the verified backup unless all original bytes are back.
+        if(done<files.size())try {
+            auto& current=files.at(done);
+            size_t budget=limit;
+            failed=disk(checkedPath(root,current.value("path","")),budget)!=(restore?clean[done]:current.at("work"));
+        } catch(...){failed=true;}
+        while(done)try {change(--done,!restore);}catch(...){failed=true;}
+        if(failed)throw std::runtime_error("部分文件无法回滚，已保留恢复记录，请检查工作区");
+        if(!restore)DeleteFileW(record.c_str());
+        throw;
+    }
+}
+
 }
 
 Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status_list* list,
@@ -54,10 +90,7 @@ Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status
     auto version=q.at("version");
     auto root=fs::u8path(git_repository_workdir(repo));
     require(fs::equivalent(root,fs::u8path(folder)),"请打开工作区根目录");
-    auto scope=Json{{"repo",utf(fs::canonical(fs::u8path(git_repository_path(repo))))},{"work",utf(fs::canonical(root))},
-        {"owner",q.at("owner")},{"head",version.at("head")},{"branch",version.at("branch")}};
-    auto dir=fs::u8path(q.at("recovery").get<std::string>())/blobId(scope.dump());
-    require(dir.is_absolute(),"无法定位本机恢复目录");
+    auto [scope,dir]=recoveryScope(repo,root,q);
     Handle<git_transaction,git_transaction_free> tx;
     IndexLock lock;
     if(apply) {
@@ -128,32 +161,90 @@ Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status
     require(q.value("review","")==token,"文件在确认期间发生变化，请刷新后重新核对");
     lock.prepare(index,files,restore);
     if(!restore)record=save(dir,encoded);
-    size_t done=0;
-    auto change=[&](size_t i,bool reverse) {
-        auto& item=files.at(i);
-        const auto& work=item.at("work");
-        replace(root,item.value("path",""),reverse?clean[i]:work,reverse?work:clean[i]);
-    };
-    try {
-        for(;done<files.size();++done)change(done,restore);
-        lock.publish();
-    } catch(...) {
-        bool failed=false;
-        // A failed write can also fail while undoing its own partial output.
-        // Never retire the verified backup unless all original bytes are back.
-        if(done<files.size())try {
-            auto& current=files.at(done);
-            size_t budget=limit;
-            failed=disk(checkedPath(root,current.value("path","")),budget)!=(restore?clean[done]:current.at("work"));
-        } catch(...){failed=true;}
-        while(done)try {change(--done,!restore);}catch(...){failed=true;}
-        if(failed)throw std::runtime_error("部分文件无法回滚，已保留恢复记录，请检查工作区");
-        if(!restore)DeleteFileW(record.c_str());
-        throw;
-    }
+    publishFiles(root,files,clean,restore,record,lock);
     Json result={{"paths",paths},{"restore",restore}};
     if(lock.dirty)result["index"]=oid(git_index_checksum(lock.copy));
     if(restore && !DeleteFileW(record.c_str()))result["warning"]="文件已恢复，无法移除本机记录";
     return result;
+}
+
+// Abort only reconciles index changes and unmerged paths with the original
+// tree. Unstaged-only and untracked files are never candidates. Keep Git's
+// unmerged stages out of recovery: restoring a file must not restart a merge.
+Json worktree::restoreHeadForAbort(git_repository* repo,git_commit* tip,git_index* index,
+                                   IndexLock& lock,const Json& q,const std::string& stamp) {
+    bool apply=q.at("op")=="abortMerge";
+    auto root=fs::u8path(git_repository_workdir(repo));
+    auto [scope,dir]=recoveryScope(repo,root,q);
+    Tree base;
+    check(git_commit_tree(base.out(),tip));
+    Handle<git_diff,git_diff_free> diff;
+    check(git_diff_tree_to_index(diff.out(),repo,base,index,nullptr),"无法核对合并文件");
+    std::map<std::string,bool> paths;
+    for(size_t i=0;i<git_diff_num_deltas(diff);++i) {
+        auto delta=git_diff_get_delta(diff,i);
+        require(delta->new_file.path && delta->old_file.path &&
+            std::string_view(delta->old_file.path)==delta->new_file.path,"请在原工具中处理跨路径更改");
+        paths[delta->new_file.path]=false;
+    }
+    for(size_t i=0;i<git_index_entrycount(index);++i) {
+        auto e=git_index_get_byindex(index,i);
+        if(!GIT_INDEX_ENTRY_STAGE(e))continue;
+        entry(&e->id,e->mode);
+        paths[e->path]=true;
+    }
+    require(paths.size()<=10000,"合并涉及的文件过多，请在原工具中处理");
+    Json snapshot={{"scope",scope},{"files",Json::array()},{"merge",stamp},{"version",q.at("version")}};
+    auto& files=snapshot.at("files");
+    Json summary=Json::array();
+    std::vector<Json> clean;
+    size_t remaining=limit,checkoutBudget=limit;
+    for(const auto& [name,conflict]:paths) {
+        auto path=checkedPath(root,name);
+        auto head=committed(base,name);
+        auto stage=conflict?head:indexed(index,name);
+        auto work=disk(path,remaining);
+        if(!conflict) {
+            // A new edit on top of a staged result or a recreated deletion
+            // must not be lost, even if the old index checksum still matches.
+            git_oid id{};
+            if(stage.is_null()!=work.is_null() || (!stage.is_null() &&
+                (git_repository_hashfile(&id,repo,name.c_str(),GIT_OBJECT_BLOB,name.c_str())<0 ||
+                 oid(&id)!=stage.value("id",""))))
+                throw std::runtime_error("暂存后文件又有修改，请先保留新内容再中止合并："+name);
+        }
+        auto stagedBytes=stage==head?Json(nullptr):contents(repo,stage,nullptr,remaining);
+        auto target=contents(repo,head,name.c_str(),checkoutBudget);
+        auto action=target==work?"仅重置索引":target.is_null()?"移除":work.is_null()?"重建":"还原";
+        summary.push_back({{"path",name},{"action",action},{"conflict",conflict}});
+        files.push_back({{"path",name},{"index",stage},{"work",std::move(work)},{"conflict",conflict},
+            {"stagedBytes",std::move(stagedBytes)},{"cleanIndex",head},{"cleanWork",digest(target)}});
+        clean.push_back(std::move(target));
+    }
+    auto encoded=Json::to_cbor(snapshot);
+    auto review=fingerprint(encoded);
+    if(!apply)return {{"review",review},{"files",std::move(summary)}};
+    require(q.value("review","")==review,"合并文件在确认期间发生变化，请重新核对");
+    for(const auto& item:files) {
+        auto name=item.value("path","");
+        auto& target=item.at("cleanIndex");
+        if(item.at("conflict")==true) {
+            check(git_index_conflict_remove(lock.copy,name.c_str()),"无法重置冲突索引");
+            lock.dirty=true;
+            if(target.is_null())continue;
+        }
+        lock.set(repo,name,target,nullptr);
+    }
+    require(!git_index_has_conflicts(lock.copy),"仍有未处理的冲突，请重新核对");
+    lock.prepare(index,files,false);
+    git_oid tree{};
+    check(git_index_write_tree_to(&tree,lock.copy,repo),"无法核对还原后的暂存区");
+    require(git_oid_equal(&tree,git_commit_tree_id(tip)),"暂存区与合并前不一致，已停止中止操作");
+    verifyHead(repo,q.at("version"));
+    if(!files.empty()) {
+        auto record=save(dir,encoded);
+        publishFiles(root,files,clean,false,record,lock);
+    }
+    return {{"count",files.size()}};
 }
 }

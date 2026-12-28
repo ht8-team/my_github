@@ -58,9 +58,15 @@
 
 ## 继续外部合并
 
-参照 GitHub Desktop 的 [冲突提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/banners/merge-conflicts-banner.tsx)与[冲突对话框](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/dialog/conflicts-dialog.tsx)，Win32 将持续提示放在变更页底部，在文件列表区分冲突、暂存与工作区版本。双击或按 Enter 解决当前冲突，Ctrl+Enter 进入下一项或最终确认。未提供强制中止。
+参照 GitHub Desktop 的 [冲突提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/banners/merge-conflicts-banner.tsx)与[冲突对话框](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/dialog/conflicts-dialog.tsx)，Win32 将持续提示放在变更页底部，在文件列表区分冲突、暂存与工作区版本。双击或按 Enter 解决当前冲突，Ctrl+Enter 进入下一项或最终确认。侧栏和分支菜单可打开[合并详情](../windows/merge_overview.inc)，按完整索引列出冲突与暂存项，双击暂存文件可清除筛选并定位差异。
 
 [继续合并](../core/merge_continue.cpp)从索引阶段读取冲突，使用工作区实际内容，最多编辑 512 KiB UTF-8 文本，编辑结果限 1 MiB，整文件读取限 64 MiB。覆盖或删除前复核工作区摘要。锁内只改所选路径，逐阶段核对其余文件，最后从全部暂存内容建树，按当前分支、来源的顺序创建双亲提交。合并说明采用默认的井号注释规则，可在确认时编辑。其他工具的自动搁置、变基和多来源合并需在原工具中完成。
+
+### 中止合并
+
+对照 [Desktop 中止确认](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/dialog/confirm-abort-dialog.tsx)，中止前显示影响范围，取消回到详情。两步请求在同一分支、提交、索引和合并来源下核对工作区原文、目标内容及合并状态文件。对暂存后另有改动的路径拒绝覆盖，未暂存的其他文件不进入清单。
+
+[文件恢复模块](../core/discard.cpp)在临时索引中解决全部冲突并还原至 HEAD，写入前核对文件树相同，复用 DPAPI 快照和失败回滚，仅移除当前合并元数据。恢复记录保存磁盘文件与普通暂存内容，恢复时不会启动合并。Actions 在两种主题下检查取消、只读失败、中止和文件找回，最终由 Git 检查分支与索引。
 
 ## 变基当前分支
 
@@ -474,4 +480,4 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补外部合并中止、变基中断续作、拖到拉取请求拣选、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。
+后续优先补变基中断续作、拖到拉取请求拣选、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

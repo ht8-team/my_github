@@ -816,6 +816,7 @@ struct Desktop {
         for(int id:{EMPTY_ACTION,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
         enabled(h,LOG_FILES,ready);enabled(h,LOG_FILL,ready);
+        enabled(h,MERGE_OVERVIEW,ready && localView.canContinue());
         enabled(h,STASH_VIEW,ready && !localView.merging());
         enabled(h,STASH_RESTORE,ready && rows.empty());
         enabled(h,STASH_DROP,ready);
@@ -859,7 +860,8 @@ struct Desktop {
         if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
         if(operation=="checkout" || operation=="checkoutCommit")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
-        if(operation=="resolveMergeFile")set(h,STATUS,L"正在核对工作区并暂存解决结果…");
+        if(operation=="abortMerge")set(h,STATUS,L"正在备份文件并中止合并…");
+        else if(operation=="resolveMergeFile")set(h,STATUS,L"正在核对工作区并暂存解决结果…");
         else if(operation=="finishMerge")set(h,STATUS,L"正在创建合并提交…");
         else if(operation=="rebasePreview") {
             pendingReplay=request;set(h,STATUS,L"正在检查变基范围并预览重放结果…");
@@ -1129,7 +1131,7 @@ struct Desktop {
             if(operation=="rebasePreview" || operation=="replayPreview" || operation=="squashPreview" || operation=="reorderPreview")pendingReplay=nullptr;
             searchAfterHistory=false;
             revealStash=false;
-            if(operation=="mergeFilePreview" || operation=="resolveMergeFile" || operation=="finishMerge" ||
+            if(operation=="abortMerge" || operation=="mergeFilePreview" || operation=="resolveMergeFile" || operation=="finishMerge" ||
                operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="checkoutCommit" || operation=="merge" || operation=="rebase" || operation=="undoRebase" ||
                operation=="renameBranch" || operation=="deleteBranch" || operation=="reset" || operation=="undo" || operation=="replay" ||
@@ -1166,6 +1168,11 @@ struct Desktop {
             if(!localView.undo.contains("message"))stopAmend(h);
             updateTagTitle(h);controls(h);
             InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);return;
+        }
+        if(operation=="abortMerge") {
+            notice=wide(result.value("warning",result.value("count",0)?
+                "合并已中止    ·    可在「仓库 → 恢复上次丢弃」找回文件":"合并已中止，文件保持不变"));
+            localView.clearCompare();cursor=0;start(h,{{"op","changes"}});return;
         }
         if(operation=="mergeFilePreview") {
             auto item=result.at("item");
@@ -1587,6 +1594,7 @@ HMENU commitMenu(size_t row) {
     return menu;
 }
 #include "file_menu.inc"
+#include "merge_overview.inc"
 void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     if(!localLog || !localMode || desktop.busy() || rows.empty())return;
     POINT pt{};
@@ -1752,7 +1760,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
         case MENU_EDIT:
             add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
             add(WM_COPY,L"复制\tCtrl+C",input);add(WM_PASTE,L"粘贴\tCtrl+V",input);
-            add(FILE_SELECT_ALL,L"选中全部可见行\tCtrl+A",fileList(ITEMS) && !changeList.indices.empty());
+            add(FILE_SELECT_ALL,L"选中全部可见行\tCtrl+A",!localView.merging() && fileList(ITEMS) && !changeList.indices.empty());
             add(LOCAL_TOGGLE,L"切换选中项的勾选状态\tSpace",!localLog && !localView.stash && !localView.merging() && !changeList.indices.empty());
             add(PICK_ALL,L"切换全部可见文件",IsWindowEnabled(GetDlgItem(h,PICK_ALL)));break;
         case MENU_VIEW:
@@ -1768,9 +1776,9 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             separator();add(RELOAD,L"刷新\tF5");break;
         case MENU_REPO:
             add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+T",desktop.origin.contains("repo"));
-            add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+P",!localView.detached && desktop.origin.contains("repo"));
+            add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+P",!localView.merging() && !localView.detached && desktop.origin.contains("repo"));
             if(desktop.syncAction()==PUBLISH_REPO)add(PUBLISH_REPO,L"发布仓库…\tCtrl+P");
-            else add(GIT_PUSH,L"推送当前分支…\tCtrl+P",!localView.detached && desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
+            else add(GIT_PUSH,L"推送当前分支…\tCtrl+P",!localView.merging() && !localView.detached && desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
             separator();
             add(LIB_ALIAS,repoLibrary.aliases.contains(desktop.path)?L"更改仓库别名…":L"创建仓库别名…");
             if(repoLibrary.aliases.contains(desktop.path))add(LIB_RESET,L"移除别名");
@@ -1795,6 +1803,12 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             }
             add(LOCAL_COMMIT,localView.merging()?text(h,LOCAL_COMMIT).c_str():localView.detached?L"从此提交新建分支…":localView.amendSha.empty()?L"提交勾选的文件…\tCtrl+Enter":L"修改最近提交…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
         case MENU_BRANCH:
+            if(localView.merging()) {
+                add(MERGE_OVERVIEW,L"合并详情…",localView.canContinue());
+                add(LOCAL_COMMIT,text(h,LOCAL_COMMIT).c_str(),localView.canContinue());
+                separator();add(MERGE_ABORT,L"中止合并…",localView.canContinue());
+                break;
+            }
             if(localView.detached && !desktop.returnBranch.empty())add(RETURN_BRANCH,L"返回 "+wide(desktop.returnBranch));
             add(NEW_BRANCH,L"新建分支…\tCtrl+Shift+N",localView.detached || !desktop.branches.empty());
             add(BRANCH_RENAME,L"重命名当前分支…\tCtrl+Shift+R",!localView.detached && !desktop.branches.empty());

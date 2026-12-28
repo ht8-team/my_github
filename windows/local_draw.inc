@@ -288,7 +288,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             bool blocked=!localView.canContinue();
             auto tone=blocked || localView.remaining()?(dark?RGB(227,179,65):RGB(154,103,0)):accent;
             fill(dc,{0,composeTop,split,composeTop+u(2)},tone);
-            label(dc,{u(12),composeTop+u(6),split-u(10),composeTop+u(30)},blocked?L"Git 操作进行中":
+            label(dc,{u(12),composeTop+u(6),split-u(blocked?10:88),composeTop+u(30)},blocked?L"Git 操作进行中":
                 L"合并到  "+text(h,BRANCH_PICK),compactBold,ink);
             auto detail=blocked?L"当前仅限查看，请检查底部提示":localView.remaining()?
                 L"双击冲突文件，逐个解决并暂存":L"冲突已解决，请核对全部暂存变更";

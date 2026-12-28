@@ -1422,6 +1422,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         int id=LOWORD(w);
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
         if(localMode && (id==CREDIT_EDIT || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
+        if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}
         if(id==FILE_SELECT_ALL){selectVisibleChanges(h);return TRUE;}
         if(id==DISCARD_SELECTED || id==DISCARD_ALL || id==DISCARD_RESTORE){discardCommand(h,id);return TRUE;}
         if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
@@ -1500,6 +1501,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && id==RELOAD && l && HIWORD(w)==BN_CLICKED)id=desktop.syncAction();
+        if(localView.merging() && (id==BRANCH_MERGE || id==BRANCH_REBASE || id==BRANCH_SQUASH || id==MERGE_ORIGIN)) {
+            showMergeOverview(h,MERGE_OVERVIEW);return TRUE;
+        }
         if(localMode && id==UNDO_REBASE){desktop.undoRebase(h);return TRUE;}
         if(localMode && (id==BRANCH_MERGE || id==BRANCH_SQUASH || id==BRANCH_REBASE || id==MERGE_ORIGIN)){
             if(desktop.operation=="diff" && desktop.task.valid())desktop.deferred=id;

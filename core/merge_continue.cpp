@@ -70,6 +70,36 @@ void verifyOthers(git_index* original,git_index* copy,const std::string& path,co
     }
     require(count==git_index_entrycount(copy) && indexed(copy,path)==target,"暂存区路径发生冲突");
 }
+struct MergeMetadata {
+    std::string stamp;
+    // Pin exactly the files we reviewed. The generic libgit2 cleanup also
+    // clears unrelated operations and does not remove Git's AUTO_MERGE tree.
+    std::array<File,4> state;
+    explicit MergeMetadata(git_repository* repo,const std::string& head,bool apply) {
+        const char* names[]={"MERGE_HEAD","MERGE_MSG","MERGE_MODE","AUTO_MERGE"};
+        auto dir=fs::u8path(git_repository_path(repo));
+        for(size_t i=0;i<state.size();++i) {
+            bool found=state[i].open(dir/names[i],GENERIC_READ|(apply?DELETE:0));
+            require(found || i>=2,"合并状态已变化，请刷新");
+        }
+        size_t budget=2*1024*1024;
+        for(auto& file:state) {
+            if(file.h==INVALID_HANDLE_VALUE){stamp+="-";continue;}
+            auto bytes=file.read(budget);budget-=bytes.size();
+            if(&file==&state[0]) {
+                std::string id(bytes.begin(),bytes.end());
+                require(id==head || id==head+"\n" || id==head+"\r\n","合并来源已变化，请刷新");
+            }
+            stamp+=fingerprint(bytes);
+        }
+    }
+    bool clear() {
+        FILE_DISPOSITION_INFO remove{TRUE};
+        for(auto& file:state)if(file.h!=INVALID_HANDLE_VALUE &&
+            !SetFileInformationByHandle(file.h,FileDispositionInfo,&remove,sizeof remove))return false;
+        return true;
+    }
+};
 Json finish(git_repository* repo,git_commit* tip,git_index* index,git_transaction* tx,const Json& version,
             const Json& q,const std::string& head) {
     require(!git_index_has_conflicts(index),"仍有文件冲突，请逐个解决");
@@ -89,25 +119,10 @@ Json finish(git_repository* repo,git_commit* tip,git_index* index,git_transactio
     check(git_transaction_set_target(tx,ref.c_str(),&id,signature,"MyGitHub: finish merge"));
     verifyHead(repo,version);
     require(mergeHead(repo,version)==head && mergeMessage(repo)==q.value("originalMessage",""),"合并信息已变化，请刷新");
-    // Pin exactly the files we reviewed. The generic libgit2 cleanup also
-    // clears unrelated operations and does not remove Git's AUTO_MERGE tree.
-    std::array<File,4> state;
-    const char* names[]={"MERGE_HEAD","MERGE_MSG","MERGE_MODE","AUTO_MERGE"};
-    auto dir=fs::u8path(git_repository_path(repo));
-    for(size_t i=0;i<state.size();++i) {
-        bool found=state[i].open(dir/names[i],GENERIC_READ|DELETE);
-        require(found || i>=2,"合并状态已变化，请刷新");
-    }
-    auto bytes=state[0].read(64);
-    std::string sourceId(bytes.begin(),bytes.end());
-    require(sourceId==head || sourceId==head+"\n" || sourceId==head+"\r\n","合并来源已变化，请刷新");
+    MergeMetadata metadata(repo,head,true);
     check(git_transaction_commit(tx),"无法更新当前分支，请刷新");
     Json result={{"commit",oid(&id)}};
-    FILE_DISPOSITION_INFO remove{TRUE};
-    bool clean=true;
-    for(auto& file:state)if(file.h!=INVALID_HANDLE_VALUE &&
-        !SetFileInformationByHandle(file.h,FileDispositionInfo,&remove,sizeof remove))clean=false;
-    if(!clean)
+    if(!metadata.clear())
         result["warning"]="提交已创建，清理合并状态失败。请在原工具中核对，切勿重复提交。";
     return result;
 }
@@ -120,8 +135,15 @@ Json pendingMerge(git_repository* repo,git_index* index,const Json& version,Json
         auto e=git_index_get_byindex(index,i);
         if(GIT_INDEX_ENTRY_STAGE(e))paths.insert(e->path);
     }
-    for(const auto& name:paths)rows.push_back({{"title",name},{"path",name},{"staged",false},{"kind","冲突"},
-        {"conflict",true},{"next",nullptr},{"detail","冲突  ·  工作区文件"}});
+    for(const auto& name:paths) {
+        auto ours=git_index_get_bypath(index,name.c_str(),2);
+        auto theirs=git_index_get_bypath(index,name.c_str(),3);
+        auto base=git_index_get_bypath(index,name.c_str(),1);
+        auto detail=!ours && !theirs?"路径冲突":!ours?"当前分支已删除":!theirs?"来源分支已删除":
+            !base?"双方新增":"双方修改";
+        rows.push_back({{"title",name},{"path",name},{"staged",false},{"kind","冲突"},
+            {"conflict",true},{"next",nullptr},{"detail",detail}});
+    }
     Json state={{"remaining",paths.size()}};
     try {
         state["head"]=mergeHead(repo,version);
@@ -132,7 +154,7 @@ Json pendingMerge(git_repository* repo,git_index* index,const Json& version,Json
 
 Json continueMerge(git_repository* repo,git_index* index,git_commit* tip,const Json& version,const Json& q) {
     auto op=q.value("op","");
-    bool apply=op=="resolveMergeFile" || op=="finishMerge";
+    bool apply=op=="resolveMergeFile" || op=="finishMerge" || op=="abortMerge";
     require(q.at("version")==version,"分支或暂存区已变化，请刷新");
     Handle<git_transaction,git_transaction_free> tx;
     IndexLock lock;
@@ -148,6 +170,13 @@ Json continueMerge(git_repository* repo,git_index* index,git_commit* tip,const J
     }
     auto head=mergeHead(repo,version);
     require(q.at("mergeHead")==head,"合并来源已变化，请刷新");
+    if(op=="abortMergePreview" || op=="abortMerge") {
+        require(q.at("originalMessage")==mergeMessage(repo),"合并说明已变化，请刷新后核对");
+        MergeMetadata metadata(repo,head,apply);
+        auto result=restoreHeadForAbort(repo,tip,index,lock,q,metadata.stamp);
+        if(apply && !metadata.clear())result["warning"]="文件已还原，但合并状态清理不完整，请在原工具中核对。";
+        return result;
+    }
     if(op=="finishMerge")return finish(repo,tip,lock.copy,tx,version,q,head);
     auto name=q.at("path").get<std::string>();
     auto root=fs::u8path(git_repository_workdir(repo));

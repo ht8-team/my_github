@@ -58,8 +58,8 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool removing=GetDlgItem(GetParent(item),LIB_TITLE) && !GetDlgItem(GetParent(item),LIB_NAME) && !GetDlgItem(GetParent(item),LIB_BROWSE);
     bool drop=id==PICK_PARENT || id==TOOL_CHOICE || id==OPT_SHELL || addRepository || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || id==OPT_ACCOUNT || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
     bool resetting=GetDlgItem(GetParent(item),RESET_RANGE)!=nullptr;
-    bool review=resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr;
-    bool discard=review && id==IDOK && ((resetting && !forwardOnly) || caption.starts_with(L"丢弃"));
+    bool review=resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
+    bool discard=review && id==IDOK && ((resetting && !forwardOnly) || caption==L"中止合并" || caption.starts_with(L"丢弃"));
     bool primary=review?id==IDOK:(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
     bool focus=GetFocus()==item;
     int unit=MulDiv(15,GetDpiForWindow(item),96);
@@ -89,7 +89,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     DeleteObject(brush);DeleteObject(pen);
     if(check)r.left=unit*3/2;
     auto old=SelectObject(dc,(HFONT)SendMessageW(item,WM_GETFONT,0,0));
-    SetBkMode(dc,TRANSPARENT);auto color=removing && id==IDOK?(dark?RGB(255,123,114):RGB(180,35,42)):ink;
+    SetBkMode(dc,TRANSPARENT);auto color=(id==MERGE_ABORT || (removing && id==IDOK))?(dark?RGB(255,123,114):RGB(180,35,42)):ink;
     SetTextColor(dc,!active?muted:primary && !check?RGB(255,255,255):color);
     auto content=r;
     if(drop) {

@@ -268,6 +268,39 @@ jobs:
           )
           for theme in light dark; do
             (
+              git init -b main "abort-$theme"
+              cd "abort-$theme"
+              git config user.name "Review Fixture"
+              git config user.email "review@example.invalid"
+              git config core.autocrlf false
+              mkdir -p src
+              echo base > src/layout.cpp
+              echo base > src/colour.cpp
+              echo unused > unused.txt
+              echo original > notes.txt
+              git add .
+              git commit -m '初始布局'
+              git switch -c incoming
+              echo incoming > src/layout.cpp
+              echo incoming > src/colour.cpp
+              echo new > theme.txt
+              git rm unused.txt
+              git add .
+              git commit -m '来源修改'
+              git switch main
+              echo local > src/layout.cpp
+              echo local > src/colour.cpp
+              git commit -am '当前分支修改'
+              git branch before-merge
+              echo unrelated > notes.txt
+              echo draft > draft.md
+              if git merge --no-commit -m '布局合并' incoming; then exit 1; fi
+              test "$(git diff --name-only --diff-filter=U | wc -l)" -eq 2
+              echo resolved > src/colour.cpp
+              git add src/colour.cpp
+              echo 'hand edit' > src/layout.cpp
+            )
+            (
               git init -b main "continue-$theme"
               cd "continue-$theme"
               git config user.name "Review Fixture"
@@ -648,6 +681,34 @@ jobs:
               test "$(git log -1 --format='%an|%cn|%s')" = 'Lin Chen|Review Fixture|incoming'
               test "$(git show HEAD:file.txt)" = '已合并两侧内容'
               test -z "$(git status --porcelain)"
+            )
+            (
+              cd "abort-$theme"
+              test "$(git rev-parse HEAD)" = "$(git rev-parse before-merge)"
+              test "$(git rev-parse ORIG_HEAD)" = "$(git rev-parse before-merge)"
+              test "$(git branch --show-current)" = main
+              test -z "$(git ls-files -u)"
+              for state in MERGE_HEAD MERGE_MODE MERGE_MSG AUTO_MERGE index.lock; do
+                test ! -e ".git/$state"
+              done
+              test "$(cat notes.txt)" = unrelated
+              test "$(cat draft.md)" = draft
+              if test "$theme" = dark; then
+                test "$(cat src/layout.cpp)" = 'hand edit'
+                test "$(git show :src/layout.cpp)" = local
+                test "$(git show :src/colour.cpp)" = resolved
+                test "$(cat src/colour.cpp)" = resolved
+                test "$(git show :theme.txt)" = new
+                test ! -e unused.txt
+                test "$(git diff --cached --name-only)" = "$(printf 'src/colour.cpp\ntheme.txt\nunused.txt')"
+              else
+                test "$(git write-tree)" = "$(git rev-parse 'HEAD^{tree}')"
+                test "$(cat src/layout.cpp)" = local
+                test "$(cat src/colour.cpp)" = local
+                test "$(cat unused.txt)" = unused
+                test ! -e theme.txt
+                test "$(git status --porcelain)" = "$(printf ' M notes.txt\n?? draft.md')"
+              fi
             )
             (
               cd "continue-$theme"

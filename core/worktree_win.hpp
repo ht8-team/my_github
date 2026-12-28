@@ -228,4 +228,6 @@ inline void verifyHead(git_repository* repo,const Json& version) {
     require((rc==GIT_ENOTFOUND && version.at("head")=="") || (!rc && oid(&id)==version.value("head","")),
         "当前提交已变化");
 }
+
+Json restoreHeadForAbort(git_repository*,git_commit*,git_index*,IndexLock&,const Json&,const std::string&);
 }

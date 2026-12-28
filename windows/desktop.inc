@@ -81,7 +81,13 @@ std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) 
 // Serialize worktree operations and coalesce file selections during previews.
 // Read-only history prefetch runs separately and never receives an account.
 struct Desktop {
-    std::string path,pendingPath,operation,author,email;
+    std::string path,pendingPath,operation,author,email,gitAuthor,gitEmail;
+    void applyIdentity() {
+        auto profile=gitSettings();
+        author=profile.custom()?profile.name:gitAuthor;
+        email=profile.custom()?profile.email:gitEmail;
+        localView.author=wide(author);
+    }
 
     std::map<std::pair<std::string,std::string>,Draft> messages;
     std::pair<std::string,std::string> draftKey;
@@ -235,8 +241,8 @@ struct Desktop {
         TagDialog form{id};
         form.path=path;
         form.request={{"version",version},{"title",row.at("title")},{"sha",sha}};
-        if(id==TAG_CREATE && !author.empty() && !email.empty())
-            form.request["tagger"]={{"name",author},{"email",email}};
+        if(id==TAG_CREATE && !gitAuthor.empty() && !gitEmail.empty())
+            form.request["tagger"]={{"name",gitAuthor},{"email",gitEmail}};
         form.route=wide(version.value("branch",""))+L"    ·    "+wide(sha.substr(0,12));
         if(id!=TAG_CREATE)form.tags=group->second;
         if(publish) {
@@ -673,9 +679,9 @@ struct Desktop {
             tipDates=result.value("tipDates",Json::object());recentBranches=result.value("recentBranches",Json::array());
             displayDefault=result.value("displayDefault","");
         }
-        author=result.value("author","");email=result.value("email","");
+        gitAuthor=result.value("author","");gitEmail=result.value("email","");
         rows=result.at("rows");
-        localView.author=wide(author);
+        applyIdentity();
         if(!log)updateSelection(h,-1,true);
         auto folder=wide(path);
         set(h,REPOSITORY,folder.substr(folder.find_last_of(L"\\/")+1));
@@ -786,9 +792,10 @@ struct Desktop {
                 start(h,{{"op","changes"}});return;
             }
             if(result.value("missing",false) && operation=="changes" && !pendingPath.empty()) {
-                auto prompt=wide(pendingPath)+L"\n\n此目录没有本地 Git 仓库。要在这里初始化 main 分支吗？\n不会自动暂存、提交或上传文件。";
+                auto branch=gitSettings().branch;
+                auto prompt=wide(pendingPath)+L"\n\n此目录没有本地 Git 仓库。要在这里初始化 "+wide(branch)+L" 分支吗？\n不会自动暂存、提交或上传文件。";
                 if(MessageBoxW(h,prompt.c_str(),L"创建本地仓库",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES) {
-                    start(h,{{"op","init"}});return;
+                    start(h,{{"op","init"},{"initialBranch",branch}});return;
                 }
             }
             pendingPath.clear();notice.clear();

@@ -1,4 +1,4 @@
-#include "../windows/vault.hpp"
+#include "../windows/preferences.hpp"
 #include <iostream>
 int main() {
     using namespace vault;
@@ -8,6 +8,34 @@ int main() {
         fs::path dir;
         ~Cleanup(){std::error_code ec;fs::remove_all(dir,ec);}
     } cleanup{dir};
+    auto settingsDir=dir/"options";
+    prefs::Settings first;
+    auto configured=first;
+    configured.update("10",{"team/work","Fixture Alpha","a@example.invalid"});
+    configured.update("20",{"main","Fixture Beta","b@example.invalid"});
+    configured.update("0",{"offline"});
+    configured.theme=prefs::night;configured.split=true;configured.tabs=8;configured.absolute=true;
+    configured.save(settingsDir,first);
+    auto restored=prefs::Settings::read(settingsDir);
+    if(restored!=configured || restored.forAccount("0").branch!="offline" ||
+       restored.forAccount("10").email!="a@example.invalid" || restored.forAccount("other").custom())return 11;
+    try {first.save(settingsDir,first);return 12;}catch(const std::runtime_error&){}
+    for(auto bad:{prefs::GitSettings{"-bad"},prefs::GitSettings{"main","X","x@"},prefs::GitSettings{"main","x\ny","a@b"}}) {
+        try {configured.update("20",bad);return 13;}catch(const std::runtime_error&){}
+    }
+    std::ifstream data(settingsDir/"0.dpapi",std::ios::binary);
+    std::string raw{std::istreambuf_iterator<char>(data),std::istreambuf_iterator<char>()};
+    data.close();
+    if(raw.empty() || raw.find("Fixture Alpha")!=raw.npos || raw.find("example.invalid")!=raw.npos)return 14;
+    restored.update("10",{});
+    restored.save(settingsDir,configured);
+    if(prefs::Settings::read(settingsDir).forAccount("10").custom() ||
+       prefs::Settings::read(settingsDir).forAccount("20").name!="Fixture Beta")return 15;
+    std::ofstream(settingsDir/"0.dpapi",std::ios::trunc)<<"invalid";
+    try {first.save(settingsDir,first);return 16;}catch(const std::runtime_error&){}
+    std::string untouched;
+    std::ifstream(settingsDir/"0.dpapi")>>untouched;
+    if(untouched!="invalid")return 17;
     Json alice={{"id","10"},{"login","alice"},{"token","fixture"}};
     Json bob={{"id","20"},{"login","bob"},{"token","demo"}};
     auto selection=dir/"session";

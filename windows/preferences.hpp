@@ -1,0 +1,82 @@
+#pragma once
+#include "vault.hpp"
+#include "new_repository.hpp"
+#include <algorithm>
+#include <array>
+#include <map>
+
+namespace prefs {
+using mygh::Json;
+enum Theme { light,night,systemDefault };
+inline constexpr std::array<int,9> widths{1,2,3,4,5,6,8,10,12};
+struct GitSettings {
+    std::string branch="main",name,email;
+    bool operator==(const GitSettings&) const=default;
+    bool custom() const {return !name.empty() || !email.empty();}
+    void validate() const {
+        mygh::gitdetail::initialBranch({{"initialBranch",branch}});
+        if(!custom())return;
+        if(name.find_first_not_of(" \t")==name.npos || name.find_first_of("\r\n<>")!=name.npos ||
+           name.find('\0')!=name.npos)throw std::runtime_error("请填写有效的提交姓名");
+        auto at=email.find('@');
+        if(!at || at==email.npos || at+1==email.size() || email.find('@',at+1)!=email.npos ||
+           email.find_first_of(" \t\r\n<>")!=email.npos || email.find('\0')!=email.npos)
+            throw std::runtime_error("请填写有效的提交邮箱");
+    }
+};
+struct Settings {
+    Theme theme=systemDefault;
+    int tabs=4;
+    bool split=false,absolute=false;
+    std::map<std::string,GitSettings> git;
+    bool operator==(const Settings&) const=default;
+    GitSettings forAccount(const std::string& id) const {
+        auto it=git.find(id);
+        return it==git.end()?GitSettings{}:it->second;
+    }
+    void update(const std::string& id,const GitSettings& values) {
+        values.validate();
+        if(values==GitSettings{})git.erase(id);
+        else git[id]=values;
+    }
+    Json encode() const {
+        Json profiles=Json::object();
+        for(auto& [key,value]:git) {
+            value.validate();
+            profiles[key]={{"branch",value.branch},{"name",value.name},{"email",value.email}};
+        }
+        return {{"id","0"},{"version",1},{"theme",int(theme)},{"tabs",tabs},{"split",split},
+                {"absolute",absolute},{"identities",profiles}};
+    }
+    static Settings read(const vault::fs::path& folder) {
+        std::vector<vault::fs::path> failed;
+        auto records=vault::load(folder,failed);
+        if(!failed.empty() || records.size()>1)throw std::runtime_error("无法读取选项");
+        Settings result;
+        if(records.empty())return result;
+        const auto& data=records.front();
+        auto mode=data.at("theme").get<int>();
+        result.tabs=data.at("tabs").get<int>();
+        if(data.at("id")!="0" || data.at("version")!=1 || mode<light || mode>systemDefault ||
+           std::find(widths.begin(),widths.end(),result.tabs)==widths.end() || !data.at("identities").is_object())
+            throw std::runtime_error("无法识别选项");
+        result.theme=Theme(mode);
+        result.split=data.at("split").get<bool>();
+        result.absolute=data.at("absolute").get<bool>();
+        for(auto& [key,entry]:data.at("identities").items())
+            result.update(key,{entry.at("branch").get<std::string>(),entry.at("name").get<std::string>(),entry.at("email").get<std::string>()});
+        return result;
+    }
+    // Keep credentials in their existing vault. One atomic preferences record
+    // prevents a failed save from applying just the appearance or just Git.
+    void save(const vault::fs::path& folder,const Settings& expected) const {
+        vault::fs::create_directories(folder);
+        auto lock=CreateFileW((folder/L"settings.lock").c_str(),GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,
+            FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_DELETE_ON_CLOSE,nullptr);
+        if(lock==INVALID_HANDLE_VALUE)throw std::runtime_error("选项正被其他窗口使用");
+        struct Close {HANDLE file;~Close(){CloseHandle(file);}} close{lock};
+        if(read(folder)!=expected)throw std::runtime_error("选项已变化，请重新打开应用");
+        vault::save(encode(),folder);
+    }
+};
+}

@@ -9,6 +9,23 @@ struct PatchView {
         int firstHit=0,hitCount=0,markStart=0,markEnd=0;
     };
     std::vector<Line> lines;
+    // Store only lines containing tabs. Formatting must never replace the
+    // original patch, change selected Git line keys or clear a partial choice.
+    std::vector<std::pair<size_t,std::wstring>> tabbed;
+    static std::wstring expandTabs(const std::wstring& text) {
+        std::wstring out;
+        out.reserve(text.size());
+        for(auto c:text) {
+            if(c==L'\t')out.append(preferences.tabs-out.size()%preferences.tabs,L' ');
+            else out+=c;
+        }
+        return out;
+    }
+    void retab(HWND h) {
+        for(auto& [i,raw]:tabbed)lines.at(i).value=expandTabs(raw);
+        for(auto& line:lines)line.markStart=line.markEnd=0;
+        measure(h);arrangeRows(h,true);
+    }
     std::string preview;
     std::vector<int> headers;
     int total=0,checked=0,anchor=-1,dragStart=-1,dragEnd=-1;
@@ -86,7 +103,7 @@ struct PatchView {
         if(dragStart>=0 && GetCapture()==GetDlgItem(h,PATCH_VIEW))ReleaseCapture();
         total=checked=0;anchor=dragStart=dragEnd=-1;
         preview.clear();headers.clear();
-        lines.clear();display.clear();rowOf.clear();hits.clear();currentHit=-1;
+        lines.clear();tabbed.clear();display.clear();rowOf.clear();hits.clear();currentHit=-1;
         int before=0,after=0;maxNumber=0;
         bool inHunk=false;
         auto content=normalize(raw);
@@ -114,13 +131,8 @@ struct PatchView {
                 value.erase(0,1);
             }
             if(value.find(L'\t')!=std::wstring::npos) {
-                std::wstring expanded;
-                expanded.reserve(value.size());
-                for(auto c:value) {
-                    if(c==L'\t')expanded.append(4-expanded.size()%4,L' ');
-                    else expanded+=c;
-                }
-                value.swap(expanded);
+                tabbed.emplace_back(lines.size(),std::move(value));
+                value=expandTabs(tabbed.back().second);
             }
             maxNumber=std::max({maxNumber,a,b});
             lines.push_back({a,b,kind,std::move(value)});

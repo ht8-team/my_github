@@ -3,7 +3,7 @@
 struct NewRepositoryForm {
     std::future<LocalResult> task;
     Json request,defaults;
-    std::string parent,path;
+    std::string parent,path,branch="main";
     size_t ignore=0,license=0;
     ULONGLONG due=0;
     bool pending=false,writing=false,valid=false,nested=false,error=false;
@@ -30,7 +30,7 @@ struct NewRepositoryForm {
     void changed(HWND h) {
         if(writing)return;
         valid=false;error=false;nested=false;enabled(h,IDOK,false);
-        set(h,REPO_GUIDE,L"本地 Git    ·    main");
+        set(h,REPO_GUIDE,L"本地 Git    ·    "+wide(branch));
         inputs(h);
         pending=!text(h,REPO_NAME).empty();
         due=GetTickCount64()+120;
@@ -82,7 +82,7 @@ struct NewRepositoryForm {
         if(pending && GetTickCount64()>=due) {
             pending=false;
             parent=readField(h,CLONE_TARGET);
-            request={{"op","newRepository"},{"name",readField(h,REPO_NAME)},{"description",readField(h,REPO_DESCRIPTION)},
+            request={{"op","newRepository"},{"initialBranch",branch},{"name",readField(h,REPO_NAME)},{"description",readField(h,REPO_DESCRIPTION)},
                 {"author",readField(h,AUTHOR_NAME)},{"email",readField(h,AUTHOR_EMAIL)},{"commit",checked(h,REPO_COMMIT)},
                 {"readme",checked(h,REPO_README)},{"ignore",std::string(mygh::gitdetail::ignorePresets[ignore])},
                 {"license",std::string(mygh::gitdetail::licensePresets[license])}};
@@ -157,6 +157,11 @@ void createRepository(HWND h) {
 #else
     form.defaults={{"user.name","Lin Chen"},{"user.email","lin@example.invalid"}};
 #endif
+    auto profile=gitSettings();
+    form.branch=profile.branch;
+    if(profile.custom()) {
+        form.defaults["user.name"]=profile.name;form.defaults["user.email"]=profile.email;
+    }
     auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(CREATE_REPO_DIALOG),h,newRepositoryProc,(LPARAM)&form);
     if(form.task.valid()) {
         desktop.operation="discardPreview";desktop.task=std::move(form.task);desktop.controls(h);

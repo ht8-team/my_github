@@ -1,4 +1,10 @@
 std::wstring relativeTime(const Json& row) {
+    if(preferences.absolute) {
+        std::time_t stamp=row.value("time",0LL);
+        std::tm local{};
+        wchar_t buffer[32]{};
+        if(stamp>0 && localtime_s(&local,&stamp)==0 && std::wcsftime(buffer,32,L"%Y-%m-%d %H:%M",&local))return buffer;
+    }
     auto seconds=std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count()-row.value("time",0LL);
     if(seconds<60)return L"刚刚";

@@ -1,4 +1,4 @@
-#include "vault.hpp"
+#include "preferences.hpp"
 #include "ui.h"
 #include "backup.hpp"
 #include "login.hpp"
@@ -48,6 +48,8 @@ void applyPalette() {
     accent=dark?RGB(145,191,255):RGB(16,85,183);
     highlight=dark?RGB(26,51,84):RGB(219,234,254);
     muted=dark?RGB(163,181,204):RGB(82,105,129);
+    if(rail)DeleteObject(rail);
+    if(paper)DeleteObject(paper);
     rail=CreateSolidBrush(canvas);paper=CreateSolidBrush(surface);
 }
 struct Draft {std::wstring title,body,path;};
@@ -63,6 +65,32 @@ const wchar_t* titles[] = {L"我的仓库",L"我的收藏",L"Issues",L"Pull Requ
 std::vector<Json> accounts, history;
 Json rows = Json::array();
 int selected = -1;
+prefs::Settings preferences;
+bool optionsUnavailable=false;
+#ifdef MYGH_SCREEN_FIXTURE
+std::filesystem::path fixtureSettings;
+bool fixtureSystemDark=false;
+#endif
+std::filesystem::path settingsFolder() {
+#ifdef MYGH_SCREEN_FIXTURE
+    return fixtureSettings;
+#else
+    return vault::root().parent_path()/L"preferences";
+#endif
+}
+bool themeIsDark(prefs::Theme theme) {
+    if(theme!=prefs::systemDefault)return theme==prefs::night;
+#ifdef MYGH_SCREEN_FIXTURE
+    return fixtureSystemDark;
+#else
+    DWORD light=1,size=sizeof(light);
+    RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size);
+    return light==0;
+#endif
+}
+std::string settingsOwner(){return selected<0?"0":accounts.at(selected).at("id").get<std::string>();}
+prefs::GitSettings gitSettings(){return preferences.forAccount(settingsOwner());}
 unsigned generation = 0;
 struct Pending {
     unsigned version;
@@ -467,6 +495,11 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         case DELETE_ACCOUNT:
             if (MessageBoxW(h,L"从本机移除此账号？",L"MyGitHub",MB_YESNO|MB_ICONQUESTION)==IDYES) {
                 try {
+                    auto updated=preferences;
+                    if(updated.git.erase(e->data.at("id").get<std::string>())) {
+                        updated.save(settingsFolder(),preferences);
+                        preferences=std::move(updated);
+                    }
                     if(!e->data.contains("sshRepo")) {
                         std::filesystem::remove(vault::file(e->data,placesFolder()));
                         places.erase(e->data.value("id",""));
@@ -1071,6 +1104,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         BOOL useDark=dark;
         DwmSetWindowAttribute(h,20,&useDark,sizeof(useDark));
         panes.load();fonts(h);
+        localView.splitDiff=preferences.split;
+        if(optionsUnavailable)MessageBoxW(h,L"无法读取本机选项。本次采用默认值，原文件会保留。",L"MyGitHub",MB_ICONWARNING);
         send(h,PIC_RANGE,TBM_SETRANGE,TRUE,MAKELPARAM(0,1000));
         send(h,PIC_RANGE,TBM_SETLINESIZE,0,10);
         send(h,PIC_RANGE,TBM_SETPAGESIZE,0,100);
@@ -1394,10 +1429,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     InitCommonControls();
     if(!LoadLibraryW(L"Msftedit.dll"))return 1;
-    DWORD light=1,size=sizeof(light);
-    RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-        L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size);
-    dark=light==0;
+    try {preferences=prefs::Settings::read(settingsFolder());}
+    catch(...) {optionsUnavailable=true;}
+    dark=themeIsDark(preferences.theme);
     applyPalette();
     ULONG_PTR graphics{};
     Gdiplus::GdiplusStartupInput options;

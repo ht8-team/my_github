@@ -25,7 +25,9 @@ struct HistoryDriver {
             if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) || text(dlg,INFO).find(L"轻量")==std::wstring::npos)std::exit(182);
             if(light){++state->step;send(dlg,IDOK,BM_CLICK);return;}
             send(dlg,TAG_MESSAGE,EM_REPLACESEL,TRUE,(LPARAM)L"发布首个稳定版本。\r\n保留置顶仓库顺序。");
-            if(text(dlg,INFO).find(L"附注")==std::wstring::npos || !snapshot(dlg,L"tag-create"))std::exit(183);
+            if(text(dlg,INFO).find(L"附注作者")==std::wstring::npos ||
+               text(dlg,INFO).find(L"Lin Chen  <fixture@example.invalid>")==std::wstring::npos ||
+               !IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !snapshot(dlg,L"tag-create"))std::exit(183);
             ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
         } else if(GetDlgItem(dlg,TAG_CHOICE)) {
             bool publish=state->command==TAG_PUSH,remove=state->command==TAG_DELETE;
@@ -413,7 +415,7 @@ int captureWindows(bool night) {
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || rows.size()!=2 || !IsWindowVisible(GetDlgItem(h,LOG_ACTIONS)))return 100;
     auto actions=commitMenu(0);
-    if(GetMenuState(actions,LOG_UNDO,MF_BYCOMMAND)==UINT(-1) ||
+    if(GetMenuState(actions,LOG_UNDO,MF_BYCOMMAND)==UINT(-1) || !(GetMenuState(actions,LOG_COPY_TAGS,MF_BYCOMMAND)&MF_GRAYED) ||
        (GetMenuState(actions,LOG_PICK,MF_BYCOMMAND)&MF_GRAYED))return 101;
     DestroyMenu(actions);
     auto beforeEdit=desktop.version;
@@ -423,8 +425,11 @@ int captureWindows(bool night) {
        !IsWindowVisible(GetDlgItem(h,LOG_TAGS)) || !snapshot(h,L"history-tags"))return 189;
     actions=commitMenu(0);
     if(GetMenuState(actions,LOG_UNDO,MF_BYCOMMAND)!=UINT(-1) || GetMenuState(actions,LOG_AMEND,MF_BYCOMMAND)!=UINT(-1) ||
+       (GetMenuState(actions,LOG_COPY_TAGS,MF_BYCOMMAND)&MF_GRAYED) ||
        (GetMenuState(actions,TAG_PUSH,MF_BYCOMMAND)&MF_GRAYED) || (GetMenuState(actions,TAG_DELETE,MF_BYCOMMAND)&MF_GRAYED))return 190;
     DestroyMenu(actions);
+    SendMessageW(h,WM_COMMAND,LOG_COPY_TAGS,0);
+    if(text(h,STATUS)!=L"已复制标签名")return 200;
     SendMessageW(h,WM_COMMAND,RELOAD,0);
     if(!waitForGit() || localView.tagTitle!=L"v1.0.0" || !runHistory(LOG_TAGS) ||
        !runHistory(TAG_PUSH,true) || !runHistory(TAG_DELETE,true) || !localView.undo.is_null())return 191;

@@ -1,3 +1,11 @@
+std::string joinedTags(const Json& tags) {
+    std::string names;
+    for(const auto& tag:tags) {
+        if(!names.empty())names+=' ';
+        names+=tag.at("name").get_ref<const std::string&>();
+    }
+    return names;
+}
 // Dialog data is a copy. History can finish loading another page while a
 // modal dialog pumps messages, invalidating references to the original row.
 struct TagDialog {
@@ -17,13 +25,16 @@ struct TagDialog {
         else if(localView.tagNames.contains(name))note=L"本地已有同名标签，请使用其他名称。";
         else if(!message.empty() && message.find_first_not_of(" \t\n")==std::string::npos)
             note=L"请填写附注，或清空说明以创建轻量标签。";
+        else if(!message.empty() && !request.contains("tagger"))
+            note=L"附注需要 Git 姓名和邮箱。请先配置并按 F5 刷新，或清空附注。";
         bool valid=note.empty();
         if(valid) {
             request["name"]=name;request["message"]=message;
             note=message.empty()?L"将创建轻量标签。不会切换分支或推送到远程。":
-                L"将使用本地 Git 姓名和邮箱创建附注标签。不会自动推送。";
+                L"附注作者    "+wide(request.at("tagger").value("name",""))+L"  <"+
+                wide(request.at("tagger").value("email",""))+L">";
         }
-        if((name.empty() || valid) && !localView.tagNames.empty()) {
+        if(message.empty() && (name.empty() || valid) && !localView.tagNames.empty()) {
             std::wstring hints;
             int count=0;
             auto& names=localView.tagNames;
@@ -114,12 +125,7 @@ INT_PTR CALLBACK tagProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if((id==TAG_NAME || id==TAG_MESSAGE) && HIWORD(w)==EN_CHANGE){form->validate(h);return TRUE;}
     if(id==TAG_CHOICE && HIWORD(w)==CBN_SELCHANGE){form->select(h);return TRUE;}
     if(id==TAG_COPY_ALL && form->command==LOG_TAGS) {
-        std::string names;
-        for(const auto& tag:form->tags) {
-            if(!names.empty())names+=' ';
-            names+=tag.at("name").get_ref<const std::string&>();
-        }
-        form->request["name"]=std::move(names);
+        form->request["name"]=joinedTags(form->tags);
         EndDialog(h,IDOK);return TRUE;
     }
     if(id!=IDOK)return FALSE;

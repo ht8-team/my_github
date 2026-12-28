@@ -111,6 +111,9 @@ Json changeTag(git_repository* repo,git_commit* tip,const Json& version,const Js
     else {
         Handle<git_signature,git_signature_free> author;
         check(git_signature_default(author.out(),repo),"附注标签需要本地 Git 姓名和邮箱，请先配置或清空说明");
+        if(q.contains("tagger") && (q.at("tagger").at("name")!=author.ptr->name ||
+           q.at("tagger").at("email")!=author.ptr->email))
+            throw std::runtime_error("本地 Git 身份已变化，请按 F5 刷新后重新核对");
         rc=git_tag_create(&created,repo,name.c_str(),object,author,message.c_str(),0);
     }
     check(rc,rc==GIT_EEXISTS?"已有同名标签，未覆盖":"无法创建标签，请检查名称、权限和已有引用");

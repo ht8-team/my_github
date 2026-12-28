@@ -14,6 +14,7 @@
 | [历史](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history) | git_revwalk、git_diff_tree_to_tree、原生列表和文本着色 | 每批加载 100 次提交，支持展开说明和拖动文件栏。合并提交与第一父提交比较。 |
 | [修改最近提交](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx)与撤销 | [提交核心](../core/history.cpp)、[原生交互](../windows/desktop.inc) | 修改保留原作者与父提交。改写前锁定分支并复核标签与远程跟踪引用。签名、带 mergetag 或显式编码、说明超过 60000 字节的提交不提供修改入口。 |
 | 拣选与还原 | [历史菜单](../windows/history.inc)、[合并核心](../core/merge.cpp)、[回归](../tests/history.cpp) | 单次处理一个提交，支持选择合并基准和拣选后留在当前分支。 |
+| [创建标签](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/create-tag)与[历史菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx) | [本地引用](../core/tags.cpp)、[原生窗口](../windows/tags.inc)、[单标签发布](../core/remote.cpp) | 支持轻量和附注标签。上游按待推送集合限制删除，本客户端明确区分单独发布和本地删除，不推断远程状态。 |
 | GitHub 服务 | [网络层](../core/network.cpp)、[业务视图](../core/views.cpp) | 保留多账号、代理、Issues、PR、Actions 和在线文件编辑。在线账号不会自动成为本地提交身份。 |
 
 ## 三轮复核
@@ -27,6 +28,13 @@
 [Windows Actions](../.github/workflows/native.yml) 用 MSVC dumpbin 检查 EXE 的直接 DLL 导入，要求 USER32、GDI32、GDI+，并排查 Electron、WebView2、Qt、CLR 和动态 VC 运行库。检查范围限于直接导入。构建工具和自动化测试脚本不随客户端分发。
 
 对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
+
+## 历史中的 Git 标签
+
+- 首次载入历史时建立本地标签索引，继续分页时复用。只显示能解析到提交的直接引用。标签详情按需读取，切换选择后旧结果不能开启确认按钮。附注预览按 UTF-8 字符边界截取最多 16 KiB，发布仍使用原始对象。当前不验证签名。
+- 创建时核对选定提交仍在当前分支历史中。附注使用仓库的 Git 身份，核对后发生变更会中止。要求标签签名的仓库不能通过应用创建未签名标签。删除时锁定本地引用，重新比较标签对象和最终提交，防止同名重建的附注被误删。
+- 发布窗口默认取消。确认后核对账号 ID 和 origin，协商时只接受新建选中的同名远程标签。发布不会移动远程分支，常规抓取也不会同步标签。应用不提供覆盖或删除远程标签的操作。
+- [本地测试](../tests/history.cpp)覆盖标签保护、身份变化和附注替换。[窗口测试](../tests/windows_screens.inc)在临时仓库创建、切换、复制和删除标签，发布窗口只检查内容并取消。[模拟远程](../tests/proxies.py)通过 HTTP 和 SOCKS5 两条路线核对轻量引用与附注对象，拒绝远程同名和受保护的引用。
 
 ## 数据和写入边界
 
@@ -58,7 +66,7 @@
 
 ## 验证与剩余范围
 
-截图使用临时仓库与虚构账号，来自 [行内高亮与历史查找](https://github.com/ht8-team/my_github/actions/runs/52197434773)、[按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
+截图使用临时仓库与虚构账号，来自 [标签与发布确认](https://github.com/ht8-team/my_github/actions/runs/52201781420)、[行内高亮与历史查找](https://github.com/ht8-team/my_github/actions/runs/52197434773)、[按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
 
 [搁置回归](../tests/stash.cpp)覆盖跨分支记录、暂存状态、分支前进后的恢复和忽略文件碰撞。[合并回归](../tests/merge.cpp)覆盖快进、三方文本、二进制、删除、签名要求和压缩合并。Windows 使用真实 Rich Edit 和模态对话框处理临时仓库的分叉，先取消，再提交中文内容，通过 Git 独立核对两个父提交和干净的工作区。
 

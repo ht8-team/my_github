@@ -152,6 +152,9 @@ struct Desktop {
         auto sha=row.value("sha","");
         auto group=localView.byCommit.find(sha);
         if(id!=TAG_CREATE && group==localView.byCommit.end())return;
+        if(id==LOG_COPY_TAGS) {
+            Reader copy;copy.original=joinedTags(group->second);copy.copy(h,L"已复制标签名");return;
+        }
         bool publish=id==TAG_PUSH;
         GitJob job;
         if(publish) {
@@ -163,6 +166,8 @@ struct Desktop {
         TagDialog form{id};
         form.path=path;
         form.request={{"version",version},{"title",row.at("title")},{"sha",sha}};
+        if(id==TAG_CREATE && !author.empty() && !email.empty())
+            form.request["tagger"]={{"name",author},{"email",email}};
         form.route=wide(version.value("branch",""))+L"    ·    "+wide(sha.substr(0,12));
         if(id!=TAG_CREATE)form.tags=group->second;
         if(publish) {
@@ -173,7 +178,7 @@ struct Desktop {
         if(DialogBoxParamW(app,MAKEINTRESOURCEW(id==TAG_CREATE?CREATE_TAG_DIALOG:CHOOSE_TAG_DIALOG),
            h,tagProc,(LPARAM)&form)!=IDOK)return;
         if(id==LOG_TAGS) {
-            Reader copy;copy.original=form.request.value("name","");copy.copy(h);return;
+            Reader copy;copy.original=form.request.value("name","");copy.copy(h,L"已复制标签名");return;
         }
         if(publish) {
             job.query=std::move(form.request);job.query["op"]="pushTag";
@@ -230,7 +235,7 @@ struct Desktop {
         }
         if(!localLog || size_t(cursor)>=rows.size())return;
         const auto& row=rows.at(cursor);
-        if(id>=LOG_TAGS && id<=TAG_PUSH){tagAction(h,id,row);return;}
+        if((id>=LOG_TAGS && id<=TAG_PUSH) || id==LOG_COPY_TAGS){tagAction(h,id,row);return;}
         if(id==LOG_BRANCH){branchFromHistory(h,row);return;}
         if(id==LOG_WEB) {
             if(origin.contains("repo"))browser(h,"https://github.com/"+origin.value("repo","")+"/commit/"+row.value("sha",""));
@@ -526,8 +531,8 @@ struct Desktop {
             remoteBranches=result.at("remoteBranches");
             branches=result.at("branches");staged=result.value("staged",0);
             branchTips=result.at("branchTips");defaultBranch=result.value("defaultBranch","");
-            author=result.value("author","");email=result.value("email","");
         }
+        author=result.value("author","");email=result.value("email","");
         rows=result.at("rows");
         localView.author=wide(author);
         if(!log)updateSelection(h);
@@ -639,7 +644,7 @@ struct Desktop {
         if(operation=="createTag" || operation=="deleteTag") {
             if(operation=="createTag") {
                 localView.addTag(result.at("tag"));
-                set(h,STATUS,L"已创建本地标签  "+wide(result.at("tag").value("name",""))+L"    ·    尚未推送");
+                set(h,STATUS,L"已创建本地标签  "+wide(result.at("tag").value("name",""))+L"    ·    本次未推送");
             } else {
                 localView.removeTag(result.value("sha",""),result.value("deleted",""));
                 set(h,STATUS,L"已删除本地标签  "+wide(result.value("deleted",""))+L"    ·    远程保持不变");
@@ -748,8 +753,7 @@ struct Desktop {
             if(id==PICK_ALL || i>=0)updateSelection(h,id==PICK_ALL?-2:i);return true;
         }
         if(id==LOG_COPY && localLog && size_t(cursor)<rows.size()) {
-            Reader copy;copy.original=rows.at(cursor).value("sha","");copy.copy(h);
-            set(h,STATUS,L"已复制提交 ID");return true;
+            Reader copy;copy.original=rows.at(cursor).value("sha","");copy.copy(h,L"已复制提交 ID");return true;
         }
         if(id==ITEMS || id==LOG_FILES){
             if(id==ITEMS && localLog && notification==LBN_DBLCLK && !rows.empty()) {
@@ -823,16 +827,18 @@ HMENU commitMenu(size_t row) {
     }
     add(LOG_REVERT,L"还原此提交的更改…");
     add(LOG_BRANCH,L"从此提交创建分支…",desktop.branchTips.contains(desktop.version.value("branch","")));
-    add(LOG_PICK,L"拣选到其他分支…",desktop.branches.size()>1);
-    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     add(TAG_CREATE,L"创建标签…");
-    if(localView.byCommit.contains(rows.at(row).value("sha",""))) {
-        add(LOG_TAGS,L"查看或复制标签…");
+    auto group=localView.byCommit.find(rows.at(row).value("sha",""));
+    bool tagged=group!=localView.byCommit.end();
+    if(tagged) {
+        add(LOG_TAGS,L"查看标签详情…");
         add(TAG_PUSH,L"发布标签到 origin…",desktop.origin.contains("repo") && selected>=0 && !accounts.at(selected).contains("sshRepo"));
         add(TAG_DELETE,L"删除本地标签…");
     }
+    add(LOG_PICK,L"拣选到其他分支…",desktop.branches.size()>1);
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     add(LOG_COPY,L"复制提交 ID");
+    add(LOG_COPY_TAGS,tagged && group->second.size()>1?L"复制全部标签名":L"复制标签名",tagged);
     add(LOG_WEB,L"在 GitHub 上查看",desktop.origin.contains("repo"));
     return menu;
 }
@@ -866,7 +872,7 @@ void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     auto command=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON|(toolbar?TPM_RIGHTALIGN:0),pt.x,pt.y,0,h,nullptr);
     DestroyMenu(menu);
     if(!command || !localLog || size_t(row)>=rows.size() || rows.at(row).at("sha")!=sha)return;
-    if(command==LOG_COPY){Reader copy;copy.original=sha.get<std::string>();copy.copy(h);set(h,STATUS,L"已复制提交 ID");}
+    if(command==LOG_COPY){Reader copy;copy.original=sha.get<std::string>();copy.copy(h,L"已复制提交 ID");}
     else desktop.historyAction(h,command);
 }
 

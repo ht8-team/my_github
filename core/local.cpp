@@ -227,6 +227,13 @@ std::string defaultBranch(git_repository* repo) {
     const std::string prefix="refs/remotes/origin/";
     return to && std::string_view(to).starts_with(prefix)?std::string(to+prefix.size()):"";
 }
+void readIdentity(git_repository* repo,Json& result) {
+    Handle<git_signature,git_signature_free> signature;
+    if(git_signature_default(signature.out(),repo)==0) {
+        result["author"]=signature.ptr->name;
+        result["email"]=signature.ptr->email;
+    }
+}
 Json run(const std::string& folder,const Json& q) {
     ensureGit();
     Handle<git_repository,git_repository_free> repo;
@@ -426,8 +433,10 @@ Json run(const std::string& folder,const Json& q) {
             }
         }
         if(append)return {{"rows",std::move(rows)},{"page",std::move(next)}};
-        return {{"version",version},{"rows",std::move(rows)},{"page",std::move(next)},{"tags",localTags(repo)},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
+        Json result={{"version",version},{"rows",std::move(rows)},{"page",std::move(next)},{"tags",localTags(repo)},{"ahead",ahead},{"behind",behind},{"undo",undoCandidate(repo,tip,index)},
             {"origin",originState(repo,branch,sha)}};
+        readIdentity(repo,result);
+        return result;
     }
     git_status_options opts=GIT_STATUS_OPTIONS_INIT;
     opts.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED|GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
@@ -576,7 +585,6 @@ Json run(const std::string& folder,const Json& q) {
         if(!localNames.contains(name))
             remoteBranches.push_back({{"name",name},{"tip",oid(git_reference_target(item))}});
     }
-    Handle<git_signature,git_signature_free> signature;
     Json result={{"version",version},{"rows",rows},{"staged",staged},{"branches",branches}};
     result["undo"]=undoCandidate(repo,tip,index);
     result["stashes"]=branchStashes(repo,branch);
@@ -585,10 +593,7 @@ Json run(const std::string& folder,const Json& q) {
     result["trackingNames"]=std::move(trackingNames);
     result["remoteBranches"]=std::move(remoteBranches);
     result["origin"]=originState(repo,branch,sha);
-    if(git_signature_default(signature.out(),repo)==0) {
-        result["author"]=signature.ptr->name;
-        result["email"]=signature.ptr->email;
-    }
+    readIdentity(repo,result);
     return result;
 }
 }

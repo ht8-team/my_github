@@ -110,7 +110,7 @@ struct Reader {
         send(h,DETAIL,EM_SCROLLCARET);
         set(h,STATUS,source?L"第 "+std::to_wstring(std::upper_bound(starts.begin(),starts.end(),start)-starts.begin())+L" 行":L"已定位");
     }
-    void copy(HWND h) const {
+    void copy(HWND h,const wchar_t* success=L"已复制原文") const {
         auto w=wide(original);
         auto size=(w.size()+1)*sizeof(wchar_t);
         auto mem=GlobalAlloc(GMEM_MOVEABLE,size);
@@ -126,7 +126,7 @@ struct Reader {
             }
             if(!done)GlobalFree(mem);
         }
-        set(h,STATUS,done?L"已复制原文":L"无法写入剪贴板");
+        set(h,STATUS,done?success:L"无法写入剪贴板");
     }
     void gutter(HWND h,const DRAWITEMSTRUCT& d) const {
         FillRect(d.hDC,&d.rcItem,rail);

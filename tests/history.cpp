@@ -98,6 +98,11 @@ int main() {
         if(light.at("target")!=base || light.at("annotated") || tags()!=Json::array({light}) ||
            !status().at("undo").is_object())return 23;
         query["name"]="v1.0.0";query["sha"]=feature;query["message"]="第一次发布";
+        auto history=call({{"op","history"}});
+        query["tagger"]={{"name",history.at("author")},{"email",history.at("email")}};
+        check(git_config_set_string(config,"user.email","changed@example.invalid"));
+        call(query,false);
+        check(git_config_set_string(config,"user.email","tag@example.invalid"));
         auto annotated=call(query).at("tag");
         if(annotated.at("target")==feature || !annotated.at("annotated") || !status().at("undo").is_null() ||
            tags()!=Json::array({light,annotated}))return 24;

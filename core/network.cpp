@@ -232,8 +232,8 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
     try {
         const auto op = q.at("op").get<std::string>();
         const auto id = p.value("id", "");
-        if(op=="proxyCheck") {
-            if(p.value("mode","")!="http" && p.value("mode","")!="socks5")
+        if(op=="proxyCheck" || op=="routeCheck") {
+            if(op=="proxyCheck" && p.value("mode","")!="http" && p.value("mode","")!="socks5")
                 throw std::runtime_error("请选择 HTTP 或 SOCKS5 代理");
             const auto result=fetch(p,"/rate_limit",caFile,"",Target::Probe);
             if(!result.data.contains("resources"))throw std::runtime_error("GitHub API 响应异常");

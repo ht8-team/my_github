@@ -15,6 +15,22 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     auto state=SendMessageW(item,BM_GETSTATE,0,0);
     bool active=IsWindowEnabled(item);
     bool radio=type==BS_AUTORADIOBUTTON;
+    if(radio && (GetWindowLongPtrW(item,GWL_STYLE)&BS_PUSHLIKE)) {
+        bool on=(state&BST_CHECKED)!=0;
+        FillRect(dc,&r,on?paper:rail);
+        RECT rule=r;rule.top=rule.bottom-(on?MulDiv(3,GetDpiForWindow(item),96):1);
+        SetDCBrushColor(dc,on?RGB(9,105,218):dark?RGB(52,61,72):RGB(213,220,228));
+        FillRect(dc,&rule,(HBRUSH)GetStockObject(DC_BRUSH));
+        auto font=SelectObject(dc,(HFONT)SendMessageW(item,WM_GETFONT,0,0));
+        SetTextColor(dc,!active?muted:on?accent:ink);SetBkMode(dc,TRANSPARENT);
+        DrawTextW(dc,caption.c_str(),-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX);
+        SelectObject(dc,font);
+        if(GetFocus()==item && !(SendMessageW(item,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
+            InflateRect(&r,-4,-4);DrawFocusRect(dc,&r);
+        }
+        if(msg==WM_PAINT)EndPaint(item,&paint);
+        return 0;
+    }
     bool check=type==BS_AUTOCHECKBOX || radio;
     bool primary=type==BS_DEFPUSHBUTTON || (check && (state&BST_CHECKED));
     bool focus=GetFocus()==item;
@@ -23,7 +39,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     if(check){box.top=(r.bottom-unit)/2;box.bottom=box.top+unit;box.right=unit;}
     auto bg=!active?canvas:primary?RGB(9,105,218):state&BST_PUSHED?highlight:surface;
     auto brush=CreateSolidBrush(bg);
-    auto pen=CreatePen(PS_SOLID,1,primary?accent:muted);
+    auto pen=CreatePen(PS_SOLID,1,primary?RGB(9,105,218):dark?RGB(74,87,103):RGB(184,196,210));
     auto originalBrush=SelectObject(dc,brush),originalPen=SelectObject(dc,pen);
     FillRect(dc,&r,paper);
     if(radio)Ellipse(dc,box.left,box.top,box.right,box.bottom);
@@ -57,7 +73,7 @@ LRESULT CALLBACK dialogColors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_CTLCOLORDLG)return (LRESULT)paper;
     if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN || msg==WM_CTLCOLORLISTBOX) {
         int id=GetDlgCtrlID((HWND)l);
-        SetTextColor((HDC)w,id==LOGIN_TITLE || id==ROUTE_TITLE?accent:id==INFO?muted:ink);
+        SetTextColor((HDC)w,id==INFO || id==NETWORK_HINT || id==WEB_HINT?muted:ink);
         SetBkColor((HDC)w,surface);
         return (LRESULT)paper;
     }

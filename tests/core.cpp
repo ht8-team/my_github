@@ -87,6 +87,7 @@ int main(int argc, char** argv) {
             if (!r.at("ok").get<bool>()) std::cerr << r.dump() << '\n';
             require(r.value("login", "") == "user" + std::to_string(index), "identity");
             require(execute(p,{{"op","proxyCheck"}},argv[3]).value("ok",false),"anonymous GitHub API proxy check");
+            require(execute(p,{{"op","routeCheck"}},argv[3]).value("ok",false),"anonymous pre-login network check");
             auto started = execute(p,{{"op","deviceStart"},{"client","localfixture"}},argv[3]);
             require(started.value("code","")=="TEST-CODE", "OAuth device code");
             auto grant = execute(p,{{"op","devicePoll"},{"client","localfixture"},{"device",started.at("device")}},argv[3]);

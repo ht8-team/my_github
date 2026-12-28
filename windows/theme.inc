@@ -69,6 +69,32 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
 }
 #include "local_draw.inc"
 #include "welcome.inc"
+void drawDirectory(HWND h,const Directory& directory,const DRAWITEMSTRUCT& item) {
+    auto u=[&](int n){return px(h,n);};
+    auto dc=item.hDC;auto rect=item.rcItem;
+    bool picked=(item.itemState&ODS_SELECTED)!=0;
+    fill(dc,rect,picked?highlight:surface);
+    if(item.itemID>=directory.visible.size())return;
+    int i=directory.visible[item.itemID];
+    const auto& profile=directory.items().at(i);
+    bool current=!directory.routes && selected==i;
+    auto title=directory.routes?wide(profile.value("name","")):wide(display(profile));
+    if(current)title+=L"   ·   当前账号";
+    auto detail=directory.routes?wide(profile.value("host",""))+L":"+std::to_wstring(profile.value("port",0)):
+        profile.contains("sshRepo")?wide(profile.value("sshRepo","")):L"GitHub.com";
+    if(!directory.routes)for(auto field:{"group","note"}) {
+        auto value=profile.value(field,"");
+        if(!value.empty())detail+=L"   ·   "+wide(value);
+    }
+    int mid=(rect.top+rect.bottom)/2;
+    if(picked)fill(dc,{0,rect.top,u(3),rect.bottom},blue);
+    avatar(h,dc,u(14),mid-u(15),u(30),wide(profile.value(directory.routes?"name":"login","")));
+    label(dc,{u(56),rect.top+u(4),rect.right-u(102),mid},title,bodyFont,picked?accent:ink);
+    label(dc,{u(56),mid,rect.right-u(102),rect.bottom-u(5)},detail,smallFont,muted);
+    RECT badge{rect.right-u(89),mid-u(12),rect.right-u(15),mid+u(12)};
+    fill(dc,badge,picked?surface:canvas);label(dc,badge,routeName(profile),compactBold,ink,DT_CENTER);
+    fill(dc,{u(56),rect.bottom-1,rect.right,rect.bottom},border());
+}
 void paintFrame(HWND h,HDC dc) {
     RECT r{};GetClientRect(h,&r);
     auto u=[&](int n){return px(h,n);};

@@ -183,7 +183,7 @@ with tempfile.TemporaryDirectory() as tmp:
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.git_count = 0
-        assert server.count == 49 + server.exchanges
+        assert server.count == 50 + server.exchanges
         if os.environ.get("MYGH_EXCHANGE_ORIGIN"): assert server.exchanges == (1 if server.account==1 else 0)
 
     def git(*args, cwd=tmp):

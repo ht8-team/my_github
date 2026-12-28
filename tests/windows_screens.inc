@@ -206,9 +206,26 @@ int captureWindows(bool night) {
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"welcome-small"))return 23;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
-    Editor editor;editor.data=Json::object();
+    Editor editor;editor.data=Json::object();editor.quick=true;
     auto dialog=CreateDialogParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&editor);
     if(!dialog || !snapshot(dialog,L"account"))return 24;
+    auto shown=[&](int id){return IsWindowVisible(GetDlgItem(dialog,id))!=FALSE;};
+    if(!shown(WEB_HINT) || shown(TOKEN_INPUT) || shown(SERVER) || !shown(NETWORK_HINT) ||
+       IsDlgButtonChecked(dialog,AUTH_WEB)!=BST_CHECKED || editor.task.valid())return 254;
+    SetActiveWindow(dialog);
+    send(dialog,PROXY_MODE,CB_SETCURSEL,2);
+    SendMessageW(dialog,WM_COMMAND,MAKEWPARAM(PROXY_MODE,CBN_SELCHANGE),0);
+    send(dialog,TEST_BUTTON,BM_CLICK);
+    if(editor.task.valid() || text(dialog,INFO).find(L"端口")==std::wstring::npos || !shown(SERVER))return 255;
+    set(dialog,SERVER,L"127.0.0.1");set(dialog,PORT_INPUT,L"1080");
+    send(dialog,AUTH_TOKEN,BM_CLICK);
+    if(!shown(TOKEN_INPUT) || shown(WEB_HINT) || !shown(AUTH_VERIFY) ||
+       !snapshot(dialog,L"account-token"))return 201;
+    send(dialog,SSH_MODE,BM_CLICK);
+    if(!shown(SSH_REPO) || shown(TOKEN_INPUT) || shown(AUTH_VERIFY) || !snapshot(dialog,L"account-ssh"))return 202;
+    send(dialog,AUTH_WEB,BM_CLICK);
+    if(!shown(WEB_HINT) || shown(SSH_REPO) || shown(TOKEN_INPUT) || text(dialog,SERVER)!=L"127.0.0.1" ||
+       send(dialog,PROXY_MODE,CB_GETCURSEL)!=2 || !snapshot(dialog,L"account-proxy"))return 203;
     DestroyWindow(dialog);
     accounts={Json{{"id","101"},{"login","lin-demo"},{"mode","socks5"},{"group","研发"}},
               Json{{"id","102"},{"login","cloud-demo"},{"mode","direct"}}};
@@ -216,6 +233,13 @@ int captureWindows(bool night) {
         {"recent",Json::array({"mity/md4c","curl/curl","libgit2/libgit2"})}};
     selectAccount(h,0);
     if(!snapshot(h,L"home"))return 25;
+    Directory directory;
+    auto picker=CreateDialogParamW(app,MAKEINTRESOURCEW(DIRECTORY_DIALOG),h,directoryProc,(LPARAM)&directory);
+    if(!picker || directory.visible.size()!=2 || send(picker,ITEMS,LB_GETCURSEL)!=0 ||
+       !snapshot(picker,L"account-switch"))return 204;
+    set(picker,QUERY,L"cloud");
+    if(directory.visible!=std::vector<int>{1} || send(picker,ITEMS,LB_GETCURSEL)!=0)return 205;
+    DestroyWindow(picker);
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"compact"))return 26;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);

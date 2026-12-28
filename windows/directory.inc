@@ -7,6 +7,11 @@ struct Directory {
     std::vector<int> visible;
     const std::vector<Json>& items() const {return routes?library:accounts;}
 };
+void drawDirectory(HWND h,const Directory& directory,const DRAWITEMSTRUCT& item);
+std::wstring routeName(const Json& profile) {
+    auto mode=profile.value("mode","direct");
+    return mode=="socks5"?L"SOCKS5":mode=="http"?L"HTTP":L"直连";
+}
 vault::fs::path routeFolder() {return vault::root().parent_path()/L"proxies";}
 
 void fillRoute(HWND h,const Json& p,bool allowDirect) {
@@ -93,12 +98,16 @@ void filterDirectory(HWND h,Directory& d) {
             if(i==selected)name+="  [当前]";
             for(auto attr:{"group","note"})if(!p.value(attr,"").empty())name+="   ·   "+p.value(attr,"");
         }
-        auto label=wide(name+"   ·   "+p.value("mode","direct"));
+        auto label=wide(name)+L"   ·   "+routeName(p);
         if(!search.empty() && FindStringOrdinal(FIND_FROMSTART,label.c_str(),-1,search.c_str(),-1,TRUE)<0)continue;
         d.visible.push_back(i);
         send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)label.c_str());
     }
-    if(!d.visible.empty())send(h,ITEMS,LB_SETCURSEL,0);
+    if(!d.visible.empty()) {
+        auto found=std::find(d.visible.begin(),d.visible.end(),d.routes?-1:selected);
+        send(h,ITEMS,LB_SETCURSEL,found==d.visible.end()?0:int(found-d.visible.begin()));
+    }
+    InvalidateRect(GetDlgItem(h,ITEMS),nullptr,TRUE);
     enabled(h,IDOK,!d.visible.empty());enabled(h,EDIT_ACCOUNT,!d.visible.empty());
     auto info=std::to_wstring(d.visible.size())+(d.routes?L" 个代理配置":L" 个账号");
     if(!d.failed.empty())info+=L" · 部分配置不可用";
@@ -111,7 +120,8 @@ INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         styleDialog(h);
         d=reinterpret_cast<Directory*>(l);
         SetWindowLongPtrW(h,DWLP_USER,l);
-        ShowWindow(GetDlgItem(h,NEW_ROUTE),d->routes?SW_SHOW:SW_HIDE);
+        send(h,ITEMS,LB_SETITEMHEIGHT,0,MulDiv(54,GetDpiForWindow(h),96));
+        if(!d->routes)set(h,NEW_ROUTE,L"添加账号");
         ShowWindow(GetDlgItem(h,FILTER_GROUP),d->routes?SW_HIDE:SW_SHOW);
         if(d->routes) {
             SetWindowTextW(h,d->pick?L"选择代理 · 复制到当前档案":L"代理管理");
@@ -130,12 +140,16 @@ INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         filterDirectory(h,*d);return TRUE;
     }
+    if(msg==WM_DRAWITEM && w==ITEMS && d) {
+        drawDirectory(h,*d,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
+    }
     if(!d || msg!=WM_COMMAND)return FALSE;
     int id=LOWORD(w);
     if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     if((id==QUERY && HIWORD(w)==EN_CHANGE) || (id==FILTER_GROUP && HIWORD(w)==CBN_SELCHANGE)) {
         filterDirectory(h,*d);return TRUE;
     }
+    if(id==NEW_ROUTE && !d->routes){EndDialog(h,QUICK_LOGIN);return TRUE;}
     if(id==ITEMS && HIWORD(w)==LBN_DBLCLK)id=IDOK;
     if(id!=NEW_ROUTE && id!=EDIT_ACCOUNT && id!=IDOK)return FALSE;
     auto index=send(h,ITEMS,LB_GETCURSEL);

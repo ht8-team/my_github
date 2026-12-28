@@ -151,13 +151,20 @@ INT_PTR CALLBACK zipProc(HWND h,UINT msg,WPARAM w,LPARAM) {
 
 void updateMode(HWND h,const Json& p) {
     bool ssh=IsDlgButtonChecked(h,SSH_MODE)==BST_CHECKED;
-    for(int id:{SSH_HINT,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE})
-        ShowWindow(GetDlgItem(h,id),ssh?SW_SHOW:SW_HIDE);
-    for(int id:{WEB_HINT,OAUTH_LOGIN,TOKEN_INPUT,DEVICE_LOGIN,WEB_SCOPE,NOTICE_SCOPE})ShowWindow(GetDlgItem(h,id),ssh?SW_HIDE:SW_SHOW);
+    bool web=IsDlgButtonChecked(h,AUTH_WEB)==BST_CHECKED;
+    auto show=[&](int id,bool on){ShowWindow(GetDlgItem(h,id),on?SW_SHOWNA:SW_HIDE);};
+    for(int id:{SSH_HINT,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE})show(id,ssh);
+    for(int id:{WEB_HINT,WEB_SCOPE,NOTICE_SCOPE})show(id,web);
+    show(DEVICE_LOGIN,web && (!mygh::exchangeOrigin().empty() || !mygh::defaultClient().empty() ||
+        !p.value("client","").empty() || std::any_of(accounts.begin(),accounts.end(),
+            [](const Json& a){return !a.value("client","").empty();})));
+    for(int id:{TOKEN_INPUT,TOKEN_HINT,AUTH_VERIFY})show(id,!web && !ssh);
+    set(h,IDOK,web?L"继续登录 GitHub.com":p.contains("id")?L"保存设置":L"验证并保存");
     set(h,SSH_KEY,p.value("sshKey","").empty()?L"选择私钥":L"更换私钥");
     set(h,SSH_CERT,p.value("sshCert","").empty()?L"选择证书（可选）":L"更换证书");
-    set(h,INFO,ssh?L"保存前会连接 GitHub 读取分支。更换仓库或密钥请新建档案。":L"保存前会验证账号身份。凭据由 Windows DPAPI 保护。");
-    SendMessageW(h,DM_SETDEFID,ssh || p.contains("id")?IDOK:OAUTH_LOGIN,0);
+    set(h,INFO,web?L"授权保存在当前 Windows 用户下。网页登录使用系统浏览器自己的网络。":
+        ssh?L"保存前会读取分支。更换仓库或密钥请新建档案。":L"令牌由 Windows 加密保存。请勿在此填写 GitHub 网页密码。");
+    SendMessageW(h,DM_SETDEFID,IDOK,0);
 }
 void pickSsh(HWND h,Json& p,bool cert) {
     wchar_t file[MAX_PATH]{};
@@ -321,8 +328,18 @@ struct Editor {
 
 void enableFields(HWND h, bool ready) {
     bool proxy = send(h,PROXY_MODE,CB_GETCURSEL)>0;
-    for (int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT}) enabled(h,id,ready&&proxy);
-    for (int id:{IDOK,PROFILE_NOTE,PROFILE_GROUP,ROUTE_PICK,TEST_BUTTON,OAUTH_LOGIN,DEVICE_LOGIN,WEB_SCOPE,NOTICE_SCOPE,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_MODE,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE}) enabled(h,id,ready);
+    ShowWindow(GetDlgItem(h,NETWORK_HINT),proxy?SW_HIDE:SW_SHOWNA);
+    for(int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT,PROXY_SERVER_LABEL,PROXY_USER_LABEL,PROXY_PASS_LABEL}) {
+        ShowWindow(GetDlgItem(h,id),proxy?SW_SHOWNA:SW_HIDE);
+        enabled(h,id,ready && proxy);
+    }
+    for (int id:{IDOK,PROFILE_NOTE,PROFILE_GROUP,ROUTE_PICK,TEST_BUTTON,AUTH_VERIFY,DEVICE_LOGIN,
+            WEB_SCOPE,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE})
+        enabled(h,id,ready);
+    auto editor=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
+    bool savedSsh=editor->index>=0 && editor->data.contains("sshRepo");
+    enabled(h,AUTH_WEB,ready && !savedSsh);enabled(h,AUTH_TOKEN,ready && !savedSsh);
+    enabled(h,SSH_MODE,ready && (editor->index<0 || savedSsh));
     enabled(h,NOTICE_SCOPE,ready && IsDlgButtonChecked(h,WEB_SCOPE)!=BST_CHECKED);
 }
 INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
@@ -333,8 +350,13 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         styleDialog(h);
         for(int id:{LOGIN_TITLE,ROUTE_TITLE})send(h,id,WM_SETFONT,(WPARAM)heading,TRUE);
         const auto& p=e->data;
-        CheckDlgButton(h,SSH_MODE,p.contains("sshRepo")?BST_CHECKED:BST_UNCHECKED);
-        ShowWindow(GetDlgItem(h,SSH_MODE),e->index<0?SW_SHOW:SW_HIDE);
+        int method=p.contains("sshRepo")?SSH_MODE:e->quick?AUTH_WEB:AUTH_TOKEN;
+        CheckDlgButton(h,method,BST_CHECKED);
+        send(h,TOKEN_INPUT,EM_SETCUEBANNER,TRUE,(LPARAM)L"GitHub personal access token");
+        send(h,PROFILE_GROUP,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如，工作");
+        send(h,PROFILE_NOTE,EM_SETCUEBANNER,TRUE,(LPARAM)L"可选");
+        for(int id:{PROFILE_GROUP,PROFILE_NOTE,SERVER,USER_INPUT,PASS_INPUT,TOKEN_INPUT,SSH_REPO,SSH_PHRASE})
+            send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELONG(6,6));
         send(h,SSH_REPO,EM_SETCUEBANNER,TRUE,(LPARAM)L"仓库 owner/repo");
         send(h,SSH_PHRASE,EM_SETCUEBANNER,TRUE,(LPARAM)L"私钥口令（可选）");
         set(h,SSH_REPO,wide(p.value("sshRepo","")));
@@ -347,20 +369,30 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         fillRoute(h,p,true);
         ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->index<0?SW_HIDE:SW_SHOW);
         enableFields(h,true);
-        if(e->quick) PostMessageW(h,WM_COMMAND,OAUTH_LOGIN,0);
+        SetFocus(GetDlgItem(h,method));
         if(e->index>=0) SetWindowTextW(h,(L"账号设置  ·  "+wide(display(p))).c_str());
-        return TRUE;
+        return FALSE;
     }
     if(!e) return FALSE;
+    if(msg==WM_DRAWITEM && w==ACCOUNT_RULE) {
+        auto draw=reinterpret_cast<DRAWITEMSTRUCT*>(l);
+        SetDCBrushColor(draw->hDC,dark?RGB(52,61,72):RGB(213,220,228));
+        FillRect(draw->hDC,&draw->rcItem,(HBRUSH)GetStockObject(DC_BRUSH));
+        return TRUE;
+    }
     if (msg==WM_COMMAND) {
-        switch(LOWORD(w)) {
+        int action=LOWORD(w);
+        if(action==IDOK && IsDlgButtonChecked(h,AUTH_WEB)==BST_CHECKED)action=OAUTH_LOGIN;
+        switch(action) {
         case ROUTE_PICK: openRoutes(h,true);enableFields(h,true);return TRUE;
         case WEB_SCOPE: {
             bool full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
             if(full)CheckDlgButton(h,NOTICE_SCOPE,BST_UNCHECKED);
             enabled(h,NOTICE_SCOPE,!full);return TRUE;
         }
-        case SSH_MODE: updateMode(h,e->data);return TRUE;
+        case AUTH_WEB: case AUTH_TOKEN: case SSH_MODE:
+            if(HIWORD(w)==BN_CLICKED)updateMode(h,e->data);
+            return TRUE;
         case SSH_KEY: case SSH_CERT: pickSsh(h,e->data,LOWORD(w)==SSH_CERT);return TRUE;
         case SSH_CLEAR: e->data.erase("sshCert");updateMode(h,e->data);return TRUE;
         case PROXY_MODE: if(HIWORD(w)==CBN_SELCHANGE) enableFields(h,true);return TRUE;
@@ -380,24 +412,33 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 } catch (...) {set(h,INFO,L"无法删除本机凭据");}
             }
             return TRUE;
-        case IDOK: case TEST_BUTTON: case DEVICE_LOGIN: case OAUTH_LOGIN: {
+        case IDOK: case TEST_BUTTON: case AUTH_VERIFY: case DEVICE_LOGIN: case OAUTH_LOGIN: {
             if(e->task.valid()) return TRUE;
             int m=static_cast<int>(send(h,PROXY_MODE,CB_GETCURSEL));
-            e->save=LOWORD(w)==IDOK;
+            if(m<0 || m>2)return TRUE;
+            auto port=m?GetDlgItemInt(h,PORT_INPUT,nullptr,FALSE):0;
+            if(m && (text(h,SERVER).empty() || !port || port>65535)) {
+                set(h,INFO,L"请填写代理主机和有效端口（1–65535）。");return TRUE;
+            }
+            Json route={{"mode",m==1?"http":m==2?"socks5":"direct"},{"port",port},
+                {"host",m?readField(h,SERVER):""},{"user",m?readField(h,USER_INPUT):""},
+                {"password",m?readField(h,PASS_INPUT):""}};
+            e->save=action==IDOK;
+            if(action==TEST_BUTTON) {
+                set(h,INFO,L"正在测试到 GitHub API 的连接…");enableFields(h,false);
+                e->task=request(std::move(route),{{"op","routeCheck"}});
+                SetTimer(h,2,75,nullptr);return TRUE;
+            }
             auto& p=e->data;
             if(IsDlgButtonChecked(h,SSH_MODE)==BST_CHECKED){
-                if(LOWORD(w)==OAUTH_LOGIN || LOWORD(w)==DEVICE_LOGIN)return TRUE;
+                if(action==OAUTH_LOGIN || action==DEVICE_LOGIN)return TRUE;
                 p.erase("token");p.erase("client");
                 p["sshRepo"]=readField(h,SSH_REPO);p["sshPass"]=readField(h,SSH_PHRASE);
             } else {
                 for(auto name:{"sshRepo","sshKey","sshCert","sshPass"})p.erase(name);
                 p["token"]=readField(h,TOKEN_INPUT);
             }
-            p["mode"]=m==1?"http":m==2?"socks5":"direct";
-            p["host"]=m?readField(h,SERVER):"";
-            p["user"]=m?readField(h,USER_INPUT):"";
-            p["password"]=m?readField(h,PASS_INPUT):"";
-            p["port"]=m?GetDlgItemInt(h,PORT_INPUT,nullptr,FALSE):0;
+            p.update(route);
             p["group"]=readField(h,PROFILE_GROUP);
             p["note"]=readField(h,PROFILE_NOTE);
             if(e->save && e->index>=0) {
@@ -409,9 +450,9 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                     return TRUE;
                 }
             }
-            if(LOWORD(w)==OAUTH_LOGIN || LOWORD(w)==DEVICE_LOGIN) {
+            if(action==OAUTH_LOGIN || action==DEVICE_LOGIN) {
                 DeviceFlow flow;
-                flow.automatic=LOWORD(w)==OAUTH_LOGIN;
+                flow.automatic=action==OAUTH_LOGIN;
                 flow.full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
                 flow.notices=IsDlgButtonChecked(h,NOTICE_SCOPE)==BST_CHECKED;
                 flow.web=flow.automatic && !mygh::exchangeOrigin().empty();
@@ -421,7 +462,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                     flow.client=account.value("client","");
                     if(!flow.client.empty())break;
                 }
-                flow.route=p;flow.route.erase("token");
+                flow.route=std::move(route);
                 if(DialogBoxParamW(app,MAKEINTRESOURCEW(flow.web?WEB_DIALOG:DEVICE_DIALOG),h,deviceProc,(LPARAM)&flow)!=IDOK)return TRUE;
                 p["token"]=flow.token;p["client"]=flow.client;
                 set(h,TOKEN_INPUT,wide(flow.token));e->save=true;
@@ -436,7 +477,8 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         KillTimer(h,2);enableFields(h,true);
         auto r=e->task.get();
         if(!r.value("ok",false)) {set(h,INFO,wide(r.value("error","")));return TRUE;}
-        set(h,INFO,L"已连接  ·  "+wide(r.value("login",""))+L"  ·  "+std::to_wstring(r.value("ms",0))+L" ms");
+        auto who=r.contains("login")?L"已验证  "+wide(r.value("login","")):std::wstring(L"已连通 GitHub API");
+        set(h,INFO,who+L"  ·  "+std::to_wstring(r.value("ms",0))+L" ms");
         if(e->save) {
             for(int i=0;i<(int)accounts.size();++i) if(i!=e->index && accounts[i]["id"]==r["id"]) {
                 set(h,INFO,L"账号已存在，请切换到该账号编辑");return TRUE;
@@ -1133,8 +1175,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             Directory d;
             auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(DIRECTORY_DIALOG),h,directoryProc,(LPARAM)&d);
             if(result==IDOK && d.choice>=0){remember(h);selectAccount(h,d.choice);return TRUE;}
-            if(result!=EDIT_ACCOUNT || d.choice<0)return TRUE;
-            id=EDIT_ACCOUNT;editIndex=d.choice;
+            if(result==QUICK_LOGIN)id=QUICK_LOGIN;
+            else if(result==EDIT_ACCOUNT && d.choice>=0){id=EDIT_ACCOUNT;editIndex=d.choice;}
+            else return TRUE;
         }
         if(id==NEW_ACCOUNT || id==EDIT_ACCOUNT || id==QUICK_LOGIN){
             remember(h);

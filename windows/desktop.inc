@@ -1047,7 +1047,7 @@ void toolbarMenu(HWND h,int id) {
         separator();add(WORKBENCH,selected<0?L"返回欢迎页":L"返回 GitHub 工作台");
     } else {
         int n=2000;
-        for(const auto& profile:accounts){add(n,wide(display(profile)),n-2000==selected);++n;}
+        for(const auto& profile:accounts){add(n,wide(display(profile))+L"    ·    "+routeName(profile),n-2000==selected);++n;}
         if(!accounts.empty())separator();
         add(QUICK_LOGIN,L"登录 GitHub…");add(NEW_ACCOUNT,L"添加 Token 或 SSH…");
         if(selected>=0)add(EDIT_ACCOUNT,L"当前账号设置…");

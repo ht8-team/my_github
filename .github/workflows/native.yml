@@ -555,6 +555,22 @@ jobs:
             git -C "identity-$theme" config user.email original@example.invalid
             git -C "identity-$theme" config mygithub.marker untouched
             echo draft > "identity-$theme/draft.md"
+            echo scratch > "identity-$theme/cache.tmp"
+            (
+              git init -b main "rules-$theme"
+              cd "rules-$theme"
+              git config user.name Original
+              git config user.email original@example.invalid
+              git config core.autocrlf false
+              printf '# tracked\r\n' > .gitignore
+              git add .gitignore
+              git commit -m '准备忽略文件编辑'
+              printf '# staged\r\n' > .gitignore
+              git add .gitignore
+              printf '# 保留工作区备注\r\n*.tmp\r\n' > .gitignore
+              mkdir build
+              for file in build/main.obj debug.log example.log cache.tmp; do echo keep > "$file"; done
+            )
             git init -b main "pictures-$theme"
             mkdir -p "pictures-$theme/assets"
             git -C "pictures-$theme" config user.name "Lin Chen"
@@ -568,8 +584,20 @@ jobs:
               test "$(git config --local user.name)" = '林晨'
               test "$(git config --local user.email)" = 'lin@example.invalid'
               test "$(git config --local mygithub.marker)" = untouched
-              test "$(git status --porcelain)" = '?? draft.md'
+              test "$(git status --porcelain)" = $'?? .gitignore\n?? draft.md'
+              git check-ignore -q cache.tmp
+              printf '# 临时文件\n*.tmp\n' | cmp - .gitignore
               test ! -e .git/config.lock
+            )
+            (
+              cd "rules-$theme"
+              git check-ignore -q build/main.obj
+              git check-ignore -q debug.log
+              test "$(git status --porcelain)" = $'MM .gitignore\n?? cache.tmp\n?? example.log'
+              printf '# 保留工作区备注\r\n/build/\r\n\r\n# 保留示例日志\r\n*.log\r\n!example.log\r\n' | cmp - .gitignore
+              git show :.gitignore | cmp - <(printf '# staged\r\n')
+              test "$(git config --local user.name)" = 'Lin Chen'
+              test ! -e .git/config.lock && test ! -e .git/index.lock
             )
             (
               cd "projects-$theme"

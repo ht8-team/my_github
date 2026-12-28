@@ -1,5 +1,6 @@
 #include "ignore.hpp"
 #include "git_handles.hpp"
+#include "worktree_win.hpp"
 #include <windows.h>
 #include <algorithm>
 #include <filesystem>
@@ -116,6 +117,78 @@ std::vector<IgnoreOption> ignoreOptions(const std::vector<std::string>& paths) {
     }
     for(const auto& ext:extensions)options.push_back({IgnoreOption::extension,ext,{"*"+literal(ext)}});
     return options;
+}
+
+namespace {
+constexpr size_t editLimit=256*1024;
+constexpr std::string_view bom="\xef\xbb\xbf";
+void validateRules(std::string_view text) {
+    worktree::require(text.size()<=editLimit,"编辑内容超过 256 KiB，请使用外部编辑器");
+    worktree::require(text.empty() || (text.find('\0')==text.npos &&
+        MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),int(text.size()),nullptr,0)),
+        "仅支持 UTF-8 文本，原文件已保留");
+}
+std::string ruleLines(std::string_view input,bool crlf) {
+    std::string out;
+    for(size_t i=0;i<input.size();++i) {
+        if(input[i]=='\r') {
+            if(++i==input.size() || input[i]!='\n')throw std::runtime_error("请使用 LF 或 CRLF 换行");
+        }
+        if(input[i]=='\n' && crlf)out+='\r';
+        out+=input[i];
+    }
+    return out;
+}
+}
+
+// The edit control uses CRLF, while the worktree keeps its own byte format.
+// An absent file and a zero-byte file have distinct review fingerprints.
+Json ignoreDocument(git_repository* repo,git_index* index,git_tree* base,const std::string& folder,
+                    const Json& version,const Json& q) {
+    using namespace worktree;
+    auto rootPath=git_repository_workdir(repo);
+    require(rootPath && fs::equivalent(fs::u8path(rootPath),fs::u8path(folder)),"仓库工作目录已变化，请重新打开仓库");
+    auto root=fs::u8path(rootPath);
+    bool save=q.at("op")=="saveIgnore";
+    IndexLock lock;
+    if(save) {
+        require(q.value("confirmed",false),"请先确认忽略规则");
+        lock.acquire(index,version);
+        verifyHead(repo,version);
+    }
+    auto tracked=indexed(index,".gitignore"),head=committed(base,".gitignore");
+    auto path=checkedPath(root,".gitignore");
+    size_t remaining=editLimit;
+    auto original=disk(path,remaining);
+    require(!original.is_null() || (tracked.is_null() && head.is_null()),
+            ".gitignore 已删除，请先核对工作区或暂存区的删除操作");
+    Json review={{"digest",digest(original)},{"root",rootPath}};
+    if(save)require(review==q.at("review"),".gitignore 已被其他程序修改，请复制草稿并重新打开设置");
+    std::string bytes;
+    if(original.is_binary())bytes.assign(original.get_binary().begin(),original.get_binary().end());
+    validateRules(bytes);
+    std::string_view body=bytes;
+    bool marked=body.starts_with(bom);
+    if(marked)body.remove_prefix(bom.size());
+    bool crlf=body.find('\r')!=body.npos;
+    require(!crlf || ruleLines(body,true)==body,".gitignore 含混合换行，请使用外部编辑器");
+    if(save) {
+        auto& edited=q.at("text").get_ref<const std::string&>();
+        require(edited.size()<=2*editLimit,"编辑内容超过 256 KiB，请使用外部编辑器");
+        bytes=marked?std::string(bom):std::string{};
+        bytes+=ruleLines(edited,crlf);
+        validateRules(bytes);
+        auto updated=Json::binary(Bytes(bytes.begin(),bytes.end()));
+        require(original!=updated && (!original.is_null() || !bytes.empty()),"忽略规则没有变化");
+        verifyHead(repo,version);
+        replace(root,".gitignore",original,updated);
+        review["digest"]=digest(updated);
+        return {{"review",review},{"staged",tracked!=head}};
+    }
+    return {{"review",review},{"text",ruleLines(body,true)},{"version",version},
+            {"exists",!original.is_null()},{"bom",marked},{"crlf",crlf},{"staged",tracked!=head},
+            {"editable",!version.value("detached",false) && !git_index_has_conflicts(index) &&
+                git_repository_state(repo)==GIT_REPOSITORY_STATE_NONE}};
 }
 
 Json appendIgnore(git_repository* repo,git_index* index,git_tree* base,git_status_list* list,const std::string& folder,const Json& q) {

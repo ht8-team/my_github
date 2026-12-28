@@ -58,6 +58,42 @@ int main() {
     request["version"]=status().at("version");
     fs::remove(file);
     if(call(request).at("ok") || fs::exists(file))return 13;
+    auto load=[&]{return call({{"op","readIgnore"}});};
+    auto edit=[](const Json& page,const std::string& content) {
+        return Json{{"op","saveIgnore"},{"confirmed",true},{"version",page.at("version")},
+                    {"review",page.at("review")},{"text",content}};
+    };
+    if(load().value("ok",false))return 16; // Do not resurrect a tracked deletion.
+    fs::create_hard_link(source,file);
+    if(load().value("ok",false))return 17;
+    fs::remove(file);
+    for(auto bad:{std::string("a\0b",3),std::string("\xff"),std::string("a\r\nb\n"),std::string("a\rb"),std::string(262145,'x')}) {
+        std::ofstream(file,std::ios::binary)<<bad;
+        if(load().value("ok",false) || read()!=bad)return 18;
+    }
+    auto initial=bom+"# 注释\r\n!keep.log";
+    std::ofstream(file,std::ios::binary)<<initial;
+    auto doc=load();
+    if(!doc.value("ok",false) || !doc.at("bom") || !doc.at("crlf") || !doc.at("staged") ||
+       doc.at("text")!="# 注释\r\n!keep.log")return 19;
+    auto change=edit(doc,"*.log\r\n!keep.log\r\n");
+    for(auto bad:std::vector<Json>{{{"confirmed",false}},{{"version",Json::object()}},{{"text","a\rb"}},
+          {{"text",std::string("x\0y",3)}},{{"text",std::string(262145,'q')}}}) {
+        auto copy=change;copy.update(bad);
+        if(call(copy).at("ok") || read()!=initial)return 20;
+    }
+    auto indexLock=folder/L".git"/L"index.lock";
+    std::ofstream(indexLock)<<"busy";
+    if(call(change).at("ok") || read()!=initial || !fs::exists(indexLock))return 21;
+    fs::remove(indexLock);
+    std::ofstream(file,std::ios::binary)<<"# external\n";
+    if(call(change).at("ok") || read()!="# external\n")return 22;
+    std::ofstream(file,std::ios::binary)<<initial;
+    if(!call(change).at("ok") || read()!=bom+"*.log\r\n!keep.log\r\n" ||
+       load().at("version")!=doc.at("version") || fs::exists(indexLock))return 23;
+    if(!call(edit(load(),"")).at("ok") || read()!=bom || !fs::is_regular_file(file))return 24;
+    std::ofstream(file,std::ios::binary)<<"keep\n";
+    if(!call(edit(load(),"# 说明\r\n!keep")).at("ok") || read()!="# 说明\n!keep")return 25;
     auto opts=gitdetail::ignoreOptions({"!a.c","#b.h","a.c","a.c","c.cpp","d.md","e.txt","f.java",".GITIGNORE","x/.gitignore"});
     if(opts.size()!=6 || opts.front().rules.size()!=7 || opts.at(1).label!=".c" ||
        opts.at(5).label!=".txt" || opts.front().rules.front()!="/!a.c")return 14;

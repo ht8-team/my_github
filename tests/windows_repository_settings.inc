@@ -1,5 +1,5 @@
 struct RepositorySettingsDriver {
-    enum Mode {Cancel,Inherit,Save,Profile} mode;
+    enum Mode {Cancel,Inherit,Save,Profile,Rules} mode;
     int stage=0;
     ULONGLONG deadline=GetTickCount64()+15000;
     static void check(bool ok,int line) {
@@ -18,6 +18,31 @@ struct RepositorySettingsDriver {
         if(!GetDlgItem(h,IDENTITY_LOCAL))return;
         auto form=reinterpret_cast<RepositorySettings*>(GetWindowLongPtrW(h,DWLP_USER));
         if(!form || form->task.valid())return;
+        auto navigate=[&](int page) {
+            send(h,OPT_NAV,LB_SETCURSEL,page);
+            SendMessageW(h,WM_COMMAND,MAKEWPARAM(OPT_NAV,LBN_SELCHANGE),(LPARAM)GetDlgItem(h,OPT_NAV));
+            check(form->ignorePage==(page==1) && bool(IsWindowVisible(GetDlgItem(h,RULES_EDITOR)))==(page==1) &&
+                  bool(IsWindowVisible(GetDlgItem(h,AUTHOR_EMAIL)))==(page==0),__LINE__);
+        };
+        if(s->mode==Rules) {
+            auto lock=desktop.path+"/.git/config.lock";
+            if(s->stage==1) {
+                check(form->rulesSaved && !form->identitySaved && !form->ignorePage &&
+                      text(h,INFO).find(L"忽略文件已保存")!=std::wstring::npos && text(h,AUTHOR_NAME)==L"Lin Chen" &&
+                      !form->rulesDirty && form->identityDirty && std::filesystem::remove(lock),__LINE__);
+                check(snapshot(h,L"repository-settings-retry"),__LINE__);
+                s->stage=2;send(h,IDOK,BM_CLICK);return;
+            }
+            check(s->stage==0 && form->canEdit() && form->rules.value("staged",false),__LINE__);
+            set(h,AUTHOR_NAME,L"Lin Chen");navigate(1);
+            check(text(h,RULES_EDITOR)==L"# 保留工作区备注\r\n*.tmp\r\n",__LINE__);
+            auto lines=L"# 保留工作区备注\r\n/build/\r\n\r\n# 保留示例日志\r\n*.log\r\n!example.log\r\n";
+            set(h,RULES_EDITOR,lines);navigate(0);navigate(1);
+            check(text(h,RULES_EDITOR)==lines && form->rulesDirty && form->identityDirty &&
+                  IsWindowEnabled(GetDlgItem(h,IDOK)) && snapshot(h,L"repository-settings-ignore"),__LINE__);
+            std::ofstream(lock)<<"busy";
+            s->stage=1;send(h,IDOK,BM_CLICK);return;
+        }
         if(s->stage==2 || !form->review.is_object()) {
             std::cerr<<"Settings status: "<<toUtf8(text(h,INFO))<<std::endl;check(false,__LINE__);
         }
@@ -45,6 +70,13 @@ struct RepositorySettingsDriver {
         check(active(IDOK) && text(h,AUTHOR_NAME)==L"林晨" && text(h,AUTHOR_EMAIL)==L"lin@example.invalid" &&
               text(h,IDENTITY_PREVIEW).find(L"林晨")!=std::wstring::npos,__LINE__);
         if(s->mode==Save)check(snapshot(h,L"repository-settings"),__LINE__);
+        if(s->mode==Save || s->mode==Cancel) {
+            navigate(1);
+            check(form->canEdit() && !form->rules.value("exists",true) && text(h,RULES_EDITOR).empty(),__LINE__);
+            set(h,RULES_EDITOR,L"# 临时文件\r\n*.tmp\r\n");
+            navigate(0);
+            check(form->rulesDirty && text(h,AUTHOR_NAME)==L"林晨",__LINE__);
+        }
         send(h,s->mode==Cancel?IDCANCEL:IDOK,BM_CLICK);
     }
 };
@@ -68,13 +100,21 @@ bool repositorySettingsWindows(HWND h,bool night,const auto& settle) {
         KillTimer(h,107);RemovePropW(h,L"RepositorySettingsDriver");
         return driver.stage==2 && settle() && desktop.draft(h)==draft;
     };
-    if(!run(Driver::Cancel) || desktop.author!="Original")return fail(__LINE__);
+    if(!run(Driver::Cancel) || desktop.author!="Original" || std::filesystem::exists(desktop.path+"/.gitignore"))return fail(__LINE__);
     if(!run(Driver::Inherit) || !run(Driver::Save) || desktop.author!="林晨" ||
         desktop.email!="lin@example.invalid" || localView.author!=L"林晨")return fail(__LINE__);
+    if(rows.size()!=2 || localView.choices.at(".gitignore") || !localView.choices.at("draft.md"))return fail(__LINE__);
     auto saved=preferences;
     preferences.update(settingsOwner(),{"main","Taylor","taylor@example.invalid"});desktop.applyIdentity();
     if(!run(Driver::Profile) || desktop.author!="Taylor" || desktop.gitAuthor!="林晨")return fail(__LINE__);
     preferences=saved;desktop.applyIdentity();
+    set(h,LOCAL_SUMMARY,L"");
+    desktop.open(h,night?"rules-dark":"rules-light");
+    if(!settle() || desktop.author!="Original" || desktop.staged!=1 || !localView.choices.at(".gitignore"))return fail(__LINE__);
+    set(h,LOCAL_SUMMARY,L"保留暂存版本");draft=desktop.draft(h);
+    auto version=desktop.version;
+    if(!run(Driver::Rules) || desktop.author!="Lin Chen" || desktop.version!=version ||
+       !localView.choices.at(".gitignore") || desktop.staged!=1 || rows.size()!=4)return fail(__LINE__);
     set(h,LOCAL_SUMMARY,L"");
     return true;
 }

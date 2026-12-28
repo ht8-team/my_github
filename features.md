@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.54 Windows 仓库忽略文件编辑 · implemented
+
+- windows/repository_settings.inc 与 windows/preferences.inc 共享原生侧栏。支持跨页保留草稿、一起保存、部分成功后重试和查看 Git 规则语法。浅色下为禁用的空输入框绘制提示。
+- core/ignore.cpp 在工作区编辑根目录 .gitignore，保留暂存内容、已有 BOM 和换行方式。tests/windows_ignore.cpp 和 tests/windows_repository_settings.inc 覆盖并发编辑、锁占用、格式保护、创建、清空、部分暂存和失败重试。只处理 256 KiB 内的普通 UTF-8 文件。
+
 ### v0.53 Windows 仓库设置 · implemented
 
 - windows/repository_settings.inc 从仓库菜单和提交头像打开，支持沿用 Git 默认设置、保存仓库姓名与邮箱、显示档案优先级和提交预览，保留提交草稿。
@@ -373,6 +378,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.54.0 Windows 仓库设置支持 .gitignore 全文编辑，保留已暂存版本和提交草稿。
 - 2026-12-29 v0.53.0 Windows 增加仓库提交身份设置和档案优先级预览。
 - 2026-12-29 v0.52.0 Windows 增加合并详情和中止，支持找回操作前的文件与暂存内容。
 - 2026-12-29 v0.51.0 Windows 支持继续其他工具发起的普通合并，逐文件解决并提交。

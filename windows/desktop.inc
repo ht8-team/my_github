@@ -686,6 +686,14 @@ struct Desktop {
         }
         updateSelection(h);
     }
+    void ignoreEdited(bool stagedIgnore) {
+        // Keep a staged selection, but don't expand a draft to include new rules.
+        if(!stagedIgnore) {
+            localView.choices[".gitignore"]=false;
+            localView.parts.erase(".gitignore");
+        }
+        localView.toStage.erase(".gitignore");
+    }
     void updateSelection(HWND h,int toggle=-1,bool initial=false) {
         auto& view=localView;
         bool all=!changeList.all();
@@ -1349,15 +1357,9 @@ struct Desktop {
                 notice=count?L"已向 .gitignore 添加 "+std::to_wstring(count)+L" 条规则    ·    已跟踪的文件仍会显示变更":
                     L".gitignore 已有这些规则，文件保持不变";
                 if(count) {
-                    // Don't expand a draft commit to include new ignore rules.
-                    bool stagedIgnore=std::any_of(rows.begin(),rows.end(),[](const auto& row) {
+                    ignoreEdited(std::any_of(rows.begin(),rows.end(),[](const auto& row) {
                         return row.value("staged",false) && row.value("path","")==".gitignore";
-                    });
-                    if(!stagedIgnore) {
-                        localView.choices[".gitignore"]=false;
-                        localView.parts.erase(".gitignore");
-                    }
-                    localView.toStage.erase(".gitignore");
+                    }));
                 }
             }
             if((operation=="stage" || operation=="unstage" || operation=="applyHunk" || operation=="applyLines")

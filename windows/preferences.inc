@@ -66,6 +66,23 @@ Json probeRoute(const Json& account) {
     return route;
 }
 
+template<size_t N>
+void drawSettingsTab(HWND h,const DRAWITEMSTRUCT& item,const wchar_t* const (&names)[N],const int (&icons)[N]) {
+    auto dc=item.hDC;auto r=item.rcItem;
+    auto u=[&](int n){return px(h,n);};
+    bool on=(item.itemState&ODS_SELECTED)!=0;
+    fill(dc,r,on?highlight:surface);
+    if(item.itemID>=std::size(names))return;
+    if(on)fill(dc,{0,r.top,u(3),r.bottom},blue);
+    glyph(dc,icons[item.itemID],u(14),(r.top+r.bottom-u(17))/2,u(17),on?accent:muted);
+    if((item.itemState&ODS_FOCUS) && !(SendMessageW(item.hwndItem,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
+        auto focus=r;InflateRect(&focus,-u(5),-u(2));
+        SetDCBrushColor(dc,accent);FrameRect(dc,&focus,(HBRUSH)GetStockObject(DC_BRUSH));
+    }
+    r.left+=u(41);
+    label(dc,r,names[item.itemID],bodyFont,on?accent:ink);
+}
+
 struct OptionsForm {
     prefs::Settings draft=preferences;
     static HMENU accountMenu(int index) {
@@ -153,18 +170,8 @@ struct OptionsForm {
             if(item.itemID+1<accounts.size())fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
             return;
         }
-        fill(dc,r,on?highlight:surface);
-        if(item.itemID>=std::size(names))return;
-        if(on)fill(dc,{0,r.top,u(3),r.bottom},blue);
         constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT,TOOL_EDITOR};
-        glyph(dc,icons[item.itemID],u(14),(r.top+r.bottom-u(17))/2,u(17),on?accent:muted);
-        if((item.itemState&ODS_FOCUS) && !(SendMessageW(item.hwndItem,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
-            auto focus=r;InflateRect(&focus,-u(5),-u(2));
-            SetDCBrushColor(dc,accent);FrameRect(dc,&focus,(HBRUSH)GetStockObject(DC_BRUSH));
-        }
-        r.left+=u(41);
-        label(dc,r,names[item.itemID],bodyFont,on?accent:ink);
-
+        drawSettingsTab(h,item,names,icons);
     }
     void detach(HWND h) {
         KillTimer(h,12);

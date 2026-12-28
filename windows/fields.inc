@@ -1,9 +1,9 @@
 // Native edit controls keep focus, keyboard navigation, accessibility and IME.
-// Draw empty cues in our secondary text color when Windows uses its low-contrast
-// default gray over dark dialog backgrounds. Never cover entered text.
+// Windows can omit cue text for disabled fields. Draw it in the secondary
+// color there and in dark dialogs, without ever covering actual text.
 LRESULT CALLBACK darkCue(HWND field,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto result=DefSubclassProc(field,msg,w,l);
-    if(!dark || (msg!=WM_PAINT && msg!=WM_PRINTCLIENT) || GetWindowTextLengthW(field))return result;
+    if((msg!=WM_PAINT && msg!=WM_PRINTCLIENT) || (!dark && IsWindowEnabled(field)) || GetWindowTextLengthW(field))return result;
     wchar_t cue[128]{};
     if(!SendMessageW(field,EM_GETCUEBANNER,(WPARAM)cue,128) || !cue[0])return result;
     auto dc=msg==WM_PAINT?GetDC(field):(HDC)w;

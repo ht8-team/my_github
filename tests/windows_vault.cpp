@@ -66,6 +66,10 @@ int main(int argc,char** argv) {
        reopenedFork.target(source,"other/repo")!="other/repo" ||
        Library::read(storage,"20").target(source,"octo/legacy")!="octo/legacy")return 70;
     try {forked.setParent(source,"octo/legacy",nullptr,nullptr);return 71;}catch(const std::runtime_error&){}
+    for(const auto& invalid:{Json(nullptr),Json{{"repo",17}},Json{{"repo","not-a-repository"}}}) {
+        try {forked.relocate(source,legacy,invalid);return 74;}catch(const std::runtime_error&){}
+        if(forked!=reopenedFork)return 75;
+    }
     forked.remember(source,{{"repo","octo/legacy"}});
     forked.relocate(source,legacy,{{"repo","octo/legacy"}});
     if(forked.parent(legacy,"octo/legacy")!=parent || forked.parents.contains(source))return 72;

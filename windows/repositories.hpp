@@ -34,14 +34,21 @@ struct Library {
     bool contains(const std::string& path) const {
         return std::find(paths.begin(),paths.end(),path)!=paths.end();
     }
+    static std::string originName(const Json& origin) {
+        if(!origin.is_object() || (origin.contains("repo") && !origin.at("repo").is_string()))
+            throw std::runtime_error("仓库来源无效");
+        auto repo=origin.value("repo","");
+        if(!repo.empty() && mygh::githubRepository(repo)!=repo)throw std::runtime_error("仓库来源无效");
+        return repo;
+    }
     void remember(const std::string& path,const Json& origin) {
+        auto repo=originName(origin);
         if(!contains(path))paths.push_back(path);
         std::erase(recent,path);recent.insert(recent.begin(),path);
         if(recent.size()>10)recent.resize(10);
-        auto repo=origin.value("repo","");
         if(!origins.contains(path) || origins.at(path)!=repo)parents.erase(path);
         origins.erase(path);owners.erase(path);
-        if(!repo.empty() && mygh::githubRepository(repo)==repo) {
+        if(!repo.empty()) {
             origins[path]=repo;
             owners[path]=repo.substr(0,repo.find('/'));
         }
@@ -51,9 +58,9 @@ struct Library {
         owners.erase(path);aliases.erase(path);origins.erase(path);parents.erase(path);
     }
     void relocate(const std::string& old,const std::string& path,const Json& origin) {
-        auto retained=parent(old,origin.value("repo",""));
+        if(old!=path && (!contains(old) || contains(path)))throw std::runtime_error("目标记录已变化");
+        auto retained=parent(old,originName(origin));
         if(old!=path) {
-            if(!contains(old) || contains(path))throw std::runtime_error("目标记录已变化");
             if(aliases.contains(old))aliases[path]=aliases.at(old);
             forget(old);
         }

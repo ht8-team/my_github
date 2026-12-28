@@ -50,8 +50,11 @@ int main() {
     auto edited=bytes();
     auto after=call(read).at("review");
     write["name"]="stale";
-    call(write,false);
-    if(edited!=bytes() || fs::exists(lock))return 6;
+    for(int i=0;i<8;++i) {
+        auto refusal=call(write,false);
+        if(refusal.value("error","").find("身份已变化")==std::string::npos ||
+           edited!=bytes() || fs::exists(lock) || call(read).at("review")!=after)return 6;
+    }
     write["review"]=after;write["custom"]=false;
     call(write);
     auto restored=call(read).at("review");

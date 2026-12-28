@@ -11,7 +11,7 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
-Windows 仓库设置使用 Win32 原生单选按钮和编辑框，异步读取 Git 配置。C++ 核心仅向界面返回身份字段和配置目录，使用 libgit2 本地层配置事务更新姓名与邮箱，提交后重新打开仓库读取实际署名。不写用户全局配置，不改变 GitHub 凭据。关联工作树通常共用仓库配置，启用工作树专属配置时不提供编辑。未引入新依赖。
+Windows 仓库设置使用 Win32 原生单选按钮和编辑框，异步读取 Git 配置。C++ 核心仅向界面返回身份字段和配置目录，使用 libgit2 本地层配置事务更新姓名与邮箱，提交后重新打开仓库读取实际署名。不写用户全局配置，不改变 GitHub 凭据。关联工作树通常共用仓库配置，启用工作树专属配置时不提供编辑。回滚时按运行库版本处理配置句柄的所有权，依据 [libgit2 1.7.2](https://github.com/libgit2/libgit2/blob/v1.7.2/src/libgit2/transaction.c#L370-L378) 与 [1.8.0](https://github.com/libgit2/libgit2/blob/v1.8.0/src/libgit2/transaction.c) 的事务释放实现。未引入新依赖。
 
 Windows 变基通过 C++ 和 libgit2 计算共同祖先，使用请求专属的内存对象库预览重放，确认后锁定当前分支、基底、HEAD 和 ORIG_HEAD 并安全检出。仅处理干净工作区中的快进或未受保护的线性本地提交。检出和引用更新是两个操作，若检出后写入引用失败，会提示检查文件与分支。没有增加依赖或调用外部 Git。
 

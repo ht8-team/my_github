@@ -9,6 +9,29 @@ namespace {
 using Config=Handle<git_config,git_config_free>;
 namespace fs=std::filesystem;
 
+// libgit2 1.7 frees the config handle itself when an uncommitted
+// transaction is freed. From 1.8 onward it releases only the backend.
+// A commit (also a failed commit) always leaves the handle with the caller.
+struct ConfigLock {
+    Config& config;
+    Handle<git_transaction,git_transaction_free> tx;
+    bool finished=false;
+    explicit ConfigLock(Config& target):config(target) {
+        check(git_config_lock(tx.out(),config),"无法锁定仓库配置，请检查权限或稍后重试");
+    }
+    void commit() {
+        int rc=git_transaction_commit(tx);
+        finished=true;
+        check(rc,"保存失败，请重新核对仓库配置");
+    }
+    ~ConfigLock() {
+        if(finished)return;
+        int major=0,minor=0,revision=0;
+        git_libgit2_version(&major,&minor,&revision);
+        if(major==1 && minor<8)config.ptr=nullptr;
+    }
+};
+
 bool clean(const std::string& value) {
     return value.size()<=1024 && std::none_of(value.begin(),value.end(),[](unsigned char c){
         return c<32 || c==127 || c=='<' || c=='>';
@@ -72,8 +95,7 @@ Json repositoryIdentity(git_repository* repo,const Json& q) {
     Config stack,local;
     check(git_repository_config(stack.out(),repo));
     check(git_config_open_level(local.out(),stack,GIT_CONFIG_LEVEL_LOCAL),"无法打开本仓库配置");
-    Handle<git_transaction,git_transaction_free> transaction;
-    check(git_config_lock(transaction.out(),local),"无法锁定仓库配置，请检查权限或稍后重试");
+    ConfigLock transaction(local);
     // A new repository handle bypasses any cached config from before the lock.
     Handle<git_repository,git_repository_free> fresh;
     check(git_repository_open_ext(fresh.out(),git_repository_workdir(repo),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
@@ -84,7 +106,7 @@ Json repositoryIdentity(git_repository* repo,const Json& q) {
         if(custom)check(git_config_set_string(local,key.c_str(),q.at(field).get_ref<const std::string&>().c_str()),"无法写入仓库身份");
         else if(review.at("local").contains(field))check(git_config_delete_entry(local,key.c_str()),"无法清除仓库身份");
     }
-    check(git_transaction_commit(transaction),"保存失败，请重新核对仓库配置");
+    transaction.commit();
     Handle<git_repository,git_repository_free> updated;
     check(git_repository_open_ext(updated.out(),git_repository_workdir(repo),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr),
           "配置已写入，请刷新仓库并核对身份");

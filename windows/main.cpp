@@ -279,14 +279,19 @@ struct DeviceFlow {
             (seconds%60<10?L"0":L"")+std::to_wstring(seconds%60)+L" 后过期":L"设备码已过期");
     }
     void devicePage(HWND h,bool verify) {
+        bool settings=!verify && !automatic;
         for(int id:{OAUTH_FIELD,DEVICE_CLIENT,FULL_SCOPE,NOTICE_SCOPE,REGISTER_APP})
-            ShowWindow(GetDlgItem(h,id),verify?SW_HIDE:SW_SHOWNA);
-        for(int id:{VERIFY_CODE,DEVICE_TIME})ShowWindow(GetDlgItem(h,id),verify?SW_SHOWNA:SW_HIDE);
+            ShowWindow(GetDlgItem(h,id),settings?SW_SHOWNA:SW_HIDE);
+        ShowWindow(GetDlgItem(h,VERIFY_CODE),verify?SW_SHOWNA:SW_HIDE);
+        ShowWindow(GetDlgItem(h,DEVICE_TIME),settings?SW_HIDE:SW_SHOWNA);
         ShowWindow(GetDlgItem(h,LOGIN_LINK),verify?SW_SHOWNA:SW_HIDE);
-        set(h,DEVICE_CAPTION,verify?L"在浏览器中登录":L"设置 GitHub 登录");
+        set(h,DEVICE_CAPTION,verify?L"在浏览器中登录":settings?L"设置 GitHub 登录":L"获取设备码");
         set(h,DEVICE_STEP,verify?L"第 2 步，共 2 步":L"第 1 步，共 2 步");
         set(h,DEVICE_GUIDE,verify?L"打开 github.com/login/device，输入下方设备码。请核对登录账号、应用名称和权限，再决定是否授权。":
-            L"填写已启用 Device Flow 的 OAuth App 的公开 Client ID。账号密码和二次验证都在 GitHub 官网完成。");
+            settings?L"填写已启用 Device Flow 的 OAuth App 的公开 Client ID。账号密码和二次验证都在 GitHub 官网完成。":
+            L"获取设备码后，可在已登录目标账号的浏览器中打开 GitHub。密码和二次验证只在官网填写。");
+        if(automatic && !verify)set(h,DEVICE_TIME,full?L"申请权限 · 个人资料、仓库读写和通知":
+            notices?L"申请权限 · 个人资料和通知":L"申请权限 · 只读个人资料");
         RedrawWindow(h,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
     }
 };
@@ -314,10 +319,11 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,DEVICE_CAPTION,WM_SETFONT,(WPARAM)heading,TRUE);
         for(int id:{DEVICE_STEP,DEVICE_TIME,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         send(h,VERIFY_CODE,WM_SETFONT,(WPARAM)brandFont,TRUE);
-        flow.devicePage(h,false);
         send(h,OAUTH_FIELD,EM_SETCUEBANNER,TRUE,(LPARAM)L"OAuth Client ID");
         set(h,OAUTH_FIELD,wide(flow.client));
         bool ready=validClientField(h);
+        flow.automatic=flow.automatic && ready;
+        flow.devicePage(h,false);
         enabled(h,IDOK,ready);
         if(flow.automatic && ready)PostMessageW(h,WM_COMMAND,IDOK,0);
         if(flow.client.empty())set(h,INFO,L"没有 Client ID？可注册 OAuth App，或返回选择 Token 登录。请勿填写 Client Secret。");

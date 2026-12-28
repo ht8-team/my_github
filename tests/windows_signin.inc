@@ -16,6 +16,9 @@ struct SignInDriver {
         auto e=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
         if(!e)return;
         if(self->step==0 && GetDlgItem(h,ACCOUNT_MORE)) {
+            bool setup=mygh::defaultClient().empty() && mygh::exchangeOrigin().empty();
+            require(e->setup==setup && (IsWindowVisible(GetDlgItem(h,OAUTH_FIELD))!=FALSE)==setup &&
+                (IsWindowVisible(GetDlgItem(h,REGISTER_APP))!=FALSE)==setup,__LINE__);
             require(!GetDlgItem(h,TOKEN_INPUT) && !GetDlgItem(h,PASS_INPUT) &&
                 text(h,WEB_HINT).find(L"账号密码")!=std::wstring::npos && snapshot(h,L"signin"),__LINE__);
             if(self->token) {

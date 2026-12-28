@@ -49,6 +49,11 @@ final class LoginChecks {
     // The emulator uses a test-only configuration. Intercept the external
     // browser launch, then send an OAuth denial to the real native listener.
     static void exercise(Instrumentation runner,MainActivity screen) throws Exception {
+        if(!"preset-id".equals(MainActivity.deviceClient(true,"preset-id","saved-id")) ||
+           !"saved-id".equals(MainActivity.deviceClient(false,"preset-id","saved-id")) ||
+           !"saved-id".equals(MainActivity.deviceClient(true,"","saved-id")) ||
+           !MainActivity.deviceClient(true,"","").isEmpty())
+            throw new AssertionError("unexpected OAuth App selection");
         JSONObject config=new JSONObject(new String(MainActivity.call("{}".getBytes(UTF_8),
             "{\"op\":\"loginConfig\"}".getBytes(UTF_8),new byte[0]),UTF_8));
         boolean fixture="https://login.example.test".equals(config.optString("origin"));

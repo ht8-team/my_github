@@ -12,6 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.37 多浏览器登录 · implemented
 
+- 本仓库发行版通过 MYGH_CLIENT_ID 为 Windows 和 Android 预置应用标识。快速登录隐藏手填项并保留权限选择。Native CI 核对 EXE 与 ARM64 APK 中的配置，独立的 Verify GitHub Device Flow 仅手动请求一次设备码，不验证用户授权。
 - Windows 首次设置可直接切换到 Token。设备码方式可复制公开网址，已配置回调的版本支持将单次链接粘贴到本机其他浏览器窗口。Android 通过系统选择器打开授权页面，重新验证已有档案时校验账号 ID。
 - tests/windows_signin.inc 检查剪贴板内容、取消和错误状态，LoginChecks.java 在模拟器拦截选择器并向本机回调发送模拟拒绝。当前一次只发起一个网页授权。自动续期尚未接入。
 

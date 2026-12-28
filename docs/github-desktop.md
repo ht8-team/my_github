@@ -323,13 +323,13 @@
 
 对照[欢迎页起始操作](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/welcome/start.tsx)与[布局](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_welcome.scss)，左侧约占 60%，右侧使用 [GDI+ 矢量插画](../windows/welcome.inc)。保留独立名称、中文界面、Token、SSH 和本地仓库入口。编辑框使用系统输入与选择行为，焦点和边框按当前主题绘制。
 
-| [首次设置](screenshots/dark-signin.png) | 在浏览器中验证 |
+| [选择登录权限](screenshots/dark-signin-ready.png) | 在浏览器中验证 |
 | --- | --- |
-| ![填写公开 Client ID 和选择权限](screenshots/light-signin.png) | ![演示设备码和有效时间](screenshots/dark-oauth-code.png) |
+| ![选择权限并获取设备码](screenshots/light-signin-ready.png) | ![演示设备码和有效时间](screenshots/dark-oauth-code.png) |
 
-参照 [Desktop 的浏览器登录](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/sign-in/sign-in.tsx)，账号密码、通行密钥和二次验证均由 GitHub 网页处理。未配置自动回调服务的构建采用公开的 Device Flow。拿到设备码后隐藏配置项，显示验证码、倒计时和官网入口。[过期](screenshots/light-oauth-expired.png)时清除旧码并保留原有设置。[Actions 实图](https://github.com/ht8-team/my_github/actions/runs/52240126856)使用合成响应，没有登录真实账号。
+参照 [Desktop 的浏览器登录](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/sign-in/sign-in.tsx)，账号密码、通行密钥和二次验证均由 GitHub 网页处理。未配置自动回调服务的构建采用公开的 Device Flow。快速登录从请求到过期重试都隐藏应用设置。拿到设备码后显示倒计时和官网入口，过期后清除旧码。[Actions 实图](https://github.com/ht8-team/my_github/actions/runs/52328837412)使用合成响应，没有登录真实账号。
 
-[简洁登录窗口](../windows/signin.inc)首次使用时显示公开 Client ID，已有配置时[收起这部分](screenshots/light-signin-ready.png)。点「代理与其他方式…」可进入[完整表单](screenshots/light-account.png)，保留已选的权限和有效的 Client ID。[窗口测试](../tests/windows_signin.inc)在 [Actions](https://github.com/ht8-team/my_github/actions/runs/52250351375) 中模拟授权返回其他账号的情况，验证原档案保持不变。
+[简洁登录窗口](../windows/signin.inc)在发行版中直接显示权限和登录方式。没有预置或已保存配置时才显示[首次设置](screenshots/light-signin.png)。点「代理与其他方式…」可进入[完整表单](screenshots/light-account.png)，保留已选的权限和有效的 Client ID。[窗口测试](../tests/windows_signin.inc)在 [Actions](https://github.com/ht8-team/my_github/actions/runs/52250351375) 中模拟授权返回其他账号的情况，验证原档案保持不变。
 
 Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复制公开验证网址。配置自动回调时可以打开系统默认浏览器，或将当次授权链接粘贴到本机指定浏览器配置中。仅在主动点击时写入剪贴板，设置 Windows 剪贴板历史和云同步排除标记。其他本机程序仍可能访问当前剪贴板。浏览器由用户选择，客户端不枚举浏览器配置或读取 Cookie。
 

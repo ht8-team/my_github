@@ -1,0 +1,44 @@
+name: Verify GitHub Device Flow
+on: workflow_dispatch
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Request a device code once without authorizing a user
+        env:
+          MYGH_CLIENT_ID: ${{ vars.MYGH_CLIENT_ID }}
+        run: |
+          python3 - <<'PY'
+          import http.client, json, os, sys, urllib.parse
+          client = os.environ["MYGH_CLIENT_ID"]
+          if not client or client == "localfixture":
+              sys.exit("Configure the public MYGH_CLIENT_ID first.")
+          # No redirects, polling, browser session, response logging or artifacts.
+          conn = http.client.HTTPSConnection("github.com", timeout=20)
+          try:
+              conn.request("POST", "/login/device/code",
+                           urllib.parse.urlencode({"client_id": client, "scope": "read:user"}),
+                           {"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded",
+                            "User-Agent": "MyGitHub-configuration-check"})
+              response = conn.getresponse()
+              data = json.load(response)
+              if not isinstance(data, dict):
+                  sys.exit("Unexpected device response.")
+              if data.get("error") == "device_flow_disabled":
+                  sys.exit("Enable Device Flow in the GitHub OAuth App settings.")
+              if data.get("error") == "incorrect_client_credentials":
+                  sys.exit("Check the registered OAuth App Client ID.")
+              if (response.status != 200 or "error" in data or
+                  data.get("verification_uri") != "https://github.com/login/device" or
+                  not all(isinstance(data.get(k), str) and data[k] for k in ("device_code", "user_code")) or
+                  not all(type(data.get(k)) is int and data[k] > 0 for k in ("expires_in", "interval"))):
+                  sys.exit(f"Unexpected device response (HTTP {response.status}).")
+          except Exception:
+              sys.exit("GitHub Device Flow request failed or returned invalid JSON.")
+          finally:
+              conn.close()
+          print("GitHub issued a device code. No user authorization or token exchange was attempted.")
+          PY

@@ -378,18 +378,18 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 ## 登录与切换
 
-Windows 在欢迎页点「登录 GitHub.com」。没有 OAuth App 时，直接点「Token 登录」，粘贴自己在 [GitHub 生成的个人访问令牌](https://github.com/settings/personal-access-tokens/new)，点「验证并保存」。用浏览器登录时，在[登录窗口](docs/screenshots/light-signin.png)选择权限。已有配置时会[收起首次设置](docs/screenshots/dark-signin-ready.png)。默认直连，若需使用代理，请在发起登录前点「代理与其他方式…」，配置并测试 HTTP 或 SOCKS5。账号密码、通行密钥和二次验证只在 GitHub 官网输入。
+Windows 在欢迎页点「登录 GitHub.com」。在[登录窗口](docs/screenshots/light-signin-ready.png)选择权限，点「获取设备码」。也可以点「Token 登录」，粘贴自己在 [GitHub 生成的个人访问令牌](https://github.com/settings/personal-access-tokens/new)，点「验证并保存」。默认直连，若需使用代理，请在发起登录前点「代理与其他方式…」，配置并测试 HTTP 或 SOCKS5。账号密码、通行密钥和二次验证只在 GitHub 官网输入。
 
 Android 在首页点「用 GitHub 账号登录」，需要先设置代理时点「添加 GitHub 账号 · Token、SSH 或代理」。
 
 **多个浏览器和账号**　每次添加一个账号。Windows 设备码窗口可点「复制网址」，只复制 `https://github.com/login/device`。在已登录目标账号的浏览器窗口或用户配置中打开，再输入应用显示的设备码。配置了自动回调时，点「打开默认浏览器」或「复制授权链接」，授权链接必须在同一台电脑打开，不要发送给他人。Android 会请求系统选择可打开该链接的应用。核对 GitHub 显示的账号和权限，完成后再添加下一位。客户端不读取浏览器 Cookie，也不会改变浏览器代理。
 
-**首次使用**　当前公开版未预置 OAuth Client ID。首次用账号密码登录时，需要填写一个开启 Device Flow 的 GitHub OAuth App 的公开 Client ID。请勿填写 Client Secret。如果已有个人访问令牌，可直接选 Token。
+**首次使用**　从 v0.37.0 起，本仓库发布的 Windows 和 Android 包预置 MyGitHub 的公开 Client ID。无需注册应用或填写 ID。Android 首页登录直接申请设备码。需要使用自有应用时，可从账号表单进入设备码设置。旧安装包不会自动获得新配置。
 
-[欢迎页](docs/screenshots/light-welcome.png) · [完整登录选项](docs/screenshots/light-account.png) · [首次设置](docs/screenshots/light-oauth-setup.png) · [账号代理](docs/screenshots/dark-account-proxy.png) · [账号切换](docs/screenshots/light-account-switch.png) · [Token](docs/screenshots/light-account-token.png) · [SSH](docs/screenshots/dark-account-ssh.png)
+[欢迎页](docs/screenshots/light-welcome.png) · [完整登录选项](docs/screenshots/light-account.png) · [手动设置](docs/screenshots/light-oauth-setup.png) · [账号代理](docs/screenshots/dark-account-proxy.png) · [账号切换](docs/screenshots/light-account-switch.png) · [Token](docs/screenshots/light-account-token.png) · [SSH](docs/screenshots/dark-account-ssh.png)
 
 - **用 GitHub 账号登录**。已启用自动回调的版本会让你选择用哪个浏览器打开 GitHub。核对域名、账号、应用和权限，按官网提示使用密码、通行密钥或二次验证。已登录浏览器可能只需选择账号并授权。成功后客户端验证身份并加密保存令牌。若浏览器阻止自动切回，在完成页点「返回 MyGitHub」或手动切回。取消或超过 10 分钟需要重新发起。
-- **设备码登录**。没有换码服务时默认使用此方式。未预置公开 Client ID 的版本会提示首次设置。使用自己注册或信任的 OAuth App，开启 Device Flow，只填写公开 Client ID。Windows 会在[第二步](docs/screenshots/dark-oauth-code.png)显示设备码和剩余时间。点击「打开 GitHub」，在官网输入设备码，核对账号和权限后确认。应用会自动核验账号。设备码[过期](docs/screenshots/light-oauth-expired.png)后可以重新获取。
+- **设备码登录**。没有换码服务时默认使用此方式。未预置公开 Client ID 的版本会提示首次设置。使用自己注册或信任的 OAuth App，开启 Device Flow，只填写公开 Client ID。Windows 会在[第二步](docs/screenshots/dark-oauth-code.png)显示设备码和剩余时间。点击「打开 GitHub」，在官网输入设备码，核对账号和权限后确认。应用会自动核验账号。设备码过期后可以重新获取。
 - **访问令牌登录**。填写 [个人访问令牌](https://github.com/settings/personal-access-tokens)，Windows 点「验证身份」，Android 点「测试连接」，确认账号和耗时后保存。按需给选定仓库授予 Contents 读取、Issues 读写、Actions 读取等权限。部分接口对细粒度令牌有限制。
 - **SSH 私钥与证书**。在 Windows 选择「SSH」标签，在 Android 选择 SSH 模式，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。保存时验证访问权限。证书需由目标组织信任的 CA 签发。
 - **切换和移除**。Windows 使用右上角账号菜单，Android 长按底部「我的」或点顶部用户名。进入账号设置可以调整代理、重新登录或移除该账号。Windows 重新授权时会核对账号 ID，若官网选错账号，原档案会保留。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。

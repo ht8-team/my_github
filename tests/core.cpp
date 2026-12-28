@@ -224,6 +224,15 @@ int main(int argc, char** argv) {
     require(deviceResult({{"error","slow_down"}},false,5)["interval"]==10,"backoff");
     require(deviceResult({{"error","authorization_pending"}},false,7)["interval"]==7,"pending");
     require(deviceResult({{"access_token","fixture"}},false,5)["token"]=="fixture","approved");
+    for(bool disabled:{true,false}) {
+        try {
+            deviceResult({{"error",disabled?"device_flow_disabled":"incorrect_client_credentials"}},true,5);
+            require(false,"accepted invalid OAuth App");
+        } catch(const std::runtime_error& error) {
+            require(std::string(error.what()).find(disabled?"Enable Device Flow":"Client ID")!=std::string::npos,
+                    "OAuth App configuration guidance");
+        }
+    }
     require(blobId("hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a", "Git blob hash");
     Json q = {{"op","files"},{"repo","alice/repo"},{"path","a/b #1.txt"}};
     require(endpoint(q) == "/repos/alice/repo/contents/a/b%20%231.txt", "path escaping");

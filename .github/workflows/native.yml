@@ -152,6 +152,9 @@ jobs:
           }
           $runtime = $dlls | Where-Object { $_ -match '^(electron|node|libcef|chrome_elf|webview2loader|qt[56]|mscoree|vcruntime|msvcp[0-9]|wxmsw)' }
           if ($runtime) { throw "Unexpected external GUI or runtime dependency $runtime" }
+      - name: Check the public OAuth App ID in the Windows executable before compression
+        if: runner.os == 'Windows' && vars.MYGH_CLIENT_ID != ''
+        run: grep -aFq -- "$MYGH_CLIENT_ID" build/Release/MyGitHub.exe
       - name: Windows core tests
         if: runner.os == 'Windows'
         run: ctest --test-dir build -C Release --output-on-failure
@@ -591,6 +594,17 @@ jobs:
             --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
             --out dist/MyGitHub-arm64.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify --verbose --print-certs dist/MyGitHub-arm64.apk
+      - name: Check the public OAuth App ID in the packaged Android libraries
+        if: matrix.abi == 'arm64-v8a' && vars.MYGH_CLIENT_ID != ''
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, zipfile
+          for apk in pathlib.Path("dist").glob("*.apk"):
+              with zipfile.ZipFile(apk) as archive:
+                  library = archive.read("lib/arm64-v8a/libmygithub.so")
+                  if os.environ["MYGH_CLIENT_ID"].encode() not in library:
+                      raise SystemExit(f"Missing configured Client ID in {apk.name}")
+          PY
       - name: Build isolated ARM64 backup UI checks
         if: matrix.abi == 'arm64-v8a'
         run: |

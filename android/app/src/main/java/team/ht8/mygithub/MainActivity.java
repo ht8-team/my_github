@@ -627,10 +627,14 @@ public final class MainActivity extends Activity {
         launch.run();timer.post(poll);
     }
 
+    static String deviceClient(boolean auto,String preset,String saved) {
+        return (auto && !preset.isEmpty()) || saved.isEmpty() ? preset : saved;
+    }
     private void oauth(JSONObject route,boolean expanded,boolean notices,boolean auto,Consumer<String> receive) {
         LinearLayout panel=box(false);panel.setPadding(dp(18),0,dp(18),0);
         String preset=loginConfig.optString("client");
-        String configured=getPreferences(0).getString("client",preset);
+        String configured=deviceClient(auto,preset,getPreferences(0).getString("client",""));
+        boolean quick=auto && !configured.isEmpty();
         panel.addView(label(configured.isEmpty()?"此版本尚未绑定应用。首次设置需填写启用 Device Flow 的公开 Client ID。不要输入 GitHub 密码或 Client Secret。":"在 GitHub 官网输入设备码并核对账号。密码和二次验证只在官网填写。",14,MUTED,false));
         EditText client=input(panel,"OAuth Client ID",configured,false);
         if(configured.isEmpty())panel.addView(button("在 GitHub 注册 OAuth App",()->browser("https://github.com/settings/applications/new")));
@@ -639,6 +643,11 @@ public final class MainActivity extends Activity {
         CheckBox inbox=new CheckBox(this);inbox.setText("仅追加通知权限");inbox.setChecked(notices);panel.addView(inbox);
         inbox.setEnabled(!expanded);
         full.setOnCheckedChangeListener((v,on)->{if(on)inbox.setChecked(false);inbox.setEnabled(!on);});
+        if(quick) {
+            client.setVisibility(View.GONE);full.setVisibility(View.GONE);inbox.setVisibility(View.GONE);
+            panel.addView(label(expanded?"申请权限 · 个人资料、仓库读写和通知":
+                notices?"申请权限 · 个人资料和通知":"申请权限 · 只读个人资料",14,INK,false));
+        }
         TextView code=label("",24,BLUE,true);code.setTextIsSelectable(true);panel.addView(code);
         TextView info=label("默认仅申请 read:user。请在官网确认应用名称。",14,INK,false);panel.addView(info);
         ScrollView frame=new ScrollView(this);frame.addView(panel);
@@ -660,7 +669,7 @@ public final class MainActivity extends Activity {
                 info.setText("正在请求设备码…");
                 runRequest(json("op","deviceStart","client",id,"privateRepos",full.isChecked(),"notifications",inbox.isChecked()),r->{
                     device=r.optString("device");delay=r.optInt("interval");end=android.os.SystemClock.elapsedRealtime()+r.optLong("expires")*1000;
-                    getPreferences(0).edit().putString("client",id).apply();
+                    if(!quick)getPreferences(0).edit().putString("client",id).apply();
                     code.setText(r.optString("code"));
                     info.setText("可在任意浏览器打开 github.com/login/device，核对账号并输入上方设备码。请勿转发。");
                     d.getButton(-1).setText("打开 GitHub");d.getButton(-1).setEnabled(true);
@@ -686,7 +695,7 @@ public final class MainActivity extends Activity {
         Device device=new Device();
         d.getButton(-1).setOnClickListener(v->device.start());
         d.setOnDismissListener(v->code.removeCallbacks(device));
-        if(auto && !configured.isEmpty())device.start();
+        if(quick)device.start();
     }
     private static boolean unchangedConnection(JSONObject a,JSONObject b) {
         for(String key:new String[]{"id","token","mode","host","port","user","password","sshRepo","sshKey","sshCert","sshPass"})

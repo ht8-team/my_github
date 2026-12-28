@@ -375,6 +375,11 @@ int captureWindows(bool night) {
     if(IsWindowEnabled(GetDlgItem(setupDialog,IDOK)) || setupFlow.task.valid())return 227;
     set(setupDialog,OAUTH_FIELD,L"example_client_id");
     if(!IsWindowEnabled(GetDlgItem(setupDialog,IDOK)) || setupFlow.task.valid())return 228;
+    // Switch to the preset view without actually posting the automatic network request.
+    setupFlow.automatic=true;
+    setupFlow.devicePage(setupDialog,false);
+    if(IsWindowVisible(GetDlgItem(setupDialog,OAUTH_FIELD)) || IsWindowVisible(GetDlgItem(setupDialog,REGISTER_APP)) ||
+       !IsWindowVisible(GetDlgItem(setupDialog,DEVICE_TIME)) || IsWindowVisible(GetDlgItem(setupDialog,LOGIN_LINK)))return 293;
     std::promise<Json> deviceReply;
     setupFlow.task=deviceReply.get_future();
     deviceReply.set_value(Json{{"ok",true},{"device","synthetic"},{"code","DEMO-CODE"},{"expires",600},{"interval",60}});
@@ -388,7 +393,8 @@ int captureWindows(bool night) {
     checkLoginClipboard(setupDialog,L"https://github.com/login/device");
     setupFlow.end=GetTickCount64();
     SendMessageW(setupDialog,WM_TIMER,5,0);
-    if(IsWindowVisible(GetDlgItem(setupDialog,LOGIN_LINK)) || !IsWindowVisible(GetDlgItem(setupDialog,OAUTH_FIELD)) ||
+    if(IsWindowVisible(GetDlgItem(setupDialog,LOGIN_LINK)) || IsWindowVisible(GetDlgItem(setupDialog,OAUTH_FIELD)) ||
+       IsWindowVisible(GetDlgItem(setupDialog,REGISTER_APP)) || !IsWindowEnabled(GetDlgItem(setupDialog,IDOK)) ||
        IsWindowVisible(GetDlgItem(setupDialog,VERIFY_CODE)) ||
        !text(setupDialog,VERIFY_CODE).empty() || text(setupDialog,IDOK)!=L"重新获取" ||
        text(setupDialog,INFO).find(L"已过期")==std::wstring::npos || !snapshot(setupDialog,L"oauth-expired"))return 249;

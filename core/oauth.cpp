@@ -52,6 +52,8 @@ Json deviceResult(const Json& data, bool start, int interval) {
     }
     if(error=="access_denied") throw std::runtime_error("已拒绝授权");
     if(error=="expired_token") throw std::runtime_error("设备码已过期，请重新登录");
+    if(error=="device_flow_disabled") throw std::runtime_error("应用尚未启用设备码登录，请联系应用管理员开启 Enable Device Flow，或改用 Token 登录");
+    if(error=="incorrect_client_credentials") throw std::runtime_error("GitHub 未识别此应用，请核对 Client ID 或改用 Token 登录");
     if(!error.empty()) throw std::runtime_error("授权失败，请检查 Client ID 和 Device Flow 设置");
     if(start) {
         if(data.value("verification_uri","")!="https://github.com/login/device")

@@ -12,6 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: ubuntu-24.04
+            triplet: x64-linux
           - os: windows-2022
             triplet: x64-windows-static
           - os: ubuntu-24.04
@@ -48,7 +50,7 @@ jobs:
           path: vendor/cache
           key: v1-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', format('cmake/triplets/{0}.cmake', matrix.triplet)) }}
       - name: Prepare Android NDK
-        if: runner.os == 'Linux'
+        if: matrix.abi != ''
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "$sdkmanager" "ndk;$ANDROID_NDK_VERSION" "platforms;android-35" "build-tools;35.0.0"
@@ -75,7 +77,9 @@ jobs:
             # Only the disposable emulator receives synthetic OAuth configuration.
             export MYGH_CLIENT_ID=localfixture MYGH_EXCHANGE_ORIGIN=https://login.example.test
           fi
-          if [[ "$RUNNER_OS" == Linux ]]; then
+          if [[ "$TRIPLET" == x64-linux ]]; then
+            opts=(-G Ninja -DMYGH_STATIC_CLI=ON)
+          elif [[ -n "$ABI" ]]; then
             opts=(-G Ninja -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-26
                   -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
                   -DANDROID_STL=c++_static)
@@ -83,7 +87,33 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVCPKG_MANIFEST_MODE=OFF \
             -DCMAKE_TOOLCHAIN_FILE="$PWD/vendor/vcpkg/scripts/buildsystems/vcpkg.cmake" \
             -DVCPKG_INSTALLED_DIR="$PWD/vcpkg_installed" -DVCPKG_TARGET_TRIPLET="$TRIPLET" "${opts[@]}"
-          cmake --build build --config Release --parallel 3
+          if [[ "$TRIPLET" == x64-linux ]]; then
+            cmake --build build --target mygithub --parallel 3
+          else
+            cmake --build build --config Release --parallel 3
+          fi
+      - name: Verify and package the static Linux CLI
+        if: matrix.triplet == 'x64-linux'
+        run: |
+          set -euo pipefail
+          file build/mygithub
+          readelf -l -d build/mygithub > elf.txt
+          if grep -E 'INTERP|NEEDED' elf.txt; then exit 1; fi
+          bash .github/pack.sh build/mygithub
+          ctest --test-dir build -R '^cli$' --output-on-failure
+          build/mygithub probe
+          mkdir -p dist/linux
+          cp LICENSE build/MD4C-LICENSE.md build/mygithub dist/linux/
+          (cd vcpkg_installed/$TRIPLET && find share -name copyright -exec cp --parents '{}' ../../dist/linux/ \;)
+          (cd dist/linux && tar czf ../MyGitHub-x64-linux.tar.gz .)
+          rm -r dist/linux
+          (cd dist && sha256sum *.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: matrix.triplet == 'x64-linux'
+        with:
+          name: MyGitHub-x64-linux
+          path: dist
+          if-no-files-found: error
       - name: Verify the native Windows executable imports
         if: runner.os == 'Windows'
         shell: pwsh
@@ -106,6 +136,9 @@ jobs:
       - name: Clone a small public GitHub repository through the native transport
         if: runner.os == 'Windows' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: build/Release/windows_reader_tests.exe --public-clone
+      - name: Apply the executable size threshold
+        if: runner.os == 'Windows'
+        run: bash .github/pack.sh build/Release/MyGitHub.exe
       - name: Smoke test Win32 main window
         if: runner.os == 'Windows'
         shell: pwsh
@@ -115,7 +148,7 @@ jobs:
             if (!$app.WaitForInputIdle(15000)) { throw "Window failed to initialize" }
             Start-Sleep -Seconds 2
             $app.Refresh()
-            if ($app.HasExited -or $app.MainWindowTitle -ne 'MyGitHub') { throw "No MyGitHub window" }
+            if ($app.HasExited -or $app.MainWindowTitle -notmatch '^MyGitHub v\d+\.\d+\.\d+$') { throw "No MyGitHub window" }
             & ./tests/windows-ui.ps1 -App $app
             if (!$app.WaitForExit(5000) -or $app.ExitCode -ne 0) { throw "Title bar close did not exit cleanly" }
           } finally { if (!$app.HasExited) { $app.Kill() } }
@@ -454,16 +487,16 @@ jobs:
           path: dist
           if-no-files-found: error
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        if: runner.os == 'Linux'
+        if: matrix.abi != ''
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-        if: runner.os == 'Linux'
+        if: matrix.abi != ''
         with:
           gradle-version: '8.11.1'
       - name: Build Android app
-        if: runner.os == 'Linux'
+        if: matrix.abi != ''
         run: |
           mkdir -p android/app/src/main/jniLibs/$ABI
           cp build/libmygithub.so android/app/src/main/jniLibs/$ABI/
@@ -528,7 +561,7 @@ jobs:
           path: android-screens/*.png
           if-no-files-found: error
       - name: Collect Android package and notices
-        if: runner.os == 'Linux'
+        if: matrix.abi != ''
         run: |
           cp LICENSE build/MD4C-LICENSE.md dist/
           (cd dist && sha256sum *.apk > SHA256SUMS)

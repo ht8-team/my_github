@@ -70,7 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir android windows public
+          mkdir android windows linux public
           gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" > artifacts.json
           download() {
             local name="$1" dest="$2" id digest
@@ -84,6 +84,8 @@ jobs:
           }
           download MyGitHub-arm64-android android
           download MyGitHub-x64-windows windows
+          download MyGitHub-x64-linux linux
+          cp linux/MyGitHub-x64-linux.tar.gz public/
           test -s windows/MyGitHub.exe
           mv MyGitHub-x64-windows.zip public/
           if [[ -s android/MyGitHub-arm64.apk ]]; then
@@ -95,7 +97,7 @@ jobs:
             echo '**Android 为调试签名预览包。** 不同构建可能无法覆盖安装，卸载前请导出并确认能解密账号备份。' > signing.txt
           fi
           (cd android && zip -qr ../public/MyGitHub-android-notices.zip LICENSE MD4C-LICENSE.md share)
-          (cd public && sha256sum MyGitHub.apk MyGitHub-x64-windows.zip MyGitHub-android-notices.zip > SHA256SUMS)
+          (cd public && sha256sum MyGitHub.apk MyGitHub-x64-windows.zip MyGitHub-x64-linux.tar.gz MyGitHub-android-notices.zip > SHA256SUMS)
       - name: Publish with generated release notes
         env:
           SUMMARY: ${{ needs.verify.outputs.summary }}
@@ -105,7 +107,7 @@ jobs:
           tag="$GITHUB_REF_NAME"
           base="$GITHUB_SERVER_URL/$GH_REPO/releases/download/$tag"
           {
-            echo "[Android ARM64 手机和平板]($base/MyGitHub.apk) · [Windows x64 便携包]($base/MyGitHub-x64-windows.zip) · [SHA-256]($base/SHA256SUMS)"
+            echo "[Android ARM64 手机和平板]($base/MyGitHub.apk) · [Windows x64 便携包]($base/MyGitHub-x64-windows.zip) · [Linux x64 静态 CLI]($base/MyGitHub-x64-linux.tar.gz) · [SHA-256]($base/SHA256SUMS)"
             echo
             cat signing.txt
             echo
@@ -121,7 +123,7 @@ jobs:
           set -euo pipefail
           mkdir received
           cd received
-          for asset in SHA256SUMS MyGitHub.apk MyGitHub-x64-windows.zip MyGitHub-android-notices.zip; do
+          for asset in SHA256SUMS MyGitHub.apk MyGitHub-x64-windows.zip MyGitHub-x64-linux.tar.gz MyGitHub-android-notices.zip; do
             curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 5 \
               --max-time 120 "$GITHUB_SERVER_URL/$GH_REPO/releases/download/$GITHUB_REF_NAME/$asset" -o "$asset"
           done

@@ -1180,6 +1180,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     switch(msg) {
     case WM_INITDIALOG: {
+        SetWindowTextW(h,wide("MyGitHub v" MYGH_VERSION).c_str());
         BOOL useDark=dark;
         DwmSetWindowAttribute(h,20,&useDark,sizeof(useDark));
         panes.load();fonts(h);externalTools.scan();

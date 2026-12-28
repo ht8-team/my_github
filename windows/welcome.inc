@@ -91,6 +91,7 @@ void welcomeFrame(HWND h,HDC dc,RECT r) {
     welcomeSky(dc,{a.split,0,r.right,r.bottom});
     int x=a.left,y=a.top,end=x+a.width;
     label(dc,{x,y,end,y+u(46)},L"欢迎使用 MyGitHub",brandFont,ink);
+    label(dc,{x,u(5),end,u(28)},wide("v" MYGH_VERSION),smallFont,muted);
     label(dc,{x,y+u(58),end,y+u(81)},L"登录 GitHub.com，管理仓库、议题和拉取请求。",bodyFont,ink);
     label(dc,{x,y+u(82),end,y+u(105)},L"在官网使用账号密码或通行密钥，授权后自动记住账号。",bodyFont,muted);
     label(dc,{x,y+u(196),end,y+u(220)},L"也可以直接使用本地 Git",compactBold,ink);

@@ -119,7 +119,10 @@ public final class MainActivity extends Activity {
             return i;
         });
         top=box(true);
-        appTitle=label("MyGitHub",20,INK,true);top.addView(appTitle);
+        LinearLayout branding=box(false);
+        appTitle=label("MyGitHub",20,INK,true);branding.addView(appTitle);
+        branding.addView(label("v"+BuildConfig.VERSION_NAME,11,MUTED,false));
+        top.addView(branding);
         account = button("添加账号",this::choose);
         account.setContentDescription("切换或添加账号");
         account.setMaxLines(1); account.setEllipsize(TextUtils.TruncateAt.END);

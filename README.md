@@ -69,7 +69,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 - 按 `Ctrl+F` 查找当前补丁中的文字，不区分大小写。`F3` 或回车跳到下一处，加 `Shift` 回到上一处，`Esc` 关闭。分栏中两边共用的上下文只计一次。搜索范围限于当前文件已加载的差异。
 - 「隐藏空白变更」适合核对夹杂格式调整的代码。过滤期间暂停按行和按块操作，保留已选行。点「显示全部差异」恢复编辑。**整文件暂存和提交仍包含空白变更。**
 
-[分栏查找](docs/screenshots/light-split-search.png) · [按行勾选](docs/screenshots/light-line-selection.png) · [部分提交确认](docs/screenshots/dark-line-confirm.png)
+[分栏查找](docs/screenshots/light-split-search.png) · [历史查找](docs/screenshots/dark-history-search.png) · [按行勾选](docs/screenshots/light-line-selection.png) · [部分提交确认](docs/screenshots/dark-line-confirm.png)
 
 ### 按行选择、暂存与提交
 

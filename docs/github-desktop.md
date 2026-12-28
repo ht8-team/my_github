@@ -58,7 +58,7 @@
 
 ## 验证与剩余范围
 
-截图使用临时仓库与虚构账号，来自 [按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
+截图使用临时仓库与虚构账号，来自 [行内高亮与历史查找](https://github.com/ht8-team/my_github/actions/runs/52197434773)、[按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
 
 [搁置回归](../tests/stash.cpp)覆盖跨分支记录、暂存状态、分支前进后的恢复和忽略文件碰撞。[合并回归](../tests/merge.cpp)覆盖快进、三方文本、二进制、删除、签名要求和压缩合并。Windows 使用真实 Rich Edit 和模态对话框处理临时仓库的分叉，先取消，再提交中文内容，通过 Git 独立核对两个父提交和干净的工作区。
 

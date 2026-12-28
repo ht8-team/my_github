@@ -50,15 +50,20 @@ void alignRows() {
             add(old+j<updated?old+j:-1,updated+j<i?updated+j:-1);
     }
 }
-int gutter(HWND h) const {return px(h,(localView.splitDiff?47:91)+(total?20:0));}
+bool compactColumns(HWND h) const {return localView.splitDiff && width(h)<px(h,480);}
+int gutter(HWND h) const {
+    int base=!localView.splitDiff?91:compactColumns(h) && maxNumber<=9999?37:47;
+    return px(h,base+(total?20:0));
+}
+int codePadding(HWND h) const {return px(h,compactColumns(h)?17:25);}
 int width(HWND h) const {
     RECT rect{};GetClientRect(GetDlgItem(h,PATCH_VIEW),&rect);
     return int(rect.right);
 }
-int longest=0;
+int longest=0,maxNumber=0;
 void extent(HWND h) const {
     int extra=localView.splitDiff?width(h)/2:0;
-    send(h,PATCH_VIEW,LB_SETHORIZONTALEXTENT,lines.empty()?0:extra+gutter(h)+px(h,32)+longest);
+    send(h,PATCH_VIEW,LB_SETHORIZONTALEXTENT,lines.empty()?0:extra+gutter(h)+codePadding(h)+px(h,4)+longest);
 }
 struct Hit {int line,offset;};
 std::vector<Hit> hits;
@@ -83,10 +88,12 @@ void locate(HWND h,int step=0) {
         GetTextExtentPoint32W(dc,value,hit.offset,&left);
         GetTextExtentPoint32W(dc,value,hit.offset+matchSize,&end);
         SelectObject(dc,old);ReleaseDC(list,dc);
-        int visible=width(h)/(localView.splitDiff?2:1)-gutter(h)-px(h,32);
+        int visible=std::max(1,width(h)/(localView.splitDiff?2:1)-gutter(h)-codePadding(h)-px(h,2));
         int scroll=GetScrollPos(list,SB_HORZ);
         if(left.cx<scroll || end.cx>scroll+visible) {
-            int dest=std::clamp(int(left.cx)-visible/4,0,65535);
+            // Leave a margin only if it will not push the match off the right edge.
+            int spare=std::max(0,visible-int(end.cx-left.cx));
+            int dest=std::clamp(int(left.cx)-std::min(visible/4,spare/2),0,65535);
             send(h,PATCH_VIEW,WM_HSCROLL,MAKEWPARAM(SB_THUMBPOSITION,dest));
         }
     }

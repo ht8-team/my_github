@@ -253,6 +253,13 @@ int captureWindows(bool night) {
     if(!settle() || desktop.fileIndex!=3 || !localView.stash || patchView.total)return 163;
     diffAction(DIFF_FIND);set(h,DIFF_QUERY,L"testPinnedOrder");
     if(patchView.hits.size()!=1 || !snapshot(h,L"stash-search"))return 164;
+    auto patchList=GetDlgItem(h,PATCH_VIEW);
+    auto dc=GetDC(patchList);
+    auto oldFont=SelectObject(dc,mono);
+    SIZE hitEnd{};
+    GetTextExtentPoint32W(dc,L"void testPinnedOrder",20,&hitEnd);
+    SelectObject(dc,oldFont);ReleaseDC(patchList,dc);
+    if(hitEnd.cx-GetScrollPos(patchList,SB_HORZ)+patchView.gutter(h)+patchView.codePadding(h)>patchView.width(h)/2)return 178;
     diffAction(DIFF_CLOSE);diffAction(DIFF_UNIFIED);diffAction(DIFF_SPACE);
     if(!settle() || desktop.fileIndex!=3)return 165;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);

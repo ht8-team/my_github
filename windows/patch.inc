@@ -85,7 +85,7 @@ struct PatchView {
         total=checked=0;anchor=dragStart=dragEnd=-1;
         preview.clear();headers.clear();
         lines.clear();display.clear();rowOf.clear();hits.clear();currentHit=-1;
-        int before=0,after=0;
+        int before=0,after=0;maxNumber=0;
         bool inHunk=false;
         auto content=normalize(raw);
         for(size_t pos=0;pos<content.size();) {
@@ -120,6 +120,7 @@ struct PatchView {
                 }
                 value.swap(expanded);
             }
+            maxNumber=std::max({maxNumber,a,b});
             lines.push_back({a,b,kind,std::move(value)});
         }
         if(!keys.empty()) {
@@ -198,16 +199,16 @@ struct PatchView {
                 g.DrawLine(&mark,x(6),mid,x(10),mid+px(h,4));
                 g.DrawLine(&mark,x(10),mid+px(h,4),x(17),mid-px(h,4));
             } else if(line.key)fill(dc,{x(9),r.top+px(h,7),x(14),r.top+px(h,12)},muted);
-            label(dc,{edge+px(h,7),r.top,edge+px(h,23),r.bottom},plus?L"+":L"−",mono,ink);
+            label(dc,{edge+1,r.top,edge+codePadding(h),r.bottom},plus?L"+":L"−",mono,ink,DT_CENTER);
         }
-        if(hunk && total)label(dc,{x(2),r.top,edge,r.bottom},L"选择整块",compactFont,accent,DT_CENTER);
+        if(hunk && total)label(dc,{x(2),r.top,edge,r.bottom},compactColumns(h)?L"整块":L"选择整块",compactFont,accent,DT_CENTER);
         auto number=[&](int n,int offset) {
-            if(n)label(dc,{edge-px(h,offset+42),r.top,edge-px(h,offset),r.bottom},std::to_wstring(n),mono,included?white:muted,DT_RIGHT);
+            if(n)label(dc,{std::max(int(r.left),edge-px(h,offset+42)),r.top,edge-px(h,offset),r.bottom},std::to_wstring(n),mono,included?white:muted,DT_RIGHT);
         };
         if(localView.splitDiff)number(right?line.newLine:line.oldLine,5);
         else {number(line.oldLine,51);number(line.newLine,6);}
         fill(dc,{edge,r.top,edge+1,r.bottom},border());
-        code(dc,line,{edge+px(h,hunk?9:25),r.top,r.right,r.bottom},hunk?0:scroll);
+        code(dc,line,{edge+(hunk?px(h,9):codePadding(h)),r.top,r.right,r.bottom},hunk || !line.kind?0:scroll);
     }
     void draw(HWND h,const DRAWITEMSTRUCT& item) const {
         if(item.itemID>=display.size())return;

@@ -74,16 +74,17 @@ struct ExternalTools {
     }
     void run(HWND h,const integrations::Launch& spec,bool shell=false) {
         if(spec.command.empty()){set(h,STATUS,L"请检查本机工具和工作区路径。");return;}
+        // The child can take focus before CreateProcessW returns.
+        launched=localMode && !localLog && !localView.stash?generation:0;
+        away=returning=false;
 #ifdef MYGH_SCREEN_FIXTURE
         captured=spec;
 #else
         auto process=spec.start();
-        if(!process){set(h,STATUS,L"无法启动应用，请在「选项 → 集成」中检查程序路径。");return;}
+        if(!process){launched=0;set(h,STATUS,L"无法启动应用，请在「选项 → 集成」中检查程序路径。");return;}
         CloseHandle(process);
 #endif
         set(h,STATUS,shell?L"已打开终端":L"已交给外部编辑器打开");
-        launched=localMode && !localLog && !localView.stash?generation:0;
-        away=returning=false;
     }
     void activate(bool active) {
         if(!launched)return;

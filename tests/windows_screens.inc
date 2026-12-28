@@ -770,6 +770,17 @@ int captureWindows(bool night) {
     if(!waitForGit() || patchView.total!=1 || rows.size()!=2)return 139;
     send(h,LOCAL_STAGE,BM_CLICK);
     if(!waitForGit() || desktop.staged || patchView.total!=3 || patchView.checked!=3)return 140;
+    {
+        BYTE savedKeys[256]{},keys[256]{};
+        keys[VK_CONTROL]=keys[VK_SHIFT]=0x80;
+        if(!GetKeyboardState(savedKeys) || !SetKeyboardState(keys))return 140;
+        send(h,PATCH_VIEW,WM_KEYDOWN,VK_SPACE);
+        bool cleared=!patchView.checked && !localView.selection;
+        keys[VK_SHIFT]=0;
+        bool changed=SetKeyboardState(keys)!=FALSE;
+        if(changed)send(h,PATCH_VIEW,WM_KEYDOWN,'A');
+        if(!SetKeyboardState(savedKeys) || !cleared || !changed || patchView.checked!=3)return 140;
+    }
     selectLines(5,5);
     if(patchView.checked!=2 || rows.front().value("pickedLines",0)!=2)return 141;
     send(h,PATCH_VIEW,WM_KEYDOWN,VK_SPACE);

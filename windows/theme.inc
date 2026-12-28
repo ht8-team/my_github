@@ -72,9 +72,6 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         line(6,7,6,17);g.DrawBezier(&p,18,7,18,15,8,10,6,17);
     } else if(id==CF_TOGGLE_BAR) {
         line(2,5,22,5);line(6,12,18,12);line(10,19,14,19);
-    } else if(id==TOOL_SETTINGS) {
-        fill(dc,r,hot || hit?highlight:surface);
-        label(dc,r,L"选项",compactFont,disabled?muted:accent,DT_CENTER);
     } else if(id==LOG_COPY) {
         g.DrawRectangle(&p,8,8,13,13);
         line(15,5,15,3);line(15,3,3,3);line(3,3,3,15);line(3,15,5,15);

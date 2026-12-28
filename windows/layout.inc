@@ -12,15 +12,17 @@ WelcomeLayout welcomeLayout(HWND h,RECT r) {
     return {split,margin,std::max(px(h,18),int(r.bottom-px(h,347))/2),
             std::min(px(h,500),split-2*margin)};
 }
-struct SuggestionLayout {int left,right,top,first,height;};
+struct SuggestionLayout {int left,right,top,first,height,gap,button;};
 SuggestionLayout emptyPanel(HWND h,int split,int width,int bar,int bottom) {
-    int w=std::min(px(h,640),width-split-px(h,56));
-    int x=split+(width-split-w)/2;
+    auto u=[&](int n){return px(h,n);};
+    int space=width-split;
+    int w=std::min(u(600),space-u(space<u(590)?32:64));
+    int x=split+(space-w)/2;
     int count=std::max(1,int(localView.suggestions.size()));
-    int header=px(h,92);
-    int height=std::clamp((bottom-bar-header-px(h,24))/count,px(h,48),px(h,74));
-    int y=bar+std::max(px(h,10),(bottom-bar-header-height*count)/2);
-    return {x,x+w,y,y+header,height};
+    int gap=u(10),header=u(88);
+    int y=bar+u(bottom-bar<u(440)?16:32);
+    int height=std::clamp((bottom-y-header-gap-u(12))/count,u(56),u(80));
+    return {x,x+w,y,y+header,height,gap,w<u(520)?u(146):u(166)};
 }
 bool workspaceInput(int id) {
     return id==LOCAL_SUMMARY || id==LOCAL_BODY || id==CF_QUERY || id==DIFF_QUERY;
@@ -140,7 +142,7 @@ void arrange(HWND h) {
     if(reading) {
         place(FIND_TERM,u(14),top+u(5),x-u(20),u(28));top+=u(40);
     } else hide(FIND_TERM);
-    for(int id:{LOCAL_INFO,EMPTY_LOG,EMPTY_NEW,EMPTY_ACTION,EMPTY_WEB})hide(id);
+    for(int id:{LOCAL_INFO,TOOL_EDITOR,TOOL_SETTINGS,EMPTY_ACTION,EMPTY_WEB})hide(id);
     int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
     hide(LOCAL_HUNK);hide(DIFF_REVEAL);
     bool noMatch=changes && !stash && changeList.emptyResult();
@@ -282,10 +284,12 @@ void arrange(HWND h) {
         } else if(changes) {
             hide(DETAIL);
             auto panel=emptyPanel(h,split,width,bar,bottom);
-            int y=panel.first+(panel.height-u(29))/2;
+            int mid=panel.first+panel.height/2;
             for(const auto& row:localView.suggestions) {
-                place(row.button,panel.right-u(152),y,u(136),u(29));
-                y+=panel.height;
+                place(row.button,panel.right-panel.button-u(16),mid-u(14),panel.button,u(29));
+                if(row.button==TOOL_EDITOR)
+                    place(TOOL_SETTINGS,panel.left+u(227),mid-u(22),u(37),u(21));
+                mid+=panel.height+(row.button==EMPTY_ACTION?panel.gap:0);
             }
         } else {
             if(localMode){left=patchLeft;top=patchTop;}

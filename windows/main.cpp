@@ -39,7 +39,7 @@ using mygh::Json;
 using namespace std::chrono_literals;
 HINSTANCE app;
 HFONT heading, mono;
-HFONT bodyFont{},smallFont{},brandFont{},cloneFont{},aliasFont{},compactFont{},compactBold{};
+HFONT cleanFont{},bodyFont{},smallFont{},brandFont{},cloneFont{},aliasFont{},compactFont{},compactBold{};
 HBRUSH rail, paper;
 bool dark=false,localMode=false,localLog=false;
 COLORREF canvas,surface,ink,accent,highlight,muted;
@@ -1009,6 +1009,13 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         }
         if(ctrl && shift && w=='O'){PostMessageW(h,WM_COMMAND,GIT_CLONE,0);return 0;}
         if(localMode) {
+            if(ctrl && ((shift && w=='A') || (GetKeyState(VK_MENU)>=0 &&
+               ((!shift && w==VK_OEM_3) || (shift && (w=='F' || w=='T' || w=='P' || w=='L')))))) {
+                int command=w=='A'?(GetKeyState(VK_MENU)<0?TOOL_ONCE:TOOL_EDITOR):
+                    w==VK_OEM_3?TOOL_SHELL:w=='F'?LIB_REVEAL:w=='T'?GIT_FETCH:GIT_PULL;
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,command,0);
+                return 0;
+            }
             if(ctrl && !shift && w==VK_BACK && !workspaceInput(id) && id!=DETAIL && GetKeyState(VK_MENU)>=0) {
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,LIB_REMOVE,0);
                 return 0;
@@ -1063,8 +1070,9 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             if(ctrl && shift && (w=='R' || w=='D')){
                 PostMessageW(h,WM_COMMAND,w=='R'?BRANCH_RENAME:BRANCH_DELETE,0);return 0;
             }
-            if(ctrl && GetKeyState(VK_MENU)>=0 && (w=='P' || (shift && (w=='F' || w=='L')))) {
-                PostMessageW(h,WM_COMMAND,w=='P'?GIT_PUSH:w=='F'?GIT_FETCH:GIT_PULL,0);return 0;
+            if(ctrl && !shift && w=='P' && GetKeyState(VK_MENU)>=0) {
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,GIT_PUSH,0);
+                return 0;
             }
             if(ctrl && shift && (w=='M' || w=='H' || w=='B')) {
                 PostMessageW(h,WM_COMMAND,w=='M'?BRANCH_MERGE:w=='H'?BRANCH_SQUASH:LOG_COMPARE,0);return 0;
@@ -1148,7 +1156,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_INITDIALOG: {
         BOOL useDark=dark;
         DwmSetWindowAttribute(h,20,&useDark,sizeof(useDark));
-        panes.load();fonts(h);
+        panes.load();fonts(h);externalTools.scan();
         localView.splitDiff=preferences.split;
         if(optionsUnavailable)MessageBoxW(h,L"无法读取本机选项。本次采用默认值，原文件会保留。",L"MyGitHub",MB_ICONWARNING);
         send(h,PIC_RANGE,TBM_SETRANGE,TRUE,MAKELPARAM(0,1000));
@@ -1195,6 +1203,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         } else set(h,STATUS,L"仓库仍在读取，请稍后再试");
         return TRUE;
     }
+    case WM_ACTIVATEAPP:
+        externalTools.activate(w!=0);return FALSE;
     case WM_ACTIVATE:
         if(LOWORD(w)==WA_INACTIVE)listTips.clear();
         return FALSE;
@@ -1262,6 +1272,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     case WM_TIMER:
         desktop.poll(h);
+        if(externalTools.returning && IsWindowEnabled(h) && !desktop.task.valid()) {
+            externalTools.returning=false;
+            if(std::exchange(externalTools.launched,0u)==generation && localMode && !localLog && !localView.stash)
+                desktop.command(h,RELOAD,0);
+        }
         if(transfer.task.valid() && transfer.task.wait_for(0s)==std::future_status::ready) {
             auto result=transfer.task.get();
             if(selected>=0 && transfer.id==accounts.at(selected).value("id",""))
@@ -1361,24 +1376,20 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             (id==REPOSITORY || id==BRANCH_PICK || id==LOG_COMPARE || id==LOCAL_OPEN || id==ACCOUNTS || (id>=MENU_FILE && id<=MENU_HELP))) {
             desktop.deferred=id;return TRUE;
         }
-        if(localMode && id>=LIB_ALIAS && id<=LIB_CLEAR) {
+        if(localMode && (repositoryAction(id) || id==LIB_CLEAR || id==TOOL_ONCE || id==LOCAL_INFO)) {
+            if(id==LOCAL_INFO)id=LIB_REVEAL;
             if(!desktop.task.valid())repositoryCommand(h,id,desktop.path);
             else if(desktop.operation=="diff")desktop.deferred=id;
             return TRUE;
         }
         if(id==RECENT_LOCAL && !desktop.task.valid()){pickLocal(h,id);return TRUE;}
-        if(localMode && !desktop.task.valid()) {
-            if(id==EMPTY_LOG)return desktop.command(h,LOCAL_HISTORY,0);
-            if(id==EMPTY_NEW){createBranch(h);return TRUE;}
-            if(id==LOCAL_INFO){ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);return TRUE;}
-        }
         int editIndex=selected;
-        if(id==APP_OPTIONS) {
+        if(id==APP_OPTIONS || id==TOOL_SETTINGS) {
             if(desktop.task.valid()) {
                 if(desktop.operation=="diff")desktop.deferred=id;
                 return TRUE;
             }
-            id=openPreferences(h,editIndex);
+            id=openPreferences(h,editIndex,id==TOOL_SETTINGS);
             if(id==OPT_SWITCH){remember(h);selectAccount(h,editIndex);return TRUE;}
             if(id!=EDIT_ACCOUNT && id!=NEW_ACCOUNT && id!=QUICK_LOGIN && id!=ROUTE_CENTER)return TRUE;
         }
@@ -1508,6 +1519,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     if(desktop.task.valid())desktop.task.wait();
     if(SUCCEEDED(com))CoUninitialize();
     Gdiplus::GdiplusShutdown(graphics);
-    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)compactFont,(HGDIOBJ)compactBold,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)cloneFont,(HGDIOBJ)aliasFont,(HGDIOBJ)bodyFont })DeleteObject(obj);
+    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)compactFont,(HGDIOBJ)compactBold,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)cloneFont,(HGDIOBJ)aliasFont,(HGDIOBJ)bodyFont,(HGDIOBJ)cleanFont })DeleteObject(obj);
     return result==-1?1:0;
 }

@@ -15,13 +15,17 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         return true;
     }
     if(!desktop.canPickLines())return false;
+    if(msg==WM_KEYDOWN && w==VK_SPACE && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_SHIFT)<0) {
+        if(view.changeRange(0,int(view.lines.size())-1,false))desktop.linesChanged(h);
+        return true;
+    }
     if(msg==WM_KEYDOWN && w==VK_SPACE) {
         if(!(l&(1L<<30)) && view.toggle(int(send(h,PATCH_VIEW,LB_GETCURSEL)),GetKeyState(VK_SHIFT)<0))
             desktop.linesChanged(h);
         return true;
     }
-    if(msg==WM_KEYDOWN && w=='A' && GetKeyState(VK_CONTROL)<0) {
-        if(view.changeRange(0,int(view.lines.size())-1,GetKeyState(VK_SHIFT)>=0))desktop.linesChanged(h);
+    if(msg==WM_KEYDOWN && w=='A' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_SHIFT)>=0) {
+        if(view.changeRange(0,int(view.lines.size())-1,true))desktop.linesChanged(h);
         return true;
     }
     if(msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK) {

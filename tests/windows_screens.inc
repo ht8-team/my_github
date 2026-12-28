@@ -223,6 +223,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_clone.inc"
 #include "windows_signin.inc"
 #include "windows_preferences.inc"
+#include "windows_tools.inc"
 #include "windows_panes.inc"
 #include "windows_filter.inc"
 #include "windows_file_menu.inc"
@@ -237,6 +238,8 @@ int captureWindows(bool night) {
     ULONG_PTR token=0;
     Gdiplus::GdiplusStartupInput options;
     if(Gdiplus::GdiplusStartup(&token,&options,nullptr)!=Gdiplus::Ok)return 21;
+    externalTools.editors={{L"Visual Studio Code",L"C:\\Program Files\\Microsoft VS Code\\Code.exe"},
+                           {L"Sublime Text",L"C:\\Program Files\\Sublime Text\\sublime_text.exe"}};
     fixtureSystemDark=night;dark=night;applyPalette();
     auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
     if(!h)return 22;
@@ -525,10 +528,20 @@ int captureWindows(bool night) {
     desktop.open(h,"clean-desktop");
     if(!settle() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
        !text(h,LOCAL_SUMMARY).empty() || !snapshot(h,L"clean"))return 48;
+    toolsWindows(h,settle);
     desktop.open(h,"sample-desktop");
     if(!waitForGit() || text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序" || repoLibrary.recent.size()!=2)return 49;
     desktop.open(h,"preview-desktop");
     if(!settle() || !rows.empty() || !canPreviewPull() || !snapshot(h,L"clean-pull"))return 230;
+    SetWindowPos(h,nullptr,0,0,820,530,SWP_NOZORDER);
+    if(!snapshot(h,L"clean-small"))return 246;
+    RECT buttons{},link{},frame{};
+    GetWindowRect(GetDlgItem(h,TOOL_EDITOR),&buttons);GetWindowRect(GetDlgItem(h,TOOL_SETTINGS),&link);
+    GetWindowRect(GetDlgItem(h,STATUS),&frame);
+    if(link.right>=buttons.left)return 246;
+    GetWindowRect(GetDlgItem(h,EMPTY_WEB),&buttons);
+    if(buttons.bottom>=frame.top)return 246;
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     if(auto error=previewWindows(h))return error;
     const std::string folder=night?"merge-dark":"merge-light";
     desktop.open(h,folder);

@@ -41,7 +41,10 @@ struct FileTarget {
     }
     HMENU menu() const {
         auto result=CreatePopupMenu();
-        AppendMenuW(result,MF_STRING|(available()?MF_ENABLED:MF_GRAYED),FILE_REVEAL,L"在资源管理器中显示");
+        const auto option=MF_STRING|(available()?MF_ENABLED:MF_GRAYED);
+        AppendMenuW(result,option,FILE_EDITOR,menuText(externalTools.editorCaption()).c_str());
+        AppendMenuW(result,option,FILE_EDITOR_ONCE,L"打开方式…");
+        AppendMenuW(result,option,FILE_REVEAL,L"在资源管理器中显示");
         AppendMenuW(result,MF_SEPARATOR,0,nullptr);
         AppendMenuW(result,MF_STRING,FILE_COPY_FULL,L"复制完整路径");
         AppendMenuW(result,MF_STRING,FILE_COPY_RELATIVE,L"复制相对路径\tCtrl+C");
@@ -53,6 +56,9 @@ struct FileTarget {
             Reader copy;
             copy.original=utfPath(command==FILE_COPY_FULL?root/relative:relative);
             copy.copy(h,command==FILE_COPY_FULL?L"已复制完整路径":L"已复制相对路径");
+        } else if(command==FILE_EDITOR || command==FILE_EDITOR_ONCE) {
+            if(!available()){set(h,STATUS,L"当前工作区中没有可打开的文件");return;}
+            openExternal(h,root/relative,command==FILE_EDITOR_ONCE,[&]{return available();});
         } else if(command==FILE_REVEAL) {
             if(!available()){set(h,STATUS,L"当前工作区中没有可定位的文件");return;}
             // Resolve a shell item, never execute a filename or command line.

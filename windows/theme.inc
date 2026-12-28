@@ -9,6 +9,7 @@ void fonts(HWND h) {
     };
     font(compactFont,12,FW_NORMAL,L"Segoe UI");font(compactBold,13,FW_SEMIBOLD,L"Segoe UI");
     font(aliasFont,12,FW_NORMAL,L"Segoe UI",true);
+    font(cleanFont,24,FW_LIGHT);
     font(heading,16,FW_BOLD);font(brandFont,28,FW_BOLD);
     font(cloneFont,32,FW_LIGHT,L"Microsoft YaHei UI");
     font(bodyFont,14,FW_NORMAL);font(smallFont,12,FW_NORMAL);font(mono,14,FW_NORMAL,L"Consolas");
@@ -55,6 +56,11 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         g.DrawEllipse(&p,2,2,20,20);g.DrawEllipse(&p,7,2,10,20);line(2,12,22,12);
     } else if(id==QUERY) {
         g.DrawEllipse(&p,3,3,13,13);line(14,14,21,21);
+    } else if(id==TOOL_EDITOR) {
+        line(7,6,1,12);line(1,12,7,18);line(17,6,23,12);line(23,12,17,18);line(14,3,10,21);
+    } else if(id==EMPTY_WEB) {
+        line(10,4,3,4);line(3,4,3,21);line(3,21,20,21);line(20,21,20,14);
+        line(13,3,21,3);line(21,3,21,11);line(21,3,10,14);
     } else if(id==PICKER_LIST) {
         line(3,12,9,18);line(9,18,21,5);
     } else if(id==PICKER_PULLS) {
@@ -66,6 +72,9 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         line(6,7,6,17);g.DrawBezier(&p,18,7,18,15,8,10,6,17);
     } else if(id==CF_TOGGLE_BAR) {
         line(2,5,22,5);line(6,12,18,12);line(10,19,14,19);
+    } else if(id==TOOL_SETTINGS) {
+        fill(dc,r,hot || hit?highlight:surface);
+        label(dc,r,L"选项",compactFont,disabled?muted:accent,DT_CENTER);
     } else if(id==LOG_COPY) {
         g.DrawRectangle(&p,8,8,13,13);
         line(15,5,15,3);line(15,3,3,3);line(3,3,3,15);line(3,15,5,15);
@@ -178,6 +187,9 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,{0,0,1,r.bottom},line);
         if(id==PIC_DIFF)fill(dc,{r.right-1,0,r.right,r.bottom},line);
         label(dc,r,text(h,id),compactFont,active?white:ink,DT_CENTER);
+    } else if(id==TOOL_SETTINGS) {
+        fill(dc,r,hot || hit?highlight:surface);
+        label(dc,r,L"选项",compactFont,disabled?muted:accent,DT_CENTER);
     } else if(id==LOG_COPY) {
         auto fg=disabled?muted:hot?accent:ink;
         fill(dc,r,hit?highlight:hot?canvas:surface);

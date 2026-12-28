@@ -9,8 +9,10 @@ int wmain(int argc,wchar_t** argv) {
     if(argc==2) {
         fs::path received=argv[1];
         if(fs::current_path()!=program.parent_path())return 41;
-        if(received==program.root_path())return 0;
-        if(received.filename()!=L"工具 & notes (1) %HOME% !.cpp" || !fs::is_regular_file(received))return 42;
+        wchar_t expected[32768]{};
+        if(!GetEnvironmentVariableW(L"MYGH_EXPECTED_TARGET",expected,32768) || received.native()!=expected)return 42;
+        if(received==received.root_path())return 0;
+        if(received.filename()!=L"工具 & notes (1) %HOME% !.cpp" || !fs::is_regular_file(received))return 44;
         return 0;
     }
     if(argc!=1)return 43;
@@ -25,7 +27,9 @@ int wmain(int argc,wchar_t** argv) {
     auto editors=discover({folder,folder});
     if(editors.size()!=1 || resolve(editors,{}).program!=fake ||
        resolve(editors,program).program!=program || resolve({},{}).program!=fs::path{})return 2;
-    for(auto path:{target,program.root_path()}) {
+    // The CI checkout and the temporary editor can be on different drives.
+    for(auto path:{target,program.root_path(),fake.root_path()}) {
+        if(!SetEnvironmentVariableW(L"MYGH_EXPECTED_TARGET",path.c_str()))return 9;
         auto launch=openEditor(fake,path);
         auto child=launch.start();
         if(!child)return 3;

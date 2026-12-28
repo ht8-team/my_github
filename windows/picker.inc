@@ -300,7 +300,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(!id)return TRUE;
         }
         if(id==CREATE_REPO || id==GIT_CLONE || id==LOCAL_OPEN){EndDialog(h,id);return TRUE;}
-        if(id>=LIB_ALIAS && id<=LIB_REVEAL) {
+        if(repositoryAction(id)) {
             auto index=state->selectedRow(h);
             if(size_t(index)<state->entries.size()){state->choice=index;EndDialog(h,id);}
             return TRUE;
@@ -394,7 +394,7 @@ void pickLocal(HWND h,int id) {
         else if(size_t(picker.choice)<picker.entries.size()) {
             auto path=toUtf8(picker.entries[picker.choice]);
             if(answer==IDOK && picker.choice!=picker.current)desktop.open(h,path);
-            else if(answer>=LIB_ALIAS && answer<=LIB_REVEAL)repositoryCommand(h,int(answer),path);
+            else if(repositoryAction(int(answer)))repositoryCommand(h,int(answer),path);
         }
         return;
     }

@@ -12,6 +12,8 @@ HMENU repositoryMenu(const std::string& path) {
     AppendMenuW(menu,MF_STRING,LIB_COPY_NAME,L"复制仓库名称");
     AppendMenuW(menu,MF_STRING,LIB_COPY_PATH,L"复制本地路径");
     AppendMenuW(menu,MF_STRING|(repositoryRemote(path).empty()?MF_GRAYED:0),LIB_WEB,L"在 GitHub 上查看");
+    AppendMenuW(menu,MF_STRING,TOOL_EDITOR,menuText(externalTools.editorCaption()).c_str());
+    AppendMenuW(menu,MF_STRING,TOOL_SHELL,L"在终端中打开");
     AppendMenuW(menu,MF_STRING,LIB_REVEAL,L"在资源管理器中显示");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,LIB_REMOVE,L"移除仓库…");
@@ -64,7 +66,13 @@ INT_PTR CALLBACK libraryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(LOWORD(w)==IDOK || LOWORD(w)==IDCANCEL){EndDialog(h,LOWORD(w));return TRUE;}
     return FALSE;
 }
+bool repositoryAction(int id) {
+    return (id>=LIB_ALIAS && id<=LIB_REVEAL) || id==TOOL_EDITOR || id==TOOL_SHELL;
+}
 void repositoryCommand(HWND h,int id,std::string path) {
+    if(id==TOOL_EDITOR || id==TOOL_ONCE || id==TOOL_SHELL) {
+        openWorkspaceTool(h,id,path);return;
+    }
     if(id==LIB_CLEAR) {
         if(editLibrary(h,[](auto& list){list.recent.clear();}))
             set(h,STATUS,L"已清空最近记录，仍可在全部仓库中打开");

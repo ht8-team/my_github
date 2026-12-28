@@ -102,7 +102,7 @@ struct OptionsForm {
     int choice=selected<0 && !accounts.empty()?0:selected;
     int page=0;
     std::future<Json> task;
-    static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络"};
+    static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络",L"集成"};
     void draw(HWND h,const DRAWITEMSTRUCT& item) {
 
         if(item.CtlID>=OPT_LIGHT && item.CtlID<=OPT_SYSTEM){drawThemeChoice(h,item,draft.theme);return;}
@@ -130,9 +130,9 @@ struct OptionsForm {
             return;
         }
         fill(dc,r,on?highlight:surface);
-        if(item.itemID>=4)return;
+        if(item.itemID>=std::size(names))return;
         if(on)fill(dc,{0,r.top,u(3),r.bottom},blue);
-        constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT};
+        constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT,TOOL_EDITOR};
         glyph(dc,icons[item.itemID],u(14),(r.top+r.bottom-u(17))/2,u(17),on?accent:muted);
         if((item.itemState&ODS_FOCUS) && !(SendMessageW(item.hwndItem,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
             auto focus=r;InflateRect(&focus,-u(5),-u(2));
@@ -161,7 +161,7 @@ struct OptionsForm {
         set(h,ROUTE_TITLE,route);
     }
     void showPage(HWND h,int index) {
-        if(index<0 || index>=4)return;
+        if(index<0 || size_t(index)>=std::size(names))return;
         page=index;
         auto group=[&](int tab,std::initializer_list<int> ids) {
             for(int id:ids)ShowWindow(GetDlgItem(h,id),page==tab?SW_SHOWNA:SW_HIDE);
@@ -169,6 +169,12 @@ struct OptionsForm {
         group(0,{OPT_ADD});
         group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT});
         group(2,{OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE});
+        group(4,{TOOL_LABEL,TOOL_CHOICE,TOOL_PATH,TOOL_BROWSE,OPT_EDITOR_NOTE,OPT_SHELL_LABEL,OPT_SHELL,OPT_SHELL_NOTE});
+        if(page==4) {
+            externalTools.scan();
+            externalTools.render(h,draft.editor,false);
+            set(h,OPT_SHELL,ExternalTools::terminal(draft.commandPrompt));
+        }
         group(3,{OPT_ROUTE_LABEL,OPT_ACCOUNT,ROUTE_TITLE,TEST_BUTTON,OPT_EDIT,ROUTE_CENTER,NETWORK_HINT,OPT_NETWORK_HINT});
         ShowWindow(GetDlgItem(h,OPT_ACCOUNT_HINT),!page && !accounts.empty()?SW_SHOWNA:SW_HIDE);
         ShowWindow(GetDlgItem(h,ITEMS),!page && !accounts.empty()?SW_SHOWNA:SW_HIDE);
@@ -176,7 +182,7 @@ struct OptionsForm {
         set(h,HEADING,names[page]);
         const std::wstring help[]={L"下次打开时自动恢复上次使用的账号。",
             L"提交身份   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected)))),
-            L"主题更改会立即预览，取消后恢复。",L"每个账号可独立使用直连、HTTP 或 SOCKS5。"};
+            L"主题更改会立即预览，取消后恢复。",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。"};
         set(h,OPT_ABOUT,help[page]);
         InvalidateRect(h,nullptr,TRUE);
     }
@@ -195,6 +201,8 @@ struct OptionsForm {
         draft.absolute=IsDlgButtonChecked(h,OPT_ABSOLUTE)==BST_CHECKED;
         draft.split=IsDlgButtonChecked(h,OPT_SPLIT)==BST_CHECKED;
         try {
+            if(!draft.editor.empty() && draft.editor!=preferences.editor && !externalTools.exists(wide(draft.editor)))
+                throw std::runtime_error("请在集成页选择可用的编辑器");
             if(optionsUnavailable)throw std::runtime_error("原选项不可读，无法保存");
             if(custom && (text(h,AUTHOR_NAME).empty() || text(h,AUTHOR_EMAIL).empty()))
                 throw std::runtime_error("请在 Git 页填写姓名和邮箱");
@@ -207,11 +215,11 @@ struct OptionsForm {
     }
     void init(HWND h) {
         styleDialog(h);
-        for(int id:{HEADING,OPT_SECTION})send(h,id,WM_SETFONT,(WPARAM)heading);
-        for(int id:{OPT_ACCOUNT_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
+        for(int id:{HEADING,OPT_SECTION,TOOL_LABEL,OPT_SHELL_LABEL})send(h,id,WM_SETFONT,(WPARAM)heading);
+        for(int id:{TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
         send(h,OPT_NAV,LB_SETITEMHEIGHT,0,px(h,36));
         for(auto name:names)send(h,OPT_NAV,LB_ADDSTRING,0,(LPARAM)name);
-        send(h,OPT_NAV,LB_SETCURSEL,0);
+        send(h,OPT_NAV,LB_SETCURSEL,page);
         int row=px(h,56),height=row*std::min(5,int(accounts.size()));
         send(h,ITEMS,LB_SETITEMHEIGHT,0,row);
         auto list=GetDlgItem(h,ITEMS);
@@ -230,7 +238,7 @@ struct OptionsForm {
         CheckDlgButton(h,OPT_CUSTOM,git.custom()?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_SPLIT,draft.split?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_ABSOLUTE,draft.absolute?BST_CHECKED:BST_UNCHECKED);
-        width(h,false);choose(h,choice);showPage(h,0);validate(h);
+        width(h,false);choose(h,choice);showPage(h,page);validate(h);
     }
 };
 
@@ -265,7 +273,18 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(id==OPT_NAV && HIWORD(w)==LBN_SELCHANGE)form->showPage(h,int(send(h,OPT_NAV,LB_GETCURSEL)));
     else if(id==ITEMS && HIWORD(w)==LBN_SELCHANGE)form->choose(h,int(send(h,ITEMS,LB_GETCURSEL)));
-    else if(id==OPT_ACCOUNT) {
+    else if(id==TOOL_CHOICE || id==TOOL_BROWSE) {
+        externalTools.choose(h,id,form->draft.editor,false);
+        externalTools.render(h,form->draft.editor,false);form->validate(h);
+    } else if(id==OPT_SHELL) {
+        auto menu=CreatePopupMenu();
+        for(int i:{0,1})AppendMenuW(menu,MF_STRING|(form->draft.commandPrompt==bool(i)?MF_CHECKED:0),
+            i+1,ExternalTools::terminal(i!=0));
+        if(int answer=popup(h,OPT_SHELL,menu)) {
+            form->draft.commandPrompt=answer==2;
+            set(h,OPT_SHELL,ExternalTools::terminal(form->draft.commandPrompt));
+        }
+    } else if(id==OPT_ACCOUNT) {
         auto menu=CreatePopupMenu();
         for(int i=0;i<int(accounts.size());++i)AppendMenuW(menu,MF_STRING|(i==form->choice?MF_CHECKED:0),i+1,
             menuText(wide(display(accounts[i]))+L"   ·   "+routeName(accounts[i])).c_str());
@@ -302,8 +321,9 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return TRUE;
 }
 
-int openPreferences(HWND h,int& account) {
+int openPreferences(HWND h,int& account,bool tools=false) {
     OptionsForm form;
+    if(tools)form.page=4;
     int width=preferences.tabs;
     bool split=localView.splitDiff;
     int action=int(DialogBoxParamW(app,MAKEINTRESOURCEW(OPTIONS_DIALOG),h,optionsProc,(LPARAM)&form));
@@ -311,6 +331,7 @@ int openPreferences(HWND h,int& account) {
     account=form.choice;
     if(action==IDOK) {
         desktop.applyIdentity();
+        if(localMode)desktop.suggest(h);
         if(localMode && (width!=preferences.tabs || split!=localView.splitDiff))patchView.retab(h);
         if(localMode && localLog && size_t(desktop.cursor)<rows.size())localView.summary.when=relativeTime(rows.at(desktop.cursor));
         arrange(h);

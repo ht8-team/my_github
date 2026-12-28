@@ -5,6 +5,7 @@
 int popup(HWND h,int id,HMENU menu);
 #include "clone.inc"
 #include "add_local.inc"
+#include "external_tools.inc"
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -145,18 +146,18 @@ struct Desktop {
                 L"推送 "+std::to_wstring(origin.value("ahead",0))+L" 个本地提交",L"仓库  ›  推送当前分支    Ctrl+P",L"推送到 origin…");
         else if(onBranch && syncAction()==GIT_PULL)
             suggest(GIT_PULL,GIT_PULL,L"从 origin 拉取 "+std::to_wstring(origin.value("behind",0))+L" 个新提交",
-                L"仓库  ›  快进拉取    Ctrl+Shift+L",L"拉取 origin");
+                L"仓库  ›  快进拉取    Ctrl+Shift+P",L"拉取 origin");
         else if(github && onBranch && branch!=defaultBranch &&
                 (trackingNames.size()>1 || (trackingNames.size()==1 && trackingNames.front()!="origin/"+branch)))
             suggest(PR_PREVIEW,PICKER_PULLS,L"预览当前分支的拉取请求",L"分支  ›  预览拉取请求    Ctrl+Alt+P",L"预览拉取请求");
         else if(github && onBranch && trackingNames.empty())
-            suggest(GIT_FETCH,RELOAD,L"获取 origin 的分支和提交",L"仓库  ›  抓取 origin    Ctrl+Shift+F",L"抓取 origin");
-        if(list.empty() && onBranch)
-            list.push_back({EMPTY_NEW,EMPTY_NEW,BRANCH_PICK,L"从当前提交开始新的工作",L"分支  ›  新建分支    Ctrl+Shift+N",L"新建分支…"});
-        list.push_back({LOCAL_INFO,LOCAL_INFO,LOCAL_OPEN,L"在资源管理器中打开仓库",L"仓库  ›  在资源管理器中显示",L"打开工作目录"});
-        if(!version.value("head","").empty())
-            list.push_back({EMPTY_LOG,EMPTY_LOG,LOCAL_HISTORY,L"浏览最近的提交和文件差异",L"视图  ›  历史记录    Ctrl+2",L"查看历史记录"});
-        if(github)list.push_back({EMPTY_WEB,EMPTY_WEB,BRAND,L"在 GitHub 上查看仓库",wide(origin.value("repo","")),L"在 GitHub 查看 ↗"});
+            suggest(GIT_FETCH,RELOAD,L"获取 origin 的分支和提交",L"仓库  ›  抓取 origin    Ctrl+Shift+T",L"抓取 origin");
+        list.push_back({TOOL_EDITOR,TOOL_EDITOR,TOOL_EDITOR,L"在外部编辑器中打开仓库",
+            L"仓库  ›  在编辑器中打开    Ctrl+Shift+A",externalTools.editorCaption()});
+        list.push_back({LOCAL_INFO,LOCAL_INFO,LOCAL_OPEN,L"在资源管理器中查看仓库文件",
+            L"仓库  ›  在资源管理器中显示    Ctrl+Shift+F",L"在资源管理器中显示"});
+        if(github)list.push_back({EMPTY_WEB,EMPTY_WEB,EMPTY_WEB,L"在浏览器中查看 GitHub 仓库",
+            L"仓库  ›  在 GitHub 上查看    Ctrl+Shift+G",L"在 GitHub 上查看"});
         for(auto& row:list)set(h,row.button,row.caption);
     }
     void syncLabel(HWND h) {
@@ -566,8 +567,7 @@ struct Desktop {
         for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,LOCAL_OPEN,CREATE_REPO})
             enabled(h,id,ready);
         enabled(h,BRANCH_PICK,ready);
-        enabled(h,EMPTY_NEW,ready && !branches.empty());
-        for(int id:{EMPTY_ACTION,EMPTY_LOG,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
+        for(int id:{EMPTY_ACTION,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
         enabled(h,LOG_FILES,ready);
         enabled(h,STASH_VIEW,ready);
@@ -1160,7 +1160,7 @@ void toolbarMenu(HWND h,int id) {
         if(id==REPOSITORY)desktop.open(h,repoLibrary.recent.at(choice-2000));
         else {remember(h);selectAccount(h,choice-2000);}
     } else if(choice==WORKBENCH)selectAccount(h,selected);
-    else if(choice==LOCAL_INFO)ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+    else if(choice==LOCAL_INFO)repositoryCommand(h,LIB_REVEAL,desktop.path);
     else if(choice)SendMessageW(h,WM_COMMAND,choice,0);
 }
 
@@ -1198,8 +1198,8 @@ void mainMenu(HWND h,int id) {
             add(PANE_RESET,panes.active(panes.lastControl)==Pane::sidebar?L"重置侧栏宽度":L"重置文件栏宽度");
             separator();add(RELOAD,L"刷新\tF5");break;
         case MENU_REPO:
-            add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+F",desktop.origin.contains("repo"));
-            add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+L",desktop.origin.contains("repo"));
+            add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+T",desktop.origin.contains("repo"));
+            add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+P",desktop.origin.contains("repo"));
             if(desktop.syncAction()==PUBLISH_REPO)add(PUBLISH_REPO,L"发布仓库…\tCtrl+P");
             else add(GIT_PUSH,L"推送当前分支…\tCtrl+P",desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
             separator();
@@ -1208,7 +1208,11 @@ void mainMenu(HWND h,int id) {
             add(LIB_REMOVE,L"移除仓库…\tCtrl+Backspace");
             separator();
             add(LIB_WEB,L"在 GitHub 上查看\tCtrl+Shift+G",desktop.origin.contains("repo"));
-            add(LOCAL_INFO,L"在资源管理器中显示");
+            add(TOOL_SHELL,(L"在 "+std::wstring(ExternalTools::terminal(preferences.commandPrompt))+L" 中打开\tCtrl+`").c_str());
+            add(LOCAL_INFO,L"在资源管理器中显示\tCtrl+Shift+F");
+            add(TOOL_EDITOR,(menuText(externalTools.editorCaption())+L"\tCtrl+Shift+A").c_str());
+            add(TOOL_ONCE,L"打开方式…\tCtrl+Alt+Shift+A");
+            separator();
             add(LOG_COPY,L"复制提交 ID",localLog && !rows.empty());
             add(LOG_ACTIONS,L"提交操作…",localLog && !rows.empty());
             if(!localLog) {
@@ -1236,7 +1240,7 @@ void mainMenu(HWND h,int id) {
     int choice=popup(h,id,menu);
     if(!choice)return;
     if(choice==WORKBENCH)selectAccount(h,selected);
-    else if(choice==LOCAL_INFO)ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+    else if(choice==LOCAL_INFO)repositoryCommand(h,LIB_REVEAL,desktop.path);
     else if(choice==MENU_HELP)browser(h,"https://github.com/ht8-team/my_github#readme");
     else if(choice==BRAND)MessageBoxW(h,L"MyGitHub\nWin32 · C++20 · libgit2\n独立开发的第三方 GitHub 客户端",L"关于 MyGitHub",MB_OK);
     else if(choice==LOCAL_SUMMARY)SetFocus(GetDlgItem(h,LOCAL_SUMMARY));

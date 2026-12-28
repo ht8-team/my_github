@@ -52,6 +52,8 @@ struct OptionsDriver {
             require(dark!=fixtureSystemDark && preferences.theme==prefs::systemDefault,__LINE__);
             send(h,IDCANCEL,BM_CLICK);return;
         }
+        select(OPT_NAV,4);
+        form->draft.editor=utfPath(externalTools.editors.at(1).program);form->draft.commandPrompt=true;
         select(OPT_NAV,1);
         send(h,OPT_CUSTOM,BM_CLICK);set(h,AUTHOR_NAME,L"Lin Chen");set(h,AUTHOR_EMAIL,L"invalid");
         require(!IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
@@ -87,6 +89,7 @@ void preferencesWindows(HWND h) {
         if(!driver.pass)require(preferences==prefs::Settings{} && std::filesystem::is_empty(fixtureSettings),__LINE__);
         if(driver.pass==1) {
             require(preferences==prefs::Settings::read(fixtureSettings) && preferences.tabs==8 &&
+                preferences.commandPrompt && preferences.editor==utfPath(externalTools.editors.at(1).program) &&
                 preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
                 gitSettings().branch=="team/develop" && desktop.author=="Lin Chen" &&
                 relativeTime(Json{{"time",1700000000}}).size()==16,__LINE__);

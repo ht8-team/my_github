@@ -11,6 +11,8 @@ bool fileMenuChecks(HWND h,int id,const std::filesystem::path& file,bool deleted
     auto menu=target.menu();
     bool valid=GetMenuState(menu,FILE_COPY_RELATIVE,MF_BYCOMMAND)==MF_ENABLED &&
         GetMenuState(menu,FILE_COPY_FULL,MF_BYCOMMAND)==MF_ENABLED &&
+        bool(GetMenuState(menu,FILE_EDITOR,MF_BYCOMMAND)&MF_GRAYED)==deleted &&
+        bool(GetMenuState(menu,FILE_EDITOR_ONCE,MF_BYCOMMAND)&MF_GRAYED)==deleted &&
         bool(GetMenuState(menu,FILE_REVEAL,MF_BYCOMMAND)&MF_GRAYED)==deleted;
     DestroyMenu(menu);
     if(!valid)return false;

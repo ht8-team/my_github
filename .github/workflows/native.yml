@@ -282,6 +282,7 @@ jobs:
               echo updated > file.txt
               git commit -am "按更新时间排列仓库" -m "保留置顶仓库的原有顺序。"
               git tag v0.9.0 HEAD~1
+              git update-ref refs/remotes/origin/release/preview HEAD~1
             )
             (
               git init -b main "reset-$theme"

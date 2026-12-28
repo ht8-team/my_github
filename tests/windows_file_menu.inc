@@ -18,6 +18,13 @@ bool historyLinkChecks(HWND h,bool published) {
     if(!published)return target.web.empty() && hint.find(L"未包含在 origin")!=hint.npos &&
         snapshot(h,L"history-outgoing");
     auto url="https://github.com/octo-lab/desktop/commit/"+rows.front().value("sha","");
+    auto removed=target;
+    removed.deleted=true;
+    auto deletedMenu=removed.menu();
+    bool webOnly=GetMenuState(deletedMenu,LOG_WEB,MF_BYCOMMAND)==MF_ENABLED &&
+        (GetMenuState(deletedMenu,FILE_EDITOR,MF_BYCOMMAND)&MF_GRAYED);
+    DestroyMenu(deletedMenu);
+    if(!webOnly)return false;
     if(!target.web.starts_with(url+"#diff-") || target.web.size()!=url.size()+70 ||
        hint.find(L"已包含在 origin")==hint.npos)return false;
     auto matches=[&](const std::string& expected) {

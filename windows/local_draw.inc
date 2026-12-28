@@ -87,6 +87,37 @@ int labelWidth(HDC dc,const std::wstring& text,HFONT font) {
     SelectObject(dc,previous);
     return extent.cx;
 }
+// Keep the right-hand indicators centered as a group. Both text rows use
+// the same remaining width, including when the sidebar is dragged narrower.
+int historyIndicators(HWND h,HDC dc,RECT row,const Json& commit,bool picked,bool focused) {
+    auto u=[&](int n){return px(h,n);};
+    int right=row.right-u(12),mid=(row.top+row.bottom)/2;
+    auto tag=localView.tagLabel(commit);
+    bool outgoing=!commit.value("onOrigin",true);
+    if(!outgoing && tag.empty())return right;
+    auto bg=focused?white:dark?(picked?RGB(80,93,109):RGB(53,65,79)):
+                               (picked?RGB(199,213,230):RGB(231,236,242));
+    auto fg=focused?RGB(26,35,46):ink;
+    auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+    auto pen=SelectObject(dc,GetStockObject(NULL_PEN));
+    auto prior=SetDCBrushColor(dc,bg);
+    if(outgoing) {
+        RoundRect(dc,right-u(24),mid-u(8),right,mid+u(8),u(16),u(16));
+        glyph(dc,LOG_WEB,right-u(19),mid-u(7),u(14),fg);
+        right-=u(28);
+    }
+    if(!tag.empty()) {
+        int room=right-std::max(int(row.right)/2,u(70));
+        int width=std::min(room,labelWidth(dc,tag,smallFont)+u(10));
+        if(width>=u(24)) {
+            RoundRect(dc,right-width,mid-u(8),right,mid+u(8),u(6),u(6));
+            label(dc,{right-width+u(5),mid-u(9),right-u(5),mid+u(9)},tag,smallFont,fg);
+            right-=width+u(4);
+        }
+    }
+    SetDCBrushColor(dc,prior);SelectObject(dc,pen);SelectObject(dc,brush);
+    return right-u(4);
+}
 #include "clean_view.inc"
 #include "path_label.inc"
 // Return the remaining right edge so the path and metadata never overlap
@@ -121,20 +152,9 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     if(!selected)fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
     if(localLog && !files) {
         auto author=wide(row.value("author",""));
-        int titleRight=r.right-u(8);
-        if(!row.value("onOrigin",true)) {
-            glyph(dc,LOG_WEB,titleRight-u(16),r.top+u(7),u(16),secondary);
-            titleRight-=u(21);
-        }
-        label(dc,{u(10),r.top+u(4),titleRight,mid},wide(row.value("title","")),compactBold,fg);
+        int right=historyIndicators(h,dc,r,row,picked,selected);
+        label(dc,{u(10),r.top+u(4),right,mid},wide(row.value("title","")),compactBold,fg);
         avatar(h,dc,u(10),mid+u(2),u(16),author);
-        int right=r.right-u(8);
-        auto tag=localView.tagLabel(row);
-        if(!tag.empty()) {
-            int w=std::min(int(r.right)/2,tagWidth(h,dc,tag));
-            tagBadge(h,dc,{right-w,mid+1,right,r.bottom-u(4)},tag,selected);
-            right-=w+u(4);
-        }
         label(dc,{u(31),mid,right,r.bottom-u(4)},author+L" · "+relativeTime(row),smallFont,secondary);
         return;
     }

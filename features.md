@@ -13,7 +13,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.45 Windows 历史提交与文件链接 · implemented
 
 - core/history.cpp 按页判断提交是否已包含在 origin 跟踪分支，生成提交链接与文件差异锚点。windows/desktop.inc、file_menu.inc 支持打开及复制链接，历史行绘制向上箭头并在 F1 提示中说明状态。没有本地依据时禁用链接。
-- tests/history.cpp 覆盖分叉、合并、不同远程及路径摘要。tests/windows_file_menu.inc 和 windows_history_range.inc 覆盖双向比较、剪贴板和多选菜单。暂不支持 GitHub Enterprise 或仅存在于远程标签的提交。
+- tests/history.cpp 覆盖分叉、合并、不同远程及路径摘要。tests/windows_file_menu.inc 和 windows_history_range.inc 覆盖双向比较、剪贴板和多选菜单。tests/windows_screens.inc 核对明暗主题的箭头底色和窄侧栏标签布局。暂不支持 GitHub Enterprise 或仅存在于远程标签的提交。
 
 ### v0.44 Windows 历史多选与范围差异 · implemented
 

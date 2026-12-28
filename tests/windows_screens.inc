@@ -277,6 +277,18 @@ bool snapshot(HWND window,const wchar_t* name) {
         ok=GetPixel(target,rect.right/2-px(window,100),y)==blue &&
            GetPixel(target,rect.right/2+px(window,220),y)==border();
     }
+    if(ok && (screen==L"history-outgoing" || screen==L"history-web" || screen==L"history-tags-narrow")) {
+        auto list=GetDlgItem(window,ITEMS);
+        RECT row{};
+        ok=send(window,ITEMS,LB_GETITEMRECT,0,(LPARAM)&row)!=LB_ERR;
+        POINT sample[]={{row.left+px(window,4),(row.top+row.bottom)/2},
+                        {row.right-px(window,18),(row.top+row.bottom)/2}};
+        MapWindowPoints(list,window,sample,2);
+        auto first=GetPixel(target,sample[0].x,sample[0].y);
+        auto badge=GetPixel(target,sample[1].x,sample[1].y);
+        ok=ok && first!=CLR_INVALID && badge!=CLR_INVALID && (first!=badge)==(screen!=L"history-web");
+        if(!ok)std::cerr<<"Unexpected outgoing commit badge "<<first<<" / "<<badge<<std::endl;
+    }
     if(ok && (screen==L"history-range" || screen==L"history-disjoint")) {
         int n=screen==L"history-range"?2:3;
         for(int i=0;i<n;++i) {
@@ -824,6 +836,14 @@ int captureWindows(bool night) {
        localView.tagNames.size()!=1 || IsWindowVisible(GetDlgItem(h,LOG_TAGS)))return 188;
     if(!runHistory(TAG_CREATE) || !localView.tagNames.contains("v1.0.0") || !localView.undo.is_null() ||
        !IsWindowVisible(GetDlgItem(h,LOG_TAGS)) || !snapshot(h,L"history-tags"))return 189;
+    {
+        auto sidebar=panes.side;
+        panes.resize(h,Pane::sidebar,220);
+        SetFocus(GetDlgItem(h,ITEMS));
+        if(rows.front().at("onOrigin")!=false || rows.back().at("onOrigin")!=true ||
+           !snapshot(h,L"history-tags-narrow"))return 317;
+        panes.resize(h,Pane::sidebar,sidebar);
+    }
     actions=commitMenu(0);
     if(GetMenuState(actions,LOG_UNDO,MF_BYCOMMAND)!=UINT(-1) || GetMenuState(actions,LOG_AMEND,MF_BYCOMMAND)!=UINT(-1) ||
        (GetMenuState(actions,LOG_COPY_TAGS,MF_BYCOMMAND)&MF_GRAYED) ||

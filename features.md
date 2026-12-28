@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.14 Windows 工作区栏宽 · implemented
+
+- windows/panes.inc 与 windows/layout.inc 分别记住侧栏、历史和搁置文件栏的宽度。支持拖动、双击重置和 Ctrl+8、Ctrl+9。tests/windows_panes.inc 在临时注册表项中检查窄窗口恢复、拖动取消和偏好读写。
+
 ### v0.14 Windows 变更筛选 · implemented
 
 - windows/change_filter.inc 建立可见行与原始变更的一一映射。按路径、勾选状态、变更类型和暂存状态筛选。windows/desktop.inc 保留筛选外的选择，确认提交时标记隐藏文件。

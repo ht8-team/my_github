@@ -679,7 +679,6 @@ int overviewIndex() {
 }
 int splitPercent=32,splitStart=0,splitWidth=1;
 RECT divider{},fileDivider{};
-bool dragging=false,draggingFiles=false;
 void syncToolbar(HWND h) {
     if(localMode || selected<0 || history.empty())return;
     const auto& page=history.back();
@@ -697,7 +696,7 @@ struct LineChoice {
 };
 struct LocalView {
     HWND lastEdit=nullptr;
-    int side=250,filesWidth=250,preferredFilesWidth=250,selection=0;
+    int filesWidth=250,selection=0;
     bool expanded=false,more=false;
     bool splitDiff=false,ignoreWhitespace=false,findDiff=false;
     int historyUnits() const {return expanded?169:64;}
@@ -755,6 +754,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(msg==WM_SETFOCUS && (id<MENU_FILE || id>MENU_HELP))panes.lastControl=id;
     if(id==PIC_VIEW && imageInput(h,item,msg,w,l))return 0;
     if(id==PATCH_VIEW && lineInput(h,item,msg,w,l))return 0;
     if(msg==WM_SETFOCUS && (id==LOCAL_SUMMARY || id==LOCAL_BODY))localView.lastEdit=item;
@@ -796,6 +796,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
         if(ctrl && shift && w=='O'){PostMessageW(h,WM_COMMAND,GIT_CLONE,0);return 0;}
         if(localMode) {
+            if(ctrl && !shift && (w=='8' || w=='9')) {
+                panes.step(h,panes.active(id),w=='9'?5:-5);
+                return 0;
+            }
             if(ctrl && !shift && w=='L' && !localLog && !localView.stash) {
                 if(!(l&(1L<<30)))desktop.filterCommand(h,CF_TOGGLE_BAR);
                 return 0;
@@ -890,7 +894,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_INITDIALOG: {
         BOOL useDark=dark;
         DwmSetWindowAttribute(h,20,&useDark,sizeof(useDark));
-        fonts(h);
+        panes.load();fonts(h);
         send(h,PIC_RANGE,TBM_SETRANGE,TRUE,MAKELPARAM(0,1000));
         send(h,PIC_RANGE,TBM_SETLINESIZE,0,10);
         send(h,PIC_RANGE,TBM_SETPAGESIZE,0,100);
@@ -937,26 +941,19 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if((HWND)w==h && (overDivider(h) || overDivider(h,fileDivider))){SetCursor(LoadCursorW(nullptr,IDC_SIZEWE));return TRUE;}
         return FALSE;
     case WM_LBUTTONDOWN:
-        if(overDivider(h) || overDivider(h,fileDivider)) {
-            draggingFiles=overDivider(h,fileDivider);dragging=true;SetCapture(h);return TRUE;
-        }
-        return FALSE;
+    case WM_LBUTTONDBLCLK:
+        return dividerDrag.begin(h,l,msg==WM_LBUTTONDBLCLK);
     case WM_MOUSEMOVE:
-        if(dragging) {
-            int position=static_cast<short>(LOWORD(l));
-            if(draggingFiles)localView.preferredFilesWidth=std::max(145,MulDiv(position-divider.right,96,GetDpiForWindow(h)));
-            else if(localMode)localView.side=MulDiv(position,96,GetDpiForWindow(h));
-            else splitPercent=std::clamp(100*(position-splitStart)/splitWidth,24,72);
-            arrange(h);return TRUE;
-        }
+        if(dividerDrag.active){dividerDrag.move(h,short(LOWORD(l)));return TRUE;}
         return FALSE;
     case WM_CONTEXTMENU:
         if(fileList(GetDlgCtrlID(HWND(w)))){showFileMenu(h,GetDlgCtrlID(HWND(w)),l);return TRUE;}
         if(localMode && localLog && HWND(w)==GetDlgItem(h,ITEMS)){showCommitMenu(h,l,false);return TRUE;}
         return FALSE;
-    case WM_CAPTURECHANGED:dragging=false;return FALSE;
+    case WM_CANCELMODE:
+    case WM_CAPTURECHANGED:dividerDrag.finish(h,false);return FALSE;
     case WM_LBUTTONUP:
-        if(dragging){dragging=false;ReleaseCapture();return TRUE;}
+        if(dividerDrag.active){dividerDrag.finish(h,true);return TRUE;}
         return FALSE;
     case WM_GETMINMAXINFO: {
         auto mm=(MINMAXINFO*)l;

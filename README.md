@@ -33,6 +33,10 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [历史操作](docs/screenshots/dark-history.png) · [撤销提交](docs/screenshots/light-undo.png) · [选择拣选目标](docs/screenshots/dark-pick-target.png)
 
+### 调整工作区布局
+
+拖动分隔线，或在对应的列表中按 `Ctrl+8` 缩窄、`Ctrl+9` 加宽。双击分隔线恢复默认宽度，也可使用「视图」菜单。侧栏、历史文件栏和搁置文件栏分别记住上次设置。窗口变窄时会临时收窄，放大后恢复。
+
 ### 筛选变更文件
 
 在「变更」页按 `Ctrl+L`，或点文件计数右侧的筛选图标。输入路径的一部分即可查找，支持 `/` 和 `\`。也可以按顺序输入不连续的字符，例如 `cch` 能找到 `src/cache.cpp`。匹配不区分大小写，连续匹配优先。

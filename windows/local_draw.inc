@@ -145,11 +145,12 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             label(dc,{u(10),ft-u(23),right,ft-u(4)},wide(localView.undo.value("title","")),compactFont,ink);
         }
         if(localView.stash) {
-            int edge=split+u(2)+localView.filesWidth;
+            int edge=fileDivider.left;
             fill(dc,{split+u(2),bar,r.right,bar+u(43)},surface);
             fill(dc,{split+u(2),bar+u(43),r.right,bar+u(73)},canvas);
             fill(dc,{split+u(2),bar+u(43),r.right,bar+u(43)+1},border());
             fill(dc,{split+u(2),bar+u(73)-1,r.right,bar+u(73)},border());
+            fill(dc,fileDivider,canvas);
             fill(dc,{edge,bar+u(43),edge+1,ft},border());
             label(dc,{split+u(12),bar+u(43),edge-u(6),bar+u(73)},
                 std::to_wstring(localView.files.size())+L" 项更改",compactBold,ink);

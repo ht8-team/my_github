@@ -186,6 +186,7 @@ bool snapshot(HWND window,const wchar_t* name) {
     return ok;
 }
 
+#include "windows_panes.inc"
 #include "windows_filter.inc"
 #include "windows_file_menu.inc"
 #include "windows_images.inc"
@@ -323,6 +324,7 @@ int captureWindows(bool night) {
     send(h,STASH_VIEW,BM_CLICK);
     if(!settle() || !localView.stash || localView.files.size()!=4 || !IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) ||
        patchView.lines.empty() || !snapshot(h,L"stash"))return 67;
+    if(!paneWindows(h))return 252;
     send(h,LOG_FILES,LB_SETCURSEL,3);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);
     if(!settle() || desktop.fileIndex!=3 || localView.meta.find(L"未跟踪")==std::wstring::npos)return 68;
@@ -347,6 +349,9 @@ int captureWindows(bool night) {
        text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序")return 70;
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || !localLog || !snapshot(h,L"history"))return 30;
+    panes.step(h,panes.active(LOG_FILES),5);
+    if(panes.history!=255 || panes.stash!=250 || localView.filesWidth!=px(h,255))return 253;
+    panes.step(h,Pane::history,0);
     if(localView.files.size()!=2 || send(h,ITEMS,LB_GETITEMHEIGHT)!=px(h,50))return 40;
     send(h,LOG_FILES,LB_SETCURSEL,1);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);

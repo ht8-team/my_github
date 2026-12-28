@@ -1094,7 +1094,9 @@ void mainMenu(HWND h,int id) {
             add(LOCAL_SUMMARY,L"转到提交摘要\tCtrl+G",!localLog);
             add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");
             add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改\tCtrl+H":L"显示已搁置的更改\tCtrl+H",!localView.stashes.empty());
-            separator();add(RELOAD,L"刷新\tF5");add(LOCAL_FILTER,L"重置侧栏宽度");break;
+            separator();add(PANE_SHRINK,L"缩窄当前栏\tCtrl+8");add(PANE_EXPAND,L"加宽当前栏\tCtrl+9");
+            add(PANE_RESET,panes.active(panes.lastControl)==Pane::sidebar?L"重置侧栏宽度":L"重置文件栏宽度");
+            separator();add(RELOAD,L"刷新\tF5");break;
         case MENU_REPO:
             add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+F",desktop.origin.contains("repo"));
             add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+L",desktop.origin.contains("repo"));
@@ -1131,7 +1133,8 @@ void mainMenu(HWND h,int id) {
     else if(choice==MENU_HELP)browser(h,"https://github.com/ht8-team/my_github#readme");
     else if(choice==BRAND)MessageBoxW(h,L"MyGitHub\nWin32 · C++20 · libgit2\n独立开发的第三方 GitHub 客户端",L"关于 MyGitHub",MB_OK);
     else if(choice==LOCAL_SUMMARY)SetFocus(GetDlgItem(h,LOCAL_SUMMARY));
-    else if(choice==LOCAL_FILTER){localView.side=250;arrange(h);}
+    else if(choice>=PANE_SHRINK && choice<=PANE_RESET)
+        panes.step(h,panes.active(panes.lastControl),choice==PANE_RESET?0:choice==PANE_EXPAND?5:-5);
     else if(choice==NEW_BRANCH)createBranch(h);
     else if(choice==WM_UNDO || choice==WM_CUT || choice==WM_COPY || choice==WM_PASTE) {
         SetFocus(edit);SendMessageW(edit,choice,0,0);

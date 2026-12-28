@@ -1,5 +1,6 @@
 // Coordinates are device pixels derived from the window's current DPI.
 int px(HWND h,int n){return MulDiv(n,GetDpiForWindow(h),96);}
+#include "panes.inc"
 bool welcome(){return !localMode && selected<0;}
 int toolbarHeight(HWND h){return px(h,localMode?78:50);}
 int contentTop(HWND h){return toolbarHeight(h)+px(h,localMode?29:44);}
@@ -56,7 +57,7 @@ void arrange(HWND h) {
     splitStart=0;splitWidth=std::max(width,1);
     int split=std::clamp(width*splitPercent/100,u(260),std::max(u(260),width-u(360)));
     if(localMode) {
-        split=std::clamp(u(localView.side),u(206),std::max(u(206),width-u(518)));
+        split=panes.fit(h,Pane::sidebar,width);
         if(hasStash)place(STASH_VIEW,0,composeBottom-u(199),split,u(36));
         if(undo) {
             if(localView.amendSha.empty()) {
@@ -131,6 +132,13 @@ void arrange(HWND h) {
     if(!diff || picture)hide(DIFF_OPTIONS);
     if(!diff || picture || !localView.findDiff)
         for(int id:{DIFF_QUERY,DIFF_COUNT,DIFF_PREV,DIFF_NEXT,DIFF_CLOSE})hide(id);
+    auto placeFiles=[&] {
+        localView.filesWidth=panes.fit(h,panes.files(),width-patchLeft);
+        place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
+        patchLeft+=localView.filesWidth;
+        fileDivider={patchLeft,patchTop,patchLeft+u(4),bottom};
+        patchLeft=fileDivider.right;
+    };
     if(localMode) {
         place(LOCAL_CHANGES,0,bar,split/2,top-bar);
         place(LOCAL_HISTORY,split/2,bar,split-split/2,top-bar);
@@ -156,11 +164,7 @@ void arrange(HWND h) {
                 ReleaseDC(h,dc);
                 place(LOG_TAGS,width-u(12)-localView.tagWidth,patchTop-u(30),localView.tagWidth,u(22));
             }
-            localView.filesWidth=std::clamp(u(localView.preferredFilesWidth),u(145),std::max(u(145),width-split-u(320)));
-            place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
-            patchLeft+=localView.filesWidth;
-            fileDivider={patchLeft,patchTop,patchLeft+u(4),bottom};
-            patchLeft=fileDivider.right;
+            placeFiles();
             patchTop+=u(29);
         } else {
             int head=top;
@@ -185,9 +189,7 @@ void arrange(HWND h) {
                 place(STASH_DROP,width-u(157),bar+u(8),u(68),u(26));
                 place(STASH_RESTORE,width-u(82),bar+u(8),u(70),u(26));
                 patchTop=bar+u(73);
-                localView.filesWidth=std::min(u(250),(width-split)*37/100);
-                place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
-                patchLeft+=localView.filesWidth+1;
+                placeFiles();
             } else if(!rows.empty() && !noMatch) {
                 place(HEADING,split+u(12),bar+u(3),width-split-u(picture?116:317),u(23));
                 if(!picture)place(localView.ignoreWhitespace?DIFF_REVEAL:LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));

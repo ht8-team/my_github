@@ -64,6 +64,12 @@
 
 查找按显示顺序遍历增删和上下文行，圈定当前匹配，跳过差异块标题。切换文件重新定位，打开其他仓库时清空查找词。隐藏空白时，通过 libgit2 的 `GIT_DIFF_IGNORE_WHITESPACE` 重新生成预览，暂停行选择与块操作。已保留的部分提交仍按未过滤的原始补丁校验。预览上限和二进制限制保持不变。
 
+## 工作区栏宽
+
+对照[上游分隔线](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/resizable/resizable.tsx)和[视图菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts)，[Win32 实现](../windows/panes.inc)允许拖动和双击重置，Ctrl+8 和 Ctrl+9 每次调整 5 个逻辑像素。侧栏、历史和搁置文件栏默认均为 250。考虑中文差异工具栏与查找框，最小文件栏宽度为 145，侧栏最小宽度为 220。
+
+三项宽度按 Windows 用户保存在 HKCU\Software\MyGitHub\Layout。不同 GitHub 账号共用布局。窗口尺寸和 DPI 改变时重新计算可用空间，保留用户首选值。[原生测试](../tests/windows_panes.inc)使用单独的临时注册表项验证读写、取消拖动、键盘调整、窄窗口恢复与异常值回退。
+
 ## 变更列表筛选
 
 对照[变更列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx)、[条件逻辑](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-logic.ts)和[路径匹配](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/fuzzy-find.ts)，[原生筛选](../windows/change_filter.inc)用列表行号映射回完整变更集，保留同一路径的不同版本。匹配优先考虑完整文件名、连续文字和间隔较小的有序字符。评分与上游可能不同。为避免命中底色错位，路径被省略时不绘制高亮。

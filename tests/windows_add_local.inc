@@ -12,7 +12,12 @@ struct FolderDriver {
         if(!self)return;
         require(GetTickCount64()<self->deadline,__LINE__);
         auto h=GetWindow(owner,GW_ENABLEDPOPUP);
-        if(!h || h==owner || !IsWindowVisible(h) || !GetDlgItem(h,LIB_BROWSE))return;
+        if(!h || h==owner || !IsWindowVisible(h))return;
+        if(self->step==8 && GetDlgItem(h,LIB_TITLE) && !GetDlgItem(h,LIB_BROWSE)) {
+            require(text(h,LIB_PATH)==self->target.wstring() && GetFocus()==GetDlgItem(h,IDCANCEL),__LINE__);
+            ++self->step;send(h,IDOK,BM_CLICK);return;
+        }
+        if(!GetDlgItem(h,LIB_BROWSE))return;
         auto form=reinterpret_cast<LocalFolder*>(GetWindowLongPtrW(h,DWLP_USER));
         if(!form || form->due || form->inspection.valid())return;
         bool ready=IsWindowEnabled(GetDlgItem(h,IDOK))!=FALSE;
@@ -62,10 +67,16 @@ int localFolderWindows(HWND h) {
     repoLibrary.remember(previous,Json::object());repoLibrary.aliases[previous]="Desktop Notes";
     desktop.open(h,previous);
     for(int i=0;i<500 && desktop.task.valid();++i){pumpFixturePaint();Sleep(10);desktop.poll(h);}
-    KillTimer(h,98);RemovePropW(h,L"FolderDriver");
     if(driver.step!=8 || desktop.task.valid() || desktop.path!=utfPath(driver.target) ||
         repoLibrary.contains(previous) || text(h,REPOSITORY)!=L"Desktop Notes" ||
         !std::filesystem::is_empty(driver.plain) || !std::filesystem::remove(driver.plain))return 235;
+    set(h,LOCAL_SUMMARY,L"保留当前工作区草稿");
+    auto draft=desktop.draftKey;
+    SendMessageW(h,WM_COMMAND,LIB_REMOVE,0);
+    KillTimer(h,98);RemovePropW(h,L"FolderDriver");
+    if(driver.step!=9 || localMode || !desktop.messages.contains(draft) ||
+       desktop.messages.at(draft).title!=L"保留当前工作区草稿" ||
+       !std::filesystem::exists(driver.target/L"README.md") || repoLibrary.contains(utfPath(driver.target)))return 236;
     repoLibrary=std::move(before);
     return 0;
 }

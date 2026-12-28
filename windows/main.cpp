@@ -1081,6 +1081,9 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 !localLog && id==ITEMS && w==VK_SPACE?LOCAL_TOGGLE:0;
             if(action){PostMessageW(h,WM_COMMAND,action,0);return 0;}
         }
+        if(!localMode && ctrl && !shift && w=='T' && !repoLibrary.paths.empty()){
+            PostMessageW(h,WM_COMMAND,RECENT_LOCAL,0);return 0;
+        }
         if(ctrl && w=='O'){PostMessageW(h,WM_COMMAND,LOCAL_OPEN,0);return 0;}
         if(!localMode && selected>=0 && ctrl && w=='K'){SetFocus(GetDlgItem(h,QUERY));send(h,QUERY,EM_SETSEL,0,-1);return 0;}
         if(ctrl && (w=='F' || w=='G') && reader.active) {

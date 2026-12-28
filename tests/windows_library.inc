@@ -41,8 +41,13 @@ bool libraryWindows(HWND h) {
     DestroyMenu(menu);
     if(!ok)return false;
     Picker picker{REPOSITORY,{L"D:\\Code\\desktop",wide(target),L"C:\\Dev\\offline"},0};
+    auto original=desktop.origin;
+    desktop.origin["ahead"]=3;desktop.origin["behind"]=1;
     auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
     if(!chooser || !snapshot(chooser,L"repositories-alias"))return false;
+    desktop.origin=std::move(original);
+    set(chooser,QUERY,L"desk");
+    if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=2 || !snapshot(chooser,L"repositories-filter"))return false;
     for(auto term:{L"preview",L"labs/desktop",L"archive"}) {
         set(chooser,QUERY,term);
         if(picker.selectedRow(chooser)!=1 || send(chooser,PICKER_LIST,LB_GETCOUNT)!=1)return false;

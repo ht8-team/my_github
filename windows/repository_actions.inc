@@ -103,7 +103,9 @@ void repositoryCommand(HWND h,int id,std::string path) {
             desktop.stopAmend(h);
             desktop.messages[desktop.draftKey]={text(h,LOCAL_SUMMARY),text(h,LOCAL_BODY),L""};
             desktop.draftKey={};
-            imageReview.replace(h);localMode=false;
+            imageReview.replace(h);localMode=false;localLog=false;
+            send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+            enabled(h,RELOAD,true);set(h,QUERY,L"");
             if(selected>=0 && !accounts.at(selected).contains("sshRepo"))home(h,WORKBENCH,{{"op","home"}});
             else home(h,NAV,{{"op","repos"}});
         } else set(h,REPOSITORY,repositoryTitle(path));

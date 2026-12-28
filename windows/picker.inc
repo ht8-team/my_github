@@ -66,6 +66,9 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(dialog,DWLP_USER));
     if(!state)return DefSubclassProc(item,msg,w,l);
     bool search=GetDlgCtrlID(item)==QUERY;
+    if(state->repository() && search && msg==WM_CONTEXTMENU && l==-1) {
+        return send(dialog,PICKER_LIST,WM_CONTEXTMENU,(WPARAM)GetDlgItem(dialog,PICKER_LIST),-1);
+    }
     if(state->repository() && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
         bool ctrl=GetKeyState(VK_CONTROL)<0;
         int action=ctrl && w=='N'?CREATE_REPO:ctrl && w=='O'?(GetKeyState(VK_SHIFT)<0?GIT_CLONE:LOCAL_OPEN):
@@ -253,7 +256,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(msg==WM_LBUTTONDOWN) {
             RECT frame{};GetClientRect(h,&frame);
             int top=state->tabHeight(h);
-            frame={px(h,10),top+px(h,10),frame.right-px(h,106),top+px(h,39)};
+            frame={px(h,10),top+px(h,10),frame.right-px(h,state->repository()?84:106),top+px(h,39)};
             if(PtInRect(&frame,POINT{short(LOWORD(l)),short(HIWORD(l))})){SetFocus(GetDlgItem(h,QUERY));return TRUE;}
         }
         if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}

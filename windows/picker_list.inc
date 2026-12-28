@@ -2,7 +2,7 @@
 // list item in a group and have no independent keyboard selection.
 struct Item {
     std::wstring group,folded,description;
-    std::wstring title,sortName,remote,context;
+    std::wstring title,sortName,remote,remoteKey,context;
     bool alias=false;
 };
 std::vector<Item> items;
@@ -37,6 +37,7 @@ void prepare() {
     std::vector<int> recent(desktop.recentBranches.size(),-1);
     std::map<std::wstring,int> duplicates;
     std::map<std::string,int> byPath;
+    std::map<std::pair<std::string,std::wstring>,int> perOwner;
     items.resize(entries.size());
     for(int i=0;i<int(entries.size());++i) {
         auto& item=items[i];
@@ -47,11 +48,14 @@ void prepare() {
             byPath.emplace(path,i);
             item.title=repositoryTitle(path);item.alias=repoLibrary.aliases.contains(path);
             item.sortName=ChangeList::fold(item.title);
-            item.remote=wide(repositoryRemote(path));
+            item.remote=wide(repositoryRemote(path));item.remoteKey=ChangeList::fold(item.remote);
             ++duplicates[item.sortName];
             auto owner=repoLibrary.owners.find(path);
             if(owner==repoLibrary.owners.end())other.push_back(i);
-            else owners[wide(owner->second)].push_back(i);
+            else {
+                owners[wide(owner->second)].push_back(i);
+                ++perOwner[{owner->second,item.sortName}];
+            }
             continue;
         }
         bool tracking=hasRemote && size_t(i)>=localCount;
@@ -85,10 +89,8 @@ void prepare() {
             auto& item=items[index];
             if(duplicates[item.sortName]<2)continue;
             auto owner=repoLibrary.owners.find(path);
-            auto& group=owner==repoLibrary.owners.end()?other:owners[wide(owner->second)];
-            if(owner!=repoLibrary.owners.end() && std::count_if(group.begin(),group.end(),[&](int i){
-                return items[i].sortName==item.sortName;
-            })==1)item.context=wide(owner->second)+L"/";
+            if(owner!=repoLibrary.owners.end() && perOwner.at({owner->second,item.sortName})==1)
+                item.context=wide(owner->second)+L"/";
             else item.context=std::filesystem::path(entries[index]).parent_path().filename().wstring()+L"\\";
         }
         auto byName=[&](std::vector<int>& group) {
@@ -145,7 +147,7 @@ void layout(HWND h) const {
         place(PICKER_PULLS,r.right/2,0,r.right-r.right/2,top);
     }
     ShowWindow(GetDlgItem(h,PULL_MORE),SW_HIDE);
-    int add=u(88),edge=r.right-u(10)-add;
+    int add=u(repository()?66:88),edge=r.right-u(10)-add;
     place(QUERY,u(36),top+u(16),edge-u(51),u(18));
     place(PICKER_ADD,edge,top+u(10),add,u(29));
     int bottom=r.bottom-(repository()?0:u(49));
@@ -166,7 +168,7 @@ void background(HWND h,HDC dc) const {
     auto u=[&](int n){return px(h,n);};
     RECT r{};GetClientRect(h,&r);fill(dc,r,surface);
     int top=tabHeight(h);
-    inputFrame(h,dc,{u(10),top+u(10),r.right-u(106),top+u(39)},GetFocus()==GetDlgItem(h,QUERY));
+    inputFrame(h,dc,{u(10),top+u(10),r.right-u(repository()?84:106),top+u(39)},GetFocus()==GetDlgItem(h,QUERY));
     glyph(dc,QUERY,u(18),top+u(17),u(15),muted);
     fill(dc,{0,top+u(49)-1,r.right,top+u(49)},border());
     if(repository()) {
@@ -191,7 +193,7 @@ void filter(HWND h) {
         auto score=items[i].folded==search.query?70000:search.rank(items[i].folded);
         if(repository() && !search.query.empty()) {
             auto& item=items[i];
-            score=std::max({score,search.rank(item.sortName),search.rank(ChangeList::fold(item.remote))});
+            score=std::max({score,search.rank(item.sortName),search.rank(item.remoteKey)});
         }
         if(score)matches.emplace_back(score,i);
     }
@@ -258,7 +260,8 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     auto fg=active?white:ink,secondary=active?white:muted;
     fill(dc,r,active?blue:picked?highlight:int(d.itemID)==hot?canvas:surface);
     int mid=(r.top+r.bottom)/2;
-    glyph(dc,checked?PICKER_LIST:repository()?REPOSITORY:BRANCH_PICK,u(10),mid-u(8),u(16),checked && !active?accent:secondary);
+    int icon=checked?PICKER_LIST:!repository()?BRANCH_PICK:item.remote.empty()?LOCAL_OPEN:REPOSITORY;
+    glyph(dc,icon,u(10),mid-u(8),u(16),checked && !active?accent:secondary);
     r.left=u(34);r.right-=u(10);
     const auto& value=repository()?item.title:entries[d.itemData];
     if(repository()) {
@@ -266,10 +269,18 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
             std::wstring sync;
             for(auto key:{"behind","ahead"})if(auto count=desktop.origin.value(key,0);count>0)
                 sync+=(key[0]=='b'?L" ↓":L" ↑")+std::to_wstring(count);
-            if(desktop.changeCount)sync+=L"  ●";
+            if(desktop.changeCount) {
+                Gdiplus::Graphics g(dc);
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                Gdiplus::SolidBrush dot(rgb(active?white:accent));
+                g.FillEllipse(&dot,int(r.right)-u(9),mid-u(3),u(6),u(6));
+                r.right-=u(15);
+            }
             if(!sync.empty()) {
-                auto width=labelWidth(dc,sync,compactFont);
-                label(dc,{r.right-width,r.top,r.right,r.bottom},sync,compactFont,secondary,DT_RIGHT);
+                auto width=labelWidth(dc,sync,compactFont)+u(8);
+                RECT box{r.right-width,mid-u(8),r.right,mid+u(8)};
+                fill(dc,box,active?RGB(6,77,166):picked?(dark?RGB(54,80,110):RGB(187,216,250)):canvas);
+                label(dc,box,sync,compactFont,fg,DT_CENTER);
                 r.right-=width+u(6);
             }
         }
@@ -287,6 +298,18 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     ChangeList::Spans spans;
     auto font=item.alias?aliasFont:checked?compactBold:compactFont;
     if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(repository()?item.sortName:item.folded,&spans)) {
+        if(repository()) {
+            int start=0;
+            auto segment=[&](int end,HFONT face) {
+                if(end<=start)return;
+                auto part=value.substr(start,end-start);
+                label(dc,r,part,face,fg);
+                r.left+=labelWidth(dc,part,face);start=end;
+            };
+            for(auto [begin,end]:spans){segment(begin,font);segment(end,compactBold);}
+            segment(int(value.size()),font);
+            return;
+        }
         for(auto [begin,end]:spans) {
             int left=r.left+labelWidth(dc,value.substr(0,begin),font);
             int right=r.left+labelWidth(dc,value.substr(0,end),font);

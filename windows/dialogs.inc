@@ -53,8 +53,10 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     }
     bool check=type==BS_AUTOCHECKBOX || radio;
     int id=GetDlgCtrlID(item);
-    bool drop=(id==PICKER_ADD && caption==L"添加") || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || id==OPT_ACCOUNT || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
-    bool primary=(!drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
+    bool addRepository=id==PICKER_ADD && caption==L"添加";
+    bool removing=GetDlgItem(GetParent(item),LIB_TITLE) && !GetDlgItem(GetParent(item),LIB_NAME) && !GetDlgItem(GetParent(item),LIB_BROWSE);
+    bool drop=addRepository || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || id==OPT_ACCOUNT || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
+    bool primary=(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
     bool focus=GetFocus()==item;
     int unit=MulDiv(15,GetDpiForWindow(item),96);
     auto box=r;
@@ -82,17 +84,18 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     DeleteObject(brush);DeleteObject(pen);
     if(check)r.left=unit*3/2;
     auto old=SelectObject(dc,(HFONT)SendMessageW(item,WM_GETFONT,0,0));
-    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,!active?muted:primary && !check?RGB(255,255,255):ink);
+    SetBkMode(dc,TRANSPARENT);auto color=removing && id==IDOK?(dark?RGB(255,123,114):RGB(180,35,42)):ink;
+    SetTextColor(dc,!active?muted:primary && !check?RGB(255,255,255):color);
     auto content=r;
     if(drop) {
-        content.left+=unit/2;content.right-=2*unit;
+        content.left+=unit/2;content.right-=addRepository?unit*3/2:2*unit;
         int x=r.right-unit,y=r.bottom/2;
         auto arrow=CreatePen(PS_SOLID,1,active?ink:muted);
         auto prev=SelectObject(dc,arrow);
         MoveToEx(dc,x-unit/4,y-unit/8,nullptr);LineTo(dc,x,y+unit/8);LineTo(dc,x+unit/4,y-unit/8);
         SelectObject(dc,prev);DeleteObject(arrow);
     }
-    DrawTextW(dc,caption.c_str(),-1,&content,DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX|(check || drop?DT_LEFT:DT_CENTER));
+    DrawTextW(dc,caption.c_str(),-1,&content,DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX|(check || (drop && !addRepository)?DT_LEFT:DT_CENTER));
     SelectObject(dc,old);
     if(focus && !(SendMessageW(item,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)){
         InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);

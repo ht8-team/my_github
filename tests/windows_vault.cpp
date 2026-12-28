@@ -41,7 +41,11 @@ int main() {
     if(second.paths.size()!=1 || !second.aliases.empty() || fs::file_size(storage/"10.dpapi")!=7)return 38;
     auto settingsDir=dir/"options";
     prefs::Settings first;
+    auto prior=first.encode();prior.erase("editor");prior.erase("commandPrompt");
+    save(prior,settingsDir);
+    if(prefs::Settings::read(settingsDir)!=first)return 39;
     auto configured=first;
+    configured.editor="D:\\开发工具\\Editor.exe";configured.commandPrompt=true;
     configured.update("10",{"team/work","Fixture Alpha","a@example.invalid"});
     configured.update("20",{"main","Fixture Beta","b@example.invalid"});
     configured.update("0",{"offline"});

@@ -1,5 +1,6 @@
 #pragma once
 #include "vault.hpp"
+#include "integrations.hpp"
 #include "new_repository.hpp"
 #include <algorithm>
 #include <array>
@@ -28,6 +29,8 @@ struct Settings {
     Theme theme=systemDefault;
     int tabs=4;
     bool split=false,absolute=false;
+    std::string editor; // An empty path selects the first detected editor.
+    bool commandPrompt=false;
     std::map<std::string,GitSettings> git;
     bool operator==(const Settings&) const=default;
     GitSettings forAccount(const std::string& id) const {
@@ -40,13 +43,15 @@ struct Settings {
         else git[id]=values;
     }
     Json encode() const {
+        if(!editor.empty() && !integrations::localProgram(vault::fs::u8path(editor)))
+            throw std::runtime_error("请选择本地编辑器的 .exe 文件");
         Json profiles=Json::object();
         for(auto& [key,value]:git) {
             value.validate();
             profiles[key]={{"branch",value.branch},{"name",value.name},{"email",value.email}};
         }
         return {{"id","0"},{"version",1},{"theme",int(theme)},{"tabs",tabs},{"split",split},
-                {"absolute",absolute},{"identities",profiles}};
+                {"absolute",absolute},{"editor",editor},{"commandPrompt",commandPrompt},{"identities",profiles}};
     }
     static Settings read(const vault::fs::path& folder) {
         std::vector<vault::fs::path> failed;
@@ -63,6 +68,10 @@ struct Settings {
         result.theme=Theme(mode);
         result.split=data.at("split").get<bool>();
         result.absolute=data.at("absolute").get<bool>();
+        result.editor=data.value("editor","");
+        result.commandPrompt=data.value("commandPrompt",false);
+        if(!result.editor.empty() && !integrations::localProgram(vault::fs::u8path(result.editor)))
+            throw std::runtime_error("无法读取外部编辑器路径");
         for(auto& [key,entry]:data.at("identities").items())
             result.update(key,{entry.at("branch").get<std::string>(),entry.at("name").get<std::string>(),entry.at("email").get<std::string>()});
         return result;

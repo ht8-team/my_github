@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.25 Windows 外部工具与工作区 · in progress
+
+- windows/integrations.hpp 从常见安装目录查找编辑器，使用绝对路径启动应用。外部编辑器只收到目标路径。系统终端通过工作目录定位仓库，不解析仓库名为命令。
+- windows/preferences.hpp 将编辑器和终端选择保存在本机 DPAPI 选项中，兼容没有这些字段的旧记录。tests/windows_integrations.cpp 验证真实子进程的 Unicode 参数、含空格路径、盘符根目录和不可用程序。
+- 待接入选项、仓库菜单、文件列表、工作区建议和快捷键。
+
 ### v0.24 Windows 本地仓库管理 · implemented
 
 - core/local.cpp 提供只读的仓库根目录检查，区分普通文件夹、子目录、裸仓库和不可用路径。tests/local.cpp 验证检查不会创建仓库。

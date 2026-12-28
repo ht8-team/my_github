@@ -186,6 +186,7 @@ bool snapshot(HWND window,const wchar_t* name) {
     return ok;
 }
 
+#include "windows_filter.inc"
 #include "windows_file_menu.inc"
 #include "windows_images.inc"
 int captureWindows(bool night) {
@@ -618,7 +619,9 @@ int captureWindows(bool night) {
        desktop.version.at("head")!=beforeLines.at("head") || patchView.checked!=2)return 145;
     if(!runHistory(LOCAL_COMMIT) || desktop.version.at("head")==beforeLines.at("head") || rows.size()!=1 ||
        desktop.staged || patchView.total!=1 || patchView.preview.find("+    debugWorkspace();")==std::string::npos)return 146;
+    if(int failure=filterWindows(h,night))return failure;
     if(int failure=imageWindows(h,night))return failure;
+    if(changeList.open || changeList.active() || !text(h,CF_QUERY).empty())return 251;
     desktop.open(h,"long-history");
     if(!settle() || localLog || !rows.empty())return 116;
     send(h,LOCAL_HISTORY,BM_CLICK);

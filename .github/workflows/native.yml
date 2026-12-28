@@ -213,12 +213,44 @@ jobs:
             )
             git clone --local -c core.autocrlf=false "history-$theme" "branch-$theme"
             git -C "branch-$theme" pack-refs --all
+            (
+              git init -b main "filter-$theme"
+              cd "filter-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              mkdir -p src docs
+              echo base > README.md
+              echo 'void loadRepositories();' > src/cache.cpp
+              echo legacy > src/old.cpp
+              git add README.md src
+              git commit -m "初始化缓存与配色"
+              echo 'staged notes' > README.md
+              git add README.md
+              echo 'local notes' > README.md
+              printf '%s\n' 'void refreshCache();' 'void debugCache();' >> src/cache.cpp
+              echo 'void applyPalette();' > src/palette.hpp
+              echo '新建工作区' > docs/使用说明.md
+              rm src/old.cpp
+            )
             git init -b main "pictures-$theme"
             mkdir -p "pictures-$theme/assets"
             git -C "pictures-$theme" config user.name "Lin Chen"
             git -C "pictures-$theme" config user.email "fixture@example.invalid"
             git -C "pictures-$theme" config commit.gpgSign false
             build/Release/windows_reader_tests.exe "--$theme"
+            (
+              cd "filter-$theme"
+              test "$(git rev-list --count HEAD)" = 2
+              test "$(git diff --name-only HEAD^ HEAD)" = $'README.md\nsrc/cache.cpp\nsrc/palette.hpp'
+              test "$(git show HEAD:README.md)" = 'staged notes'
+              test "$(cat README.md)" = 'local notes'
+              test "$(git show HEAD:src/cache.cpp)" = $'void loadRepositories();\nvoid refreshCache();'
+              grep -Fq 'debugCache' src/cache.cpp
+              git diff --cached --exit-code
+              test ! -e src/old.cpp && test -s docs/使用说明.md
+              test "$(git show HEAD:src/old.cpp)" = legacy
+            )
             test "$(git -C "pictures-$theme" rev-list --count HEAD)" = 2
             test "$(git -C "pictures-$theme" rev-parse HEAD:assets/lake.png)" != "$(git -C "pictures-$theme" rev-parse HEAD^:assets/lake.png)"
             test "$(git -C "pictures-$theme" diff --name-status HEAD 'stash@{0}')" = $'D\tassets/lake.png'

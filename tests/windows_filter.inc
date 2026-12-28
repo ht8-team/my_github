@@ -1,0 +1,120 @@
+// Run the production commit dialog twice: leave once to review the entire
+// selection, then submit with two of the three chosen rows out of view.
+struct FilterCommit {
+    bool review,seen=false;
+    ULONGLONG deadline=GetTickCount64()+10000;
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto driver=reinterpret_cast<FilterCommit*>(GetPropW(owner,L"FilterCommit"));
+        if(!driver)return;
+        if(GetTickCount64()>driver->deadline)std::exit(249);
+        auto dialog=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!dialog || dialog==owner || !IsWindowVisible(dialog) || !GetDlgItem(dialog,BODY_INPUT))return;
+        auto note=text(dialog,BODY_INPUT);
+        if(!IsWindowVisible(GetDlgItem(dialog,CF_REVIEW)) || !IsWindowEnabled(GetDlgItem(dialog,IDOK)) ||
+           note.find(L"[筛选外]  README.md  ·  暂存版本")==note.npos ||
+           note.find(L"[筛选外]  src/cache.cpp")==note.npos || note.find(L"仅选 1 / 2 行")==note.npos ||
+           note.find(L"src/palette.hpp")==note.npos || note.find(L"old.cpp")!=note.npos ||
+           note.find(L"使用说明")!=note.npos || !snapshot(dialog,L"filter-confirm"))std::exit(250);
+        driver->seen=true;
+        send(dialog,driver->review?CF_REVIEW:IDOK,BM_CLICK);
+    }
+};
+int filterWindows(HWND h,bool night) {
+    auto settle=[&] {
+        for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
+        return !desktop.task.valid();
+    };
+    auto fail=[&](int line) {
+        std::cerr<<"Filter check at "<<line<<" failed. Cursor "<<desktop.cursor<<", rows "<<rows.size()
+            <<", shown "<<changeList.indices.size()<<", hidden "<<changeList.hidden<<", chosen "<<localView.selection
+            <<", selected lines "<<patchView.checked<<"/"<<patchView.total<<std::endl;
+        return 248;
+    };
+    auto visible=[&](int id){return IsWindowVisible(GetDlgItem(h,id))!=FALSE;};
+    auto command=[&](int id){SendMessageW(h,WM_COMMAND,id,0);};
+    auto query=[&](const wchar_t* term){set(h,CF_QUERY,term);};
+    auto current=[&](std::string_view name) {
+        return desktop.cursor>=0 && rows.at(desktop.cursor).value("path","")==name &&
+            desktop.cursor==changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
+    };
+    auto submit=[&](bool review) {
+        FilterCommit driver{review};
+        if(!SetPropW(h,L"FilterCommit",&driver) || !SetTimer(h,94,40,FilterCommit::tick))return false;
+        send(h,LOCAL_COMMIT,BM_CLICK);
+        KillTimer(h,94);RemovePropW(h,L"FilterCommit");
+        return driver.seen && settle();
+    };
+    desktop.open(h,night?"filter-dark":"filter-light");
+    if(!settle() || localLog || changeList.open || rows.size()!=6 || localView.selection!=1)return fail(__LINE__);
+    auto original=desktop.version;
+    send(h,CF_TOGGLE_BAR,BM_CLICK);
+    auto& list=changeList;
+    if(!visible(CF_QUERY) || list.counts[CF_MODIFIED-CF_INCLUDED]!=3 || list.counts[CF_NEW-CF_INCLUDED]!=2 ||
+       list.counts[CF_STAGED-CF_INCLUDED]!=1 || list.counts[CF_DELETED-CF_INCLUDED]!=1)return fail(__LINE__);
+    query(L"README");command(CF_WORKTREE);
+    if(!settle() || list.indices.size()!=1 || !current("README.md") || list.eligible || !list.hidden ||
+       patchView.preview.find("+local notes")==std::string::npos)return fail(__LINE__);
+    command(CF_STAGED);
+    if(!settle() || list.indices.size()!=1 || !list.all() || !current("README.md") ||
+       patchView.preview.find("+staged notes")==std::string::npos)return fail(__LINE__);
+    auto menu=list.menu();
+    bool checked=(GetMenuState(menu,CF_STAGED,MF_BYCOMMAND)&MF_CHECKED)!=0;
+    DestroyMenu(menu);
+    if(!checked)return fail(__LINE__);
+    send(h,CF_CLEAR,BM_CLICK);
+    query(L"使用");query(L"SRC\\");query(L"not-a-file");
+    if(!settle() || visible(PATCH_VIEW) || visible(LOCAL_INFO) || visible(LOCAL_STAGE) ||
+       visible(PIC_VIEW) || !visible(CF_RESET) || !visible(CF_REVIEW) || !list.emptyResult() ||
+       !patchView.lines.empty() || desktop.cursor!=-1 || !snapshot(h,L"filter-empty"))return fail(__LINE__);
+    send(h,CF_RESET,BM_CLICK);
+    query(L"使用");
+    if(!settle() || !current("docs/使用说明.md") || list.indices.size()!=1)return fail(__LINE__);
+    query(L"SRC\\");
+    if(!settle() || list.indices.size()!=3 || !current("src/cache.cpp") ||
+       fileTarget(ITEMS,0).relative.native()!=L"src\\cache.cpp" || !visible(CF_REVIEW))return fail(__LINE__);
+    send(h,PICK_ALL,BM_CLICK);
+    if(!list.all() || localView.selection!=4 || list.hidden!=1)return fail(__LINE__);
+    send(h,PICK_ALL,BM_CLICK);
+    if(list.checked || localView.selection!=1 || list.hidden!=1)return fail(__LINE__);
+    send(h,PICK_ALL,BM_CLICK);
+    command(CF_DELETED);
+    if(!settle() || list.indices.size()!=1 || !current("src/old.cpp"))return fail(__LINE__);
+    send(h,ITEMS,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(13,10));
+    if(localView.selection!=3 || list.checked || list.hidden!=3)return fail(__LINE__);
+    command(CF_MODIFIED);
+    if(!settle() || !current("src/cache.cpp") || patchView.checked!=2 || !list.all())return fail(__LINE__);
+    for(size_t i=0;i<patchView.lines.size();++i)if(patchView.lines[i].key==3) {
+        if(!patchView.changeRange(int(i),int(i),false))return fail(__LINE__);
+        desktop.linesChanged(h);break;
+    }
+    if(!list.partial || list.all() || patchView.checked!=1)return fail(__LINE__);
+    command(CF_MODIFIED);
+    set(h,LOCAL_SUMMARY,L"缓存仓库列表并添加配色");
+    if(!settle() || list.indices.size()!=3 || !list.partial || !snapshot(h,L"filter-path"))return fail(__LINE__);
+    command(CF_NEW);
+    if(!settle() || !current("src/palette.hpp") || list.hidden!=2 || list.checked!=1 ||
+       desktop.version!=original || !snapshot(h,L"filter-combined"))return fail(__LINE__);
+    SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
+    if(!snapshot(h,L"filter-compact"))return fail(__LINE__);
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    if(!submit(true) || desktop.version!=original || list.inclusion!=CF_INCLUDED || list.hidden ||
+       list.indices.size()!=3 || !list.partial || !text(h,CF_QUERY).empty() ||
+       !snapshot(h,L"filter-included"))return fail(__LINE__);
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!settle() || !localLog || visible(CF_QUERY) || visible(CF_REVIEW))return fail(__LINE__);
+    send(h,LOCAL_CHANGES,BM_CLICK);
+    if(!settle() || !list.partial || list.indices.size()!=3 || !visible(CF_QUERY))return fail(__LINE__);
+    command(CF_EXCLUDED);
+    if(!settle() || list.hidden!=3 || list.indices.size()!=3)return fail(__LINE__);
+    send(h,CF_REVIEW,BM_CLICK);
+    if(!settle() || list.hidden || list.indices.size()!=3 || list.inclusion!=CF_INCLUDED)return fail(__LINE__);
+    send(h,CF_QUERY,WM_KEYDOWN,VK_ESCAPE);
+    if(!settle() || list.active() || !list.open || list.indices.size()!=6)return fail(__LINE__);
+    send(h,CF_QUERY,WM_KEYDOWN,VK_ESCAPE);
+    if(list.open || visible(CF_QUERY))return fail(__LINE__);
+    send(h,CF_TOGGLE_BAR,BM_CLICK);
+    query(L"palette");
+    if(!settle() || list.hidden!=2 || !submit(false) || desktop.version.at("head")==original.at("head") ||
+       !list.emptyResult() || !visible(CF_RESET))return fail(__LINE__);
+    return 0;
+}

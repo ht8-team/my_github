@@ -64,8 +64,9 @@ void CloneProgress::update(HWND h) {
     else value=p.bytes?L"正在接收仓库数据…":L"正在连接 github.com…";
     if(!failed() && !p.cancel && p.bytes && !files)
         value+=L"    ·    "+std::to_wstring((p.bytes.load()+1023)/1024)+L" KiB";
-    if(message!=value){message=value;set(h,CLONE_DETAILS,message);}
-    if(progress!=percent || (progress<0 && !failed() && !p.cancel)) {
+    bool changed=message!=value;
+    if(changed){message=value;set(h,CLONE_DETAILS,message);}
+    if(progress!=percent || (progress<0 && (changed || (!failed() && !p.cancel)))) {
         percent=progress;
         RECT r{};GetClientRect(h,&r);
         int y=r.bottom*2/5;
@@ -84,10 +85,10 @@ void CloneProgress::draw(HWND h,HDC dc,RECT r) const {
     label(dc,{center,0,r.right-u(19),u(50)},job->route(),bodyFont,white,DT_RIGHT);
     auto title=std::wstring(failed()?L"克隆失败":L"正在克隆 ")+
         (failed()?std::wstring():name.substr(name.find(L'/')+1));
-    int width=std::min(u(512),labelWidth(dc,title,brandFont));
+    int width=std::min(u(512),labelWidth(dc,title,cloneFont));
     int x=center-(width+u(44))/2;
     glyph(dc,GIT_CLONE,x,y-u(56),u(32),failed()?(dark?RGB(255,123,114):RGB(175,34,43)):muted);
-    label(dc,{x+u(44),y-u(65),center+u(280),y-u(17)},title,brandFont,ink);
+    label(dc,{x+u(44),y-u(65),center+u(280),y-u(17)},title,cloneFont,ink);
     RECT track{left,y,center+u(280),y+u(6)};
     fill(dc,track,border());
     if(!failed() && !job->progress.cancel) {

@@ -38,7 +38,7 @@ using mygh::Json;
 using namespace std::chrono_literals;
 HINSTANCE app;
 HFONT heading, mono;
-HFONT bodyFont{},smallFont{},brandFont{},compactFont{},compactBold{};
+HFONT bodyFont{},smallFont{},brandFont{},cloneFont{},compactFont{},compactBold{};
 HBRUSH rail, paper;
 bool dark=false,localMode=false,localLog=false;
 COLORREF canvas,surface,ink,accent,highlight,muted;
@@ -979,6 +979,19 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY) {
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(cloning.job) {
+        // The workspace is hidden. Its accelerators must not change a draft,
+        // resize a pane or queue another operation behind the progress view.
+        if((id==CLONE_CANCEL || id==CLONE_RETRY) && w==VK_RETURN) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            if(msg==WM_KEYDOWN) {
+                if(!(l&(1L<<30)) && IsWindowEnabled(item))SendMessageW(item,BM_CLICK,0,0);
+                return 0;
+            }
+        }
+        if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN || msg==WM_GETDLGCODE || msg==WM_SETFOCUS)
+            return DefSubclassProc(item,msg,w,l);
+    }
     if((id==ITEMS || id==LOG_FILES) && (localMode || listTips.list==item) && listTips.input(item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(workspaceInput(id) && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
@@ -1518,6 +1531,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     if(desktop.task.valid())desktop.task.wait();
     if(SUCCEEDED(com))CoUninitialize();
     Gdiplus::GdiplusShutdown(graphics);
-    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)compactFont,(HGDIOBJ)compactBold,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)bodyFont })DeleteObject(obj);
+    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)compactFont,(HGDIOBJ)compactBold,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)cloneFont,(HGDIOBJ)bodyFont })DeleteObject(obj);
     return result==-1?1:0;
 }

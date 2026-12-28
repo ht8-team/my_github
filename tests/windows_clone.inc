@@ -161,7 +161,11 @@ void cloneWindows(HWND owner) {
     cloning.response.set_value({{"ok",false},{"error","连接中断，请检查代理。"}});tick();
     require(cloning.failed() && IsWindowVisible(GetDlgItem(owner,CLONE_RETRY)) &&
         text(owner,CLONE_DETAILS)==L"连接中断，请检查代理。" && snapshot(owner,L"clone-failed"),__LINE__);
-    send(owner,CLONE_RETRY,BM_CLICK);
+    require(SetKeyboardState(keys)!=FALSE,__LINE__);
+    send(owner,CLONE_RETRY,WM_KEYDOWN,'O');
+    require(SetKeyboardState(saved) && !PeekMessageW(&msg,owner,WM_COMMAND,WM_COMMAND,PM_REMOVE),__LINE__);
+    require(send(owner,CLONE_RETRY,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE,__LINE__);
+    send(owner,CLONE_RETRY,WM_KEYDOWN,VK_RETURN);
     require(cloning.job && cloning.job->task.valid() && cloning.job->account==preview.account &&
         cloning.job->path==preview.path && !p.files && !p.bytes && !p.objects && !p.cancel,__LINE__);
     send(owner,CLONE_CANCEL,BM_CLICK);

@@ -9,6 +9,7 @@ void fonts(HWND h) {
     };
     font(compactFont,12,FW_NORMAL,L"Segoe UI");font(compactBold,13,FW_SEMIBOLD,L"Segoe UI");
     font(heading,16,FW_BOLD);font(brandFont,28,FW_BOLD);
+    font(cloneFont,32,FW_LIGHT,L"Microsoft YaHei UI");
     font(bodyFont,14,FW_NORMAL);font(smallFont,12,FW_NORMAL);font(mono,14,FW_NORMAL,L"Consolas");
     for(int id:{QUERY,FIND_TERM,DIFF_QUERY,DIFF_COUNT,LOCAL_SUMMARY,LOCAL_BODY,HEADING,STATUS})
         send(h,id,WM_SETFONT,(WPARAM)(id==HEADING?heading:(id==STATUS || id==DIFF_COUNT)?smallFont:bodyFont),TRUE);

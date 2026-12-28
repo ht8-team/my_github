@@ -550,6 +550,11 @@ jobs:
               echo untracked > src/临时.txt
               rm src/gone.txt
             )
+            git init -b main "identity-$theme"
+            git -C "identity-$theme" config user.name Original
+            git -C "identity-$theme" config user.email original@example.invalid
+            git -C "identity-$theme" config mygithub.marker untouched
+            echo draft > "identity-$theme/draft.md"
             git init -b main "pictures-$theme"
             mkdir -p "pictures-$theme/assets"
             git -C "pictures-$theme" config user.name "Lin Chen"
@@ -558,6 +563,14 @@ jobs:
             mkdir -p "projects-$theme/existing"
             echo keep > "projects-$theme/existing/marker"
             build/Release/windows_reader_tests.exe "--$theme"
+            (
+              cd "identity-$theme"
+              test "$(git config --local user.name)" = '林晨'
+              test "$(git config --local user.email)" = 'lin@example.invalid'
+              test "$(git config --local mygithub.marker)" = untouched
+              test "$(git status --porcelain)" = '?? draft.md'
+              test ! -e .git/config.lock
+            )
             (
               cd "projects-$theme"
               test "$(cat existing/marker)" = keep

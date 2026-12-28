@@ -182,7 +182,7 @@ INT_PTR CALLBACK identityProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}
     if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
-    if(msg==WM_COMMAND && (LOWORD(w)==IDCANCEL || LOWORD(w)==COMMIT_GIT_OPTIONS)) {
+    if(msg==WM_COMMAND && (LOWORD(w)==IDCANCEL || LOWORD(w)==COMMIT_GIT_OPTIONS || LOWORD(w)==REPOSITORY_SETTINGS)) {
         EndDialog(h,LOWORD(w));return TRUE;
     }
     return FALSE;

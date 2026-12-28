@@ -980,6 +980,7 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "history_input.inc"
 #include "line_input.inc"
 #include "preferences.inc"
+#include "repository_settings.inc"
 
 void updateBodyScroll(HWND h,int id) {
     auto body=GetDlgItem(h,id);
@@ -1531,6 +1532,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(id==RECENT_LOCAL && !desktop.task.valid()){pickLocal(h,id);return TRUE;}
+        if(localMode && id==REPOSITORY_SETTINGS) {
+            if(!desktop.task.valid())openRepositorySettings(h);
+            else if(desktop.operation=="diff")desktop.deferred=id;
+            return TRUE;
+        }
         int editIndex=selected;
         if(id==APP_OPTIONS || id==APP_APPEARANCE || id==TOOL_SETTINGS || (id==COMMIT_IDENTITY && localMode && !localLog)) {
             if(desktop.task.valid()) {
@@ -1539,8 +1545,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             }
             if(id==COMMIT_IDENTITY) {
                 CommitIdentity identity{wide(desktop.author),wide(desktop.email),gitSettings().custom(),!localView.amendSha.empty()};
-                if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_ID_DIALOG),h,identityProc,(LPARAM)&identity)!=COMMIT_GIT_OPTIONS)
-                    return TRUE;
+                auto action=DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_ID_DIALOG),h,identityProc,(LPARAM)&identity);
+                if(action==REPOSITORY_SETTINGS){openRepositorySettings(h);return TRUE;}
+                if(action!=COMMIT_GIT_OPTIONS)return TRUE;
             }
             id=openPreferences(h,editIndex,id==APP_APPEARANCE?2:id==TOOL_SETTINGS?4:id==COMMIT_IDENTITY?1:0);
             if(id==OPT_SWITCH){remember(h);selectAccount(h,editIndex);return TRUE;}

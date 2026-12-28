@@ -1783,6 +1783,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(LIB_ALIAS,repoLibrary.aliases.contains(desktop.path)?L"更改仓库别名…":L"创建仓库别名…");
             if(repoLibrary.aliases.contains(desktop.path))add(LIB_RESET,L"移除别名");
             add(LIB_REMOVE,L"移除仓库…\tCtrl+Backspace");
+            add(REPOSITORY_SETTINGS,L"仓库设置…");
             separator();
             add(LIB_WEB,L"在 GitHub 上查看\tCtrl+Shift+G",desktop.origin.contains("repo"));
             add(TOOL_SHELL,(L"在 "+std::wstring(ExternalTools::terminal(preferences.commandPrompt))+L" 中打开\tCtrl+`").c_str());

@@ -18,6 +18,7 @@
 | [多条提交的文件差异](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/selected-commits.tsx)和[范围基准](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/diff.ts) | [历史选择](../windows/history_input.inc)、[范围摘要](../windows/history_range.inc)、[提交图](../core/history.cpp) | 连续选择比较最早条目的第一父提交与最新条目，支持空树。非连续选择提供补齐入口。多选可拣选、压缩或重排。 |
 | 拣选与还原 | [历史菜单](../windows/history.inc)、[合并核心](../core/merge.cpp)、[回归](../tests/history.cpp) | 拣选支持多选和保留工作区，单条拣选或还原可指定合并基准。 |
 | [创建标签](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/create-tag)与[历史菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx) | [本地引用](../core/tags.cpp)、[原生窗口](../windows/tags.inc)、[单标签发布](../core/remote.cpp) | 支持轻量和附注标签。上游按待推送集合限制删除，本客户端明确区分单独发布和本地删除，不推断远程状态。 |
+| [仓库设置中的 Git 身份](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repository-settings/git-config.tsx) | [原生设置窗口](../windows/repository_settings.inc)、[配置核心](../core/repository_identity.cpp) | 在沿用默认值与仓库专属身份之间切换，显示账号档案优先级。当前只开放提交身份，未接入远程地址编辑、完整忽略规则编辑和 Fork 目标选择。 |
 | GitHub 服务 | [网络层](../core/network.cpp)、[业务视图](../core/views.cpp) | 保留多账号、代理、Issues、PR、Actions 和在线文件编辑。在线账号不会自动成为本地提交身份。 |
 
 ## 历史中的 GitHub 链接

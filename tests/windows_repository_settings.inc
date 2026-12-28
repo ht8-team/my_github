@@ -1,0 +1,79 @@
+struct RepositorySettingsDriver {
+    enum Mode {Cancel,Inherit,Save,Profile} mode;
+    int stage=0;
+    ULONGLONG deadline=GetTickCount64()+15000;
+    static void check(bool ok,int line) {
+        if(!ok){std::cerr<<"Repository settings check failed at "<<line<<std::endl;std::exit(368);}
+    }
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto s=reinterpret_cast<RepositorySettingsDriver*>(GetPropW(owner,L"RepositorySettingsDriver"));
+        if(!s)return;
+        check(GetTickCount64()<s->deadline,__LINE__);
+        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!h || h==owner || !IsWindowVisible(h))return;
+        if(GetDlgItem(h,COMMIT_GIT_OPTIONS)) {
+            if(!s->stage){s->stage=1;send(h,REPOSITORY_SETTINGS,BM_CLICK);}
+            return;
+        }
+        if(!GetDlgItem(h,IDENTITY_LOCAL))return;
+        auto form=reinterpret_cast<RepositorySettings*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(!form || form->task.valid())return;
+        if(s->stage==2 || !form->review.is_object()) {
+            std::cerr<<"Settings status: "<<toUtf8(text(h,INFO))<<std::endl;check(false,__LINE__);
+        }
+        s->stage=2;
+        auto active=[&](int id){return IsWindowEnabled(GetDlgItem(h,id))!=FALSE;};
+        check(!active(IDOK) && form->custom==(s->mode!=Save),__LINE__);
+        if(s->mode==Profile) {
+            check(text(h,AUTHOR_NAME)==L"林晨" && text(h,IDENTITY_PREVIEW).find(L"Taylor")!=std::wstring::npos &&
+                  snapshot(h,L"repository-settings-profile"),__LINE__);
+            send(h,IDCANCEL,BM_CLICK);return;
+        }
+        if(s->mode==Inherit) {
+            send(h,IDENTITY_INHERIT,BM_CLICK);
+            check(active(IDOK) && !active(AUTHOR_NAME) && !active(AUTHOR_EMAIL) &&
+                  snapshot(h,L"repository-settings-inherit"),__LINE__);
+            send(h,IDOK,BM_CLICK);return;
+        }
+        if(s->mode==Save)send(h,IDENTITY_LOCAL,BM_CLICK);
+        check(active(AUTHOR_NAME) && active(AUTHOR_EMAIL),__LINE__);
+        set(h,AUTHOR_NAME,L"林晨");set(h,AUTHOR_EMAIL,L"bad@@example.invalid");
+        check(!active(IDOK),__LINE__);
+        set(h,AUTHOR_EMAIL,L"lin@example.invalid");
+        send(h,IDENTITY_INHERIT,BM_CLICK);send(h,IDENTITY_LOCAL,BM_CLICK);
+        check(active(IDOK) && text(h,AUTHOR_NAME)==L"林晨" && text(h,AUTHOR_EMAIL)==L"lin@example.invalid" &&
+              text(h,IDENTITY_PREVIEW).find(L"林晨")!=std::wstring::npos,__LINE__);
+        if(s->mode==Save)check(snapshot(h,L"repository-settings"),__LINE__);
+        send(h,s->mode==Cancel?IDCANCEL:IDOK,BM_CLICK);
+    }
+};
+
+bool repositorySettingsWindows(HWND h,bool night,const auto& settle) {
+    using Driver=RepositorySettingsDriver;
+    auto fail=[](int line){std::cerr<<"Repository settings flow failed at "<<line<<std::endl;return false;};
+    desktop.open(h,night?"identity-dark":"identity-light");
+    if(!settle() || localLog || desktop.author!="Original" || gitSettings().custom())return fail(__LINE__);
+    auto menu=menuEntries(h,MENU_REPO);
+    if(std::none_of(menu.begin(),menu.end(),[](const auto& item){
+        return item.command==REPOSITORY_SETTINGS && item.enabled;
+    }))return fail(__LINE__);
+    set(h,LOCAL_SUMMARY,L"保留此草稿");
+    auto draft=desktop.draft(h);
+    auto run=[&](Driver::Mode mode) {
+        Driver driver{mode};
+        if(!SetPropW(h,L"RepositorySettingsDriver",&driver) || !SetTimer(h,107,40,Driver::tick))return false;
+        if(mode==Driver::Cancel)send(h,COMMIT_IDENTITY,BM_CLICK);
+        else menuCommand(h,REPOSITORY_SETTINGS);
+        KillTimer(h,107);RemovePropW(h,L"RepositorySettingsDriver");
+        return driver.stage==2 && settle() && desktop.draft(h)==draft;
+    };
+    if(!run(Driver::Cancel) || desktop.author!="Original")return fail(__LINE__);
+    if(!run(Driver::Inherit) || !run(Driver::Save) || desktop.author!="林晨" ||
+        desktop.email!="lin@example.invalid" || localView.author!=L"林晨")return fail(__LINE__);
+    auto saved=preferences;
+    preferences.update(settingsOwner(),{"main","Taylor","taylor@example.invalid"});desktop.applyIdentity();
+    if(!run(Driver::Profile) || desktop.author!="Taylor" || desktop.gitAuthor!="林晨")return fail(__LINE__);
+    preferences=saved;desktop.applyIdentity();
+    set(h,LOCAL_SUMMARY,L"");
+    return true;
+}

@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.53 Windows 仓库设置 · implemented
+
+- windows/repository_settings.inc 从仓库菜单和提交头像打开，支持沿用 Git 默认设置、保存仓库姓名与邮箱、显示档案优先级和提交预览，保留提交草稿。
+- core/repository_identity.cpp 只写 Git 本地配置层，锁内复核身份并成对更新。tests/repository_identity.cpp 和 tests/windows_repository_settings.inc 覆盖部分配置、重复值、引用文件、锁占用、过期设置、取消和恢复默认。工作树专属配置请用 Git 管理。
+
 ### v0.52 Windows 合并详情与中止 · implemented
 
 - windows/merge_overview.inc 在原生列表中展示全部冲突类型及暂存结果，复用外部编辑器、差异页和逐文件解决操作。中止确认显示文件清单，默认取消。
@@ -368,6 +373,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.53.0 Windows 增加仓库提交身份设置和档案优先级预览。
 - 2026-12-29 v0.52.0 Windows 增加合并详情和中止，支持找回操作前的文件与暂存内容。
 - 2026-12-29 v0.51.0 Windows 支持继续其他工具发起的普通合并，逐文件解决并提交。
 - 2026-12-29 v0.50.0 Windows 支持本地与 origin 基底的变基预览、冲突处理、快进、重放与撤销。

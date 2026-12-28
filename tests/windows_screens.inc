@@ -394,6 +394,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_rebase.inc"
 #include "windows_merge_continue.inc"
 #include "windows_merge_abort.inc"
+#include "windows_repository_settings.inc"
 #include "windows_picker.inc"
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
@@ -854,6 +855,7 @@ int captureWindows(bool night) {
     if(!rebaseWindows(h,night,settle))return 349;
     if(!continueWindows(h,night,settle))return 357;
     if(!abortWindows(h,night,settle))return 363;
+    if(!repositorySettingsWindows(h,night,settle))return 367;
     desktop.open(h,night?"history-dark":"history-light");
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
     auto runHistory=[&](int command,bool cancel=false) {

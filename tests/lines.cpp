@@ -1,0 +1,137 @@
+#include "local.hpp"
+#include "git_handles.hpp"
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+using namespace mygh;
+using namespace mygh::gitdetail;
+namespace fs=std::filesystem;
+int main() {
+    const auto dir=fs::temp_directory_path()/("mygh-lines-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(dir);
+    struct Cleanup {fs::path p;~Cleanup(){std::error_code ec;fs::remove_all(p,ec);}} cleanup{dir};
+    auto call=[&](const Json& q,bool ok=true) {
+        auto result=local(dir.string(),q);
+        if(result.value("ok",false)!=ok) {
+            std::cerr<<q.value("op","")<<" unexpected result: "<<result.dump().substr(0,300)<<std::endl;
+            throw std::runtime_error("unexpected local result");
+        }
+        return result;
+    };
+    call({{"op","init"}});
+    Handle<git_repository,git_repository_free> repo;
+    check(git_repository_open(repo.out(),dir.string().c_str()));
+    Handle<git_config,git_config_free> config;
+    check(git_repository_config(config.out(),repo));
+    check(git_config_set_bool(config,"core.autocrlf",0));
+    check(git_config_set_bool(config,"commit.gpgsign",0));
+    const std::string file="sample [test].txt";
+    auto write=[&](const std::string& contents){std::ofstream(dir/file,std::ios::binary)<<contents;};
+    auto read=[&] {
+        std::ifstream in(dir/file,std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in),{});
+    };
+    auto status=[&]{return call({{"op","changes"}});};
+    auto current=[&]{return status().at("version");};
+    auto diff=[&](bool staged){return call({{"op","diff"},{"path",file},{"staged",staged}});};
+    auto lines=[&](bool staged,Json keys) {
+        return Json{{"op","applyLines"},{"path",file},{"version",current()},{"staged",staged},
+                    {"lines",keys},{"preview",diff(staged).at("text")}};
+    };
+    auto commit=[&](const Json& item,bool ok=true) {
+        return call({{"op","commit"},{"message","部分提交"},{"author","Lin Chen"},{"email","local@example.invalid"},
+                     {"version",current()},{"files",Json::array({item})}},ok);
+    };
+    auto contents=[&](bool staged) {
+        Handle<git_blob,git_blob_free> blob;
+        if(staged) {
+            Handle<git_index,git_index_free> index;
+            check(git_repository_index(index.out(),repo));
+            check(git_index_read(index,1));
+            auto entry=git_index_get_bypath(index,file.c_str(),0);
+            if(!entry)throw std::runtime_error("no staged entry");
+            check(git_blob_lookup(blob.out(),repo,&entry->id));
+        } else {
+            Handle<git_object,git_object_free> obj;
+            check(git_revparse_single(obj.out(),repo,("HEAD:"+file).c_str()));
+            check(git_blob_lookup(blob.out(),repo,git_object_id(obj)));
+        }
+        return std::string(static_cast<const char*>(git_blob_rawcontent(blob)),git_blob_rawsize(blob));
+    };
+    auto whole=[&](bool staged){return Json{{"path",file},{"staged",staged}};};
+    const std::string raw="开头\r\nsecond\r\nthird\r\nend";
+    write(raw);
+    auto initial=diff(false);
+    if(initial.value("lineKeys",Json::array())!=Json::array({1,2,3,4})) {
+        std::cerr<<initial.dump()<<std::endl;return 1;
+    }
+    call(lines(false,{1,3,4}));
+    if(contents(true)!="开头\r\nthird\r\nend" || read()!=raw)return 2;
+    call(lines(true,{2}));
+    if(contents(true)!="开头\r\nend" || read()!=raw)return 3;
+    call(lines(true,{1,2}));
+    if(status().at("staged")!=0 || read()!=raw)return 4;
+    commit(lines(false,{1,3,4}));
+    if(contents(false)!="开头\r\nthird\r\nend" || contents(true)!=contents(false) || read()!=raw)return 5;
+    commit(whole(false));
+    std::string changed="开头\r\nSECOND\r\nTHIRD\r\nend";
+    write(changed);
+    auto version=current();
+    for(const Json& invalid:{Json::array(),Json::array({2,2}),Json::array({-1}),Json::array({0}),
+             Json::array({-5,2}),Json::array({1.5}),Json::array({"2"})})
+        call(lines(false,invalid),false);
+    if(version!=current() || read()!=changed)return 6;
+    auto stale=lines(false,{-2,2});
+    write("different\n");
+    call(stale,false);commit(stale,false);
+    if(contents(true)!=raw || contents(false)!=raw || read()!="different\n")return 7;
+    write(changed);
+    call(lines(false,{-2,2}));
+    std::string one="开头\r\nSECOND\r\nthird\r\nend";
+    if(contents(true)!=one || read()!=changed)return 8;
+    call(stale,false);
+    call(lines(false,{-3,3}));
+    if(contents(true)!=changed)return 9;
+    call(lines(true,{-2,2}));
+    if(contents(true)!="开头\r\nsecond\r\nTHIRD\r\nend" || read()!=changed)return 10;
+    call(lines(false,{-2,2}));
+    write("independent working copy\n");
+    commit(lines(true,{-2,2}));
+    if(contents(false)!=one || contents(true)!=changed || read()!="independent working copy\n")return 11;
+    write(changed);
+    commit(whole(true));
+    write("开头\r\nSECOND\r\nTHIRD\r\n末行");
+    call(lines(false,{4}),false);
+    call(lines(false,{-4,4}));
+    if(contents(true)!=read())return 12;
+    call(lines(true,{-4,4}));
+    if(contents(true)!=changed)return 13;
+    fs::remove(dir/file);
+    call(lines(false,{-1,-3}));
+    if(contents(true)!="SECOND\r\nend" || fs::exists(dir/file))return 14;
+    call(lines(true,{-1,-3}));
+    if(contents(true)!=changed)return 15;
+    call(lines(false,{-1,-2,-3,-4}));
+    if(status().at("staged")!=1 || fs::exists(dir/file))return 16;
+    call(lines(true,{-1,-2,-3,-4}));
+    if(contents(true)!=changed || fs::exists(dir/file))return 17;
+    std::string middle;
+    for(int i=0;i<30;++i)middle+=std::to_string(i)+"\n";
+    write("start\n"+middle+"finish\n");commit(whole(false));
+    write("A\nB\n"+middle+"C\nD\n");
+    if(diff(false).value("hunks",0)!=2)return 18;
+    call(lines(false,{-1,2,-32,33}));
+    if(contents(true)!="B\n"+middle+"C\n" || read()!="A\nB\n"+middle+"C\nD\n")return 19;
+    call(lines(true,{-1,1,-32,32}));
+    if(contents(true)!=contents(false))return 20;
+    write(std::string("bin\0ary",7));
+    if(diff(false).contains("lineKeys"))return 21;
+    call(lines(false,{1}),false);
+    write(std::string(280000,'x')+"\n");
+    if(diff(false).contains("lineKeys"))return 22;
+    call(lines(false,{1}),false);
+    if(contents(true)!=contents(false))return 23;
+    std::cout<<"Partial commits and line staging verified for added, modified, deleted, CRLF and multi-hunk files\n";
+}

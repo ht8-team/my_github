@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### Windows 按行暂存与提交 · in progress
+
+- core/lines.cpp 通过 libgit2 的原始行号和补丁字节生成所选内容，core/local.cpp 提供按行暂存、撤回与部分提交。tests/lines.cpp 覆盖多块、末行、换行符、增删和过期补丁。接下来将选择状态接入 Win32 差异行、文件勾选与提交确认。
+
 ### v0.10 Windows 从历史创建分支 · implemented
 
 - 在 windows/desktop.inc 的提交菜单选择起点，core/local.cpp 核对可达性并复用安全检出与搁置逻辑。不会移动原分支或创建远程分支。tests/history.cpp 与 tests/windows_screens.inc 覆盖无关提交、同名分支、搁置、取消和工作区文件。
@@ -107,6 +111,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 开始对齐 GitHub Desktop 行选择，增加部分提交与暂存区往返测试。
 
 - 2026-12-28 增加从历史提交创建并切换本地分支，改善修改提交时的空白页和确认焦点。
 

@@ -1,6 +1,7 @@
 #include "git_handles.hpp"
 #include "git_http.hpp"
 #include "local.hpp"
+#include "lines.hpp"
 #include "stash.hpp"
 #include "merge.hpp"
 #include "history.hpp"
@@ -20,10 +21,14 @@ struct Git {
 using namespace gitdetail;
 struct Patch {
     std::string text;
+    std::vector<int> keys;
     static int append(const git_diff_delta*,const git_diff_hunk*,const git_diff_line* line,void* data) {
-        auto& s=static_cast<Patch*>(data)->text;
+        auto& patch=*static_cast<Patch*>(data);
+        auto& s=patch.text;
         if(s.size()+line->content_len>256*1024)return -1;
         try {
+            if(line->origin=='+')patch.keys.push_back(line->new_lineno);
+            if(line->origin=='-')patch.keys.push_back(-line->old_lineno);
             if(line->origin=='+' || line->origin=='-' || line->origin==' ')s+=line->origin;
             s.append(line->content,line->content_len);
             return 0;
@@ -38,13 +43,15 @@ const char* changeKind(git_delta_t status) {
         default:return "修改";
     }
 }
-std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata) {
+std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata,LineEdit* edit=nullptr,bool reverse=false) {
     git_diff_options options=GIT_DIFF_OPTIONS_INIT;
     options.max_size=2*1024*1024;
     Handle<git_diff,git_diff_free> diff;
     Tree previous,tree;
     Commit commit,parent;
     auto path=q.value("path","");
+    if(edit && (q.contains("sha") || path.find('\0')!=std::string::npos))
+        throw std::runtime_error("仅支持工作区或暂存区中的文件");
     char* file=path.data();
     if(q.contains("sha")) {
         git_oid id{};
@@ -98,17 +105,27 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         check(git_patch_line_stats(nullptr,&added,&removed,item));
         metadata["added"]=added;metadata["removed"]=removed;
         rc=git_patch_print(item,Patch::append,&result);
-    } else rc=git_diff_print(diff,GIT_DIFF_FORMAT_PATCH,Patch::append,&result);
-    if(!q.contains("sha") && rc==0 && git_diff_num_deltas(diff)==1) {
-        auto d=git_diff_get_delta(diff,0);
-        bool regular=d->old_file.mode==GIT_FILEMODE_BLOB || d->old_file.mode==GIT_FILEMODE_BLOB_EXECUTABLE;
-        if(regular && d->status==GIT_DELTA_MODIFIED && d->old_file.mode==d->new_file.mode &&
-           path==d->old_file.path && path==d->new_file.path && !(d->flags&GIT_DIFF_FLAG_BINARY)) {
-            Handle<git_patch,git_patch_free> item;
-            check(git_patch_from_diff(item.out(),diff,0));
-            if(item.ptr)metadata["hunks"]=git_patch_num_hunks(item);
+    } else if(!q.contains("sha") && git_diff_num_deltas(diff)==1) {
+        Handle<git_patch,git_patch_free> item;
+        check(git_patch_from_diff(item.out(),diff,0));
+        if(!item.ptr) {
+            if(edit)throw std::runtime_error("二进制文件无法按行处理");
+            return "二进制文件，无法预览";
         }
-    }
+        rc=git_patch_print(item,Patch::append,&result);
+        if(rc==0 && !result.keys.empty() && selectableLines(item,path)) {
+            metadata["lineKeys"]=result.keys;
+            if(git_patch_get_delta(item)->status==GIT_DELTA_MODIFIED)
+                metadata["hunks"]=git_patch_num_hunks(item);
+            if(edit) {
+                if(result.text!=q.at("preview").get_ref<const std::string&>())
+                    throw std::runtime_error("差异已变化，请刷新后重新选择行");
+                *edit=selectedLines(repo,item,q.at("lines"),reverse);
+                return {};
+            }
+        }
+    } else rc=git_diff_print(diff,GIT_DIFF_FORMAT_PATCH,Patch::append,&result);
+    if(edit)throw std::runtime_error("当前差异无法按行处理，请刷新后重选");
     if(q.value("op","")=="applyHunk") {
         int selected=q.at("hunk").get<int>();
         if(selected<0 || selected>=metadata.value("hunks",0) || result.text!=q.at("preview").get_ref<const std::string&>())
@@ -146,10 +163,10 @@ bool selectionTree(git_oid& id,git_repository* repo,git_tree* base,git_index* in
     Handle<git_index,git_index_free> tree;
     check(git_index_new(tree.out()));
     if(base)check(git_index_read_tree(tree,base));
-    std::map<std::string,bool> wanted;
+    std::map<std::string,const Json*> wanted;
     for(const auto& file:files) {
         auto path=file.at("path").get<std::string>();
-        if(!wanted.emplace(path,file.at("staged").get<bool>()).second)
+        if(!wanted.emplace(path,&file).second)
             throw std::runtime_error("同一文件只能选择一个版本");
     }
     if(wanted.empty())throw std::runtime_error("请勾选要提交的文件");
@@ -165,9 +182,22 @@ bool selectionTree(git_oid& id,git_repository* repo,git_tree* base,git_index* in
         auto found=wanted.find(delta->new_file.path);
         if(found==wanted.end())continue;
         const auto& path=found->first;
-        if(found->second!=(entry->head_to_index!=nullptr))
+        const auto& file=*found->second;
+        bool staged=file.at("staged").get<bool>();
+        if(staged!=(entry->head_to_index!=nullptr))
             throw std::runtime_error("文件状态已变化，或有部分已暂存。请刷新并核对暂存版本");
-        if(!found->second) {
+        if(file.contains("lines")) {
+            LineEdit edit;
+            Json metadata=Json::object();
+            patch(repo,base,index,file,metadata,&edit);
+            edit.put(tree,path);
+            // Committing part of a staged file leaves the original staged
+            // blob in the index, including any edits absent from disk.
+            if(!staged){edit.put(index,path);update=true;}
+            wanted.erase(found);
+            continue;
+        }
+        if(!staged) {
             if(delta->status==GIT_DELTA_DELETED)check(git_index_remove_bypath(index,path.c_str()));
             else check(git_index_add_bypath(index,path.c_str()),"无法读取选中的文件");
             update=true;
@@ -233,7 +263,7 @@ Json run(const std::string& folder,const Json& q) {
     }
     bool write=op=="amend" || op=="undo" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
-        op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="commit" ||
+        op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
     if(write) {
         if(q.at("version")!=version)throw std::runtime_error("当前分支或暂存区已改变，请刷新后重试");
@@ -241,6 +271,17 @@ Json run(const std::string& folder,const Json& q) {
             throw std::runtime_error("分离头、冲突或未完成的 Git 操作期间仅支持查看");
     }
     if(op=="undo")return undoCommit(repo,tip,index,version,q);
+    if(op=="applyLines") {
+        LineEdit edit;
+        Json metadata=Json::object();
+        patch(repo,base,index,q,metadata,&edit,q.at("staged").get<bool>());
+        check(git_index_read(index,1));
+        if(oid(git_index_checksum(index))!=version.value("index",""))
+            throw std::runtime_error("暂存区已变化，请刷新后再试");
+        edit.put(index,q.at("path").get<std::string>());
+        check(git_index_write(index),"无法写入暂存区");
+        return Json::object();
+    }
     if(op=="applyHunk") {
         Json meta=Json::object();
         patch(repo,base,index,q,meta);

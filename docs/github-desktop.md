@@ -70,7 +70,9 @@
 
 选中状态、文件类型和暂存状态可组合，各组选项数量根据路径与其余组的条件计算。顶部复选框只操作当前可见的可选行。[提交确认](../windows/desktop.inc)列出全部选择并标记隐藏项，允许回到变更页复核。已部分暂存文件的工作区行仅供暂存，直接提交仍以勾选的暂存版本为准。
 
-[原生控件回归](../tests/windows_filter.inc)覆盖查询、排序、菜单条件、勾选、部分行和提交复核。[Actions](../.github/workflows/native.yml)使用 Git 独立检查临时仓库的提交、索引和工作区。
+[原生控件回归](../tests/windows_filter.inc)覆盖查询、排序、菜单条件、勾选、部分行和提交复核。快速切换筛选条件后打开菜单，程序会先加载最后选中的文件。没有匹配项时清空旧预览。[Actions](../.github/workflows/native.yml)使用 Git 独立检查临时仓库的提交、索引和工作区。
+
+[路径筛选](screenshots/light-filter-path.png) · [模糊匹配](screenshots/dark-filter-fuzzy.png) · [紧凑窗口](screenshots/dark-filter-compact.png) · [无匹配文件](screenshots/light-filter-empty.png) · [提交确认](screenshots/dark-filter-confirm.png) · [复核全部已选](screenshots/light-filter-included.png)
 
 ## 文件右键菜单
 
@@ -88,7 +90,7 @@
 
 ## 验证与剩余范围
 
-截图使用临时仓库与虚构账号，来自 [图片差异](https://github.com/ht8-team/my_github/actions/runs/52204924830)、[标签与发布确认](https://github.com/ht8-team/my_github/actions/runs/52201781420)、[行内高亮与历史查找](https://github.com/ht8-team/my_github/actions/runs/52197434773)、[按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
+截图使用临时仓库与虚构账号，来自 [变更筛选与工作区](https://github.com/ht8-team/my_github/actions/runs/52208707624)、[图片差异](https://github.com/ht8-team/my_github/actions/runs/52204924830)、[标签与发布确认](https://github.com/ht8-team/my_github/actions/runs/52201781420)、[行内高亮与历史查找](https://github.com/ht8-team/my_github/actions/runs/52197434773)、[按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
 
 [搁置回归](../tests/stash.cpp)覆盖跨分支记录、暂存状态、分支前进后的恢复和忽略文件碰撞。[合并回归](../tests/merge.cpp)覆盖快进、三方文本、二进制、删除、签名要求和压缩合并。Windows 使用真实 Rich Edit 和模态对话框处理临时仓库的分叉，先取消，再提交中文内容，通过 Git 独立核对两个父提交和干净的工作区。
 

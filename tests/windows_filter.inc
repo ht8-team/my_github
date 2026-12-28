@@ -75,6 +75,12 @@ int filterWindows(HWND h,bool night) {
     DestroyMenu(menu);
     if(!checked)return fail(__LINE__);
     send(h,CF_CLEAR,BM_CLICK);
+    query(L"使用");query(L"SRC\\");command(MENU_VIEW);
+    if(!desktop.previewQueued || desktop.deferred!=MENU_VIEW)return fail(__LINE__);
+    MSG menuMessage{};
+    if(!settle() || !PeekMessageW(&menuMessage,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) ||
+       LOWORD(menuMessage.wParam)!=MENU_VIEW || desktop.deferred || !current("src/cache.cpp") ||
+       patchView.preview.find("refreshCache")==std::string::npos)return fail(__LINE__);
     query(L"使用");query(L"SRC\\");query(L"not-a-file");
     if(!settle() || visible(PATCH_VIEW) || visible(LOCAL_INFO) || visible(LOCAL_STAGE) ||
        visible(PIC_VIEW) || !visible(CF_RESET) || !visible(CF_REVIEW) || !list.emptyResult() ||

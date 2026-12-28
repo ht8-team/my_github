@@ -653,13 +653,18 @@ struct Desktop {
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
             if(!localMode){previewQueued=false;deferred=0;return;}
-            if(previewQueued && historyCommand(deferred)){previewQueued=false;preview(h);return;}
-            if(deferred) {
-                int id=deferred;deferred=0;previewQueued=false;
-                if(id==LOCAL_HISTORY || id==LOCAL_CHANGES || id==RELOAD){command(h,id,0);return;}
-                PostMessageW(h,WM_COMMAND,id,0);
+            if(deferred==LOCAL_HISTORY || deferred==LOCAL_CHANGES || deferred==RELOAD) {
+                previewQueued=false;
+                command(h,std::exchange(deferred,0),0);
+                return;
             }
-            if(previewQueued){previewQueued=false;preview(h);return;}
+            // A menu opened while the selection was changing must see the
+            // final preview. An empty filter has no next worker to wait for.
+            if(std::exchange(previewQueued,false) && (localLog || !changeList.emptyResult())) {
+                preview(h);
+                if(task.valid())return;
+            }
+            if(deferred)PostMessageW(h,WM_COMMAND,std::exchange(deferred,0),0);
             if(!localLog && changeList.emptyResult()){controls(h);return;}
             if(pictures.ready())imageReview.replace(h,std::move(pictures));
             if(localLog) {

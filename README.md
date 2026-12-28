@@ -41,6 +41,8 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 - **筛选不会取消已勾选的文件。** 例如先选中 README，再筛选 `src/` 并勾选全部，README 也会提交。列表下方的黄色提示可以切换到全部待提交文件，确认窗口会给隐藏项加上「筛选外」标记。点「查看全部已选」会返回列表，保留提交草稿。
 - 在筛选框中按回车转到文件列表。按 `Esc` 清除条件，再按一次收起筛选栏。查看历史后返回变更页会保留筛选，打开其他仓库会清空条件。
 
+[路径筛选](docs/screenshots/light-filter-path.png) · [模糊匹配](docs/screenshots/dark-filter-fuzzy.png) · [紧凑窗口](docs/screenshots/dark-filter-compact.png) · [无匹配文件](docs/screenshots/light-filter-empty.png) · [提交确认](docs/screenshots/dark-filter-confirm.png) · [复核全部已选](docs/screenshots/light-filter-included.png)
+
 ### 修改、撤销、还原与拣选
 
 - **修改最近提交**　在「变更」左下角点「修改」，或在历史中右击最近提交。若只改说明，先取消所有文件勾选。确认前可查看原作者、本次提交者及选中的文件。完成或取消修改后会恢复之前的普通草稿。

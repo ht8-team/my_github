@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.44 Windows 历史多选与范围差异 · implemented
+
+- windows/history_input.inc 和 history_range.inc 处理 Shift 连选、Ctrl 增减、跨页全选、复制完整 ID、补齐中间提交和展开列表。非连续选择不显示差异，多选时屏蔽单条历史写操作。
+- core/history.cpp、local.cpp 比较范围首尾的树，在首轮预览时核对合并图中的额外及未计入提交。tests/history.cpp 和 tests/windows_history_range.inc 覆盖合并图、从空树开始、跨页、快速切换、剪贴板和明暗主题高亮。
+
 ### v0.43 Windows 检出历史提交 · implemented
 
 - core/local.cpp 校验完整提交 ID、祖先关系和工作区快照，锁定 HEAD 与相关分支后安全检出。分离状态允许检出更早版本、返回本地分支和从当前提交新建分支。通过 HEAD 引用日志识别原分支，缺失时仍可手动切换。
@@ -323,6 +328,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.44.0 Windows 增加多提交范围差异、非连续选择提示和批量复制提交 ID。
 - 2026-12-29 v0.43.0 Windows 可检出早期提交、返回原分支或基于旧版本新建分支。
 - 2026-12-29 v0.42.0 Windows 新增历史重置，支持多次本地提交回退和合并范围检查。
 - 2026-12-29 v0.41.0 备份密码可保存在本机，核验失败后允许重输。

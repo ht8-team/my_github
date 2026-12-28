@@ -102,7 +102,10 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         git_oid id{};
         check(git_oid_fromstr(&id,q.at("sha").get_ref<const std::string&>().c_str()));
         check(git_commit_lookup(commit.out(),repo,&id));
-        if(q.contains("fileIndex") && ancestor.empty()) {
+        bool range=q.contains("range");
+        if(range && (!ancestor.empty() || !q.contains("fileIndex") || q.value("op","")!="diff"))
+            throw std::runtime_error("提交范围仅用于历史预览");
+        if(q.contains("fileIndex") && ancestor.empty() && !range) {
             auto raw=git_commit_message_raw(commit);
             auto author=git_commit_author(commit);
             std::string_view message=raw?raw:"";
@@ -121,6 +124,8 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
             check(git_oid_fromstr(&from,ancestor.c_str()));
             check(git_commit_lookup(parent.out(),repo,&from));
             check(git_commit_tree(previous.out(),parent));
+        } else if(range) {
+            historyRange(repo,commit,previous.out(),q,metadata);
         } else if(git_commit_parentcount(commit)) {
             check(git_commit_parent(parent.out(),commit,0));
             check(git_commit_tree(previous.out(),parent));
@@ -147,6 +152,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         metadata["files"]=std::move(files);
         if(q.value("includeTotals",false))
             commitTotals(repo,previous,tree,filtered?nullptr:diff.ptr,metadata);
+        if(!count && q.contains("range"))return "选中范围没有净文件变更";
         if(!count)return ancestor.empty()?"此提交没有文件变更":"两个分支之间没有文件差异";
         auto i=q.at("fileIndex").get<size_t>();
         if(i>=count)throw std::runtime_error("文件不存在");

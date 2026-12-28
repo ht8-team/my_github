@@ -316,6 +316,23 @@ int main() {
     git_oid merge{};
     check(git_commit_create(&merge,repo,"HEAD",git_commit_author(a),git_commit_committer(a),nullptr,
         "merge",tree,2,parents));
+    // The endpoints define the net tree diff, not the sum of each patch.
+    auto review=[&](Json commits,bool ok=true) {
+        return call({{"op","diff"},{"sha",commits.at(0)},{"fileIndex",0},{"range",commits},{"includeTotals",true}},ok);
+    };
+    auto mergedId=oid(&merge);
+    auto complete=review(Json::array({mergedId,left,end,middle}));
+    if(complete.at("rangeInfo")!=Json{{"base",boundary},{"excluded",Json::array()},{"extra",0}} ||
+       complete.at("totals")!=Json{{"added",1},{"removed",1}} ||
+       complete.value("text","").find("+first parent")==std::string::npos)return 75;
+    auto partialRange=review(Json::array({left,end,middle}));
+    if(partialRange.at("rangeInfo").at("excluded")!=Json::array({end,middle}) ||
+       partialRange.at("rangeInfo").at("extra")!=0)return 76;
+    auto mergeRange=review(Json::array({mergedId,left}));
+    if(mergeRange.at("rangeInfo").at("extra")!=2 || !mergeRange.at("rangeInfo").at("excluded").empty())return 77;
+    review(Json::array({mergedId,mergedId}),false);
+    review(Json::array({mergedId,"invalid"}),false);
+    review(Json::array({mergedId}),false);
     auto full=confirmReset(boundary);
     if(full.at("count")!=4)return 64;
     Ref side;

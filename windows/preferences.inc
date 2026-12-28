@@ -382,7 +382,7 @@ int openPreferences(HWND h,int& account,int page) {
         desktop.applyIdentity();
         if(localMode)desktop.suggest(h);
         if(localMode && (width!=preferences.tabs || split!=localView.splitDiff))patchView.retab(h);
-        if(localMode && localLog && size_t(desktop.cursor)<rows.size())localView.summary.when=relativeTime(rows.at(desktop.cursor));
+        if(localMode && localLog && !localView.commits.multiple() && size_t(desktop.cursor)<rows.size())localView.summary.when=relativeTime(rows.at(desktop.cursor));
         arrange(h);
         RedrawWindow(h,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_ALLCHILDREN);
     }

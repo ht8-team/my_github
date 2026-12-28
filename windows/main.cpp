@@ -907,8 +907,16 @@ struct LocalView {
         compare.clear();compareHead.clear();mergeStatus.clear();incoming=false;compareRemote=false;ahead=behind=0;
     }
     std::wstring meta,syncTitle,tagTitle;
+    struct CommitSelection {
+        std::set<int> rows;
+        int anchor=-1;
+        bool multiple() const {return rows.size()>1;}
+        bool contiguous() const {return !multiple() || size_t(*rows.rbegin()-*rows.begin()+1)==rows.size();}
+        bool contains(int i) const {return multiple() && rows.contains(i);}
+    } commits;
     struct Summary {
         std::string sha;
+        Json rangeInfo;
         std::wstring author,when;
         Json totals,file;
         bool calculated=false;
@@ -964,6 +972,7 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
 #include "compare_search.inc"
 #include "change_input.inc"
+#include "history_input.inc"
 #include "line_input.inc"
 #include "preferences.inc"
 
@@ -1025,6 +1034,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(msg==WM_MOUSELEAVE){if(hovered==item)hovered=nullptr;InvalidateRect(item,nullptr,FALSE);}
         if(msg==WM_SETCURSOR && IsWindowEnabled(item)){SetCursor(LoadCursorW(nullptr,IDC_HAND));return TRUE;}
     }
+    if(id==ITEMS && localMode && localLog && historyInput(h,item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==ITEMS && fileList(id) && changeInput(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(localMode && !localLog && !localView.stash && id==ITEMS && msg==WM_LBUTTONDOWN && LOWORD(l)<px(h,30)) {
@@ -1436,6 +1447,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && localLog && id>=COMPARE_END && id<=COMPARE_SQUASH) {
             desktop.compareAction(h,id);return TRUE;
         }
+        if(localMode && localLog && id==LOG_FILL){desktop.fillCommitRange(h);return TRUE;}
         if(localMode && localLog && id==LOG_MORE){desktop.loadOlder(h,true);return TRUE;}
         if(localMode && localLog && id==LOG_EXPAND) {
             localView.expanded=!localView.expanded;arrange(h);return TRUE;

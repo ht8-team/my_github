@@ -291,8 +291,9 @@ struct Desktop {
     int staged=0,cursor=0,deferred=0,fileIndex=0;
     Json pendingCheckout,pendingMerge,trackingNames=Json::array();
     Json pendingReplay;
+    #include "history_range.inc"
     void updateTagTitle(HWND h) {
-        auto title=localLog && size_t(cursor)<rows.size()?localView.tagLabel(rows.at(cursor)):std::wstring();
+        auto title=localLog && !localView.commits.multiple() && size_t(cursor)<rows.size()?localView.tagLabel(rows.at(cursor)):std::wstring();
         if(title==localView.tagTitle)return;
         localView.tagTitle=title;
         set(h,LOG_TAGS,title);arrange(h);
@@ -373,6 +374,7 @@ struct Desktop {
             {"version",version},{"author",author},{"email",email}});
     }
     void historyAction(HWND h,int id) {
+        if(localLog && localView.commits.multiple())return;
         if(localView.detached && (id==LOG_REVERT || id==LOG_PICK || id==LOG_BRANCH || id==TAG_CREATE ||
            id==TAG_DELETE || id==TAG_PUSH))return;
         if(localView.comparing() && localView.incoming &&
@@ -745,7 +747,7 @@ struct Desktop {
         if(localView.detached)for(int id:{LOCAL_SUMMARY,LOCAL_BODY})enabled(h,id,false);
         for(int id:{EMPTY_ACTION,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
-        enabled(h,LOG_FILES,ready);
+        enabled(h,LOG_FILES,ready);enabled(h,LOG_FILL,ready);
         enabled(h,STASH_VIEW,ready);
         enabled(h,STASH_RESTORE,ready && rows.empty());
         enabled(h,STASH_DROP,ready);
@@ -802,8 +804,13 @@ struct Desktop {
         auto q=rows.at(i);
         if(imageReview.pair.ready()){imageReview.replace(h);arrange(h);}
         patchView.load(h,"");
-        if(localLog)set(h,HEADING,wide(q.value("title","")));
-        else refreshChangeHeading(h);
+        if(localLog) {
+            if(localView.commits.multiple()) {
+                q=rows.at(*localView.commits.rows.begin());
+                q["range"]=Json::array();
+                for(int index:localView.commits.rows)q["range"].push_back(rows.at(index).at("sha"));
+            } else set(h,HEADING,wide(q.value("title","")));
+        } else refreshChangeHeading(h);
         set(h,LOCAL_STAGE,q.value("staged",false)?L"取消暂存":L"暂存文件");
         if(localLog) {
             auto& summary=localView.summary;
@@ -814,7 +821,9 @@ struct Desktop {
                 set(h,LOG_MESSAGE,L"");
                 set(h,LOG_COPY,L"复制提交 ID "+wide(summary.sha.substr(0,8)));
             }
-            summary.when=relativeTime(q);
+            if(localView.commits.multiple()) {
+                if(!summary.calculated)rangeSummary(h);
+            } else summary.when=relativeTime(q);
             summary.file=nullptr;
             updateTagTitle(h);
             InvalidateRect(h,nullptr,FALSE);
@@ -823,6 +832,9 @@ struct Desktop {
             // Sync the title and the copy target immediately, even while the
             // previous commit is still being decoded in the worker.
             if(task.valid()){previewQueued=true;return;}
+            if(!localView.commits.contiguous()) {
+                controls(h);return;
+            }
         }
         q["op"]="diff";q["ignoreWhitespace"]=localView.ignoreWhitespace;
         start(h,std::move(q));
@@ -833,7 +845,7 @@ struct Desktop {
             changeList.clear(h);
         imageReview.replace(h);
         patchView.load(h,"");
-        localMode=true;localLog=log;localView.stash=false;
+        localMode=true;localLog=log;localView.stash=false;localView.commits={};
         changeList.resetMarks();
         nextPage=result.value("page",Json(nullptr));
         localView.more=nextPage.is_object();
@@ -947,6 +959,7 @@ struct Desktop {
                 if(task.valid())return;
             }
             if(deferred)PostMessageW(h,WM_COMMAND,std::exchange(deferred,0),0);
+            if(localLog && !localView.commits.contiguous()){controls(h);return;}
             if(!localLog && (changeList.emptyResult() || changeList.multiple())){controls(h);return;}
             if(pictures.ready())imageReview.replace(h,std::move(pictures));
             if(localLog) {
@@ -957,7 +970,12 @@ struct Desktop {
                     message=wide(row.value("author",""))+L"  <"+wide(result.value("email",""))+
                         L">    ·    "+wide(row.value("sha",""))+L"\r\n\r\n"+message;
                 }
-                if(text(h,LOG_MESSAGE)!=message)set(h,LOG_MESSAGE,message);
+                if(localView.commits.multiple()) {
+                    if(result.contains("rangeInfo")) {
+                        localView.summary.rangeInfo=result.at("rangeInfo");
+                        rangeSummary(h);
+                    }
+                } else if(text(h,LOG_MESSAGE)!=message)set(h,LOG_MESSAGE,message);
                 auto files=result.value("files",Json::array());
                 if(files!=localView.files) {
                     send(h,LOG_FILES,LB_RESETCONTENT);localView.files=std::move(files);
@@ -1229,7 +1247,7 @@ struct Desktop {
             if(id==PICK_ALL || i>=0)updateSelection(h,id==PICK_ALL?-2:i);return true;
         }
         if(id==LOG_COPY && localLog && size_t(cursor)<rows.size()) {
-            Reader copy;copy.original=rows.at(cursor).value("sha","");copy.copy(h,L"已复制提交 ID");return true;
+            copyCommits(h);return true;
         }
         if(id==ITEMS || id==LOG_FILES){
             if(id==ITEMS && localLog && notification==LBN_DBLCLK && !rows.empty()) {
@@ -1244,7 +1262,12 @@ struct Desktop {
                     else {cursor=std::max(0,changeList.source(int(send(h,ITEMS,LB_GETCURSEL))));start(h,{{"op","changes"}});}
                     return true;
                 }
-                if(id==ITEMS && localLog){localView.files=Json::array();send(h,LOG_FILES,LB_RESETCONTENT);}
+                if(id==ITEMS && localLog) {
+                    int next=int(send(h,ITEMS,LB_GETCURSEL));
+                    if(localView.commits.multiple()){selectCommits(h,next,{},next);return true;}
+                    localView.commits.anchor=next;
+                    localView.files=Json::array();send(h,LOG_FILES,LB_RESETCONTENT);
+                }
                 preview(h);
                 if(wasMultiple){updateMarkedHint(h);arrange(h);}
             }
@@ -1310,6 +1333,12 @@ HMENU commitMenu(size_t row) {
     auto add=[&](int id,const wchar_t* caption,bool enabled=true) {
         AppendMenuW(menu,MF_STRING|(enabled?MF_ENABLED:MF_GRAYED),id,caption);
     };
+    if(localView.commits.contains(int(row))) {
+        auto label=L"复制 "+std::to_wstring(localView.commits.rows.size())+L" 个提交 ID\tCtrl+C";
+        add(LOG_COPY,label.c_str());
+        if(!localView.commits.contiguous())add(LOG_FILL,L"补齐中间提交");
+        add(LOG_ONLY,L"仅选择此提交");return menu;
+    }
     if(localView.undo.is_object() && rows.at(row).at("sha")==localView.undo.at("sha")) {
         if(localView.undo.contains("message"))add(LOG_AMEND,localView.amendSha.empty()?L"修改最近提交…":L"取消修改");
         if(localView.amendSha.empty())add(LOG_UNDO,L"撤销最近提交…");
@@ -1353,7 +1382,9 @@ void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     auto command=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON|(toolbar?TPM_RIGHTALIGN:0),pt.x,pt.y,0,h,nullptr);
     DestroyMenu(menu);
     if(!command || !localLog || size_t(row)>=rows.size() || rows.at(row).at("sha")!=sha)return;
-    if(command==LOG_COPY){Reader copy;copy.original=sha.get<std::string>();copy.copy(h,L"已复制提交 ID");}
+    if(command==LOG_COPY)desktop.copyCommits(h);
+    else if(command==LOG_ONLY)desktop.selectCommits(h,row,{},row);
+    else if(command==LOG_FILL)desktop.fillCommitRange(h);
     else desktop.historyAction(h,command);
 }
 
@@ -1527,8 +1558,8 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(TOOL_EDITOR,externalTools.editorCaption()+L"\tCtrl+Shift+A");
             add(TOOL_ONCE,L"打开方式…\tCtrl+Alt+Shift+A");
             separator();
-            add(LOG_COPY,L"复制提交 ID",localLog && !rows.empty());
-            add(LOG_ACTIONS,L"提交操作…",localLog && !rows.empty());
+            add(LOG_COPY,localView.commits.multiple()?L"复制所选提交 ID":L"复制提交 ID",localLog && !rows.empty());
+            add(LOG_ACTIONS,localView.commits.multiple()?L"选择操作…":L"提交操作…",localLog && !rows.empty());
             if(!localLog) {
                 add(LOG_AMEND,localView.amendSha.empty()?L"修改最近提交…":L"取消修改",localView.undo.contains("message"));
                 add(LOG_UNDO,L"撤销最近提交…",localView.undo.is_object() && localView.amendSha.empty());

@@ -84,6 +84,46 @@ void moveBack(git_repository* repo,git_transaction* tx,const std::string& ref,gi
     }
 }
 }
+// A history selection is in display order (newest first). Compute one
+// tree-to-tree diff, including the oldest row's changes. A merge can put
+// adjacent rows on different paths, so report the actual revision set too.
+void historyRange(git_repository* repo,git_commit* newest,git_tree** base,const Json& q,Json& metadata) {
+    const auto& range=q.at("range");
+    if(!range.is_array() || range.size()<2 || range.front()!=oid(git_commit_id(newest)))
+        throw std::runtime_error("请选择连续的提交记录");
+    std::unordered_set<std::string> selected;
+    git_oid id{};
+    for(const auto& item:range) {
+        const auto& key=item.get_ref<const std::string&>();
+        if(key.size()!=GIT_OID_HEXSZ || git_oid_fromstrn(&id,key.data(),key.size())<0 ||
+           oid(&id)!=key || !selected.insert(key).second)
+            throw std::runtime_error("提交范围中有无效或重复的提交");
+    }
+    Commit oldest,parent;
+    check(git_commit_lookup(oldest.out(),repo,&id),"找不到范围的起始提交");
+    if(git_commit_parentcount(oldest)) {
+        check(git_commit_parent(parent.out(),oldest,0),"找不到起始提交的第一父提交，请检查浅克隆边界");
+        check(git_commit_tree(base,parent));
+    }
+    // Switching files reuses the selection's summary and does not walk the graph again.
+    if(!q.value("includeTotals",false))return;
+    Handle<git_revwalk,git_revwalk_free> walk;
+    check(git_revwalk_new(walk.out(),repo));
+    check(git_revwalk_push(walk,git_commit_id(newest)));
+    if(parent.ptr)check(git_revwalk_hide(walk,git_commit_id(parent)));
+    size_t extra=0;
+    for(;;) {
+        int rc=git_revwalk_next(&id,walk);
+        if(rc==GIT_ITEROVER)break;
+        check(rc,"无法核对提交范围");
+        if(!selected.erase(oid(&id)))++extra;
+    }
+    auto excluded=Json::array();
+    for(const auto& item:range)
+        if(selected.contains(item.get_ref<const std::string&>()))excluded.push_back(item);
+    metadata["rangeInfo"]={{"base",parent.ptr?oid(git_commit_id(parent)):""},
+        {"excluded",std::move(excluded)},{"extra",extra}};
+}
 Json undoCandidate(git_repository* repo,git_commit* tip,git_index* index) {
     if(!tip || git_repository_head_detached(repo)!=0 || git_index_has_conflicts(index) ||
        git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)return nullptr;

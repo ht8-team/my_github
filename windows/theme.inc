@@ -233,7 +233,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     } else if(id==LOG_COPY) {
         auto fg=disabled?muted:hot?accent:ink;
         fill(dc,r,hit?highlight:hot?canvas:surface);
-        label(dc,{u(4),0,r.right-u(22),r.bottom},wide(localView.summary.sha.substr(0,8)),mono,fg);
+        if(localView.commits.multiple())label(dc,{u(4),0,r.right-u(22),r.bottom},L"复制全部 ID",compactFont,fg);
+        else label(dc,{u(4),0,r.right-u(22),r.bottom},wide(localView.summary.sha.substr(0,8)),mono,fg);
         glyph(dc,id,r.right-u(19),mid-u(8),u(16),fg);
     } else if(id==LOG_TAGS) {
         fill(dc,r,surface);
@@ -335,7 +336,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         bool tab=(id>=NAV && id<NAV+5) || id==WORKBENCH || (id>=REPO_TAB && id<REPO_TAB+7) || id==LOCAL_HISTORY || id==LOCAL_CHANGES;
         bool active=tab && (id==nav || (id==LOCAL_HISTORY && localLog) || (id==LOCAL_CHANGES && !localLog) ||
             (id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0 && history.back().value("op","")==sections[id-REPO_TAB]));
-        bool primary=id==CLONE_RETRY || id==STASH_RESTORE || id==QUICK_LOGIN || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH || id==EMPTY_ACTION;
+        bool primary=id==LOG_FILL || id==CLONE_RETRY || id==STASH_RESTORE || id==QUICK_LOGIN || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH || id==EMPTY_ACTION;
         bool welcomeAction=id==GIT_CLONE || id==QUICK_LOGIN || id==NEW_ACCOUNT || id==LOCAL_OPEN || id==CREATE_REPO || id==IMPORT_ZIP;
         fill(dc,r,id==LOCAL_COMMIT?canvas:id==EMPTY_ACTION?highlight:surface);
         if(tab) {

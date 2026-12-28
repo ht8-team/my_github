@@ -71,6 +71,8 @@ void arrange(HWND h) {
     bool changes=localMode && !localLog;
     bool choosing=localView.choosingBranch(),comparing=localView.comparing() && !choosing;
     bool emptyComparison=localView.comparing() && rows.empty();
+    bool disjoint=localMode && localLog && !localView.commits.contiguous();
+    if(!disjoint)hide(LOG_FILL);
     int mergeHeight=!choosing && localView.mergeOffer()?u(70):0;
     if(!choosing)hide(PICKER_LIST);
     if(!comparing && !choosing)hide(COMPARE_END);
@@ -181,7 +183,7 @@ void arrange(HWND h) {
     hide(LOCAL_HUNK);hide(DIFF_REVEAL);
     bool noMatch=changes && !stash && changeList.emptyResult();
     bool multiple=changes && !stash && changeList.multiple();
-    bool diff=localMode && (stash || (!rows.empty() && !noMatch && !multiple));
+    bool diff=localMode && !disjoint && (stash || (!rows.empty() && !noMatch && !multiple));
     if(!noMatch)hide(CF_RESET);
     if(!changes || stash)hide(CF_TOGGLE_BAR);
     if(!changes || stash || !changeList.open)for(int id:{CF_QUERY,CF_CLEAR,CF_OPTIONS})hide(id);
@@ -227,7 +229,9 @@ void arrange(HWND h) {
             if(!choosing && localView.more)place(LOG_MORE,u(6),bottom-mergeHeight-u(32),split-u(12),u(26));
             place(HEADING,split+u(12),bar+u(6),width-split-u(208),u(22));
             if(!rows.empty()) {
-                set(h,LOG_EXPAND,localView.expanded?L"收起说明":L"展开说明");
+                set(h,LOG_EXPAND,localView.commits.multiple()?(localView.expanded?L"收起列表":L"提交列表"):
+                    localView.expanded?L"收起说明":L"展开说明");
+                set(h,LOG_ACTIONS,localView.commits.multiple()?L"选择操作  ▾":L"提交操作  ▾");
                 place(LOG_EXPAND,width-u(184),bar+u(5),u(75),u(25));
                 place(LOG_COPY,split+u(9),bar+u(localView.historyUnits()-30),u(99),u(22));
                 place(LOG_ACTIONS,width-u(103),bar+u(5),u(92),u(25));
@@ -243,7 +247,10 @@ void arrange(HWND h) {
                 place(LOG_TAGS,width-u(12)-localView.tagWidth,patchTop-u(30),localView.tagWidth,u(22));
             }
             if(emptyComparison){hide(LOG_FILES);hide(HEADING);}
-            else placeFiles(u(29));
+            else if(disjoint) {
+                hide(LOG_FILES);
+                place(LOG_FILL,(split+width-u(148))/2,(patchTop+bottom)/2+u(28),u(148),u(29));
+            } else placeFiles(u(29));
             patchTop+=u(29);
         } else {
             int head=top;
@@ -335,7 +342,7 @@ void arrange(HWND h) {
                 patchTop+=u(33);
             }
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
-        } else if(multiple || emptyComparison) {
+        } else if(multiple || emptyComparison || disjoint) {
             hide(DETAIL);
         } else if(noMatch) {
             hide(DETAIL);

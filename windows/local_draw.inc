@@ -109,6 +109,7 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     bool files=d.CtlID==LOG_FILES;
     const auto& data=preview?*preview:files?localView.files:rows;
     bool picked=(d.itemState&ODS_SELECTED)!=0 ||
+        (!files && localLog && localView.commits.contains(int(d.itemID))) ||
         (!files && !localLog && !localView.stash && changeList.marked.contains(int(d.itemID)));
     bool selected=picked && GetFocus()==d.hwndItem;
     auto fg=selected?white:ink,secondary=selected?white:muted;
@@ -200,7 +201,8 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             fill(dc,{split+u(11),bar+u(35),r.right-u(11),bar+u(136)},canvas);
         if(!summary.sha.empty()) {
             int left=split+u(119),mid=bottom-u(19);
-            avatar(h,dc,left,mid-u(8),u(16),summary.author);
+            if(localView.commits.multiple())glyph(dc,LOCAL_HISTORY,left,mid-u(8),u(16),muted);
+            else avatar(h,dc,left,mid-u(8),u(16),summary.author);
             left+=u(21);
             int right=r.right-u(15)-localView.tagWidth;
             int top=bottom-u(30),end=bottom-u(8);
@@ -212,6 +214,13 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             bool showDate=date>=left+u(50);
             label(dc,{left,top,showDate?date-u(8):next,end},summary.author,compactFont,ink);
             if(showDate)label(dc,{date,top,next,end},summary.when,smallFont,muted);
+        }
+        if(!localView.commits.contiguous()) {
+            int mid=(bottom+ft)/2,center=(split+r.right)/2;
+            glyph(dc,LOCAL_HISTORY,center-u(19),mid-u(67),u(38),muted);
+            label(dc,{split+u(12),mid-u(23),r.right-u(12),mid+u(2)},L"所选提交不连续",heading,ink,DT_CENTER);
+            label(dc,{split+u(12),mid+u(2),r.right-u(12),mid+u(23)},L"按住 Shift 选择连续范围，或补齐中间提交以查看差异。",compactFont,muted,DT_CENTER);
+            return;
         }
         fill(dc,{split+u(2),bottom,r.right,bottom+u(29)},canvas);
         fill(dc,{split+u(2),bottom+u(29)-1,r.right,bottom+u(29)},border());

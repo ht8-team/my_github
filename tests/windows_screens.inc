@@ -277,6 +277,16 @@ bool snapshot(HWND window,const wchar_t* name) {
         ok=GetPixel(target,rect.right/2-px(window,100),y)==blue &&
            GetPixel(target,rect.right/2+px(window,220),y)==border();
     }
+    if(ok && (screen==L"history-range" || screen==L"history-disjoint")) {
+        int n=screen==L"history-range"?2:3;
+        for(int i=0;i<n;++i) {
+            RECT row{};
+            if(send(window,ITEMS,LB_GETITEMRECT,i,(LPARAM)&row)==LB_ERR){ok=false;break;}
+            POINT sample{row.left+2,row.top+2};
+            MapWindowPoints(GetDlgItem(window,ITEMS),window,&sample,1);
+            if((GetPixel(target,sample.x,sample.y)==blue)!=(n==2 || i!=1))ok=false;
+        }
+    }
     if(ok && (screen==L"history" || screen==L"history-file")) {
         for(int id:{ITEMS,LOG_FILES}) {
             auto list=GetDlgItem(window,id);
@@ -336,6 +346,7 @@ bool snapshot(HWND window,const wchar_t* name) {
     return ok;
 }
 
+#include "windows_history_range.inc"
 #include "windows_picker.inc"
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
@@ -649,6 +660,7 @@ int captureWindows(bool night) {
     send(h,ITEMS,LB_SETCURSEL,0);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
     if(!waitForGit() || localView.summary.totals.value("added",0)!=8)return 215;
+    if(!historyRangeWindows(h,waitForGit))return 313;
     panes.step(h,panes.active(LOG_FILES),5);
     if(panes.history!=255 || panes.stash!=250 || localView.filesWidth!=px(h,255))return 253;
     panes.step(h,Pane::history,0);
@@ -1079,8 +1091,9 @@ int captureWindows(bool night) {
     if(compareSearch.picker || !IsWindowVisible(GetDlgItem(h,ITEMS)) || rows.size()!=205 || rows.back().at("title")!="Revision 1" ||
        IsWindowVisible(GetDlgItem(h,LOG_MORE)))return 120;
     if(localView.tagLabel(rows.at(105))!=L"page-two")return 193;
+    if(!historyGapsWindows(h,waitForGit))return 314;
     localView.compare="base";send(h,LOCAL_HISTORY,BM_CLICK);
-    if(!waitForGit() || rows.size()!=100 || !localView.more)return 121;
+    if(!waitForGit() || rows.size()!=100 || !localView.more || localView.commits.multiple())return 121;
     auto wrongSide=localView.historyRequest();
     wrongSide["incoming"]=true;wrongSide["page"]=desktop.nextPage;
     if(mygh::local(desktop.path,wrongSide).value("ok",false))return 268;

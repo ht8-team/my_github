@@ -241,6 +241,13 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 [路径筛选](docs/screenshots/light-filter-path.png) · [模糊匹配](docs/screenshots/dark-filter-fuzzy.png) · [紧凑窗口](docs/screenshots/dark-filter-compact.png) · [无匹配文件](docs/screenshots/light-filter-empty.png) · [提交确认](docs/screenshots/dark-filter-confirm.png) · [复核已勾选的文件](docs/screenshots/light-filter-included.png)
 
+### 查看多次提交的合计差异
+
+1. 按 `Ctrl+2` 打开「历史记录」，单击一条提交，再按住 `Shift` 单击另一条。也可按 `Shift+↑/↓` 调整范围，或用 `Ctrl+A` 全选已加载的提交。列表有更多历史时，可先滚动加载。
+2. 选择中间栏的文件，查看整个范围的净变化。比如先添加一行再删除，合计差异中不会出现这一行。点「提交列表」核对选中的作者、摘要及比较基准。合并历史可能包含其他分支的提交，标题会提示额外计入或未计入的数量，列表会标出未计入的条目。
+3. 按住 `Ctrl` 单击可逐条增减选择。选择不连续时，点「补齐中间提交」再查看差异。`Ctrl+C` 在历史列表中按显示顺序复制所有选中的完整提交 ID，每行一个。按 `Esc` 回到当前行。
+4. 多选仅用于查看和复制。要修改、拣选或重置单个提交，可在选中行右击「仅选择此提交」。
+
 ### 修改、撤销、重置、还原与拣选
 
 - **修改最近提交**　在「变更」左下角点「修改」，或在历史中右击最近提交。若只改说明，先取消所有文件勾选。确认前可查看原作者、本次提交者及选中的文件。完成或取消修改后会恢复之前的普通草稿。

@@ -14,6 +14,7 @@ int contextRow(HWND h,int id,LPARAM point,POINT& pt) {
     auto hit=send(h,id,LB_ITEMFROMPOINT,0,MAKELPARAM(local.x,local.y));
     int row=LOWORD(hit);
     if(HIWORD(hit) || send(h,id,LB_GETITEMRECT,row,(LPARAM)&bounds)==LB_ERR || !PtInRect(&bounds,local))return -1;
+    if(id==ITEMS && localLog && localView.commits.contains(row))return row;
     if(id==ITEMS && !localLog && !localView.stash && changeList.marked.contains(row))return row;
     if(current!=row) {
         send(h,id,LB_SETCURSEL,row);

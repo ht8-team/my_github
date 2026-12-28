@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.19 Windows 创建 PR 前预览 · in progress
+
+- core/pull_preview.cpp 按已抓取的 origin 分支和当前 HEAD 计算共同祖先、提交数与本地合并状态。core/local.cpp 复用文件差异与统计。下一步接入原生对话框和干净工作区。
+
 ### v0.18 Windows PR 检查和快速预览 · implemented
 
 - core/checks.cpp 通过 GraphQL 按当前仓库和提交 ID 批量读取检查。tests/core.cpp、tests/proxies.py 与 Actions 核对真实提交、部分失败、两种代理和返回顺序。汇总采用 GitHub 的结论，明细最多显示 12 项。

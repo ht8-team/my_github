@@ -4,6 +4,7 @@
 #include "lines.hpp"
 #include "stash.hpp"
 #include "merge.hpp"
+#include "pull_preview.hpp"
 #include "history.hpp"
 #include "tags.hpp"
 #include "image_diff.hpp"
@@ -79,7 +80,7 @@ void commitTotals(git_repository* repo,git_tree* previous,git_tree* tree,git_dif
     metadata["totals"]={{"added",git_diff_stats_insertions(stats)},{"removed",git_diff_stats_deletions(stats)}};
 }
 std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata,
-                  LineEdit* edit=nullptr,bool reverse=false,ImageDiff* images=nullptr) {
+                  LineEdit* edit=nullptr,bool reverse=false,ImageDiff* images=nullptr,const std::string& ancestor={}) {
     git_diff_options options=GIT_DIFF_OPTIONS_INIT;
     options.max_size=2*1024*1024;
     const bool filtered=q.value("ignoreWhitespace",false);
@@ -98,7 +99,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         git_oid id{};
         check(git_oid_fromstr(&id,q.at("sha").get_ref<const std::string&>().c_str()));
         check(git_commit_lookup(commit.out(),repo,&id));
-        if(q.contains("fileIndex")) {
+        if(q.contains("fileIndex") && ancestor.empty()) {
             auto raw=git_commit_message_raw(commit);
             auto author=git_commit_author(commit);
             std::string_view message=raw?raw:"";
@@ -112,7 +113,12 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
             metadata["truncatedMessage"]=length<message.size();
             metadata["email"]=author->email;
         }
-        if(git_commit_parentcount(commit)) {
+        if(!ancestor.empty()) {
+            git_oid from{};
+            check(git_oid_fromstr(&from,ancestor.c_str()));
+            check(git_commit_lookup(parent.out(),repo,&from));
+            check(git_commit_tree(previous.out(),parent));
+        } else if(git_commit_parentcount(commit)) {
             check(git_commit_parent(parent.out(),commit,0));
             check(git_commit_tree(previous.out(),parent));
         }
@@ -138,7 +144,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         metadata["files"]=std::move(files);
         if(q.value("includeTotals",false))
             commitTotals(repo,previous,tree,filtered?nullptr:diff.ptr,metadata);
-        if(!count)return "此提交没有文件变更";
+        if(!count)return ancestor.empty()?"此提交没有文件变更":"两个分支之间没有文件差异";
         auto i=q.at("fileIndex").get<size_t>();
         if(i>=count)throw std::runtime_error("文件不存在");
         if(readImageDiff(images,repo,git_diff_get_delta(diff,i),false))return {};
@@ -347,6 +353,14 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     }
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
+    if(op=="pullPreview") {
+        auto result=pullRange(repo,tip,version,q);
+        if(q.value("verifyOnly",false))return result;
+        Json view={{"op","diff"},{"sha",sha},{"fileIndex",q.value("fileIndex",0)},
+            {"includeTotals",q.value("summary",true)},{"ignoreWhitespace",q.value("ignoreWhitespace",false)}};
+        result["text"]=patch(repo,base,index,view,result,nullptr,false,images,result.value("common",""));
+        return result;
+    }
     if(op=="stashPreview")return stashPreview(repo,branch,q,images);
     if(op=="tagDetails")return tagDetails(repo,q);
     if(op=="diff") {

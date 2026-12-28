@@ -129,7 +129,7 @@ struct PullDriver {
             check(checks.running.size()==1 && checks.running.front()==std::string(40,'b'),__LINE__);
             checks.simulated.set_value(outcomes(checks));
             SendMessageW(h,WM_TIMER,3,0);
-            check(checks.running.size()==1 && checks.running.front()==form.pr.at("sha"),__LINE__);
+            check(checks.running.size()==1 && checks.running.front()==form.pr.at("sha").get<std::string>(),__LINE__);
             checks.simulated.set_value(outcomes(checks));
             SendMessageW(h,WM_TIMER,3,0);
             check(text(h,NEW_BRANCH)==L"pr-42" && ready() && text(h,PULL_ROUTE).find(L"SOCKS5")!=std::wstring::npos &&

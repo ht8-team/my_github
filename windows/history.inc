@@ -27,7 +27,7 @@ INT_PTR CALLBACK historyMoveProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         const auto& plan=*reinterpret_cast<const Json*>(l);
         const auto& version=plan.at("version");
-        styleDialog(h);
+        styleDialog(h,plan.value("mode","")=="fastForward");
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         if(plan.value("op","")=="undoRebase" || plan.value("mode","")=="fastForward") {
             bool undo=plan.value("op","")=="undoRebase";

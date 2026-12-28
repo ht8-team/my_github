@@ -9,7 +9,10 @@ struct RebaseDriver {
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
         if(self->step==-2 && GetDlgItem(dlg,PICKER_LIST)) {
-            if(text(dlg,HEADING)!=L"为 main 选择新基底")std::exit(351);
+            RECT area{};GetClientRect(GetDlgItem(dlg,PICKER_LIST),&area);
+            int count=int(send(dlg,PICKER_LIST,LB_GETCOUNT));
+            if(text(dlg,HEADING)!=L"为 main 选择新基底" || count!=3 ||
+               area.bottom!=count*send(dlg,PICKER_LIST,LB_GETITEMHEIGHT))std::exit(351);
             set(dlg,QUERY,L"integration");++self->step;
         } else if(self->step==-1 && GetDlgItem(dlg,PICKER_LIST) && IsWindowEnabled(GetDlgItem(dlg,IDOK))) {
             if(text(dlg,IDOK)!=L"处理冲突…" || !text(dlg,INFO).starts_with(L"将在新基底上重放 2") ||

@@ -272,6 +272,8 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(state->merge) {
             send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,state->rowHeight(h));
+            fitDialogRows(h,PICKER_LIST,state->sources.size());
+            SetWindowSubclass(GetDlgItem(h,QUERY),darkCue,1,0);
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
             if(state->rebase) {
                 SetWindowTextW(h,L"变基当前分支");

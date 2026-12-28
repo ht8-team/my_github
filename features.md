@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.50 Windows 变基当前分支 · implemented
 
-- windows/picker.inc、windows/rebase.inc 和 windows/desktop.inc 支持分支菜单、Ctrl+Shift+E 及比较页。可预览本地或 origin 基底，处理重复冲突，核对完整重放列表，确认快进或变基并在会话内撤销。
+- windows/picker.inc、windows/rebase.inc 和 windows/desktop.inc 支持分支菜单、Ctrl+Shift+E 及比较页。基底列表按整行收紧并显示短 ID，快进与撤销使用不同按钮颜色。可预览本地或 origin 基底，处理重复冲突，核对完整重放列表，确认快进或变基并在会话内撤销。
 - core/rebase.cpp 从共同祖先计算当前分支独有的线性提交，复用 core/merge.cpp 内存预演与安全检出。按分支、索引、基底、每步文件树检查预览，撤销核对引用日志和 ORIG_HEAD。tests/rebase.cpp、tests/windows_rebase.inc 和 Actions 独立 Git 检查覆盖核心与窗口。暂无已发布历史改写、合并拓扑保留和中断续作。
 
 ### v0.49 Windows 拖到分支拣选 · implemented

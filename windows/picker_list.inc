@@ -47,7 +47,12 @@ void prepare() {
     for(int i=0;i<int(entries.size());++i) {
         auto& item=items[i];
         item.folded=ChangeList::fold(entries[i]);
-        if(merge){order.push_back(i);continue;}
+        if(merge) {
+            auto& tips=size_t(i)>=localCount?desktop.trackingTips:desktop.branchTips;
+            if(size_t(i)<sources.size() && tips.contains(sources[i]))
+                item.description=wide(tips.value(sources[i],"").substr(0,8));
+            order.push_back(i);continue;
+        }
         if(repository()) {
             auto path=toUtf8(entries[i]);
             byPath.emplace(path,i);

@@ -58,7 +58,7 @@
 
 ## 变基当前分支
 
-对照 [Desktop 分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L478)、[变基基底选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/rebase-choose-branch-dialog.tsx)和[比较页的操作选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/merge-call-to-action-with-conflicts.tsx)。[原生选择器](../windows/picker.inc)异步预览，按 Ctrl+Shift+E 选择本地或 origin 基底，也可直接从比较历史发起。[确认流程](../windows/rebase.inc)区分无需变基、快进与逐条重放，冲突窗口标出新基底和重放侧。
+对照 [Desktop 分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L478)、[变基基底选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/rebase-choose-branch-dialog.tsx)和[比较页的操作选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/merge-call-to-action-with-conflicts.tsx)。[原生选择器](../windows/picker.inc)按可用分支数调整初始高度，显示短 ID 并异步预览，按 Ctrl+Shift+E 选择本地或 origin 基底，也可直接从比较历史发起。[确认流程](../windows/rebase.inc)区分无需变基、快进与逐条重放，冲突窗口标出新基底和重放侧。
 
 [核心](../core/rebase.cpp)读取整个当前分支独有的线性范围，按旧到新重放，保留原作者、说明和空提交。最终确认时核对冲突基准、结果树、索引及两端引用。拒绝浅仓库、已有工作区变更、带标签或签名、已知已发布及合并历史的改写。撤销会检查分支日志与 ORIG_HEAD，并恢复原文件。暂不支持保留合并拓扑、强推或接管外部变基。
 

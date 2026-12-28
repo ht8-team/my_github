@@ -2,7 +2,7 @@
 void drawMergeLabel(HWND item,HDC dc,RECT r,const std::wstring& caption,COLORREF fg);
 // Leave native button state, accessibility, default-button handling and
 // keyboard navigation intact. Paint push buttons and checks in the app palette.
-LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
+LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR forwardOnly) {
     if(msg!=WM_PAINT && msg!=WM_PRINTCLIENT) {
         auto result=DefSubclassProc(item,msg,w,l);
         if(msg==BM_SETCHECK || msg==BM_SETSTATE || msg==WM_SETFOCUS || msg==WM_KILLFOCUS || msg==WM_ENABLE)
@@ -59,7 +59,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool drop=id==PICK_PARENT || id==TOOL_CHOICE || id==OPT_SHELL || addRepository || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || id==OPT_ACCOUNT || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
     bool resetting=GetDlgItem(GetParent(item),RESET_RANGE)!=nullptr;
     bool review=resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr;
-    bool discard=review && id==IDOK && (resetting || caption.starts_with(L"丢弃"));
+    bool discard=review && id==IDOK && ((resetting && !forwardOnly) || caption.starts_with(L"丢弃"));
     bool primary=review?id==IDOK:(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
     bool focus=GetFocus()==item;
     int unit=MulDiv(15,GetDpiForWindow(item),96);
@@ -122,7 +122,27 @@ LRESULT CALLBACK dialogColors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     }
     return DefSubclassProc(h,msg,w,l);
 }
-void styleDialog(HWND h) {
+// Size the initial viewport once. Filtering must not move a button under
+// the pointer. Use client height so bordered lists keep complete rows.
+void fitDialogRows(HWND h,int id,size_t count) {
+    auto list=GetDlgItem(h,id);
+    RECT area{},client{},frame{};
+    GetWindowRect(list,&area);GetClientRect(list,&client);
+    MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&area),2);
+    int height=int(send(h,id,LB_GETITEMHEIGHT));
+    if(height<=0 || !count || client.bottom<height)return;
+    int used=int(std::min(count,size_t(client.bottom/height)))*height;
+    int gap=client.bottom-used;
+    if(gap<=0)return;
+    SetWindowPos(list,nullptr,0,0,area.right-area.left,area.bottom-area.top-gap,SWP_NOMOVE|SWP_NOZORDER);
+    for(auto item=GetWindow(h,GW_CHILD);item;item=GetWindow(item,GW_HWNDNEXT)) {
+        RECT r{};GetWindowRect(item,&r);MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&r),2);
+        if(r.top>=area.bottom)SetWindowPos(item,nullptr,r.left,r.top-gap,0,0,SWP_NOSIZE|SWP_NOZORDER);
+    }
+    GetWindowRect(h,&frame);
+    SetWindowPos(h,nullptr,frame.left,frame.top+gap/2,frame.right-frame.left,frame.bottom-frame.top-gap,SWP_NOZORDER);
+}
+void styleDialog(HWND h,bool forwardOnly=false) {
     BOOL useDark=dark;
     DwmSetWindowAttribute(h,20,&useDark,sizeof useDark);
     SetWindowSubclass(h,dialogColors,1,0);
@@ -140,7 +160,7 @@ void styleDialog(HWND h) {
         if(_wcsicmp(type,L"Button")==0) {
             auto style=GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK;
             if(style==BS_PUSHBUTTON || style==BS_DEFPUSHBUTTON || style==BS_AUTOCHECKBOX || style==BS_AUTORADIOBUTTON)
-                SetWindowSubclass(item,dialogButton,1,0);
+                SetWindowSubclass(item,dialogButton,1,forwardOnly);
         }
     }
 }

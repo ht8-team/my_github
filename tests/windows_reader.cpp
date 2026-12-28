@@ -39,6 +39,11 @@ int main(int argc,char** argv) {
         set(restore,PASS_INPUT,L"新密码");SendMessageW(restore,WM_COMMAND,IDOK,0);
         if(sample.available.size()!=1 || sample.key.saved!="新密码")return failure(85);
         DestroyWindow(restore);
+        DavDialog sync;
+        auto dav=CreateDialogParamW(app,MAKEINTRESOURCEW(DAV_DIALOG),h,davProc,(LPARAM)&sync);
+        if(!dav || !text(dav,ZIP_AGAIN).empty() || !sync.key.take(dav,ZIP_AGAIN,value) ||
+            value!="新密码" || !text(dav,PASS_INPUT).empty())return failure(87);
+        DestroyWindow(dav);
         send(prompt,FORGET_BACKUP,BM_CLICK);
         if(!next.saved.empty() || std::filesystem::exists(BackupKey::folder()/L"0.dpapi"))return failure(86);
         DestroyWindow(prompt);

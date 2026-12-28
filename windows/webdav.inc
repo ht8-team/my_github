@@ -10,6 +10,8 @@ struct DavDialog {
 INT_PTR CALLBACK davProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto state=reinterpret_cast<DavDialog*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
+        state=reinterpret_cast<DavDialog*>(l);
+        if(!state)return FALSE;
         SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
         send(h,SERVER,EM_SETCUEBANNER,TRUE,(LPARAM)L"https://dav.example.com/backups/mygithub.zip");

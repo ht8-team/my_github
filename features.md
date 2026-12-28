@@ -10,11 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.23 Windows 克隆仓库 · in progress
+### v0.23 Windows 克隆仓库与官网登录 · implemented
 
 - core/views.cpp 从当前账号分页读取仓库、私有状态、派生和归档标记。仅允许规范的 owner/repo 名称进入 Git 传输，不采用列表返回的克隆地址。
 - core/new_repository.cpp 和 core/remote.cpp 在同级临时目录完成克隆，关闭 Git 句柄后再移动，避免覆盖传输期间出现的同名目录。tests/new_repository.cpp、tests/remote.cpp 和 tests/proxies.py 检查中断、目录冲突和两类代理下的仓库隔离。
-- windows/clone.inc 和 windows/clone_progress_view.inc 支持 GitHub 与 URL 两页、分组筛选、独立路径、所选账号及代理和失败重试。tests/windows_clone.inc 在真实窗口验证匿名克隆和双主题进度。
+- windows/clone.inc 和 windows/clone_progress_view.inc 支持 GitHub 与 URL 两页、分组筛选、独立路径、所选账号及代理和失败重试。进度条按 libgit2 的对象和文件计数分别显示各阶段完成度。tests/windows_clone.inc 在真实窗口验证匿名克隆、取消、键盘重试和双主题进度。
 - windows/signin.inc 在首次登录页接收公开 Client ID，保留代理、Token 和 SSH 入口。tests/windows_signin.inc 检查登录设置、权限传递和重新授权时的账号核对。
 
 ### v0.22 Windows 选项 · implemented
@@ -206,6 +206,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.23.0 Windows 支持按账号浏览和克隆仓库、编辑目标路径、查看传输阶段、取消和重试。精简首次登录，重新授权时校验账号 ID。
 
 - 2026-12-28 v0.22.0 Windows 增加原生选项窗口、分账号 Git 身份和初始分支、主题预览及连接测试。
 

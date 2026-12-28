@@ -29,6 +29,21 @@
 
 对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
 
+## 克隆仓库
+
+| [GitHub 仓库列表](screenshots/dark-clone-github.png) | [仓库 URL](screenshots/light-clone.png) |
+| --- | --- |
+| ![按所有者分组，区分私有、派生和归档仓库](screenshots/light-clone-github.png) | ![输入 GitHub 地址和完整本地路径](screenshots/dark-clone.png) |
+| [筛选结果](screenshots/light-clone-filter.png) | [切换克隆账号](screenshots/dark-clone-switch.png) |
+| ![接收对象的阶段进度](screenshots/light-clone-progress.png) | ![失败后按同一账号和路径重试](screenshots/dark-clone-failed.png) |
+
+对照上游[克隆窗口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/clone-repository/clone-repository.tsx)和[分组逻辑](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/clone-repository/group-repositories.ts)。[原生窗口](../windows/clone.inc)在 96 DPI 下宽 500 像素。GitHub 和 URL 各自保留路径。个人仓库排在前面，其他仓库按所有者分组。筛选框支持方向键选中结果，只检索已加载的分页。切换账号会丢弃旧账号的延迟响应。
+
+- [尚未登录](screenshots/dark-clone-signin.png)时可从 URL 页匿名克隆，或在 GitHub 页登录。所选账号的连接方式同时用于加载列表和 Git 传输。只支持 GitHub.com HTTPS。原版的企业服务器与其他主机地址尚未接入。
+- [路径校验](../core/new_repository.cpp)在后台运行。确认后重新检查目标，在同一父目录内临时检出，关闭 Git 句柄后移动到目标路径。即使在下载期间出现同名目录，也不会覆盖。
+- 对照[上游进度布局](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_cloning-repository-view.scss)，[主窗口](../windows/clone_progress_view.inc)在约 40% 高度展示克隆状态，标题使用[上游的 32 像素和 300 字重](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/_variables.scss#L85-L93)。网络阶段显示传输量，收到 libgit2 的总数后按接收对象、索引对象、检出文件分别计算百分比。取消后恢复原页面和焦点。失败时可按 Enter 重新克隆，也可按 Esc 返回。查看[深色进度页](screenshots/dark-clone-progress.png)。
+- [Windows 测试](../tests/windows_clone.inc)在 [Actions](https://github.com/ht8-team/my_github/actions/runs/52251061101) 中从欢迎页匿名克隆 `octocat/Hello-World`，检查打开的工作区、origin 和本地状态。截图采用虚构账号和可重复的进度数据。另以临时 Git 服务测试 HTTP 与 SOCKS5、目录冲突和实际传输计数。
+
 ## Windows 选项
 
 | [账号](screenshots/dark-options-accounts.png) | [外观](screenshots/light-options-appearance.png) |
@@ -190,11 +205,13 @@
 
 对照[欢迎页起始操作](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/welcome/start.tsx)与[布局](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_welcome.scss)，左侧约占 60%，右侧使用 [GDI+ 矢量插画](../windows/welcome.inc)。保留独立名称、中文界面、Token、SSH 和本地仓库入口。编辑框使用系统输入与选择行为，焦点和边框按当前主题绘制。
 
-| 首次设置 | 在浏览器中验证 |
+| [首次设置](screenshots/dark-signin.png) | 在浏览器中验证 |
 | --- | --- |
-| ![填写公开 Client ID 和选择权限](screenshots/light-oauth-setup.png) | ![演示设备码和有效时间](screenshots/dark-oauth-code.png) |
+| ![填写公开 Client ID 和选择权限](screenshots/light-signin.png) | ![演示设备码和有效时间](screenshots/dark-oauth-code.png) |
 
 参照 [Desktop 的浏览器登录](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/sign-in/sign-in.tsx)，账号密码、通行密钥和二次验证均由 GitHub 网页处理。未配置自动回调服务的构建采用公开的 Device Flow。拿到设备码后隐藏配置项，显示验证码、倒计时和官网入口。[过期](screenshots/light-oauth-expired.png)时清除旧码并保留原有设置。[Actions 实图](https://github.com/ht8-team/my_github/actions/runs/52240126856)使用合成响应，没有登录真实账号。
+
+[简洁登录窗口](../windows/signin.inc)首次使用时显示公开 Client ID，已有配置时[收起这部分](screenshots/light-signin-ready.png)。点「代理与其他方式…」可进入[完整表单](screenshots/light-account.png)，保留已选的权限和有效的 Client ID。[窗口测试](../tests/windows_signin.inc)在 [Actions](https://github.com/ht8-team/my_github/actions/runs/52250351375) 中模拟授权返回其他账号的情况，验证原档案保持不变。
 
 登录窗口可先选择账号专用的连接方式。匿名探测只接收网络参数，测试成功不会保存账号。账号验证成功后，[凭据库](../windows/vault.hpp)以 DPAPI 加密保存档案，另存上次选择的账号 ID。启动时根据 ID 匹配，已选档案缺失或选择记录损坏时停留在欢迎页。首次升级且有多个账号时，请手动选择一次。
 

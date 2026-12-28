@@ -6,13 +6,19 @@
 
 ## 2026-12-28 登录与账号切换补充
 
-[GitHub Mobile 官方说明](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)确认可同时登录多个账号，长按底部个人页切换。使用 Google 或 Apple 创建的符合条件账号也能通过对应提供商登录。官方没有在该说明中公开移动端的令牌交换和存储实现。
+[GitHub Mobile 官方说明](https://docs.github.com/en/get-started/using-github/github-mobile#managing-accounts)确认可同时登录多个账号，长按底部个人页切换。最初使用 Google 或 Apple 创建的 GitHub Free 或 Enterprise Cloud 账号可通过对应提供商登录。该说明没有公开移动端的令牌交换和存储实现，无法由登录界面判断官方应用是否使用 Device Flow。
 
 [GitHub Mobile 两步验证](https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/accessing-github-using-two-factor-authentication#verifying-with-github-mobile)要求手机已登录。浏览器发起登录后，手机可以批准或拒绝，有时还需核对两位数字。MyGitHub 使用 [GitHub 公开 OAuth 流程](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)，不会接收官方专属推送或获取网页密码。
 
 MyGitHub Android 已加入带图标的四栏导航和长按「我的」切换账号。手机与平板的 [Actions 用例](../android/app/src/androidTest/java/team/ht8/mygithub/DeviceChecks.java)覆盖切换、返回、界面重建和关闭后重新打开。用户名、分组和连接类型可在列表中查看。应用请求使用账号代理，系统浏览器的网络由浏览器管理。
 
 [GitHub REST 认证文档](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api#authenticating-with-username-and-password)明确说明，直接用用户名和账号密码请求 API 会收到 4xx。MyGitHub 的「账号密码」入口会引导用户在 GitHub 官网完成身份验证，再由客户端使用授权令牌。官网可能复用已有会话。切换应用内账号不会切换系统浏览器的会话，授权前请核对官网显示的用户名。
+
+### MyGitHub 的登录流程
+
+1. 公开版首次登录需要自有或可信 OAuth App 的公开 Client ID。请在 GitHub 应用设置中开启 Device Flow。[Windows 登录窗口](screenshots/light-signin.png)允许直接填写 Client ID，也可先进入「代理与其他方式…」。Android 可从「用 GitHub 账号登录」进入。
+2. 在 GitHub 官网输入本次设备码，核对账号和权限，再按官网提示完成授权。设备码用于把这次授权交给客户端。手机上弹出的两步验证请求用于确认登录者身份，两者用途不同。
+3. [共享核心](../core/network.cpp)通过 GitHub API 核对身份。Windows 通过 DPAPI 保护本机档案，Android 使用 Keystore 保护密钥。再次打开时恢复上次选择的账号。授权若已撤销或过期，需要重新登录。
 
 ## v0.17 首页对照
 

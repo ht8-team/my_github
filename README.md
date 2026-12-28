@@ -23,7 +23,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 ![Windows 本地工作区，左侧显示文件变更和提交区，右侧显示带双行号的差异](docs/screenshots/light-changes.png)
 
-[欢迎页](docs/screenshots/light-welcome.png) · [克隆仓库](docs/screenshots/light-clone.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png) · [比较分支](docs/screenshots/light-compare.png) · [干净工作区](docs/screenshots/light-clean.png) · [分支列表](docs/screenshots/light-branches.png) · [紧凑历史页](docs/screenshots/dark-history-small.png)
+[欢迎页](docs/screenshots/light-welcome.png) · [克隆仓库](docs/screenshots/light-clone-github.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png) · [比较分支](docs/screenshots/light-compare.png) · [干净工作区](docs/screenshots/light-clean.png) · [分支列表](docs/screenshots/light-branches.png) · [紧凑历史页](docs/screenshots/dark-history-small.png)
 
 1. 按 `Ctrl+O` 或拖入一个仓库文件夹。也可选择普通文件夹，核对路径后确认初始化。文件菜单可返回 GitHub 工作台或清空最近列表。每个账号独立加密保存最近打开的 10 个路径。
 2. 在「变更」中单击文件查看差异，点击复选框或按空格切换是否包含在本次提交中。顶部复选框只切换可见且允许勾选的文件。没有已暂存文件时默认选中可提交项，已有暂存时默认只勾选暂存版本。外部修改后按 `F5` 刷新。
@@ -191,13 +191,20 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 在普通文本文件的差异中单击目标代码行，右上角会显示所选块的序号。点「暂存此块」将该块加入索引，或在暂存版本点「取消暂存块」。两种操作都保留磁盘文件。提交前核对已勾选的暂存版本。文件或索引已变化时请刷新后重选。新增与删除文件可按行选择，整块操作适用于已有文件的普通文本修改。
 
-### 克隆和同步 GitHub 仓库
+### 克隆 GitHub 仓库
 
-1. 在欢迎页选择「克隆仓库」，或登录后打开仓库菜单。输入 `owner/repo` 或 `https://github.com/owner/repo.git`，选择本地父目录。程序会创建与仓库同名的新目录并自动打开，已有同名目录时请换一个位置。在线仓库页面会预填名称。
-2. 检查对话框里的账号和代理。未登录时可以直连读取公开仓库。登录后使用当前 OAuth 或 Token 档案的直连、HTTP 或 SOCKS5 设置。私有仓库需要相应的读取权限，推送需要写权限。SSH 只读档案不参与 HTTPS 同步。
-3. 已有工作区需要 GitHub HTTPS 类型的 `origin`。工具栏根据缓存的同名跟踪分支显示抓取、拉取或推送，以及领先、落后的提交数。可随时在「仓库」菜单单独抓取。抓取更新远程跟踪分支，保留本地文件和已有跟踪记录。按 `Ctrl+B` 选择尚无本地同名分支的 `origin/分支名`，即可创建本地跟踪分支并切换。
-4. 拉取会先抓取，仅在工作区干净且可以快进时更新文件。分叉时先抓取，再点工具栏的「预览合并 origin」核对双方提交。推送前核对账号、仓库、分支和提交 ID。只推送当前分支到 origin 的同名分支，可发布新分支，不做强制推送。独立推送地址、其他远程和自定义映射暂不支持。
-5. 传输期间会使用系统临时目录缓存 Git 数据，请预留磁盘空间。取消或中断推送后，服务器可能已经接收提交，请先抓取确认。
+按 `Ctrl+Shift+O`，或在欢迎页和仓库菜单选择「克隆仓库」。
+
+1. **选择来源**　登录后可在 [GitHub 页](docs/screenshots/light-clone-github.png)按所有者浏览仓库，每页最多 100 个。[筛选](docs/screenshots/light-clone-filter.png)只搜索已加载的条目。找不到时点「加载更多」，或在 [URL 页](docs/screenshots/dark-clone.png)输入 `owner/repo` 或 `https://github.com/owner/repo.git`。从在线仓库进入时已预填名称。
+2. **核对账号和代理**　未登录可直连克隆公开仓库。已登录可选 OAuth 或 Token 账号，沿用该账号的直连、HTTP 或 SOCKS5 配置。切换账号会清空原来的仓库列表、筛选和路径。私有仓库需要读取权限，推送需要写权限。SSH 只读档案无法用于 HTTPS 克隆。
+3. **确认本地路径**　可直接编辑完整的目标路径，或点「选择…」选父目录，程序会自动附加仓库名。请使用已有的父目录，目标文件夹[不能重名](docs/screenshots/light-clone-existing.png)。两个标签分别保留路径。
+4. **开始克隆**　[主窗口](docs/screenshots/light-clone-progress.png)显示传输量和当前阶段的进度。成功后才切换到所选账号并打开工作区。取消会清理临时检出并返回原页面。[失败时](docs/screenshots/dark-clone-failed.png)可按原账号、代理和路径重试，也可返回修改设置。
+
+### 抓取、拉取和推送
+
+1. 已有工作区需要 GitHub HTTPS 类型的 `origin`。工具栏根据缓存的同名跟踪分支显示抓取、拉取或推送，以及领先、落后的提交数。可随时在「仓库」菜单单独抓取。抓取更新远程跟踪分支，保留本地文件和已有跟踪记录。按 `Ctrl+B` 选择尚无本地同名分支的 `origin/分支名`，即可创建本地跟踪分支并切换。
+2. 拉取会先抓取，仅在工作区干净且可以快进时更新文件。分叉时先抓取，再点工具栏的「预览合并 origin」核对双方提交。推送前核对账号、仓库、分支和提交 ID。只推送当前分支到 origin 的同名分支，可发布新分支，不做强制推送。独立推送地址、其他远程和自定义映射暂不支持。
+3. 传输期间会使用系统临时目录缓存 Git 数据，请预留磁盘空间。取消或中断推送后，服务器可能已经接收提交，请先抓取确认。
 
 | 操作 | 快捷键 |
 | --- | --- |
@@ -238,17 +245,19 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 ## 登录与切换
 
-Windows 在欢迎页点「登录 GitHub.com」，默认进入「账号密码」。先选择直连、HTTP 或 SOCKS5。未配置时点「设置 GitHub 登录…」，已有配置时点「继续登录 GitHub.com」。账号密码、通行密钥和二次验证只在 GitHub 官网输入。Android 在首页点「用 GitHub 账号登录」，需要先设置代理时点「添加 GitHub 账号 · Token、SSH 或代理」。
+Windows 在欢迎页点「登录 GitHub.com」，在[登录窗口](docs/screenshots/light-signin.png)选择权限。已有配置时会[收起首次设置](docs/screenshots/dark-signin-ready.png)。默认直连，若需使用代理，请在发起登录前点「代理与其他方式…」，配置并测试 HTTP 或 SOCKS5。账号密码、通行密钥和二次验证只在 GitHub 官网输入。
+
+Android 在首页点「用 GitHub 账号登录」，需要先设置代理时点「添加 GitHub 账号 · Token、SSH 或代理」。
 
 **首次使用**　当前公开版未预置 OAuth Client ID。首次用账号密码登录时，需要填写一个开启 Device Flow 的 GitHub OAuth App 的公开 Client ID。请勿填写 Client Secret。如果已有个人访问令牌，可直接选 Token。
 
-[欢迎页](docs/screenshots/light-welcome.png) · [账号密码入口](docs/screenshots/light-account.png) · [首次设置](docs/screenshots/light-oauth-setup.png) · [账号代理](docs/screenshots/dark-account-proxy.png) · [账号切换](docs/screenshots/light-account-switch.png) · [Token](docs/screenshots/light-account-token.png) · [SSH](docs/screenshots/dark-account-ssh.png)
+[欢迎页](docs/screenshots/light-welcome.png) · [完整登录选项](docs/screenshots/light-account.png) · [首次设置](docs/screenshots/light-oauth-setup.png) · [账号代理](docs/screenshots/dark-account-proxy.png) · [账号切换](docs/screenshots/light-account-switch.png) · [Token](docs/screenshots/light-account-token.png) · [SSH](docs/screenshots/dark-account-ssh.png)
 
 - **用 GitHub 账号登录**。已启用自动回调的版本会直接打开 GitHub。核对域名、账号、应用和权限，按官网提示使用密码、通行密钥或二次验证。已登录浏览器可能只需选择账号并授权。成功后客户端验证身份并加密保存令牌。若浏览器阻止自动切回，在完成页点「返回 MyGitHub」或手动切回。取消或超过 10 分钟需要重新发起。
 - **设备码登录**。没有换码服务时默认使用此方式。未预置公开 Client ID 的版本会提示首次设置。使用自己注册或信任的 OAuth App，开启 Device Flow，只填写公开 Client ID。Windows 会在[第二步](docs/screenshots/dark-oauth-code.png)显示设备码和剩余时间。点击「打开 GitHub」，在官网输入设备码，核对账号和权限后确认。应用会自动核验账号。设备码[过期](docs/screenshots/light-oauth-expired.png)后可以重新获取。
 - **访问令牌登录**。填写 [个人访问令牌](https://github.com/settings/personal-access-tokens)，Windows 点「验证身份」，Android 点「测试连接」，确认账号和耗时后保存。按需给选定仓库授予 Contents 读取、Issues 读写、Actions 读取等权限。部分接口对细粒度令牌有限制。
 - **SSH 私钥与证书**。在 Windows 选择「SSH」标签，在 Android 选择 SSH 模式，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。保存时验证访问权限。证书需由目标组织信任的 CA 签发。
-- **切换和移除**。Windows 使用右上角账号菜单，Android 长按底部「我的」或点顶部用户名。进入账号设置可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
+- **切换和移除**。Windows 使用右上角账号菜单，Android 长按底部「我的」或点顶部用户名。进入账号设置可以调整代理、重新登录或移除该账号。Windows 重新授权时会核对账号 ID，若官网选错账号，原档案会保留。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
 
 **保持登录**　Windows 使用 DPAPI，Android 使用 Keystore 保护已保存的授权。重新打开应用会按账号 ID 恢复上次选择。若该账号已移除或档案不可用，请在欢迎页选择其他已保存账号。令牌过期或被撤销后需要重新授权。
 

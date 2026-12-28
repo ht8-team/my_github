@@ -495,7 +495,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         return result;
     }
     bool tag=op=="createTag" || op=="deleteTag";
-    bool write=tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
+    bool rewriting=op=="squashPreview" || op=="squash" || op=="undoSquash";
+    bool write=rewriting || tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="checkoutCommit" || op=="createBranch";
@@ -511,6 +512,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         result["undo"]=undoCandidate(repo,tip,index);
         return result;
     }
+    if(rewriting)return squashHistory(repo,tip,version,q);
     if(op=="resetPreview" || op=="reset")return resetCommit(repo,tip,index,version,q);
     if(op=="undo")return undoCommit(repo,tip,index,version,q);
     if(op=="applyLines") {

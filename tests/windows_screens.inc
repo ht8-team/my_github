@@ -360,6 +360,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 
 #include "windows_history_range.inc"
 #include "windows_pick_series.inc"
+#include "windows_squash.inc"
 #include "windows_picker.inc"
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
@@ -814,6 +815,7 @@ int captureWindows(bool night) {
     if(!settle() || desktop.branchTips.contains("incoming") || desktop.version.at("head")!=mergedHead)return 87;
     if(int error=pickComparisonWindows(h,night,settle))return error;
     if(!seriesWindows(h,night,settle))return 318;
+    if(!squashWindows(h,settle))return 331;
     desktop.open(h,night?"history-dark":"history-light");
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
     auto runHistory=[&](int command,bool cancel=false) {

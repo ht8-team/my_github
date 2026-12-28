@@ -27,8 +27,25 @@ INT_PTR CALLBACK seriesProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto q=reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
         q=reinterpret_cast<Json*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
-        styleDialog(h);
         const auto& steps=q->at("review").at("steps");
+        // Match short selections to whole rows before decorating native fields.
+        auto list=GetDlgItem(h,SERIES_LIST);
+        RECT area{},frame{};
+        GetWindowRect(list,&area);MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&area),2);
+        int itemHeight=int(send(h,SERIES_LIST,LB_GETITEMHEIGHT));
+        int capacity=int(area.bottom-area.top)/std::max(1,itemHeight);
+        if(itemHeight>0 && capacity>0 && steps.size()<=size_t(capacity)) {
+            int used=int(steps.size())*itemHeight;
+            int gap=area.bottom-area.top-used;
+            SetWindowPos(list,nullptr,0,0,area.right-area.left,used,SWP_NOMOVE|SWP_NOZORDER);
+            for(auto item=GetWindow(h,GW_CHILD);item;item=GetWindow(item,GW_HWNDNEXT)) {
+                RECT r{};GetWindowRect(item,&r);MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&r),2);
+                if(r.top>=area.bottom)SetWindowPos(item,nullptr,r.left,r.top-gap,0,0,SWP_NOSIZE|SWP_NOZORDER);
+            }
+            GetWindowRect(h,&frame);
+            SetWindowPos(h,nullptr,frame.left,frame.top+gap/2,frame.right-frame.left,frame.bottom-frame.top-gap,SWP_NOZORDER);
+        }
+        styleDialog(h);
         auto count=std::to_wstring(steps.size());
         auto branch=q->at("version").value("branch","");
         bool creating=q->contains("createBase");

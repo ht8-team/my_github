@@ -8,6 +8,7 @@ int popup(HWND h,int id,HMENU menu);
 #include "external_tools.inc"
 #include "commit_message.inc"
 #include "pick_series.inc"
+#include "squash.inc"
 // Reserve the line count before eliding the path. Recompute on both a new
 // diff and a divider drag, independent of the native static's ellipsis style.
 void refreshChangeHeading(HWND h) {
@@ -291,7 +292,8 @@ struct Desktop {
     std::string defaultBranch;
     int staged=0,cursor=0,deferred=0,fileIndex=0;
     Json pendingCheckout,pendingMerge,trackingNames=Json::array();
-    Json pendingReplay;
+    Json pendingReplay,squashReceipt;
+    std::string squashAnchor;
     #include "history_range.inc"
     void updateTagTitle(HWND h) {
         auto title=localLog && !localView.commits.multiple() && size_t(cursor)<rows.size()?localView.tagLabel(rows.at(cursor)):std::wstring();
@@ -376,7 +378,7 @@ struct Desktop {
     }
     void historyAction(HWND h,int id) {
         bool series=localLog && localView.commits.multiple();
-        if(series && (id!=LOG_PICK || !localView.amendSha.empty()))return;
+        if(series && ((id!=LOG_PICK && id!=LOG_SQUASH) || !localView.amendSha.empty()))return;
         if(id==LOG_WEB || id==LOG_COPY_WEB) {
             if(localLog && !busy() && size_t(cursor)<rows.size())
                 useHistoryLink(h,id,mygh::historyUrl(origin.value("repo",""),rows.at(cursor)));
@@ -389,6 +391,27 @@ struct Desktop {
         if(task.valid()) {
             if(operation=="diff")deferred=id;
             return;
+        }
+        if(id==LOG_SQUASH || id==LOG_UNSQUASH) {
+            if(!localLog || localView.detached || localView.comparing() || !localView.amendSha.empty() ||
+               !localView.undo.is_object() || size_t(cursor)>=rows.size())return;
+            if(id==LOG_UNSQUASH) {
+                if(series || !squashReceipt.is_object() || rows.at(cursor).at("sha")!=version.at("head"))return;
+                auto q=squashReceipt;
+                q["version"]=version;q["op"]="undoSquash";
+                if(DialogBoxParamW(app,MAKEINTRESOURCEW(RESET_DIALOG),h,historyMoveProc,(LPARAM)&q)==IDOK) {
+                    q["confirmed"]=true;start(h,std::move(q));
+                }
+                return;
+            }
+            if(!series)return;
+            auto onto=std::exchange(squashAnchor,{});
+            if(onto.empty())onto=rows.at(cursor).value("sha","");
+            Json selection=Json::array();
+            for(int i:localView.commits.rows)selection.push_back(rows.at(i).at("sha"));
+            pendingReplay={{"op","squashPreview"},{"version",version},{"action","squash"},{"onto",onto},
+                {"selection",std::move(selection)},{"author",author},{"email",email}};
+            start(h,pendingReplay);return;
         }
         if(id==LOG_AMEND) {
             if(!localView.amendSha.empty())stopAmend(h);
@@ -801,6 +824,8 @@ struct Desktop {
         if(operation=="mergePreview")pendingMerge=request;
         if(request.contains("picks"))set(h,STATUS,(operation=="replay"?L"正在拣选 ":L"正在预览 ")+
             std::to_wstring(request.at("picks").size())+L" 个提交…");
+        else if(operation=="squashPreview")set(h,STATUS,L"正在核对提交范围并预览压缩…");
+        else if(operation=="squash" || operation=="undoSquash")set(h,STATUS,L"正在更新本地提交历史…");
         else if(operation=="resetPreview")set(h,STATUS,L"正在核对重置范围、标签和远程跟踪分支…");
         else if(operation=="changeFiles")set(h,STATUS,request.value("restore",false)?L"正在恢复文件和暂存内容…":L"正在保存恢复记录并丢弃变更…");
         else if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
@@ -888,6 +913,8 @@ struct Desktop {
             else localView.clearChoices();
         }
         version=result.at("version");
+        if(squashReceipt.is_object() && (squashReceipt.at("path")!=path || squashReceipt.at("branch")!=version.at("branch") ||
+           squashReceipt.at("commit")!=version.at("head")))squashReceipt=nullptr;
         localView.detached=version.value("detached",false);
         returnBranch=result.value("returnBranch","");
         localView.undo=result.at("undo");
@@ -1034,12 +1061,13 @@ struct Desktop {
             return;
         }
         if(!result.value("ok",false)) {
-            if(operation=="replayPreview")pendingReplay=nullptr;
+            if(operation=="replayPreview" || operation=="squashPreview")pendingReplay=nullptr;
             searchAfterHistory=false;
             revealStash=false;
             if(operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="checkoutCommit" || operation=="merge" ||
-               operation=="renameBranch" || operation=="deleteBranch" || operation=="reset" || operation=="undo" || operation=="replay") {
+               operation=="renameBranch" || operation=="deleteBranch" || operation=="reset" || operation=="undo" || operation=="replay" ||
+               operation=="squash" || operation=="undoSquash") {
                 notice=wide(result.value("error","操作失败"));
                 start(h,{{"op","changes"}});return;
             }
@@ -1086,6 +1114,29 @@ struct Desktop {
                 start(h,std::move(result));return;
             }
             set(h,STATUS,L"已取消重置，分支和文件保持不变");controls(h);return;
+        }
+        if(operation=="squashPreview") {
+            auto q=std::move(pendingReplay);
+            if(result.contains("conflictSha")) {
+                if(reviewSeries(h,q,result)){pendingReplay=q;start(h,std::move(q));return;}
+            } else {
+                q["message"]=squashDraft(result);
+                for(auto key:{"review","originalAuthor","retained","resolved"})q[key]=std::move(result.at(key));
+                if(DialogBoxParamW(app,MAKEINTRESOURCEW(SQUASH_DIALOG),h,squashProc,(LPARAM)&q)==IDOK) {
+                    start(h,std::move(q));return;
+                }
+            }
+            set(h,STATUS,L"已取消压缩，原有提交保持不变");controls(h);return;
+        }
+        if(operation=="squash" || operation=="undoSquash") {
+            localView.clearCompare();cursor=0;
+            if(operation=="squash") {
+                squashReceipt=result;squashReceipt["path"]=path;squashReceipt["branch"]=version.at("branch");
+                notice=L"已压缩为 "+wide(result.value("squashed","").substr(0,8))+L"    ·    右击最新提交可撤销压缩";
+            } else {
+                squashReceipt=nullptr;notice=L"已恢复压缩前的提交    ·    文件和暂存区保持不变";
+            }
+            start(h,{{"op","history"}});return;
         }
         if(operation=="replayPreview") {
             auto q=std::move(pendingReplay);
@@ -1285,7 +1336,8 @@ struct Desktop {
                     return true;
                 }
                 if(id==ITEMS && localLog) {
-                    if(deferred==LOG_PICK)deferred=0;
+                    if(deferred==LOG_PICK || deferred==LOG_SQUASH || deferred==LOG_UNSQUASH)deferred=0;
+                    squashAnchor.clear();
                     int next=int(send(h,ITEMS,LB_GETCURSEL));
                     if(localView.commits.multiple()){selectCommits(h,next,{},next);return true;}
                     localView.commits.anchor=next;
@@ -1361,6 +1413,9 @@ HMENU commitMenu(size_t row) {
         bool hasBase=desktop.branches.size()>1 || rows.at(*localView.commits.rows.rbegin()).value("parents",0)>0;
         add(LOG_PICK,pick.c_str(),!localView.detached && localView.amendSha.empty() &&
             (localView.incoming?localView.comparing():hasBase));
+        auto squash=L"压缩 "+std::to_wstring(localView.commits.rows.size())+L" 个提交…";
+        add(LOG_SQUASH,squash.c_str(),!localView.detached && !localView.comparing() &&
+            localView.amendSha.empty() && localView.undo.is_object());
         AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
         auto label=L"复制 "+std::to_wstring(localView.commits.rows.size())+L" 个提交 ID\tCtrl+C";
         add(LOG_COPY,label.c_str());
@@ -1368,6 +1423,8 @@ HMENU commitMenu(size_t row) {
         add(LOG_ONLY,L"仅选择此提交");return menu;
     }
     if(localView.undo.is_object() && rows.at(row).at("sha")==localView.undo.at("sha")) {
+        if(desktop.squashReceipt.is_object() && !localView.comparing() && localView.amendSha.empty())
+            add(LOG_UNSQUASH,L"撤销上次压缩…");
         if(localView.undo.contains("message"))add(LOG_AMEND,localView.amendSha.empty()?L"修改最近提交…":L"取消修改");
         if(localView.amendSha.empty())add(LOG_UNDO,L"撤销最近提交…");
     }
@@ -1412,6 +1469,7 @@ void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     DestroyMenu(menu);
     if(!command || opened!=generation || !localLog || size_t(row)>=rows.size() || rows.at(row).at("sha")!=sha)return;
     if((command==LOG_WEB || command==LOG_COPY_WEB) && row!=desktop.cursor)return;
+    if(command==LOG_SQUASH)desktop.squashAnchor=sha.get<std::string>();
     if(command==LOG_COPY)desktop.copyCommits(h);
     else if(command==LOG_ONLY)desktop.selectCommits(h,row,{},row);
     else if(command==LOG_FILL)desktop.fillCommitRange(h);

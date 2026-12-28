@@ -67,6 +67,7 @@ struct Conflict {
         if(keep)check(git_index_add(index,&entry),"无法更新临时合并索引");
     }
 };
+} // namespace
 Json handleConflicts(git_repository* repo,git_index* index,const Json& q,bool apply) {
     Json files=Json::array();
     std::vector<std::string> paths;
@@ -97,7 +98,7 @@ Json handleConflicts(git_repository* repo,git_index* index,const Json& q,bool ap
     return files;
 }
 void validateCommit(Handle<git_signature,git_signature_free>& signature,git_repository* repo,const Json& q,
-                    bool preserveMessages=false) {
+                    bool preserveMessages) {
     Handle<git_config,git_config_free> config;
     check(git_repository_config_snapshot(config.out(),repo));
     int signing=0;
@@ -112,6 +113,7 @@ void validateCommit(Handle<git_signature,git_signature_free>& signature,git_repo
 }
 // Keep a comparison source fixed until its changes have been installed. The
 // reference itself is never updated, even when it is an origin tracking ref.
+namespace {
 void lockSource(git_repository* repo,git_transaction* tx,git_reference* source) {
     if(!source)return;
     auto name=git_reference_name(source);
@@ -141,7 +143,7 @@ void install(git_repository* repo,const Json& version,const std::string& ref,con
     check(git_transaction_commit(tx),"文件已经检出，但分支更新失败，请检查工作区和磁盘");
 }
 }
-static bool isolateMergeWrites(git_repository* repo) {
+bool isolateMergeWrites(git_repository* repo) {
     // Even a dry-run merge can synthesize blobs. Only this request owns the
     // repository handle. Discard all temporary objects with its memory backend.
     Handle<git_odb,git_odb_free> odb;

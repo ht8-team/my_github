@@ -108,6 +108,19 @@ void moveBack(git_repository* repo,git_transaction* tx,const std::string& ref,gi
     }
 }
 }
+void checkRewriteRange(git_repository* repo,const std::vector<git_oid>& newestFirst) {
+    if(newestFirst.empty())throw std::runtime_error("没有可改写的提交");
+    auto refs=protectedRefs(repo);
+    for(auto& id:newestFirst)if(refs.tags.contains(oid(&id)))
+        throw std::runtime_error("改写范围包含已打标签的提交，已停止操作");
+    // The caller walked a linear parent chain. Any published member makes
+    // the oldest member reachable from that same tracking ref.
+    auto oldest=&newestFirst.back();
+    for(auto& remote:refs.remotes)if(git_oid_equal(oldest,&remote))
+        throw std::runtime_error("改写范围包含远程跟踪分支上的提交");
+    if(!refs.remotes.empty() && git_graph_reachable_from_any(repo,oldest,refs.remotes.data(),refs.remotes.size())!=0)
+        throw std::runtime_error("无法确认整个改写范围均未推送，请核对远程跟踪分支");
+}
 // Subtract the union of origin's tracking branches from the entire page.
 // A partial walk must never turn an unvisited local commit into a web link.
 void markOriginCommits(git_repository* repo,Json& rows) {

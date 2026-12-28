@@ -1,6 +1,6 @@
 bool historyCommand(int id) {
     return (id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_COPY_WEB || id==LOG_AMEND || id==LOG_BRANCH || id==LOG_RESET || id==LOG_CHECKOUT ||
-           (id>=LOG_TAGS && id<=TAG_PUSH) || id==LOG_COPY_TAGS;
+           (id>=LOG_TAGS && id<=TAG_PUSH) || id==LOG_COPY_TAGS || id==LOG_SQUASH || id==LOG_UNSQUASH;
 }
 void historyLinkMenu(HMENU menu,bool available,bool file) {
     auto flags=MF_STRING|(available?MF_ENABLED:MF_GRAYED);
@@ -29,6 +29,17 @@ INT_PTR CALLBACK historyMoveProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         const auto& version=plan.at("version");
         styleDialog(h);
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        if(plan.value("op","")=="undoSquash") {
+            SetWindowTextW(h,L"撤销压缩");
+            set(h,HEADING,L"恢复压缩前的提交？");
+            set(h,ROUTE_TITLE,wide(version.value("branch",""))+L"    ·    "+wide(version.value("head","").substr(0,8))+
+                L"  →  "+wide(plan.value("previous","").substr(0,8)));
+            send(h,RESET_RANGE,WM_SETFONT,(WPARAM)compactBold,TRUE);
+            set(h,RESET_RANGE,L"将恢复原来的 "+std::to_wstring(plan.value("count",0))+L" 个提交及后续历史。");
+            set(h,INFO,L"仅恢复当前本地分支。文件和暂存区不会改变。\r\n如果分支或原位置已变化，操作会停止。");
+            set(h,IDOK,L"撤销压缩");
+            SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
+        }
         if(plan.value("op","")=="checkoutCommit") {
             SetWindowTextW(h,L"检出此提交");
             set(h,HEADING,L"检出 "+wide(plan.value("target","").substr(0,8))+L"？");

@@ -576,6 +576,16 @@ jobs:
               test "$(git branch --show-current)" = main
               test "$(git rev-list --count stable)" = 4
               test "$(git rev-list --count main)" = 4
+              # The native dialog cancels, squashes two nonadjacent rows,
+              # then restores the original tip. Inspect both reflog entries.
+              test "$(git rev-parse ORIG_HEAD)" = "$(git rev-parse main)"
+              test "$(git rev-parse 'main@{2}')" = "$(git rev-parse main)"
+              reviewed=$(git rev-parse 'main@{1}')
+              test "$(git rev-list --count "$reviewed")" = 3
+              test "$(git rev-parse "$reviewed^{tree}")" = "$(git rev-parse 'main^{tree}')"
+              test "$(git log -1 --format='%an|%cn|%s' "$reviewed")" = 'Alice|Review Fixture|更新历史记录布局'
+              test "$(git log -1 --format=%s "$reviewed^")" = '实验功能'
+              git log -1 --format=%b "$reviewed" | grep -Fx 'Co-authored-by: Bob <bob@example.invalid>'
               test "$(git log -1 --format='%an|%cn|%s' stable~1)" = 'Alice|Review Fixture|增加历史记录'
               test "$(git log -1 --format=%b stable~1)" = '保留提交正文'
               test "$(git log -1 --format='%an|%cn|%s' stable)" = 'Bob|Review Fixture|调整历史记录布局'

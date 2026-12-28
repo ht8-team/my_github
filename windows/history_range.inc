@@ -2,7 +2,8 @@
 // displayed history, independent of click order or keyboard direction.
 void selectCommits(HWND h,int focus,std::set<int> selected,int anchor) {
     if(!localLog || busy() || size_t(focus)>=rows.size())return;
-    if(deferred==LOG_PICK)deferred=0;
+    if(deferred==LOG_PICK || deferred==LOG_SQUASH || deferred==LOG_UNSQUASH)deferred=0;
+    squashAnchor.clear();
     if(selected.size()<2)selected.clear();
     localView.commits={std::move(selected),anchor};
     send(h,ITEMS,LB_SETCURSEL,focus);

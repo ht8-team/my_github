@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.47 Windows 历史压缩与撤销 · implemented
+
+- windows/squash.inc 和 desktop.inc 支持右击选择压缩位置，编辑摘要、说明、署名，压缩后留在历史页。批量拣选清单按实际行数收紧短列表。
+- core/squash.cpp 只改写未受保护的线性历史。使用内存树预演跳选、按提交解决冲突并核对最终树，撤销时核对分支引用日志和 ORIG_HEAD。tests/squash.cpp 与 tests/windows_squash.inc 覆盖跳选、重复冲突、原地撤销和部分暂存。尚不支持拖动压缩、自由重排或重启后继续撤销。
+
 ### v0.46 Windows 多提交拣选 · implemented
 
 - windows/desktop.inc、pick_destination.inc、pick_series.inc 和 merge.inc 支持连续或跳选、已有和新建目标、按提交逐个处理冲突、清单确认与保留工作区。批量按显示历史从旧到新执行，保留空提交，合并使用第一父提交。
@@ -338,6 +343,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.47.0 Windows 支持连续和跳选压缩、编辑共同作者、恢复压缩前的历史。
 - 2026-12-29 v0.46.0 Windows 支持批量拣选到现有或新建分支，以及按提交处理冲突。
 - 2026-12-29 v0.45.0 Windows 历史新增未推送标记、提交链接和文件差异链接。
 - 2026-12-29 v0.44.0 Windows 增加多提交范围差异、非连续选择提示和批量复制提交 ID。

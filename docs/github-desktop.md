@@ -15,7 +15,7 @@
 | [修改最近提交](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx)与撤销 | [提交核心](../core/history.cpp)、[原生交互](../windows/desktop.inc) | 修改保留原作者与父提交。改写前锁定分支并复核标签与远程跟踪引用。签名、带 mergetag 或显式编码、说明超过 60000 字节的提交不提供修改入口。 |
 | [重置到此提交](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/reset/warning-before-reset.tsx) | [历史菜单](../windows/desktop.inc)、[回退范围](../core/history.cpp) | 普通历史可回退到最后一次已推送的提交。每次都确认数量，保护本地标签及合并侧支。上游使用 mixed reset，本客户端有暂存内容时保留整个索引，以免丢失仅存在于暂存区的版本。 |
 | [检出历史提交](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/checkout/confirm-checkout-commit.tsx) | [确认窗口](../windows/history.inc)、[检出与返回](../core/local.cpp)、[分支面板](../windows/picker.inc) | 普通历史可检出旧版本，工具栏标识分离 HEAD。支持返回原分支和从此版本创建新分支。每次检出都确认，不提供跳过警告的选项。 |
-| [多条提交的文件差异](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/selected-commits.tsx)和[范围基准](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/diff.ts) | [历史选择](../windows/history_input.inc)、[范围摘要](../windows/history_range.inc)、[提交图](../core/history.cpp) | 连续选择比较最早条目的第一父提交与最新条目，支持空树。非连续选择提供补齐入口。多选可批量拣选，尚未接入压缩与排序。 |
+| [多条提交的文件差异](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/selected-commits.tsx)和[范围基准](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/diff.ts) | [历史选择](../windows/history_input.inc)、[范围摘要](../windows/history_range.inc)、[提交图](../core/history.cpp) | 连续选择比较最早条目的第一父提交与最新条目，支持空树。非连续选择提供补齐入口。多选可批量拣选或压缩，尚未接入自由重排。 |
 | 拣选与还原 | [历史菜单](../windows/history.inc)、[合并核心](../core/merge.cpp)、[回归](../tests/history.cpp) | 拣选支持多选和保留工作区，单条拣选或还原可指定合并基准。 |
 | [创建标签](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/create-tag)与[历史菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx) | [本地引用](../core/tags.cpp)、[原生窗口](../windows/tags.inc)、[单标签发布](../core/remote.cpp) | 支持轻量和附注标签。上游按待推送集合限制删除，本客户端明确区分单独发布和本地删除，不推断远程状态。 |
 | GitHub 服务 | [网络层](../core/network.cpp)、[业务视图](../core/views.cpp) | 保留多账号、代理、Issues、PR、Actions 和在线文件编辑。在线账号不会自动成为本地提交身份。 |
@@ -55,6 +55,12 @@
 - 对照 [Desktop 分支计数](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare-branch-list-item.tsx)，只为可见行发起后台计算，每批最多 16 个不同的提交。结果绑定打开列表时的分支和 HEAD，关闭或切换仓库后丢弃。相同提交的多个引用复用计数。无法读取时留空，选择后重新读取实际分支。
 - [历史读取](../core/local.cpp)对当前分支和所选分支分别计算独有提交。首屏在后台检查已提交的树，给出快进、无冲突、有冲突或待确认提示。与[拉取请求预览](../core/pull_preview.cpp)共用[合并检查](../core/merge.cpp)，中间对象留在本次请求的内存中。预检不包含工作区改动，执行前仍需通过索引、工作区和来源提交校验。
 - [窗口回归](../tests/windows_screens.inc)从分叉仓库选择与当前分支同名的 origin 跟踪分支，切换方向后预览合并，在冲突编辑后取消，检查工作区和分支保持原状。另用 205 条提交覆盖并发分页和切换。首轮[双主题检查](https://github.com/ht8-team/my_github/actions/runs/52315976150)覆盖新导航和取消操作。
+
+## 压缩所选提交
+
+参照 [Desktop 右键菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx#L672)与[提交顺序](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/squash.ts)，连选或跳选后按被右击行的位置合并，保留其他提交的相对顺序。用[原生窗口](../windows/squash.inc)填写摘要、说明及身份，确认后右击最新提交可撤销。暂未实现拖动压缩。
+
+[本地实现](../core/squash.cpp)用 libgit2 直接计算每一步的文件树。对比最终树，保留索引和磁盘文件。对已知已推送的历史、带标签或签名的提交采取保护，不提供强制推送。[核心测试](../tests/squash.cpp)检查初始提交、重复冲突和过期恢复记录。[窗口测试](../tests/windows_squash.inc)覆盖确认、取消和撤销，Actions 使用 Git 引用日志独立检查中间结果。
 
 ## 多提交拣选
 
@@ -442,4 +448,4 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补外部冲突接管、rebase、提交压缩与重排、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。
+后续优先补外部冲突接管、rebase、拖动压缩与重排、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

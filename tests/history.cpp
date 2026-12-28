@@ -321,6 +321,7 @@ int main() {
         return call({{"op","diff"},{"sha",commits.at(0)},{"fileIndex",0},{"range",commits},{"includeTotals",true}},ok);
     };
     auto mergedId=oid(&merge);
+    call({{"op","squashPreview"},{"version",status().at("version")},{"selection",Json::array({mergedId,left})},{"onto",left}},false);
     auto complete=review(Json::array({mergedId,left,end,middle}));
     if(complete.at("rangeInfo")!=Json{{"base",boundary},{"excluded",Json::array()},{"extra",0}} ||
        complete.at("totals")!=Json{{"added",1},{"removed",1}} ||

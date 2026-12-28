@@ -126,7 +126,9 @@ void background(HWND h,HDC dc) const {
     int top=tabHeight(h);
     inputFrame(h,dc,{u(10),top+u(10),r.right-u(106),top+u(39)},GetFocus()==GetDlgItem(h,QUERY));
     glyph(dc,QUERY,u(18),top+u(17),u(15),muted);
-    for(int y:{top+u(49)-1,int(r.bottom)-u(49)})fill(dc,{0,y,r.right,y+1},border());
+    fill(dc,{0,top+u(49)-1,r.right,top+u(49)},border());
+    if(pullTab && headings.empty())drawEmptyPulls(h,dc,r);
+    if(!pullTab || !headings.empty() || more)fill(dc,{0,r.bottom-u(49),r.right,r.bottom-u(49)+1},border());
 }
 void filter(HWND h) {
     search.query=ChangeList::fold(text(h,QUERY));

@@ -72,6 +72,9 @@ struct PullDriver {
             send(h,PICKER_LIST,WM_MOUSEMOVE,0,hover);send(h,PICKER_LIST,WM_MOUSEHOVER,0,hover);
             check(card.index==1 && card.pr.at("draft") && card.checks.at("state")=="pending" &&
                   picker.selectedRow(h)==0 && GetFocus()==focus && snapshot(card.window,L"pull-quick-draft"),__LINE__);
+            send(card.window,DETAIL,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(12,12));
+            send(card.window,DETAIL,WM_LBUTTONUP,0,MAKELPARAM(12,12));
+            check(GetFocus()==focus && IsWindowVisible(h),__LINE__);
             send(h,PICKER_LIST,WM_MOUSELEAVE);
             check(card.index==1,__LINE__);
             send(h,PICKER_BRANCHES,BM_CLICK);check(card.index==-1 && !IsWindowVisible(card.window),__LINE__);
@@ -88,21 +91,46 @@ struct PullDriver {
             set(h,QUERY,L"12");check(picker.selectedRow(h)==30 && send(h,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
             set(h,QUERY,L"导航");check(picker.selectedRow(h)==0 && snapshot(h,L"pulls-filter"),__LINE__);
             set(h,QUERY,L"unavailable");check(!ready() && IsWindowVisible(GetDlgItem(h,INFO)),__LINE__);
-            set(h,QUERY,L"");send(h,QUERY,WM_KEYDOWN,VK_F5);finish(page(0,0));
-            check(!ready() && snapshot(h,L"pulls-empty"),__LINE__);
+            check(text(h,PICKER_EXTRA)==L"清除筛选" && snapshot(h,L"pulls-missing"),__LINE__);
+            send(h,PICKER_EXTRA,BM_CLICK);
+            check(ready() && text(h,QUERY).empty() && GetFocus()==GetDlgItem(h,QUERY),__LINE__);
+            send(h,QUERY,WM_KEYDOWN,VK_F5);finish(page(0,0));
+            check(!ready() && picker.emptyAction()==Picker::Empty::branch && snapshot(h,L"pulls-empty"),__LINE__);
+            SendMessageW(h,WM_COMMAND,IDOK,0);
+            check(picker.choice==-1 && picker.proposed.empty() && IsWindowVisible(h),__LINE__);
+            auto origin=desktop.origin,version=desktop.version;
+            auto base=desktop.defaultBranch;
+            desktop.defaultBranch="release/v2";desktop.version["branch"]="feature/pins";
+            check(pullCompareUrl().empty() && picker.emptyAction()==Picker::Empty::web,__LINE__);
+            desktop.origin["ahead"]=0;desktop.origin["behind"]=0;picker.filterPulls(h);
+            check(picker.emptyAction()==Picker::Empty::compare &&
+                  pullCompareUrl()=="https://github.com/octo-lab/desktop/compare/release%2Fv2...feature%2Fpins?expand=1" &&
+                  snapshot(h,L"pulls-compare"),__LINE__);
+            desktop.origin["ahead"]=1;check(pullCompareUrl().empty(),__LINE__);
+            desktop.origin=origin;desktop.version=version;desktop.defaultBranch=base;
             send(h,PICKER_ADD,BM_CLICK);finish({{"ok",false},{"error","连接中断"}});
-            check(!ready() && text(h,INFO)==L"连接中断",__LINE__);
-            send(h,PICKER_ADD,BM_CLICK);finish(page(42,5));
+            check(!ready() && text(h,INFO)==L"连接中断" && !IsWindowVisible(GetDlgItem(h,PICKER_EXTRA)),__LINE__);
+            send(h,PICKER_ADD,BM_CLICK);
+            auto first=page(72,30);
+            for(auto& row:first.at("pulls"))row["sha"]=std::string(40,'b');
+            finish(std::move(first));
             check(picker.checks.task.valid() && picker.checks.values.empty(),__LINE__);
-            picker.checks.simulated.set_value(outcomes(picker.checks));
-            set(h,QUERY,L"@lin-demo");check(picker.selectedRow(h)==0 && send(h,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
+            send(h,PULL_MORE,BM_CLICK);finish(page(42,5));
+            set(h,QUERY,L"@lin-demo");check(picker.selectedRow(h)==30 && send(h,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
             set(h,QUERY,L"navigation");send(h,PICKER_BRANCHES,BM_CLICK);send(h,PICKER_PULLS,BM_CLICK);
-            check(text(h,QUERY)==L"navigation" && picker.selectedRow(h)==0 && ready(),__LINE__);
+            check(text(h,QUERY)==L"navigation" && picker.selectedRow(h)==30 && ready(),__LINE__);
             auto point=MAKELPARAM(px(h,12),px(h,15));
             send(h,PICKER_LIST,WM_LBUTTONDOWN,MK_LBUTTON,point);
             send(h,PICKER_LIST,WM_LBUTTONUP,0,point);
         } else if(driver->step==1 && GetDlgItem(h,PULL_META)) {
             ++driver->step;
+            auto& form=*reinterpret_cast<PullReview*>(GetWindowLongPtrW(h,DWLP_USER));
+            auto& checks=*form.checks;
+            check(checks.running.size()==1 && checks.running.front()==std::string(40,'b'),__LINE__);
+            checks.simulated.set_value(outcomes(checks));
+            SendMessageW(h,WM_TIMER,3,0);
+            check(checks.running.size()==1 && checks.running.front()==form.pr.at("sha"),__LINE__);
+            checks.simulated.set_value(outcomes(checks));
             SendMessageW(h,WM_TIMER,3,0);
             check(text(h,NEW_BRANCH)==L"pr-42" && ready() && text(h,PULL_ROUTE).find(L"SOCKS5")!=std::wstring::npos &&
                   text(h,DETAIL).find(L"改动说明")!=std::wstring::npos && snapshot(h,L"pull-detail"),__LINE__);

@@ -3,7 +3,8 @@
 struct PullQuick {
     HWND window=nullptr,owner=nullptr;
     int index=-1;
-    Json pr,checks;
+    Json pr=Json::object(),checks=Json::object();
+    int titleHeight=44;
     bool keyboard=false;
     RECT web{};
     void hide() {
@@ -20,10 +21,17 @@ struct PullQuick {
         checks=result;
         if(index>=0 && window)InvalidateRect(window,nullptr,TRUE);
     }
+    static LRESULT CALLBACK previewText(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
+        // The Rich Edit normally focuses itself on click and closes the picker.
+        if(msg==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+        if(msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK || msg==WM_RBUTTONDOWN || msg==WM_CONTEXTMENU)return 0;
+        return DefSubclassProc(item,msg,w,l);
+    }
     static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto self=reinterpret_cast<PullQuick*>(GetWindowLongPtrW(h,DWLP_USER));
         if(msg==WM_INITDIALOG) {
             SetWindowLongPtrW(h,DWLP_USER,l);
+            SetWindowSubclass(GetDlgItem(h,DETAIL),previewText,1,0);
             send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
             return FALSE;
         }
@@ -35,7 +43,7 @@ struct PullQuick {
             SetCursor(LoadCursorW(nullptr,PtInRect(&self->web,at)?IDC_HAND:IDC_ARROW));return TRUE;
         }
         if(msg==WM_LBUTTONUP && PtInRect(&self->web,POINT{short(LOWORD(l)),short(HIWORD(l))})) {
-            PostMessageW(self->owner,WM_APP+72,self->index,0);return TRUE;
+            SendMessageW(self->owner,WM_APP+72,self->index,0);return TRUE;
         }
         if(msg==WM_MOUSEWHEEL){send(h,DETAIL,WM_VSCROLL,GET_WHEEL_DELTA_WPARAM(w)>0?SB_LINEUP:SB_LINEDOWN);return TRUE;}
         return FALSE;
@@ -62,15 +70,16 @@ struct PullQuick {
         label(dc,{pad+u(116),u(56),right,u(80)},checkSummary(checks),compactFont,muted);
         auto title=wide(pr.value("title",""));
         auto font=SelectObject(dc,heading);SetTextColor(dc,ink);SetBkMode(dc,TRANSPARENT);
-        RECT area{pad,u(90),right,u(134)};
+        RECT area{pad,u(90),right,u(90)+titleHeight};
         DrawTextW(dc,title.c_str(),-1,&area,DT_WORDBREAK|DT_NOPREFIX|DT_END_ELLIPSIS|DT_EDITCONTROL);
         SelectObject(dc,font);
-        label(dc,{pad,u(135),right,u(158)},wide(pr.value("head",""))+L"  →  "+wide(pr.value("base","")),compactFont,accent);
-        fill(dc,{pad,u(166),right,u(166)+1},border());
+        label(dc,{pad,area.bottom+u(2),right,area.bottom+u(25)},wide(pr.value("head",""))+L"  →  "+wide(pr.value("base","")),compactFont,accent);
+        int divider=area.bottom+u(33);
+        fill(dc,{pad,divider,right,divider+1},border());
         int y=r.bottom-u(34);
         fill(dc,{0,y,r.right,y+1},border());
-        label(dc,{pad,y,right,r.bottom},wide(pr.value("sha","").substr(0,8))+L"   ·   "+wide(pr.value("date","")),smallFont,muted);
-        label(dc,{pad,y,right,r.bottom},L"Enter 查看详情",smallFont,muted,DT_RIGHT);
+        label(dc,{pad,y,right-u(118),r.bottom},wide(pr.value("sha","").substr(0,8))+L"   ·   "+wide(pr.value("date","")),smallFont,muted);
+        label(dc,{pad,y,right,r.bottom},keyboard?L"Enter 查看详情":L"单击列表项查看详情",smallFont,muted,DT_RIGHT);
     }
     void show(HWND h,int row,int source,const Json& data,const Json& result,bool keys) {
         RECT at{},picker{},list{};
@@ -101,10 +110,14 @@ struct PullQuick {
         KillTimer(h,4);index=source;pr=data;checks=result;keyboard=keys;
         SetWindowPos(window,HWND_TOP,x,y,width,height,SWP_NOACTIVATE);
         RECT body{};GetClientRect(window,&body);
-        MoveWindow(GetDlgItem(window,DETAIL),u(16),u(176),body.right-u(31),body.bottom-u(219),TRUE);
+        HDC dc=GetDC(window);
+        titleHeight=labelWidth(dc,wide(pr.value("title","")),heading)<=body.right-u(32)?u(24):u(48);
+        ReleaseDC(window,dc);
+        int top=u(133)+titleHeight;
+        MoveWindow(GetDlgItem(window,DETAIL),u(16),top,body.right-u(31),body.bottom-u(43)-top,TRUE);
         auto text=pr.value("body","");
         if(text.empty())text="此拉取请求没有填写说明。";
-        Reader view;view.open(window,{{"text",text},{"runs",mygh::markdown(text)}});
+        Reader view;view.compact=true;view.open(window,{{"text",text},{"runs",mygh::markdown(text)}});
         SetWindowTextW(window,(L"拉取请求  #"+wide(pr.value("number",""))+L"  "+wide(pr.value("title",""))).c_str());
         ShowWindow(window,SW_SHOWNOACTIVATE);InvalidateRect(window,nullptr,TRUE);
     }

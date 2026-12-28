@@ -26,22 +26,35 @@ struct PullChecks {
         }
         running.clear();return true;
     }
-    template<class Rows>
-    void queue(const Rows& rows,const std::string& repo,const std::string& id) {
-        if(task.valid() || selected<0 || id.empty() || accounts.at(selected).value("id","")!=id ||
-           desktop.origin.value("repo","")!=repo)return;
-        std::set<std::string> seen;
-        for(const auto& row:rows) {
-            auto sha=row.data.value("sha","");
-            if(!values.contains(sha) && seen.insert(sha).second)running.push_back(sha);
-            if(running.size()==30)break;
-        }
+    bool canStart(const std::string& repo,const std::string& id) const {
+        return !task.valid() && selected>=0 && !id.empty() && accounts.at(selected).value("id","")==id &&
+               desktop.origin.value("repo","")==repo;
+    }
+    void start(const std::string& repo) {
         if(running.empty())return;
 #ifdef MYGH_SCREEN_FIXTURE
         simulated=std::promise<Json>{};task=simulated.get_future();
 #else
         task=::request(accounts.at(selected),{{"op","reviewChecks"},{"repo",repo},{"shas",running}});
 #endif
+    }
+    void ensure(const Json& pr,const std::string& repo,const std::string& id) {
+        auto sha=pr.at("sha").get<std::string>();
+        if(task.valid() || values.contains(sha) || id.empty())return;
+        if(!canStart(repo,id)){values[sha]={{"state","unknown"}};return;}
+        running.push_back(sha);
+        start(repo);
+    }
+    template<class Rows>
+    void queue(const Rows& rows,const std::string& repo,const std::string& id) {
+        if(!canStart(repo,id))return;
+        std::set<std::string> seen;
+        for(const auto& row:rows) {
+            auto sha=row.data.value("sha","");
+            if(!values.contains(sha) && seen.insert(sha).second)running.push_back(sha);
+            if(running.size()==30)break;
+        }
+        start(repo);
     }
 };
 std::wstring checkLabel(const std::string& state) {

@@ -53,6 +53,62 @@ void pullCaption(HWND h) const {
     set(h,PICKER_PULLS,label);
     InvalidateRect(GetDlgItem(h,PICKER_PULLS),nullptr,FALSE);
 }
+enum class Empty { none,clear,branch,compare,web };
+Empty emptyAction() const {
+    if(!headings.empty() || pullTask.valid() || !pullError.empty() || !loadedPage)return Empty::none;
+    if(!search.query.empty())return Empty::clear;
+    if(canCreate() && desktop.version.value("branch","")==desktop.displayDefault)return Empty::branch;
+    return pullCompareUrl().empty()?Empty::web:Empty::compare;
+}
+void pullActions(HWND h) const {
+    auto u=[&](int n){return px(h,n);};
+    RECT r{};GetClientRect(h,&r);
+    bool any=!headings.empty();
+    auto action=emptyAction();
+    const wchar_t* caption=L"在 GitHub 查看";
+    std::wstring hint;
+    switch(action) {
+        case Empty::none:hint=pullError.empty()?L"正在加载拉取请求…":pullError;break;
+        case Empty::clear:
+            caption=L"清除筛选";hint=more?L"可继续加载更多，或换个关键词试试。":L"试试其他编号、作者或分支名。";break;
+        case Empty::branch:
+            caption=L"新建分支…";hint=L"从 "+wide(desktop.displayDefault)+L" 新建分支，开始下一项工作。";break;
+        case Empty::compare:
+            caption=L"在 GitHub 比较 ↗";hint=L"比较当前分支与默认分支，发起拉取请求。";break;
+        case Empty::web:hint=L"请先确认本地分支已与 origin 同步。";break;
+    }
+    auto extra=GetDlgItem(h,PICKER_EXTRA);
+    int mid=(r.bottom+tabHeight(h))/2;
+    int y=any?r.bottom-u(39):mid+u(32);
+    MoveWindow(extra,any?u(10):(r.right-u(152))/2,y,u(any?116:152),u(28),TRUE);
+    MoveWindow(GetDlgItem(h,INFO),u(12),mid+u(3),r.right-u(24),u(29),TRUE);
+    set(h,INFO,hint);set(h,PICKER_EXTRA,caption);
+    ShowWindow(GetDlgItem(h,INFO),any?SW_HIDE:SW_SHOWNA);
+    ShowWindow(GetDlgItem(h,IDOK),any?SW_SHOWNA:SW_HIDE);
+    bool show=any || action!=Empty::none;
+    enabled(h,PICKER_EXTRA,show);ShowWindow(extra,show?SW_SHOWNA:SW_HIDE);
+    InvalidateRect(h,nullptr,TRUE);
+}
+void drawEmptyPulls(HWND h,HDC dc,const RECT& r) const {
+    auto u=[&](int n){return px(h,n);};
+    int mid=(r.bottom+tabHeight(h))/2,cx=r.right/2;
+    auto action=emptyAction();
+    if(r.bottom>u(320)) {
+        int cy=mid-u(83);
+        {
+            Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            Gdiplus::SolidBrush bg(rgb(highlight));Gdiplus::Pen line(rgb(border()),float(u(2)));
+            g.DrawLine(&line,cx-u(80),cy,cx+u(80),cy);
+            g.FillEllipse(&bg,cx-u(32),cy-u(32),u(64),u(64));
+            for(int sign:{-1,1})g.DrawEllipse(&line,cx+sign*u(85)-u(5),cy-u(5),u(10),u(10));
+        }
+        glyph(dc,action==Empty::clear?QUERY:PICKER_PULLS,cx-u(16),cy-u(16),u(32),accent);
+    }
+    const wchar_t* title=!pullError.empty()?L"无法加载拉取请求":pullTask.valid()?L"正在连接 GitHub":
+        action==Empty::clear?L"没有匹配的拉取请求":L"暂无开放的拉取请求";
+    label(dc,{u(12),mid-u(47),r.right-u(12),mid-u(21)},title,heading,ink,DT_CENTER);
+    label(dc,{u(12),mid-u(21),r.right-u(12),mid},wide(repo),compactBold,accent,DT_CENTER);
+}
 void filterPulls(HWND h) {
     quick.hide();
     auto list=GetDlgItem(h,PICKER_LIST);
@@ -89,15 +145,13 @@ void filterPulls(HWND h) {
     send(h,PICKER_LIST,WM_SETREDRAW,TRUE);
     ShowWindow(list,any?SW_SHOWNA:SW_HIDE);
     InvalidateRect(list,nullptr,TRUE);
-    set(h,INFO,!pullError.empty()?pullError:busy?L"正在加载拉取请求…":pulls.empty()?
-        L"当前仓库没有开放的拉取请求":more?L"已加载的项目中没有匹配项\r\n可继续加载更多":L"没有匹配的拉取请求");
-    ShowWindow(GetDlgItem(h,INFO),any?SW_HIDE:SW_SHOWNA);
+    pullActions(h);
     set(h,PICKER_ADD,busy && requestedPage==1?L"正在刷新…":L"刷新");
     set(h,PULL_MORE,busy?L"加载中…":!pullError.empty()?L"加载失败，重试":L"加载更多");
     ShowWindow(GetDlgItem(h,PULL_MORE),more?SW_SHOWNA:SW_HIDE);
     enabled(h,PULL_MORE,more && !busy);
-    enabled(h,PICKER_ADD,!busy);enabled(h,PICKER_EXTRA,any);enabled(h,IDOK,any);
-    set(h,PICKER_EXTRA,L"在 GitHub 查看");set(h,IDOK,L"查看详情…");
+    enabled(h,PICKER_ADD,!busy);enabled(h,IDOK,any);
+    set(h,IDOK,L"查看详情…");
 }
 void loadPulls(HWND h,int page) {
     if(!pullTab || pullTask.valid())return;
@@ -157,6 +211,7 @@ void switchTab(HWND h,bool showPulls) {
         if(!loadedPage && !pullTask.valid())loadPulls(h,1);else filterPulls(h);
         startChecks(h);
     } else {
+        ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_SHOWNA);ShowWindow(GetDlgItem(h,IDOK),SW_SHOWNA);
         set(h,PICKER_ADD,L"新建分支…");enabled(h,PICKER_ADD,canCreate());
         set(h,PICKER_EXTRA,L"选择分支合并到 "+wide(desktop.version.value("branch",""))+L"…");
         enabled(h,PICKER_EXTRA,canCreate() && (desktop.branches.size()>1 || !desktop.trackingNames.empty()));

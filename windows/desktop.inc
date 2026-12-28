@@ -1139,6 +1139,7 @@ void mainMenu(HWND h,int id) {
             separator();
             add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
             add(LOG_COMPARE,L"选择比较分支…\tCtrl+Shift+B",!desktop.branches.empty());
+            add(PULL_COMPARE,L"在 GitHub 比较并创建拉取请求…\tCtrl+R",!pullCompareUrl().empty());
             separator();
             add(BRANCH_MERGE,L"合并到当前分支…\tCtrl+Shift+M",!desktop.branches.empty());
             add(BRANCH_SQUASH,L"压缩合并到当前分支…\tCtrl+Shift+H",!desktop.branches.empty());

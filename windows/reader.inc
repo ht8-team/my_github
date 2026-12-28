@@ -23,7 +23,7 @@ struct PlainTextStream {
     }
 };
 struct Reader {
-    bool active=false,source=false,jump=false;
+    bool active=false,source=false,jump=false,compact=false;
     std::string original;
     std::wstring content;
     Json parts,edit;
@@ -45,7 +45,7 @@ struct Reader {
             fmt.dwMask=CFM_BOLD|CFM_ITALIC|CFM_STRIKEOUT|CFM_UNDERLINE|CFM_FACE|CFM_SIZE|CFM_COLOR;
             fmt.dwEffects=((mask&1)?CFE_BOLD:0)|((mask&2)?CFE_ITALIC:0)|((mask&8)?CFE_STRIKEOUT:0)|((mask&32)?CFE_UNDERLINE:0);
             fmt.crTextColor=(mask&32)?accent:(mask&64)?muted:ink;
-            fmt.yHeight=(mask&16)?300:215;
+            fmt.yHeight=compact?((mask&16)?230:190):((mask&16)?300:215);
             wcscpy_s(fmt.szFaceName,(mask&4)?L"Consolas":L"Microsoft YaHei UI");
             SendMessageW(edit,EM_SETCHARFORMAT,SCF_SELECTION,(LPARAM)&fmt);
         };

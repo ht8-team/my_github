@@ -82,14 +82,18 @@ std::wstring text(HWND h,int id) {
     w.resize(GetWindowTextW(item,w.data(),static_cast<int>(w.size())));
     return w;
 }
-std::string readField(HWND h,int id) {
-    auto w=text(h,id);
+std::string toUtf8(const std::wstring& w) {
     int n=WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,nullptr,0,nullptr,nullptr);
     std::string s(n,0);
     WideCharToMultiByte(CP_UTF8,0,w.c_str(),-1,s.data(),n,nullptr,nullptr);
-    SecureZeroMemory(w.data(),w.size()*sizeof(wchar_t));
     if(!s.empty())s.pop_back();
     return s;
+}
+std::string readField(HWND h,int id) {
+    auto w=text(h,id);
+    auto result=toUtf8(w);
+    SecureZeroMemory(w.data(),w.size()*sizeof(wchar_t));
+    return result;
 }
 void set(HWND h,int id,const std::wstring& s){SetDlgItemTextW(h,id,s.c_str());}
 void enabled(HWND h,int id,bool on){ EnableWindow(GetDlgItem(h,id),on); }
@@ -941,10 +945,14 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 }
                 if(w==VK_ESCAPE && localView.findDiff){diffCommand(h,DIFF_CLOSE,0);return 0;}
             }
+            if(ctrl && !shift && w=='R' && GetKeyState(VK_MENU)>=0){
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,PULL_COMPARE,0);
+                return 0;
+            }
             if(ctrl && shift && (w=='R' || w=='D')){
                 PostMessageW(h,WM_COMMAND,w=='R'?BRANCH_RENAME:BRANCH_DELETE,0);return 0;
             }
-            if(ctrl && (w=='P' || (shift && (w=='F' || w=='L')))) {
+            if(ctrl && GetKeyState(VK_MENU)>=0 && (w=='P' || (shift && (w=='F' || w=='L')))) {
                 PostMessageW(h,WM_COMMAND,w=='P'?GIT_PUSH:w=='F'?GIT_FETCH:GIT_PULL,0);return 0;
             }
             if(ctrl && shift && (w=='M' || w=='H' || w=='B')) {
@@ -1168,6 +1176,13 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && historyCommand(id)) {
             if(id==LOG_ACTIONS)showCommitMenu(h,0,true);
             else desktop.historyAction(h,id);
+            return TRUE;
+        }
+        if(localMode && id==PULL_COMPARE) {
+            auto url=pullCompareUrl();
+            if(desktop.busy())set(h,STATUS,L"请等待仓库操作完成后重试");
+            else if(url.empty())set(h,STATUS,L"请先切换到非默认分支，并确认已与 origin 同步");
+            else browser(h,url);
             return TRUE;
         }
         if(localMode && (id==BRANCH_RENAME || id==BRANCH_DELETE)) {

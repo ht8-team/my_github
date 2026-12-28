@@ -6,6 +6,12 @@ struct PullReview {
     std::wstring route;
     PullChecks* checks;
     bool showChecks=false;
+    void watch(HWND h) const {
+        // A previous page may still be in flight when this PR is opened.
+        checks->ensure(pr,repo,accountId);
+        if(checks->task.valid())SetTimer(h,3,100,nullptr);
+        else KillTimer(h,3);
+    }
     void updateButton(HWND h) const {
         auto info=checks->get(pr);
         auto state=info.value("state","");
@@ -20,7 +26,7 @@ struct PullReview {
         else {
             auto info=checks->get(pr);
             Json parts=Json::array();
-            auto add=[&](int style,std::wstring text){parts.push_back(Json::array({style,utfPath(text)}));};
+            auto add=[&](int style,const std::wstring& text){parts.push_back(Json::array({style,toUtf8(text)}));};
             add(1,checkSummary(info)+L"    ·    "+wide(pr.value("sha","").substr(0,8))+L"\n\n");
             if(info.value("state","")=="unknown")
                 add(0,L"未能读取检查。请核对账号权限和网络，或在 GitHub 查看。");
@@ -67,8 +73,7 @@ INT_PTR CALLBACK pullProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,PULL_ROUTE,wide(form->repo)+L"    ·    "+form->route);
         send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
         send(h,PULL_CHECKS,WM_SETFONT,(WPARAM)compactFont,TRUE);
-        form->showBody(h);
-        if(form->checks->task.valid())SetTimer(h,3,100,nullptr);
+        form->watch(h);form->showBody(h);
         std::string target="pr-"+pr.value("number","");
         if(desktop.branchTips.contains(target) && desktop.branchTips.at(target)!=pr.at("sha"))
             target+="-"+pr.value("sha","").substr(0,8);
@@ -76,7 +81,7 @@ INT_PTR CALLBACK pullProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
     }
     if(form && msg==WM_TIMER && w==3) {
-        if(form->checks->poll()){KillTimer(h,3);form->updateButton(h);}
+        if(form->checks->poll()){form->watch(h);form->updateButton(h);}
         return TRUE;
     }
     if(!form || msg!=WM_COMMAND)return FALSE;

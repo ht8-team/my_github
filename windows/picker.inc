@@ -1,6 +1,16 @@
 #include "pull_checks.inc"
 #include "pull_quick.inc"
 #include "pull_dialog.inc"
+// A local branch name alone is not evidence that GitHub can compare its tip.
+std::string pullCompareUrl() {
+    const auto& origin=desktop.origin;
+    auto branch=desktop.version.value("branch","");
+    if(!origin.contains("repo") || !desktop.branchTips.contains(branch) ||
+       desktop.defaultBranch.empty() || branch==desktop.defaultBranch ||
+       origin.value("ahead",-1)!=0 || origin.value("behind",-1)!=0)return {};
+    return "https://github.com/"+origin.value("repo","")+"/compare/"+
+        mygh::encode(desktop.defaultBranch)+"..."+mygh::encode(branch)+"?expand=1";
+}
 struct Picker {
     int anchor;
     std::vector<std::wstring> entries;
@@ -223,6 +233,17 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(id==QUERY && HIWORD(w)==EN_CHANGE){if(!state->settingQuery)state->filter(h);return TRUE;}
     if(id==PICKER_BRANCHES || id==PICKER_PULLS){state->switchTab(h,id==PICKER_PULLS);return TRUE;}
     if(state->pullTab) {
+        if(id==PICKER_EXTRA && state->headings.empty()) {
+            if(!IsWindowEnabled(GetDlgItem(h,id)) || !IsWindowVisible(GetDlgItem(h,id)))return TRUE;
+            switch(state->emptyAction()) {
+                case Picker::Empty::clear:set(h,QUERY,L"");SetFocus(GetDlgItem(h,QUERY));break;
+                case Picker::Empty::branch:EndDialog(h,PICKER_ADD);break;
+                case Picker::Empty::compare:EndDialog(h,PULL_COMPARE);break;
+                case Picker::Empty::web:EndDialog(h,PICKER_PULLS);break;
+                case Picker::Empty::none:break;
+            }
+            return TRUE;
+        }
         if(id==PICKER_ADD || id==PULL_MORE) {
             if(id==PICKER_ADD || state->more)state->loadPulls(h,id==PICKER_ADD?1:state->loadedPage+1);
             return TRUE;
@@ -302,6 +323,12 @@ void pickLocal(HWND h,int id) {
             picker.entries.push_back(L"origin/"+wide(branch.value("name","")));
     }
     auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
+    if(answer==PULL_COMPARE || answer==PICKER_PULLS) {
+        if(desktop.origin.value("repo","")!=picker.repo || picker.repo.empty())return;
+        if(answer==PULL_COMPARE)SendMessageW(h,WM_COMMAND,PULL_COMPARE,0);
+        else browser(h,"https://github.com/"+picker.repo+"/pulls");
+        return;
+    }
     if(answer==PULL_OPEN || answer==PULL_WEB || answer==PULL_COPY) {
         if(size_t(picker.choice)>=picker.pulls.size())return;
         GitJob identity;

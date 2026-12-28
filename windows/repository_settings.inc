@@ -63,6 +63,7 @@ struct RepositorySettings {
         for(int id:{IDENTITY_INHERIT,IDENTITY_LOCAL,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,IDENTITY_PREVIEW})
             ShowWindow(GetDlgItem(h,id),ignore?SW_HIDE:SW_SHOWNA);
         for(int id:{RULES_HINT,RULES_HELP,RULES_EDITOR})ShowWindow(GetDlgItem(h,id),ignore?SW_SHOWNA:SW_HIDE);
+        if(ignore)updateBodyScroll(h,RULES_EDITOR);
         set(h,HEADING,(ignore?L".gitignore    ·    ":L"Git 提交身份    ·    ")+repositoryTitle(path));
         validate(h);InvalidateRect(h,nullptr,TRUE);
     }
@@ -195,7 +196,10 @@ INT_PTR CALLBACK repositorySettingsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(id==OPT_NAV && HIWORD(w)==LBN_SELCHANGE)form->page(h,send(h,OPT_NAV,LB_GETCURSEL)==1);
     else if(id==RULES_HELP)browser(h,"https://git-scm.com/docs/gitignore");
     else if(id==IDENTITY_INHERIT || id==IDENTITY_LOCAL)form->select(h,id==IDENTITY_LOCAL);
-    else if((id==AUTHOR_NAME || id==AUTHOR_EMAIL || id==RULES_EDITOR) && HIWORD(w)==EN_CHANGE)form->validate(h);
+    else if((id==AUTHOR_NAME || id==AUTHOR_EMAIL || id==RULES_EDITOR) && HIWORD(w)==EN_CHANGE) {
+        if(id==RULES_EDITOR && form->ignorePage)updateBodyScroll(h,RULES_EDITOR);
+        form->validate(h);
+    }
     else if(id==IDOK) {
         if(IsWindowEnabled(GetDlgItem(h,IDOK)))form->start(h,true);
     } else return FALSE;

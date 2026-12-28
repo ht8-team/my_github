@@ -586,7 +586,7 @@ jobs:
               test "$(git config --local mygithub.marker)" = untouched
               test "$(git status --porcelain)" = $'?? .gitignore\n?? draft.md'
               git check-ignore -q cache.tmp
-              printf '# 临时文件\n*.tmp\n' | cmp - .gitignore
+              printf '# %0150d\n# 临时文件\n*.tmp\n' 0 | cmp - .gitignore
               test ! -e .git/config.lock
             )
             (

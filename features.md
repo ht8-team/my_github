@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.54 Windows 仓库忽略文件编辑 · implemented
 
-- windows/repository_settings.inc 与 windows/preferences.inc 共享原生侧栏。支持跨页保留草稿、一起保存、部分成功后重试和查看 Git 规则语法。浅色下为禁用的空输入框绘制提示。
+- windows/repository_settings.inc 与 windows/preferences.inc 共享原生侧栏。支持跨页保留草稿、一起保存、部分成功后重试和查看 Git 规则语法。长规则只在屏幕上折行，按需显示纵向滚动条。浅色下为禁用的空输入框绘制提示。
 - core/ignore.cpp 在工作区编辑根目录 .gitignore，保留暂存内容、已有 BOM 和换行方式。tests/windows_ignore.cpp 和 tests/windows_repository_settings.inc 覆盖并发编辑、锁占用、格式保护、创建、清空、部分暂存和失败重试。只处理 256 KiB 内的普通 UTF-8 文件。
 
 ### v0.53 Windows 仓库设置 · implemented

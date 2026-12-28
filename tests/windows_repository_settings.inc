@@ -36,9 +36,22 @@ struct RepositorySettingsDriver {
             check(s->stage==0 && form->canEdit() && form->rules.value("staged",false),__LINE__);
             set(h,AUTHOR_NAME,L"Lin Chen");navigate(1);
             check(text(h,RULES_EDITOR)==L"# 保留工作区备注\r\n*.tmp\r\n",__LINE__);
+            auto scrollbars=[&]{return GetWindowLongPtrW(GetDlgItem(h,RULES_EDITOR),GWL_STYLE)&(WS_HSCROLL|WS_VSCROLL);};
+            auto editRules=[&](const std::wstring& content) {
+                send(h,RULES_EDITOR,EM_SETSEL,0,-1);
+                send(h,RULES_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)content.c_str());
+            };
+            check(!scrollbars(),__LINE__);
+            auto longRule=std::wstring(180,L'x')+L"*.cache";
+            editRules(longRule);
+            check(!scrollbars() && send(h,RULES_EDITOR,EM_GETLINECOUNT)>1 && text(h,RULES_EDITOR)==longRule,__LINE__);
+            std::wstring many;
+            for(int i=0;i<36;++i)many+=L"/cache/"+std::to_wstring(i)+L"\r\n";
+            editRules(many);send(h,RULES_EDITOR,EM_LINESCROLL,0,24);
+            check(scrollbars()==WS_VSCROLL && send(h,RULES_EDITOR,EM_GETFIRSTVISIBLELINE)>0,__LINE__);
             auto lines=L"# 保留工作区备注\r\n/build/\r\n\r\n# 保留示例日志\r\n*.log\r\n!example.log\r\n";
-            set(h,RULES_EDITOR,lines);navigate(0);navigate(1);
-            check(text(h,RULES_EDITOR)==lines && form->rulesDirty && form->identityDirty &&
+            editRules(lines);navigate(0);navigate(1);
+            check(!scrollbars() && text(h,RULES_EDITOR)==lines && form->rulesDirty && form->identityDirty &&
                   IsWindowEnabled(GetDlgItem(h,IDOK)) && snapshot(h,L"repository-settings-ignore"),__LINE__);
             std::ofstream(lock)<<"busy";
             s->stage=1;send(h,IDOK,BM_CLICK);return;
@@ -73,7 +86,9 @@ struct RepositorySettingsDriver {
         if(s->mode==Save || s->mode==Cancel) {
             navigate(1);
             check(form->canEdit() && !form->rules.value("exists",true) && text(h,RULES_EDITOR).empty(),__LINE__);
-            set(h,RULES_EDITOR,L"# 临时文件\r\n*.tmp\r\n");
+            auto content=L"# "+std::wstring(150,L'0')+L"\r\n# 临时文件\r\n*.tmp\r\n";
+            send(h,RULES_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)content.c_str());
+            check(send(h,RULES_EDITOR,EM_GETLINECOUNT)>4 && text(h,RULES_EDITOR)==content,__LINE__);
             navigate(0);
             check(form->rulesDirty && text(h,AUTHOR_NAME)==L"林晨",__LINE__);
         }

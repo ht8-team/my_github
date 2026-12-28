@@ -2,6 +2,7 @@
 // taskbar commands and restore bounds. Only reclaim the caption at the top.
 struct TitleBar {
     bool enabled=false,active=true;
+    int openMenu=0;
     HWND priorFocus=nullptr;
     HWND beforeMenu=nullptr;
     static bool control(int id){return id>=FRAME_MINIMIZE && id<=FRAME_CLOSE;}
@@ -18,7 +19,7 @@ struct TitleBar {
     }
     void exitMenu(HWND h) {
         auto target=std::exchange(beforeMenu,nullptr);
-        if(!menuFocused(h))return;
+        if(!menuFocused(h) && GetFocus()!=GetDlgItem(h,MENU_PANE))return;
         if(!target || !IsChild(h,target) || !IsWindowVisible(target) || !IsWindowEnabled(target))
             target=GetDlgItem(h,LOCAL_CHANGES);
         SetFocus(target);
@@ -61,7 +62,7 @@ struct TitleBar {
             SetFocus(GetDlgItem(h,next>MENU_HELP?MENU_FILE:next<MENU_FILE?MENU_HELP:next));
         } else if(!(l&(1L<<30))) {
             if(letter)activate(h,w);
-            else PostMessageW(h,WM_COMMAND,id,0);
+            else PostMessageW(h,WM_COMMAND,MAKEWPARAM(id,w==VK_UP),0);
         }
         return true;
     }

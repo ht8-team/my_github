@@ -1152,6 +1152,8 @@ bool overDivider(HWND h,const RECT& area=divider) {
 }
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(titleBar.openMenu && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE ||
+       msg==WM_DROPFILES || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))menuPane.close(h);
     if(msg==WM_SYSCOMMAND && (w&0xfff0)==SC_KEYMENU && titleBar.activate(h,l))return TRUE;
     if(msg==WM_COMMAND && titleBar.enabled && TitleBar::control(LOWORD(w)) && HIWORD(w)==BN_CLICKED) {
         titleBar.invoke(h,LOWORD(w));return TRUE;
@@ -1289,7 +1291,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         break;
     case WM_DRAWITEM: {
-        drawControl(h,*(DRAWITEMSTRUCT*)l);return TRUE;
+        if(w==MENU_PANE)menuPane.draw(h,*(DRAWITEMSTRUCT*)l);
+        else drawControl(h,*(DRAWITEMSTRUCT*)l);
+        return TRUE;
     }
     case WM_TIMER:
         desktop.poll(h);
@@ -1428,7 +1432,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(id==LOCAL_OPEN){if(!desktop.task.valid())desktop.open(h);return TRUE;}
-        if(localMode && id>=MENU_FILE && id<=MENU_HELP){mainMenu(h,id);return TRUE;}
+        if(localMode && id>=MENU_FILE && id<=MENU_HELP){mainMenu(h,id,l?0:HIWORD(w)?-1:1);return TRUE;}
         if(id==ACCOUNTS || id==REPOSITORY || id==BRANCH_PICK || id==LOG_COMPARE){toolbarMenu(h,id);return TRUE;}
         if(localMode && (id==PATCH_VIEW || id==LOCAL_HUNK || id==ITEMS || id==PICK_ALL || id==LOCAL_TOGGLE || id==LOG_FILES || id==LOG_COPY || id==RELOAD || id==BACK_BUTTON || id==OPEN_ROW ||
                 (id>=LOCAL_CHANGES && id<=LOCAL_BODY)))return desktop.command(h,id,HIWORD(w));

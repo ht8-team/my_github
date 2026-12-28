@@ -1329,13 +1329,18 @@ void toolbarMenu(HWND h,int id) {
     else if(choice)SendMessageW(h,WM_COMMAND,choice,0);
 }
 
-void mainMenu(HWND h,int id) {
-    if(desktop.task.valid())return;
-    auto menu=CreatePopupMenu();
-    auto add=[&](int command,const wchar_t* title,bool on=true) {
-        AppendMenuW(menu,MF_STRING|(on?MF_ENABLED:MF_GRAYED),command,title);
+struct MenuEntry {
+    int command;
+    std::wstring title,shortcut;
+    bool enabled;
+};
+std::vector<MenuEntry> menuEntries(HWND h,int id) {
+    std::vector<MenuEntry> entries;
+    auto add=[&](int command,std::wstring title,bool on=true) {
+        auto tab=title.find(L'\t');
+        entries.push_back({command,title.substr(0,tab),tab==title.npos?L"":title.substr(tab+1),on});
     };
-    auto separator=[&]{AppendMenuW(menu,MF_SEPARATOR,0,nullptr);};
+    auto separator=[&]{entries.push_back({});};
     auto edit=localView.lastEdit;
     bool input=!localLog && edit && IsWindowVisible(edit);
     switch(id) {
@@ -1376,7 +1381,7 @@ void mainMenu(HWND h,int id) {
             add(LIB_WEB,L"在 GitHub 上查看\tCtrl+Shift+G",desktop.origin.contains("repo"));
             add(TOOL_SHELL,(L"在 "+std::wstring(ExternalTools::terminal(preferences.commandPrompt))+L" 中打开\tCtrl+`").c_str());
             add(LOCAL_INFO,L"在资源管理器中显示\tCtrl+Shift+F");
-            add(TOOL_EDITOR,(menuText(externalTools.editorCaption())+L"\tCtrl+Shift+A").c_str());
+            add(TOOL_EDITOR,externalTools.editorCaption()+L"\tCtrl+Shift+A");
             add(TOOL_ONCE,L"打开方式…\tCtrl+Alt+Shift+A");
             separator();
             add(LOG_COPY,L"复制提交 ID",localLog && !rows.empty());
@@ -1407,9 +1412,10 @@ void mainMenu(HWND h,int id) {
         case MENU_HELP:
             add(MENU_HELP,L"使用说明");add(BRAND,L"关于 MyGitHub");break;
     }
-    int choice=popup(h,id,menu);
-    if(!choice)return;
-    titleBar.exitMenu(h);
+    return entries;
+}
+void menuCommand(HWND h,int choice) {
+    auto edit=localView.lastEdit;
     if(choice==WORKBENCH)selectAccount(h,selected);
     else if(choice==LOCAL_INFO)repositoryCommand(h,LIB_REVEAL,desktop.path);
     else if(choice==MENU_HELP)browser(h,"https://github.com/ht8-team/my_github#readme");
@@ -1424,4 +1430,5 @@ void mainMenu(HWND h,int id) {
     else SendMessageW(h,WM_COMMAND,choice,0);
 }
 
+#include "menu_pane.inc"
 #include "clone_progress_view.inc"

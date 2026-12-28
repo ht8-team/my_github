@@ -254,6 +254,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_file_menu.inc"
 #include "windows_images.inc"
 #include "windows_title.inc"
+#include "windows_menu.inc"
 int captureWindows(bool night) {
     app=GetModuleHandleW(nullptr);
     // Never let PrintWindow receive a frozen replacement window on a slow VM.
@@ -412,7 +413,7 @@ int captureWindows(bool night) {
     if(GetFocus()!=commitBody || !snapshot(h,L"commit-focus"))return 208;
     SetFocus(GetDlgItem(h,ITEMS));
     if(!snapshot(h,L"changes"))return 29;
-    if(!titleWindows(h,true))return 29;
+    if(!titleWindows(h,true) || !menuWindows(h))return 29;
     // Hover the first row without disturbing the selected second row.
     auto hoverAt=MAKELPARAM(px(h,42),px(h,10));
     send(h,ITEMS,WM_MOUSEMOVE,0,hoverAt);

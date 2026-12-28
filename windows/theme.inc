@@ -239,6 +239,11 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         label(dc,{u(30),0,r.right-u(4),r.bottom},text(h,id),compactFont,ink,changeList.open?DT_LEFT:DT_CENTER);
         fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
     } else if(localMode && ((id>=MENU_FILE && id<=MENU_HELP) || id==ACCOUNTS)) {
+        if(id==titleBar.openMenu) {
+            fill(dc,r,surface);
+            label(dc,r,text(h,id),compactFont,ink,DT_CENTER);
+            return;
+        }
         bool menuFocus=TitleBar::menu(id) && TitleBar::menuFocused(h);
         if(menuFocus && GetFocus()==d.hwndItem)hot=true;
         auto color=hot || hit || titleBar.active?white:RGB(164,170,178);

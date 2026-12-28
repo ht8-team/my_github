@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.32 Windows 主菜单 · in progress
+
+- 对齐 GitHub Desktop 的展开菜单、快捷键列、悬停和方向键切换。保留系统高对比度菜单。待 Actions 检查窗口焦点、禁用项、紧凑窗口滚动和双主题实图。
+
 ### v0.31 Windows 标题栏 · implemented
 
 - windows/title_bar.inc 和 windows/title_draw.inc 将本地菜单和窗口按钮合在 28 像素的标题栏中，欢迎页在插画上绘制窗口按钮。保留原生系统命令和高对比度启动时的系统标题栏。

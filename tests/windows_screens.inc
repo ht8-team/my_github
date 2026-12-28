@@ -213,8 +213,9 @@ int captureWindows(bool night) {
     if(!shown(WEB_HINT) || shown(TOKEN_INPUT) || shown(SERVER) || !shown(NETWORK_HINT) ||
        IsDlgButtonChecked(dialog,AUTH_WEB)!=BST_CHECKED || editor.task.valid())return 254;
     SetActiveWindow(dialog);
-    send(dialog,PROXY_MODE,CB_SETCURSEL,2);
-    SendMessageW(dialog,WM_COMMAND,MAKEWPARAM(PROXY_MODE,CBN_SELCHANGE),0);
+    send(dialog,NET_HTTP,BM_CLICK);
+    if(accountRoute(dialog)!=1 || !shown(PORT_INPUT))return 255;
+    send(dialog,NET_SOCKS,BM_CLICK);
     send(dialog,TEST_BUTTON,BM_CLICK);
     if(editor.task.valid() || text(dialog,INFO).find(L"端口")==std::wstring::npos || !shown(SERVER))return 255;
     set(dialog,SERVER,L"127.0.0.1");set(dialog,PORT_INPUT,L"1080");
@@ -225,7 +226,11 @@ int captureWindows(bool night) {
     if(!shown(SSH_REPO) || shown(TOKEN_INPUT) || shown(AUTH_VERIFY) || !snapshot(dialog,L"account-ssh"))return 202;
     send(dialog,AUTH_WEB,BM_CLICK);
     if(!shown(WEB_HINT) || shown(SSH_REPO) || shown(TOKEN_INPUT) || text(dialog,SERVER)!=L"127.0.0.1" ||
-       send(dialog,PROXY_MODE,CB_GETCURSEL)!=2 || !snapshot(dialog,L"account-proxy"))return 203;
+       accountRoute(dialog)!=2 || !snapshot(dialog,L"account-proxy"))return 203;
+    fillRoute(dialog,{{"mode","http"},{"host","localhost"},{"port",8080}},true);
+    if(accountRoute(dialog)!=1 || text(dialog,PORT_INPUT)!=L"8080")return 209;
+    send(dialog,NET_DIRECT,BM_CLICK);
+    if(accountRoute(dialog)!=0 || shown(USER_INPUT) || !shown(NETWORK_HINT))return 210;
     DestroyWindow(dialog);
     accounts={Json{{"id","101"},{"login","lin-demo"},{"mode","socks5"},{"group","研发"}},
               Json{{"id","102"},{"login","cloud-demo"},{"mode","direct"}}};

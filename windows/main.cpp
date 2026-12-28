@@ -327,14 +327,14 @@ struct Editor {
 #include "directory.inc"
 
 void enableFields(HWND h, bool ready) {
-    bool proxy = send(h,PROXY_MODE,CB_GETCURSEL)>0;
+    bool proxy=accountRoute(h)>0;
     ShowWindow(GetDlgItem(h,NETWORK_HINT),proxy?SW_HIDE:SW_SHOWNA);
     for(int id:{SERVER,PORT_INPUT,USER_INPUT,PASS_INPUT,PROXY_SERVER_LABEL,PROXY_USER_LABEL,PROXY_PASS_LABEL}) {
         ShowWindow(GetDlgItem(h,id),proxy?SW_SHOWNA:SW_HIDE);
         enabled(h,id,ready && proxy);
     }
     for (int id:{IDOK,PROFILE_NOTE,PROFILE_GROUP,ROUTE_PICK,TEST_BUTTON,AUTH_VERIFY,DEVICE_LOGIN,
-            WEB_SCOPE,TOKEN_INPUT,PROXY_MODE,DELETE_ACCOUNT,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE})
+            WEB_SCOPE,TOKEN_INPUT,NET_DIRECT,NET_HTTP,NET_SOCKS,DELETE_ACCOUNT,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE})
         enabled(h,id,ready);
     auto editor=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
     bool savedSsh=editor->index>=0 && editor->data.contains("sshRepo");
@@ -355,8 +355,6 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,TOKEN_INPUT,EM_SETCUEBANNER,TRUE,(LPARAM)L"GitHub personal access token");
         send(h,PROFILE_GROUP,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如，工作");
         send(h,PROFILE_NOTE,EM_SETCUEBANNER,TRUE,(LPARAM)L"可选");
-        for(int id:{PROFILE_GROUP,PROFILE_NOTE,SERVER,USER_INPUT,PASS_INPUT,TOKEN_INPUT,SSH_REPO,SSH_PHRASE})
-            send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELONG(6,6));
         send(h,SSH_REPO,EM_SETCUEBANNER,TRUE,(LPARAM)L"仓库 owner/repo");
         send(h,SSH_PHRASE,EM_SETCUEBANNER,TRUE,(LPARAM)L"私钥口令（可选）");
         set(h,SSH_REPO,wide(p.value("sshRepo","")));
@@ -365,7 +363,6 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         updateMode(h,p);
         set(h,PROFILE_NOTE,wide(p.value("note","")));
         set(h,PROFILE_GROUP,wide(p.value("group","")));
-        for(auto name:{L"直接连接",L"HTTP",L"SOCKS5"}) send(h,PROXY_MODE,CB_ADDSTRING,0,(LPARAM)name);
         fillRoute(h,p,true);
         ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->index<0?SW_HIDE:SW_SHOW);
         enableFields(h,true);
@@ -395,7 +392,9 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         case SSH_KEY: case SSH_CERT: pickSsh(h,e->data,LOWORD(w)==SSH_CERT);return TRUE;
         case SSH_CLEAR: e->data.erase("sshCert");updateMode(h,e->data);return TRUE;
-        case PROXY_MODE: if(HIWORD(w)==CBN_SELCHANGE) enableFields(h,true);return TRUE;
+        case NET_DIRECT: case NET_HTTP: case NET_SOCKS:
+            if(HIWORD(w)==BN_CLICKED)enableFields(h,true);
+            return TRUE;
         case IDCANCEL:
             if(e->task.valid()) jobs.push_back({0,std::move(e->task)});
             EndDialog(h,IDCANCEL);return TRUE;
@@ -414,7 +413,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         case IDOK: case TEST_BUTTON: case AUTH_VERIFY: case DEVICE_LOGIN: case OAUTH_LOGIN: {
             if(e->task.valid()) return TRUE;
-            int m=static_cast<int>(send(h,PROXY_MODE,CB_GETCURSEL));
+            int m=accountRoute(h);
             if(m<0 || m>2)return TRUE;
             auto port=m?GetDlgItemInt(h,PORT_INPUT,nullptr,FALSE):0;
             if(m && (text(h,SERVER).empty() || !port || port>65535)) {

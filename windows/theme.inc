@@ -100,14 +100,7 @@ void drawWorkspaceInputs(HWND h,HDC dc) {
         auto field=GetDlgItem(h,id);
         if(!IsWindowVisible(field))continue;
         auto rect=inputBounds(h,field);
-        bool focus=GetFocus()==field;
-        auto brush=CreateSolidBrush(surface);
-        auto pen=CreatePen(PS_SOLID,px(h,focus?2:1),focus?(dark?RGB(88,166,255):blue):
-            dark?RGB(65,75,88):RGB(190,201,213));
-        auto oldPen=SelectObject(dc,pen),oldBrush=SelectObject(dc,brush);
-        RoundRect(dc,rect.left,rect.top,rect.right,rect.bottom,px(h,10),px(h,10));
-        SelectObject(dc,oldBrush);SelectObject(dc,oldPen);
-        DeleteObject(brush);DeleteObject(pen);
+        inputFrame(h,dc,rect,GetFocus()==field);
     }
 }
 void paintFrame(HWND h,HDC dc) {

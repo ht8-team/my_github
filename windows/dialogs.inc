@@ -1,3 +1,4 @@
+#include "fields.inc"
 // Leave native button state, accessibility, default-button handling and
 // keyboard navigation intact. Paint push buttons and checks in the app palette.
 LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
@@ -83,9 +84,15 @@ void styleDialog(HWND h) {
     BOOL useDark=dark;
     DwmSetWindowAttribute(h,20,&useDark,sizeof useDark);
     SetWindowSubclass(h,dialogColors,1,0);
+    bool decorate=GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE);
+    if(decorate) {
+        SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);
+        SetWindowSubclass(h,dialogFields,2,0);
+    }
     for(auto item=GetWindow(h,GW_CHILD);item;item=GetWindow(item,GW_HWNDNEXT)) {
         wchar_t type[40]{};
         GetClassNameW(item,type,40);
+        if(decorate && _wcsicmp(type,L"Edit")==0)insetField(h,item);
         if(_wcsicmp(type,L"Button")==0) {
             auto style=GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK;
             if(style==BS_PUSHBUTTON || style==BS_DEFPUSHBUTTON || style==BS_AUTOCHECKBOX || style==BS_AUTORADIOBUTTON)

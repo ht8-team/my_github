@@ -14,9 +14,14 @@ std::wstring routeName(const Json& profile) {
 }
 vault::fs::path routeFolder() {return vault::root().parent_path()/L"proxies";}
 
+int accountRoute(HWND h) {
+    for(int i=NET_DIRECT;i<=NET_SOCKS;++i)if(IsDlgButtonChecked(h,i)==BST_CHECKED)return i-NET_DIRECT;
+    return -1;
+}
 void fillRoute(HWND h,const Json& p,bool allowDirect) {
     auto mode=p.value("mode","direct");
-    send(h,PROXY_MODE,CB_SETCURSEL,allowDirect?(mode=="http"?1:mode=="socks5"?2:0):(mode=="socks5"?1:0));
+    if(allowDirect)CheckRadioButton(h,NET_DIRECT,NET_SOCKS,mode=="http"?NET_HTTP:mode=="socks5"?NET_SOCKS:NET_DIRECT);
+    else send(h,PROXY_MODE,CB_SETCURSEL,mode=="socks5"?1:0);
     set(h,SERVER,wide(p.value("host","")));
     set(h,USER_INPUT,wide(p.value("user","")));
     set(h,PASS_INPUT,wide(p.value("password","")));

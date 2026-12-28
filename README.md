@@ -149,6 +149,16 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 [长路径和不同版本](docs/screenshots/light-changes-paths.png) · [窄栏下的匹配文字](docs/screenshots/dark-changes-paths-compact.png)
 
+### 丢弃和找回变更
+
+在「变更」列表中选中文件，按 `Delete` 或右键选择「丢弃变更…」。[确认窗口](docs/screenshots/light-discard-selected.png)列出实际会移除、重建、还原或保留的工作区文件。默认选中「取消」，按 `Esc` 可以退出。
+
+**按整份文件处理。** 同一路径的暂存版和工作区版会一起还原，即使只选中其中一行，或只勾选了部分差异。未跟踪的新文件会从工作区移除。要处理列表中的全部变更，在空白处右击或选择「仓库 → 丢弃全部变更…」。[全部丢弃](docs/screenshots/dark-discard-all.png)也会包含筛选外文件，窗口会单独标出。
+
+误操作后，使用**同一 Windows 用户和应用账号**打开原工作区，在原分支和原提交下选择「仓库 → [恢复上次丢弃](docs/screenshots/light-discard-restore.png)…」。可按从新到旧的顺序逐次恢复。遇到同名新编辑时会停止。恢复后请重新勾选需要提交的文件。
+
+恢复记录由 Windows DPAPI 加密存放在 `%LOCALAPPDATA%\MyGitHub\recovery`，成功恢复后移除对应记录。未恢复的记录会继续占用磁盘空间。清除这些文件会失去恢复能力。记录不随 Git 同步，也不在账号备份中。每批原始文件和需另存的暂存内容合计最多 64 MiB，检出内容也最多 64 MiB。暂不处理链接、子模块或冲突状态。
+
 ### 忽略文件和文件夹
 
 在「变更」列表右击文件，或按 `Shift+F10`。选择操作后，先核对仓库名和准备写入的规则，再点「添加规则」。按 `Esc` 取消。
@@ -272,6 +282,7 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 | 快进拉取 | `Ctrl+Shift+P`，兼容原来的 `Ctrl+Shift+L` |
 | 发布新仓库或推送当前分支 | `Ctrl+P` |
 | 切换到变更或历史 | `Ctrl+1` / `Ctrl+2` |
+| 核对即将丢弃的文件 | 在变更文件列表按 `Delete` |
 | 搜索本地仓库或分支 | `Ctrl+T` / `Ctrl+B` |
 | 从列表移除当前仓库 / 在 GitHub 上查看 | `Ctrl+Backspace` / `Ctrl+Shift+G` |
 | 在分支面板切换分支与拉取请求 / 刷新拉取请求 | `Ctrl+Tab` / `F5` |

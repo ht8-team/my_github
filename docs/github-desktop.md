@@ -278,7 +278,7 @@
 对照 Desktop 的[行选择与空格键](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/sidebar.tsx)、[多选预览](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/multiple-selection.tsx)和[文件行](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/changed-file.tsx)，多选时用 GDI+ 绘制文件插图和选中数量。单文件差异、暂存和按块操作会暂时隐藏，后台返回的旧预览无法覆盖多选页。
 
 - [鼠标和键盘](../windows/change_input.inc)保留原生列表的焦点行，在当前可见列表中记录额外高亮。筛选结果重排、仓库刷新或切换到历史时清除多选。勾选文件和部分行的记录单独管理。
-- [多选菜单](../windows/file_menu.inc)只操作选中项。右击范围外的文件时先恢复单行。复制路径按显示顺序去重，保留 Windows 分隔符。可为选中项添加忽略规则。批量丢弃仍未接入。
+- [多选菜单](../windows/file_menu.inc)只操作选中项。右击范围外的文件时先恢复单行。复制路径按显示顺序去重，保留 Windows 分隔符。可为选中项添加忽略规则或丢弃整份文件的变更。
 - 对照[路径省略](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/lib/path-text.tsx)，[原生绘制](../windows/path_label.inc)用当前字体测宽，优先保留文件名和目录开头。文件名过长时保留两端。省略不改变提示、复制内容或 Git 操作使用的路径。
 - [Windows 用例](../tests/windows_paths.inc)检查中文和表情字符、不同宽度、右键选择与切换历史。[筛选用例](../tests/windows_filter.inc)验证剪贴板、键鼠选择、暂存和工作区并存、隐藏文件和部分行。[截图测试](../tests/windows_screens.inc)取样检查多选行与中间未选行的背景色。
 
@@ -297,6 +297,21 @@
 ## 文件右键菜单
 
 对照[上游文件操作](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx)，[原生菜单](../windows/file_menu.inc)支持定位工作区文件、复制完整或相对路径。指针右键按实际行定位，键盘菜单以当前行定位。路径使用 Windows 分隔符。已删除、缺失或经过重解析点的文件禁用定位。调用系统 Shell 选择文件，不执行文件。[测试](../tests/windows_file_menu.inc)核对菜单状态和 Unicode 剪贴板内容，未在无人值守环境中启动资源管理器。
+
+### 丢弃变更与本机恢复
+
+| [单个文件](screenshots/light-discard-single.png) | [包含筛选外文件](screenshots/dark-discard-all.png) |
+| --- | --- |
+| ![丢弃选中路径的变更](screenshots/light-discard-selected.png) | ![恢复上次丢弃的变更](screenshots/dark-discard-restore.png) |
+
+对照 Desktop 的[文件与空白区菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx#L556-L616)、[确认窗口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/discard-changes/discard-changes-dialog.tsx)和[回收站与索引处理](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/git-store.ts#L1691-L1795)。上游优先使用系统回收站。MyGitHub 保留每次确认，使用本机加密记录分别找回工作区和暂存区的内容。
+
+- [原生窗口](../windows/discard_menu.inc)在后台读取预览。单选和多选按照高亮路径处理，全部丢弃重新检查整个变更集合。确认时显示路径、执行动作、是否含暂存变更以及是否在筛选范围外。同一路径的两个版本只列一次。
+- [工作区核心](../core/discard.cpp)锁定 HEAD、当前分支和索引，在写入前核对预览。恢复记录使用 DPAPI，按账号、仓库、工作区、分支和 HEAD 区分。备份通过解密回读后才开始修改文件。工作区写入完成后才发布索引。中途失败会尝试回滚，遇到无法回滚的路径时保留记录并提示检查。
+- 恢复只还原普通文件的内容和 Git 暂存版本。不会还原原文件时间戳或自定义访问权限。每批原内容和检出内容分别限制为 64 MiB。暂不支持逐行丢弃、子模块、符号链接、硬链接、稀疏索引条目或跨提交恢复。
+- [核心用例](../tests/windows_discard.cpp)覆盖空仓库、二进制数据、暂存后继续编辑、取消、文件占用、过期预览、同名冲突与连续恢复。[窗口测试](../tests/windows_discard.inc)核对 Delete、右键命令、筛选范围和提交草稿。[Actions](https://github.com/ht8-team/my_github/actions/runs/52284062365) 使用 Git 读取暂存区、工作区、提交数和搁置列表。
+
+[深色单文件](screenshots/dark-discard-single.png) · [深色多选](screenshots/dark-discard-selected.png) · [浅色全部丢弃](screenshots/light-discard-all.png) · [浅色恢复](screenshots/light-discard-restore.png)
 
 ### 选择忽略范围
 

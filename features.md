@@ -10,10 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.29 Windows 丢弃与恢复 · in progress
+### v0.29 Windows 丢弃与恢复 · implemented
 
 - core/discard.cpp 分别保存选中文件的工作区和暂存版本，按账号、工作区和分支隔离 Windows DPAPI 恢复记录。写入前复核内容与索引，遇到新编辑停止。
-- tests/windows_discard.cpp 验证空仓库、暂存与工作区版本、部分失败回滚和同名文件保护。待接入原生菜单并验证双主题操作。
+- windows/discard_menu.inc 支持从右键菜单、Delete 键和仓库菜单进入确认，逐项列出实际动作、暂存内容与筛选外文件。可在同一分支和提交下依次恢复整份文件。
+- tests/windows_discard.cpp 与 tests/windows_discard.inc 验证空仓库、暂存与工作区版本、部分失败回滚、同名文件保护、连续恢复和筛选范围。Actions 使用独立 Git 命令复核结果，已检查两种主题的单选、多选、全部丢弃和恢复实图。
 
 ### v0.28 Windows 忽略规则 · implemented
 
@@ -244,7 +245,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
-- 2026-12-28 v0.29.0 开始接入按路径丢弃变更与本机加密恢复。
+- 2026-12-28 v0.29.0 支持按文件丢弃变更与本机加密恢复，确认前显示操作范围和实际动作。
 
 - 2026-12-28 v0.28.0 增加从 Windows 变更列表预览并追加 .gitignore 规则的操作。
 

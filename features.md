@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.33 Windows 仓库和分支面板 · in progress
+
+- 按 GitHub Desktop 对齐工具栏与展开面板的尺寸、展开状态、背景和键盘导航。待 Actions 检查筛选、切换、取消、草稿保留和双主题窗口。
+
 ### v0.32 Windows 主菜单 · implemented
 
 - windows/menu_pane.inc 用 Win32 列表框绘制六个主菜单，支持鼠标悬停切换、方向键循环、首尾定位和滚动。windows/desktop.inc 提供命令与可用状态，高对比度下共用这份列表生成系统菜单。

@@ -76,6 +76,9 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     } else if(id==BRANCH_PICK || id==BRAND) {
         g.DrawEllipse(&p,3,2,5,5);g.DrawEllipse(&p,3,17,5,5);g.DrawEllipse(&p,16,2,5,5);
         line(6,7,6,17);g.DrawBezier(&p,18,7,18,15,8,10,6,17);
+    } else if(id==BRANCH_MERGE) {
+        g.DrawEllipse(&p,3,2,5,5);g.DrawEllipse(&p,3,17,5,5);g.DrawEllipse(&p,16,13,5,5);
+        line(5,7,5,17);g.DrawBezier(&p,5,7,5,14,10,15,16,15);
     } else if(id==CF_TOGGLE_BAR) {
         line(2,5,22,5);line(6,12,18,12);line(10,19,14,19);
     } else if(id==LOG_COPY) {
@@ -275,19 +278,22 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         label(dc,{u(43),r.top+u(4),r.right-u(10),sub.empty()?r.bottom:mid+u(1)},wide(row.value("title","")),bodyFont,hit?accent:ink);
         label(dc,{u(43),mid,r.right-u(10),r.bottom-u(5)},sub,smallFont,muted);
     } else if(id==REPOSITORY || id==BRANCH_PICK || id==RELOAD || id==ACCOUNTS) {
-        fill(dc,r,hit?RGB(20,24,29):hot && !disabled?RGB(52,60,70):toolbar);
-        fill(dc,{0,0,1,r.bottom},RGB(67,74,83));
-        glyph(dc,id==RELOAD && localMode?localView.syncIcon:id,u(12),mid-u(8),u(16),white);
+        bool open=localMode && GetPropW(d.hwndItem,L"MyGitHub.Foldout");
+        auto fg=open?ink:white;
+        fill(dc,r,open?surface:hit?RGB(20,24,29):hot && !disabled?RGB(52,60,70):toolbar);
+        if(!open)fill(dc,{0,0,1,r.bottom},RGB(67,74,83));
+        glyph(dc,id==RELOAD && localMode?localView.syncIcon:id,u(10),mid-u(8),u(16),fg);
         auto title=id==REPOSITORY?L"当前仓库":id==BRANCH_PICK?(localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
             id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";
         auto value=text(h,id);
-        label(dc,{u(38),u(5),r.right-u(14),mid},id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,RGB(183,193,205));
-        label(dc,{u(38),mid-u(2),r.right-u(24),r.bottom-u(5)},value,compactBold,white);
+        label(dc,{u(36),u(5),r.right-u(14),mid},id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,open?muted:RGB(183,193,205));
+        label(dc,{u(36),mid-u(2),r.right-u(24),r.bottom-u(5)},value,compactBold,fg);
         if(id!=RELOAD && !disabled) {
             Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-            Gdiplus::Pen pen(rgb(white),1.5f);
-            int x=r.right-u(17), y=mid-u(1);
-            g.DrawLine(&pen,x-4,y,x,y+4);g.DrawLine(&pen,x,y+4,x+4,y);
+            Gdiplus::SolidBrush arrow(rgb(fg));
+            int x=r.right-u(16),dy=open?-u(2):u(2);
+            Gdiplus::Point triangle[]={{x-u(4),mid-dy},{x+u(4),mid-dy},{x,mid+dy}};
+            g.FillPolygon(&arrow,triangle,3);
         }
     } else {
         bool tab=(id>=NAV && id<NAV+5) || id==WORKBENCH || (id>=REPO_TAB && id<REPO_TAB+7) || id==LOCAL_HISTORY || id==LOCAL_CHANGES;

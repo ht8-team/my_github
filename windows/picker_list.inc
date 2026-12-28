@@ -27,6 +27,11 @@ void describeRepository(HWND h,int row) {
     repoTips.clear();
     repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
 }
+ToolbarFoldout foldout;
+bool toolbar() const {
+    return localMode && !merge && !deleting && (anchor==REPOSITORY || anchor==BRANCH_PICK);
+}
+bool branchPanel() const {return toolbar() && anchor==BRANCH_PICK && !pullTab;}
 bool repository() const {return anchor==REPOSITORY || anchor==RECENT_LOCAL;}
 bool canCreate() const {return anchor==BRANCH_PICK && !merge && !deleting && desktop.branchTips.contains(desktop.version.value("branch",""));}
 int rowHeight(HWND h) const {return px(h,repository()?29:30);}
@@ -117,23 +122,28 @@ void layout(HWND h) const {
     MONITORINFO monitor{sizeof monitor};
     GetMonitorInfoW(MonitorFromRect(&at,MONITOR_DEFAULTTONEAREST),&monitor);
     auto work=monitor.rcWork;
-    int width=std::min<int>(work.right-work.left,std::max<int>(at.right-at.left,u(repository()?306:365)));
-    // Fit the unfiltered list once. Keep controls stationary while typing.
-    int limit=welcome?u(360):std::clamp<int>(body.bottom-at.bottom,u(270),u(575));
     int top=tabHeight(h);
-    int content=u(repository()?51:110)+top;
-    if(!lastUsed.empty())content+=headerHeight(h)+int(lastUsed.size())*rowHeight(h);
-    std::wstring_view group;
-    for(int i:order) {
-        if(group!=items[i].group){content+=headerHeight(h);group=items[i].group;}
-        content+=rowHeight(h);
-        if(content>=limit)break;
+    int width=at.right-at.left,height=body.bottom-at.bottom;
+    if(!repository() || !toolbar())width=std::max(width,u(repository()?306:365));
+    width=std::min<int>(width,work.right-work.left);
+    if(!toolbar()) {
+        // Welcome, comparison and confirmation dialogs retain a compact list.
+        int limit=welcome?u(360):std::clamp<int>(height,u(270),u(575));
+        int content=u(repository()?51:110)+top;
+        if(!lastUsed.empty())content+=headerHeight(h)+int(lastUsed.size())*rowHeight(h);
+        std::wstring_view group;
+        for(int i:order) {
+            if(group!=items[i].group){content+=headerHeight(h);group=items[i].group;}
+            content+=rowHeight(h);
+            if(content>=limit)break;
+        }
+        height=std::clamp(content,u(270),limit);
     }
-    int height=pullTab?limit:std::clamp(content,u(270),limit);
-    height=std::min<int>(height,work.bottom-work.top);
+    height=std::clamp<int>(height,1,work.bottom-work.top);
     int x=std::clamp<int>(at.left,work.left,work.right-width);
     int y=at.bottom;
-    if(y+height>work.bottom && at.top-height>=work.top)y=at.top-height;
+    if(!toolbar() && y+height>work.bottom && at.top-height>=work.top)y=at.top-height;
+    if(toolbar() && work.bottom-y>=u(270))height=std::min<int>(height,work.bottom-y);
     y=std::clamp<int>(y,work.top,work.bottom-height);
     SetWindowPos(h,nullptr,x,y,width,height,SWP_NOZORDER|SWP_NOACTIVATE);
     RECT r{};GetClientRect(h,&r);
@@ -150,11 +160,21 @@ void layout(HWND h) const {
     int add=u(repository()?66:88),edge=r.right-u(10)-add;
     place(QUERY,u(36),top+u(16),edge-u(51),u(18));
     place(PICKER_ADD,edge,top+u(10),add,u(29));
-    int bottom=r.bottom-(repository()?0:u(49));
+    int bottom=r.bottom-(repository() || (branchPanel() && !canCreate())?0:u(49));
     place(PICKER_LIST,0,top+u(49),r.right,bottom-top-u(49));
     place(INFO,u(12),(r.bottom+top-u(36))/2,r.right-u(24),u(50));
     if(repository()) {
         for(int id:{CREATE_REPO,PICKER_EXTRA,IDOK,INFO})ShowWindow(GetDlgItem(h,id),SW_HIDE);
+        return;
+    } else if(branchPanel()) {
+        place(PICKER_EXTRA,u(10),bottom+u(10),r.right-u(20),u(28));
+        ShowWindow(GetDlgItem(h,PICKER_EXTRA),canCreate()?SW_SHOWNA:SW_HIDE);
+        // Keep the native default command for Enter. With no matching rows
+        // it becomes the action in the middle of the empty state.
+        int center=(top+u(49)+bottom)/2;
+        place(INFO,u(12),center-u(7),r.right-u(24),u(22));
+        place(IDOK,u(30),center+u(28),r.right-u(60),u(29));
+        send(h,QUERY,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
         return;
     } else if(anchor==LOG_COMPARE || anchor==PR_BASE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
     else if(pullTab) {
@@ -182,6 +202,32 @@ void background(HWND h,HDC dc) const {
         return;
     }
     if(pullTab && headings.empty())drawEmptyPulls(h,dc,r);
+    if(branchPanel() && headings.empty()) {
+        int bottom=r.bottom-(canCreate()?u(49):0),cx=r.right/2;
+        int cy=(top+u(49)+bottom)/2;
+        bool create=canCreate() && !search.query.empty();
+        if(bottom-top>u(305)) {
+            int y=cy-u(83);
+            {
+                Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                Gdiplus::SolidBrush halo(rgb(highlight));
+                Gdiplus::Pen path(rgb(border()),float(u(2)));
+                g.DrawLine(&path,cx-u(96),y+u(9),cx+u(96),y+u(9));
+                g.DrawBezier(&path,cx-u(70),y+u(9),cx-u(50),y+u(9),cx-u(55),y-u(15),cx-u(32),y-u(15));
+                g.DrawLine(&path,cx-u(32),y-u(15),cx+u(70),y-u(15));
+                g.FillEllipse(&halo,cx-u(32),y-u(32),u(64),u(64));
+                for(int sign:{-1,1}) {
+                    g.DrawEllipse(&path,cx+sign*u(100)-u(4),y+u(5),u(8),u(8));
+                    g.DrawEllipse(&path,cx+sign*u(74)-u(4),y-u(19),u(8),u(8));
+                }
+            }
+            glyph(dc,BRANCH_PICK,cx-u(16),y-u(16),u(32),accent);
+        }
+        label(dc,{u(12),cy-u(35),r.right-u(12),cy-u(9)},L"没有匹配的分支",heading,ink,DT_CENTER);
+        if(create && cy+u(95)<bottom)
+            label(dc,{u(10),cy+u(69),r.right-u(10),cy+u(93)},L"按 Ctrl+Shift+N 快速新建分支",compactFont,muted,DT_CENTER);
+    }
+    if(branchPanel() && !canCreate())return;
     if(!pullTab || !headings.empty() || more)fill(dc,{0,r.bottom-u(49),r.right,r.bottom-u(49)+1},border());
 }
 void filter(HWND h) {
@@ -225,7 +271,11 @@ void filter(HWND h) {
     bool create=!count && canCreate() && !search.query.empty();
     set(h,INFO,repository()?L"没有匹配的仓库":create?L"没有匹配的分支\r\n按 Enter 继续新建分支":L"没有匹配的分支");
     ShowWindow(GetDlgItem(h,INFO),count || repository()?SW_HIDE:SW_SHOWNA);
-    if(repository())InvalidateRect(h,nullptr,TRUE);
+    if(branchPanel()) {
+        set(h,INFO,create?L"要用输入的名称新建分支吗？":L"换个名称试试。");
+        ShowWindow(GetDlgItem(h,IDOK),create?SW_SHOWNA:SW_HIDE);
+    }
+    if(repository() || branchPanel())InvalidateRect(h,nullptr,TRUE);
     ShowWindow(GetDlgItem(h,PICKER_LIST),count?SW_SHOWNA:SW_HIDE);
     set(h,IDOK,create?L"新建分支…":deleting?L"核对删除…":anchor==PR_BASE?L"选择目标":repository()?L"打开":anchor==LOG_COMPARE?L"比较":L"切换");
     enabled(h,IDOK,count || create);
@@ -250,8 +300,8 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     auto& item=items[d.itemData];
     if(d.itemID<headings.size() && !headings[d.itemID].empty()) {
         auto end=r.top+headerHeight(h);
-        fill(dc,{0,r.top,r.right,end},canvas);
-        label(dc,{u(11),r.top,r.right-u(8),end},headings[d.itemID],compactBold,muted);
+        fill(dc,{0,r.top,r.right,end},toolbar()?surface:canvas);
+        label(dc,{u(10),r.top,r.right-u(8),end},headings[d.itemID],compactBold,muted);
         r.top=end;
     }
     bool picked=(d.itemState&ODS_SELECTED)!=0;
@@ -262,7 +312,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     int mid=(r.top+r.bottom)/2;
     int icon=checked?PICKER_LIST:!repository()?BRANCH_PICK:item.remote.empty()?LOCAL_OPEN:REPOSITORY;
     glyph(dc,icon,u(10),mid-u(8),u(16),checked && !active?accent:secondary);
-    r.left=u(34);r.right-=u(10);
+    r.left=u(31);r.right-=u(10);
     const auto& value=repository()?item.title:entries[d.itemData];
     if(repository()) {
         if(checked) {
@@ -298,7 +348,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     ChangeList::Spans spans;
     auto font=item.alias?aliasFont:checked?compactBold:compactFont;
     if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(repository()?item.sortName:item.folded,&spans)) {
-        if(repository()) {
+        if(repository() || branchPanel()) {
             int start=0;
             auto segment=[&](int end,HFONT face) {
                 if(end<=start)return;

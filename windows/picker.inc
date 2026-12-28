@@ -11,6 +11,7 @@ std::string pullCompareUrl() {
     return "https://github.com/"+origin.value("repo","")+"/compare/"+
         mygh::encode(desktop.defaultBranch)+"..."+mygh::encode(branch)+"?expand=1";
 }
+#include "toolbar_foldout.inc"
 struct Picker {
     int anchor;
     std::vector<std::wstring> entries;
@@ -66,6 +67,36 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(dialog,DWLP_USER));
     if(!state)return DefSubclassProc(item,msg,w,l);
     bool search=GetDlgCtrlID(item)==QUERY;
+    bool list=GetDlgCtrlID(item)==PICKER_LIST;
+    if(state->toolbar() && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
+        bool ctrl=GetKeyState(VK_CONTROL)<0,shift=GetKeyState(VK_SHIFT)<0;
+        int target=ctrl && !shift && w=='B'?BRANCH_PICK:ctrl && !shift && w=='T'?REPOSITORY:0;
+        bool create=state->canCreate() && ctrl && shift && w=='N' && !state->pullTab;
+        bool accept=(list || search) && w==VK_RETURN;
+        if(target || create || accept) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            if(!(l&(1L<<30))) {
+                if(target)SendMessageW(dialog,WM_APP+73,target,0);
+                else SendMessageW(dialog,WM_COMMAND,create?PICKER_ADD:IDOK,0);
+            }
+            return 0;
+        }
+        if((search || list) && !ctrl && !shift && (w==VK_DOWN || w==VK_UP)) {
+            int count=int(send(dialog,PICKER_LIST,LB_GETCOUNT));
+            int row=int(send(dialog,PICKER_LIST,LB_GETCURSEL));
+            if(search || row==(w==VK_DOWN?count-1:0)) {
+                if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+                state->quick.hide();state->repoTips.clear();
+                if(search && count) {
+                    send(dialog,PICKER_LIST,LB_SETCURSEL,w==VK_DOWN?0:count-1);
+                    SetFocus(GetDlgItem(dialog,PICKER_LIST));
+                } else if(list) {
+                    SetFocus(GetDlgItem(dialog,QUERY));send(dialog,QUERY,EM_SETSEL,0,-1);
+                }
+                return 0;
+            }
+        }
+    }
     if(state->repository() && search && msg==WM_CONTEXTMENU && l==-1) {
         return send(dialog,PICKER_LIST,WM_CONTEXTMENU,(WPARAM)GetDlgItem(dialog,PICKER_LIST),-1);
     }
@@ -202,20 +233,25 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         bool repo=state->repository(),compare=state->anchor==LOG_COMPARE;
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(repo?L"筛选仓库":state->deleting?L"筛选要删除的分支":
             compare?L"筛选比较分支":state->anchor==PR_BASE?L"筛选 origin 目标分支":L"筛选分支"));
+        if(state->toolbar()) {
+            // Match the edge of the toolbar button with no system popup frame.
+            SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)&~WS_BORDER);
+            SetWindowPos(h,nullptr,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED);
+        }
         if(state->merge) {
             send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,state->rowHeight(h));
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
             set(h,HEADING,(state->squash?L"压缩合并到  ":L"合并到  ")+wide(desktop.version.value("branch","")));
             if(!SetTimer(h,1,50,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
         } else {
-            if(state->tabs()) {
-                CheckRadioButton(h,PICKER_BRANCHES,PICKER_PULLS,PICKER_BRANCHES);
+            if(state->tabs() || state->toolbar()) {
+                if(state->tabs())CheckRadioButton(h,PICKER_BRANCHES,PICKER_PULLS,PICKER_BRANCHES);
                 for(int id:{PICKER_BRANCHES,PICKER_PULLS,PICKER_ADD,PICKER_EXTRA,IDOK,PULL_MORE})
                     SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
             }
             if(repo) {
                 state->repoTips.init(h);
-                SetWindowSubclass(GetDlgItem(h,PICKER_ADD),pickerKeys,1,0);
+                if(!state->toolbar())SetWindowSubclass(GetDlgItem(h,PICKER_ADD),pickerKeys,1,0);
             }
             state->layout(h);
             SetWindowSubclass(GetDlgItem(h,QUERY),darkCue,1,0);
@@ -234,7 +270,16 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetFocus(GetDlgItem(h,QUERY));return FALSE;
     }
     if(!state)return FALSE;
+    if(msg==WM_SHOWWINDOW && state->toolbar()) {
+        if(w)state->foldout.show(h,state->anchor);
+        else state->foldout.close();
+    }
+    if(msg==WM_APP+73 && state->toolbar()) {
+        bool swap=(w==REPOSITORY || w==BRANCH_PICK) && w!=state->anchor;
+        EndDialog(h,swap?int(w):IDCANCEL);return TRUE;
+    }
     if(msg==WM_DESTROY) {
+        state->foldout.close();
         state->repoTips.clear();
         if(state->repoTips.window)DestroyWindow(state->repoTips.window);
         state->repoTips.window=nullptr;
@@ -372,6 +417,9 @@ void pickLocal(HWND h,int id) {
             picker.entries.push_back(L"origin/"+wide(branch.value("name","")));
     }
     auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
+    if(picker.toolbar() && (answer==REPOSITORY || answer==BRANCH_PICK)) {
+        PostMessageW(h,WM_COMMAND,answer,0);return;
+    }
     if(answer==PULL_COMPARE || answer==PICKER_PULLS) {
         if(desktop.origin.value("repo","")!=picker.repo || picker.repo.empty())return;
         if(answer==PULL_COMPARE)SendMessageW(h,WM_COMMAND,PULL_COMPARE,0);

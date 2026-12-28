@@ -211,7 +211,6 @@ void switchTab(HWND h,bool showPulls) {
         if(!loadedPage && !pullTask.valid())loadPulls(h,1);else filterPulls(h);
         startChecks(h);
     } else {
-        ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_SHOWNA);ShowWindow(GetDlgItem(h,IDOK),SW_SHOWNA);
         set(h,PICKER_ADD,L"新建分支…");enabled(h,PICKER_ADD,canCreate());
         set(h,PICKER_EXTRA,L"选择分支合并到 "+wide(desktop.version.value("branch",""))+L"…");
         enabled(h,PICKER_EXTRA,canCreate() && (desktop.branches.size()>1 || !desktop.trackingNames.empty()));

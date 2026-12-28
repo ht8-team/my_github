@@ -140,8 +140,9 @@ void pumpFixturePaint() {
         DispatchMessageW(&msg);
     }
 }
+#include "windows_foldout.inc"
 bool snapshot(HWND window,const wchar_t* name) {
-    if(!IsZoomed(window))ShowWindow(window,SW_SHOWNOACTIVATE);
+    if(!IsZoomed(window) && !std::wstring_view(name).starts_with(L"foldout-"))ShowWindow(window,SW_SHOWNOACTIVATE);
     pumpFixturePaint();
     RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
     RECT rect{};
@@ -152,6 +153,11 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
+    if(ok && screen.starts_with(L"foldout-")) {
+        auto panel=HWND(GetPropW(GetDlgItem(window,REPOSITORY),L"MyGitHub.Foldout"));
+        if(!panel)panel=HWND(GetPropW(GetDlgItem(window,BRANCH_PICK),L"MyGitHub.Foldout"));
+        ok=panel && printFoldout(window,target,panel);
+    }
     if(ok && screen.starts_with(L"menu-")) {
         // Verify both hit testing and the actual dialog image, including
         // sibling clipping. A highlighted caption alone is insufficient.

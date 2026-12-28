@@ -1,4 +1,5 @@
 #include "fields.inc"
+void drawMergeLabel(HWND item,HDC dc,RECT r,const std::wstring& caption,COLORREF fg);
 // Leave native button state, accessibility, default-button handling and
 // keyboard navigation intact. Paint push buttons and checks in the app palette.
 LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
@@ -98,7 +99,9 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
         MoveToEx(dc,x-unit/4,y-unit/8,nullptr);LineTo(dc,x,y+unit/8);LineTo(dc,x+unit/4,y-unit/8);
         SelectObject(dc,prev);DeleteObject(arrow);
     }
-    DrawTextW(dc,caption.c_str(),-1,&content,DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX|(check || (drop && !addRepository)?DT_LEFT:DT_CENTER));
+    if(id==PICKER_EXTRA && caption.starts_with(L"选择分支合并到 "))
+        drawMergeLabel(item,dc,content,caption,active?ink:muted);
+    else DrawTextW(dc,caption.c_str(),-1,&content,DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX|(check || (drop && !addRepository)?DT_LEFT:DT_CENTER));
     SelectObject(dc,old);
     if(focus && !(SendMessageW(item,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)){
         InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);

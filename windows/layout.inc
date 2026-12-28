@@ -115,7 +115,7 @@ void arrange(HWND h) {
             place(id,x,0,u(50),u(28));x+=u(50);
         }
         place(ACCOUNTS,width-titleBar.controlsWidth(h)-u(185),0,u(185),u(28));
-        int center=std::min(u(300),(width-split)/2);
+        int center=std::min(u(230),(width-split)/2);
         place(REPOSITORY,0,u(28),split,u(50));
         place(BRANCH_PICK,split,u(28),center,u(50));
         place(RELOAD,split+center,u(28),width-split-center,u(50));

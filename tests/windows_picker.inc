@@ -48,19 +48,38 @@ int pickerWindows(HWND h) {
     if(desktop.displayDefault!="main" || desktop.recentBranches!=Json::array({"feature/pins"}) ||
        !desktop.tipDates.contains(desktop.branchTips.at("main").get<std::string>()) ||
        !repoLibrary.owners.contains("sample-desktop") || repoLibrary.owners.at("sample-desktop")!="octo-lab")return fail(__LINE__);
+    SetWindowPos(h,nullptr,0,0,960,680,SWP_NOZORDER);
+    auto draft=text(h,LOCAL_SUMMARY);
     Picker fixture{BRANCH_PICK,{L"main",L"feature/pins",L"fix/sidebar",L"release/preview",L"origin/feature/sync"},0,-1,true};
     fixture.localCount=4;
     auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&fixture);
     if(!chooser || !snapshot(chooser,L"branches") || fixture.headings.at(1)!=L"最近使用" ||
        !fixture.headings.at(3).empty() || fixture.headings.at(4)!=L"远程分支 · origin" || fixture.items.at(1).description.empty())return fail(__LINE__);
+    if(!snapshot(h,L"foldout-branches") || IsWindowVisible(GetDlgItem(chooser,IDOK)))return fail(__LINE__);
+    auto search=GetDlgItem(chooser,QUERY),list=GetDlgItem(chooser,PICKER_LIST);
+    SetActiveWindow(chooser);SetFocus(search);
+    send(chooser,QUERY,WM_KEYDOWN,VK_UP);
+    if(GetFocus()!=list || fixture.selectedRow(chooser)!=4)return fail(__LINE__);
+    send(chooser,PICKER_LIST,WM_KEYDOWN,VK_DOWN);
+    if(GetFocus()!=search)return fail(__LINE__);
     send(chooser,QUERY,WM_KEYDOWN,VK_DOWN);
+    if(GetFocus()!=list || fixture.selectedRow(chooser)!=0)return fail(__LINE__);
+    send(chooser,PICKER_LIST,WM_KEYDOWN,VK_UP);
+    if(GetFocus()!=search)return fail(__LINE__);
+    send(chooser,QUERY,WM_KEYDOWN,VK_DOWN);
+    send(chooser,PICKER_LIST,WM_KEYDOWN,VK_DOWN);
     if(send(chooser,PICKER_LIST,LB_GETCURSEL)!=1 || fixture.choice!=-1)return fail(__LINE__);
+    SetFocus(search);
     set(chooser,QUERY,L"Fpin");
     if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=1 || fixture.selectedRow(chooser)!=1 ||
        !snapshot(chooser,L"branches-filter"))return fail(__LINE__);
     set(chooser,QUERY,L"sync");
     if(fixture.selectedRow(chooser)!=4)return fail(__LINE__);
+    set(chooser,QUERY,L"feature/ReviewPanel");
+    if(!IsWindowVisible(GetDlgItem(chooser,IDOK)) || !snapshot(h,L"foldout-create"))return fail(__LINE__);
+    auto shade=fixture.foldout.right;
     DestroyWindow(chooser);
+    if(IsWindow(shade) || GetPropW(GetDlgItem(h,BRANCH_PICK),L"MyGitHub.Foldout"))return fail(__LINE__);
     auto library=repoLibrary;
     repoLibrary.remember("C:\\Dev\\offline",Json::object());
     repoLibrary.remember("C:\\Dev\\archive\\desktop",{{"repo","labs/desktop"}});
@@ -71,6 +90,7 @@ int pickerWindows(HWND h) {
     if(!chooser || repos.tabs() || !snapshot(chooser,L"repositories") || IsWindowVisible(GetDlgItem(chooser,CREATE_REPO)) ||
        repos.selectedRow(chooser)!=0 ||
        send(chooser,PICKER_LIST,LB_GETITEMDATA,0)!=2 || repos.items[3].group!=L"本地仓库")return fail(__LINE__);
+    if(!snapshot(h,L"foldout-repositories"))return fail(__LINE__);
     set(chooser,QUERY,L"archive");
     if(repos.selectedRow(chooser)!=2 || send(chooser,PICKER_LIST,LB_GETCOUNT)!=1)return fail(__LINE__);
     set(chooser,QUERY,L"unknown");
@@ -85,7 +105,8 @@ int pickerWindows(HWND h) {
     set(chooser,QUERY,L"desktop");
     if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=2 || many.selectedRow(chooser)!=2)return fail(__LINE__);
     DestroyWindow(chooser);
-    if(!libraryWindows(h))return fail(__LINE__);
+    if(!foldoutClicks(h) || !libraryWindows(h) || draft!=text(h,LOCAL_SUMMARY))return fail(__LINE__);
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     repoLibrary.remember("D:\\Code\\desktop",Json::object());
     if(repoLibrary.owners.contains("D:\\Code\\desktop"))return fail(__LINE__);
     repoLibrary=std::move(library);

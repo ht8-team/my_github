@@ -64,6 +64,10 @@
 
 查找按显示顺序遍历增删和上下文行，圈定当前匹配，跳过差异块标题。切换文件重新定位，打开其他仓库时清空查找词。隐藏空白时，通过 libgit2 的 `GIT_DIFF_IGNORE_WHITESPACE` 重新生成预览，暂停行选择与块操作。已保留的部分提交仍按未过滤的原始补丁校验。预览上限和二进制限制保持不变。
 
+## 文件右键菜单
+
+对照[上游文件操作](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx)，[原生菜单](../windows/file_menu.inc)支持定位工作区文件、复制完整或相对路径。指针右键按实际行定位，键盘菜单以当前行定位。路径使用 Windows 分隔符。已删除、缺失或经过重解析点的文件禁用定位。调用系统 Shell 选择文件，不执行文件。[测试](../tests/windows_file_menu.inc)核对菜单状态和 Unicode 剪贴板内容，未在无人值守环境中启动资源管理器。
+
 ## 图片差异
 
 对照[上游四种图片视图](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/image-diffs)，[核心](../core/image_diff.cpp)只为选中的文件取图。工作区比较索引与磁盘，暂存版本比较 HEAD 与索引，历史比较第一父提交与目标提交。搁置按暂存、工作区、未跟踪三个来源取值。单侧最多读取 16 MiB，工作区跳过符号链接，Git LFS 指针可按文本查看。

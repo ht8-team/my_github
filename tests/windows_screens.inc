@@ -186,6 +186,7 @@ bool snapshot(HWND window,const wchar_t* name) {
     return ok;
 }
 
+#include "windows_file_menu.inc"
 #include "windows_images.inc"
 int captureWindows(bool night) {
     app=GetModuleHandleW(nullptr);

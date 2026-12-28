@@ -114,6 +114,7 @@ int imageWindows(HWND h,bool night) {
     if(!writeLandscape(path,true) || !reload() || !pair.paired() || !visible(PIC_TWO) ||
        visible(LOCAL_HUNK) || visible(DIFF_OPTIONS) || visible(PIC_RANGE) || patchView.total ||
        !snapshot(h,L"picture-two"))return 204;
+    if(!fileMenuChecks(h,ITEMS,path,false))return 241;
     auto saved=desktop.version;
     send(h,PIC_SWIPE,BM_CLICK);
     if(!visible(PIC_RANGE) || !snapshot(h,L"picture-swipe"))return 205;
@@ -141,7 +142,7 @@ int imageWindows(HWND h,bool night) {
     send(h,PIC_DIFF,BM_CLICK);
     if(visible(PIC_RANGE) || !snapshot(h,L"picture-difference") || desktop.version!=saved)return 209;
     send(h,PIC_TWO,BM_CLICK);
-    auto notes=path.parent_path()/"notes.txt";
+    auto notes=path.parent_path()/L"批注 & notes.txt";
     std::ofstream(notes)<<"Review the illustration.\n";
     if(!reload() || rows.size()!=2)return 234;
     int photo=rows.at(0).value("path","")=="assets/lake.png"?0:1;
@@ -153,24 +154,34 @@ int imageWindows(HWND h,bool night) {
     selectFile(photo);selectFile(1-photo);
     if(!desktop.previewQueued || !settle() || pair.ready() || visible(PIC_VIEW) || !visible(PATCH_VIEW) ||
        patchView.preview.find("Review the illustration.")==std::string::npos)return 235;
-    selectFile(1-photo);selectFile(photo);
+    auto target=fileTarget(ITEMS,1-photo);
+    if(!target.available() || target.relative.filename()!=notes.filename())return 242;
+    RECT rect{};
+    if(send(h,ITEMS,LB_GETITEMRECT,photo,(LPARAM)&rect)==LB_ERR)return 246;
+    POINT where{rect.left+35,rect.top+5},anchor{};
+    ClientToScreen(GetDlgItem(h,ITEMS),&where);
+    selectFile(1-photo);
+    if(contextRow(h,ITEMS,MAKELPARAM(where.x,where.y),anchor)!=photo)return 247;
     if(!settle() || !pair.paired() || !visible(PIC_VIEW) || visible(PATCH_VIEW) || review.position!=500)return 236;
     if(!std::filesystem::remove(notes) || !reload() || rows.size()!=1 || desktop.version!=saved)return 237;
     send(h,LOCAL_STAGE,BM_CLICK);
     if(!settle() || desktop.staged!=1 || !pair.paired() || !commit("加入落日与帆船"))return 210;
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!settle() || !localLog || !pair.paired() || !snapshot(h,L"picture-history"))return 211;
+    if(!fileMenuChecks(h,LOG_FILES,path,false) || fileList(ITEMS))return 243;
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"picture-compact") || pair.before.scaledWidth<=0 || pair.before.scaledWidth>=360)return 212;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     send(h,LOCAL_CHANGES,BM_CLICK);
     if(!settle() || !std::filesystem::remove(path) || !reload() || !pair.before.present() ||
        pair.after.present() || visible(PIC_BLEND) || !snapshot(h,L"picture-deleted"))return 213;
+    if(!fileMenuChecks(h,ITEMS,path,true))return 244;
     desktop.start(h,{{"op","stash"},{"version",desktop.version}});
     if(!settle() || !rows.empty() || localView.stashes.empty())return 214;
     send(h,STASH_VIEW,BM_CLICK);
     if(!settle() || !localView.stash || !pair.before.present() || pair.after.present() ||
        !snapshot(h,L"picture-stash"))return 215;
+    if(!fileMenuChecks(h,LOG_FILES,path,true))return 245;
     send(h,STASH_VIEW,BM_CLICK);
     if(!settle() || pair.ready() || visible(PIC_VIEW))return 216;
     std::ofstream(path,std::ios::binary)<<"\x89PNG\r\n\x1a\nbad";
@@ -184,6 +195,7 @@ int imageWindows(HWND h,bool night) {
     if(!desktop.previewQueued || desktop.deferred!=RELOAD)return 239;
     selectAccount(h,1);
     if(!settle() || localMode || pair.ready() || visible(PIC_VIEW) || desktop.previewQueued || desktop.deferred)return 240;
+    workspaces.erase("101"); // Return to the offline dashboard, not the synthetic remote repository.
     selectAccount(h,0);
     return 0;
 }

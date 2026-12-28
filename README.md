@@ -80,6 +80,8 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [分栏查找](docs/screenshots/light-split-search.png) · [历史查找](docs/screenshots/dark-history-search.png) · [按行勾选](docs/screenshots/light-line-selection.png) · [部分提交确认](docs/screenshots/dark-line-confirm.png)
 
+在变更、历史或搁置的文件列表中右键单击文件，可以复制完整路径、复制相对路径，或在资源管理器中选中当前工作区的同名文件。文件列表获得焦点时，按 `Ctrl+C` 复制相对路径。已删除的文件仍可复制路径。历史和搁置记录不会自动还原到磁盘。
+
 ### 比较图片
 
 在「变更」、暂存版本、历史或搁置记录中选中图片。新增和删除只显示现有的一侧。修改过的图片有四种查看方式。
@@ -127,6 +129,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | 搁置全部更改 / 显示或隐藏搁置记录 | `Ctrl+Shift+S` / `Ctrl+H` |
 | 选择比较分支 | `Ctrl+Shift+B` |
 | 合并 / 压缩合并 | `Ctrl+Shift+M` / `Ctrl+Shift+H` |
+| 复制选中文件的相对路径 | `Ctrl+C` |
 | 查找当前文件的差异 | `Ctrl+F` |
 | 下一处 / 上一处匹配 | `F3` / `Shift+F3` |
 | 聚焦变更页提交摘要 | `Ctrl+G` |

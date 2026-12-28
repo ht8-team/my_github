@@ -785,6 +785,11 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
         if(ctrl && shift && w=='O'){PostMessageW(h,WM_COMMAND,GIT_CLONE,0);return 0;}
         if(localMode) {
+            if(ctrl && !shift && w=='C' && fileList(id) && !desktop.busy()) {
+                int row=int(send(h,id,LB_GETCURSEL));
+                if(row>=0)fileTarget(id,row).perform(h,FILE_COPY_RELATIVE);
+                return 0;
+            }
             if(IsWindowVisible(GetDlgItem(h,PATCH_VIEW))) {
                 if(ctrl && !shift && w=='F'){diffCommand(h,DIFF_FIND,0);return 0;}
                 if(w==VK_F3 || (id==DIFF_QUERY && w==VK_RETURN)) {
@@ -919,6 +924,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         return FALSE;
     case WM_CONTEXTMENU:
+        if(fileList(GetDlgCtrlID(HWND(w)))){showFileMenu(h,GetDlgCtrlID(HWND(w)),l);return TRUE;}
         if(localMode && localLog && HWND(w)==GetDlgItem(h,ITEMS)){showCommitMenu(h,l,false);return TRUE;}
         return FALSE;
     case WM_CAPTURECHANGED:dragging=false;return FALSE;

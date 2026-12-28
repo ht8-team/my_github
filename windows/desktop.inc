@@ -862,30 +862,16 @@ HMENU commitMenu(size_t row) {
     add(LOG_WEB,L"在 GitHub 上查看",desktop.origin.contains("repo"));
     return menu;
 }
+#include "file_menu.inc"
 void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     if(!localLog || !localMode || desktop.busy() || rows.empty())return;
-    auto list=GetDlgItem(h,ITEMS);
-    int row=int(send(h,ITEMS,LB_GETCURSEL));
     POINT pt{};
+    int row;
     if(toolbar) {
         RECT bounds{};GetWindowRect(GetDlgItem(h,LOG_ACTIONS),&bounds);
         pt={bounds.right,bounds.bottom};
-    } else if(point==-1) {
-        RECT bounds{};
-        if(row<0 || send(h,ITEMS,LB_GETITEMRECT,row,(LPARAM)&bounds)==LB_ERR)return;
-        pt={bounds.left+px(h,24),bounds.bottom};ClientToScreen(list,&pt);
-    } else {
-        pt={short(LOWORD(point)),short(HIWORD(point))};
-        auto local=pt;ScreenToClient(list,&local);
-        auto hit=send(h,ITEMS,LB_ITEMFROMPOINT,0,MAKELPARAM(local.x,local.y));
-        if(HIWORD(hit) || size_t(LOWORD(hit))>=rows.size())return;
-        RECT bounds{};
-        if(send(h,ITEMS,LB_GETITEMRECT,LOWORD(hit),(LPARAM)&bounds)==LB_ERR || !PtInRect(&bounds,local))return;
-        if(row!=LOWORD(hit)) {
-            row=LOWORD(hit);send(h,ITEMS,LB_SETCURSEL,row);
-            desktop.command(h,ITEMS,LBN_SELCHANGE);
-        }
-    }
+        row=int(send(h,ITEMS,LB_GETCURSEL));
+    } else row=contextRow(h,ITEMS,point,pt);
     if(row<0 || size_t(row)>=rows.size())return;
     auto sha=rows.at(row).at("sha");
     auto menu=commitMenu(row);

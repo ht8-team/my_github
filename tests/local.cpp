@@ -50,6 +50,19 @@ int main() {
     git_reference* branch=nullptr;
     if(git_oid_fromstr(&id,first.get<std::string>().c_str()) || git_commit_lookup(&commit,repo,&id) ||
         git_branch_create(&branch,repo,"topic",commit,0))return 9;
+    git_reflog* reflog=nullptr;
+    git_signature* actor=nullptr;
+    if(git_reflog_read(&reflog,repo,"HEAD") || git_signature_default(&actor,repo))return 85;
+    for(auto movement:{"checkout: moving from main to topic","checkout: moving from topic to gone",
+                      "checkout: moving from gone to topic","checkout: moving from topic to main"})
+        if(git_reflog_append(reflog,&id,actor,movement))return 86;
+    if(git_reflog_write(reflog))return 87;
+    git_reflog_free(reflog);git_signature_free(actor);
+    auto activity=call({{"op","changes"},{"branchActivity",true}});
+    if(activity.at("displayDefault")!="main" || activity.at("defaultBranch")!="" ||
+       activity.at("recentBranches")!=Json::array({"topic"}) ||
+       activity.at("tipDates").at(first.get<std::string>())!=git_commit_author(commit)->when.time ||
+       changes().contains("tipDates"))return 88;
     git_reference_free(branch);git_commit_free(commit);git_repository_free(repo);
     std::ofstream(folder/"a[1].txt")<<"v2\n";
     write("stage");
@@ -61,7 +74,10 @@ int main() {
     write("stage");write("commit");
     auto log=call({{"op","history"}});
     if(log.at("rows").size()!=2 || call({{"op","diff"},{"sha",first}}).at("text").get<std::string>().find("+v1")==std::string::npos)return 13;
-    call({{"op","checkout"},{"target","topic"},{"version",changes().at("version")}});
+    auto beforeSwitch=changes().at("version");
+    if(local(path,{{"op","checkout"},{"target","topic"},{"version",beforeSwitch},{"expectedTip",beforeSwitch.at("head")}}).at("ok") ||
+       changes().at("version")!=beforeSwitch)return 89;
+    call({{"op","checkout"},{"target","topic"},{"version",beforeSwitch},{"expectedTip",first}});
     std::string line;
     std::ifstream(folder/"a[1].txt")>>line;
     if(line!="v1" || changes().at("version").at("branch")!="topic")return 14;

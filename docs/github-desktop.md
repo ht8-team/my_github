@@ -29,6 +29,14 @@
 
 对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
 
+## 仓库与分支下拉菜单
+
+对照 [Desktop 分支分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/group-branches.ts)和[仓库分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repositories-list/group-repositories.ts)。[Win32 选择器](../windows/picker_list.inc)使用原生可变行高列表，组标题和首条记录共享一行，点击标题或空白处不执行操作。筛选结果与分组前的原始下标对应。
+
+- [本地核心](../core/local.cpp)从 HEAD 日志的最近 2500 条记录中寻找至多 5 个仍存在的非默认分支，按提交 ID 去重读取至多 256 个分支尖端的作者时间。日志缺失时仍可选分支。没有 origin/HEAD 时，main 或 master 仅用作界面展示的默认分支。
+- 每份最近仓库列表至多保存 10 条路径和对应的 GitHub 所有者。旧版记录可直接读取，重新打开该仓库后更新分组。分支面板暂未提供独立的 PR 标签页，仓库列表也没有同步线上所有仓库。
+- [窗口用例](../tests/windows_picker.inc)核对分组与筛选后选中的原始条目、表头和行外鼠标操作，并在新建窗口取消后复查工作区。合并来源仍需异步预检和二次确认。
+
 ## 提交摘要和列表焦点
 
 对照 [Desktop 提交摘要](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)、[文件表头](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_commit-details.scss)和[列表焦点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_list.scss)。对比[提交列表获得焦点](screenshots/light-history.png)与[文件列表获得焦点](screenshots/dark-history-file.png)。两张图中整次提交均新增 8 行，两个文件各新增 7 行和 1 行。图片取自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52215138548) 的临时仓库。

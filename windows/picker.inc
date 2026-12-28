@@ -45,115 +45,136 @@ struct Picker {
             {"squash",squash},{"version",desktop.version},{"author",desktop.author},{"email",desktop.email}};
         task=std::async(std::launch::async,[folder=desktop.path,q=request]{return LocalResult{mygh::local(folder,q),{}};});
     }
-    void filter(HWND h) {
-        auto term=text(h,QUERY);
-        send(h,PICKER_LIST,LB_RESETCONTENT);
-        int size=0;
-        for(int i=0;i<int(entries.size());++i) {
-            if(!term.empty() && FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|NORM_IGNORECASE,
-                entries[i].c_str(),-1,term.c_str(),-1,nullptr,nullptr,nullptr,0)<0)continue;
-            auto pos=send(h,PICKER_LIST,LB_ADDSTRING,0,(LPARAM)entries[i].c_str());
-            if(pos>=0){send(h,PICKER_LIST,LB_SETITEMDATA,pos,i);++size;}
-        }
-        if(size)send(h,PICKER_LIST,LB_SETCURSEL,0);
-        set(h,INFO,size?((anchor==REPOSITORY || anchor==RECENT_LOCAL)?L"最近打开的仓库":hasRemote?L"本地分支与 origin 跟踪分支":L"本地分支"):L"没有匹配项");
-        if(merge){selectSource(h);return;}
-        if(size && deleting)set(h,INFO,L"选择要删除的分支，仅允许删除已合入的分支");
-        enabled(h,IDOK,size>0);
-    }
+    #include "picker_list.inc"
 };
 LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto dialog=GetParent(item);
+    auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(dialog,DWLP_USER));
+    if(!state)return DefSubclassProc(item,msg,w,l);
     bool search=GetDlgCtrlID(item)==QUERY;
-    if(search && msg==WM_GETDLGCODE && (w==VK_DOWN || w==VK_UP))
-        return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
-    if(search && msg==WM_KEYDOWN && (w==VK_DOWN || w==VK_UP)) {
-        auto count=send(dialog,PICKER_LIST,LB_GETCOUNT);
-        if(count>0) {
-            int current=int(send(dialog,PICKER_LIST,LB_GETCURSEL));
-            send(dialog,PICKER_LIST,LB_SETCURSEL,std::clamp(current+(w==VK_DOWN?1:-1),0,int(count)-1));
-            SendMessageW(dialog,WM_COMMAND,MAKEWPARAM(PICKER_LIST,LBN_SELCHANGE),(LPARAM)GetDlgItem(dialog,PICKER_LIST));
+    if(search && (w==VK_DOWN || w==VK_UP)) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(msg==WM_KEYDOWN) {
+            int count=int(send(dialog,PICKER_LIST,LB_GETCOUNT));
+            if(count>0) {
+                int current=int(send(dialog,PICKER_LIST,LB_GETCURSEL));
+                send(dialog,PICKER_LIST,LB_SETCURSEL,std::clamp(current+(w==VK_DOWN?1:-1),0,count-1));
+                state->selectSource(dialog);
+            }
+            return 0;
         }
-        return 0;
     }
-    auto result=DefSubclassProc(item,msg,w,l);
-    if(!search && msg==WM_LBUTTONUP && !GetDlgItem(dialog,HEADING)) {
-        auto hit=SendMessageW(item,LB_ITEMFROMPOINT,0,l);
-        if(!HIWORD(hit) && LOWORD(hit)==send(dialog,PICKER_LIST,LB_GETCURSEL))
-            PostMessageW(dialog,WM_COMMAND,IDOK,0);
+    if(msg==WM_SETFOCUS || msg==WM_KILLFOCUS) {
+        InvalidateRect(dialog,nullptr,TRUE);
+        InvalidateRect(GetDlgItem(dialog,PICKER_LIST),nullptr,FALSE);
     }
-    return result;
+    if(!search && !state->merge) {
+        if(msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE) {
+            int row=msg==WM_MOUSEMOVE?state->hitRow(dialog,l):-1;
+            if(state->hot!=row) {
+                state->hot=row;InvalidateRect(item,nullptr,FALSE);
+                if(row>=0) {
+                    TRACKMOUSEEVENT track{sizeof track,TME_LEAVE,item,0};
+                    TrackMouseEvent(&track);
+                }
+            }
+            return 0;
+        }
+        if(msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK) {
+            state->pressed=state->hitRow(dialog,l);
+            if(state->pressed>=0) {
+                SetFocus(item);SendMessageW(item,LB_SETCURSEL,state->pressed,0);SetCapture(item);
+            }
+            return 0;
+        }
+        if(msg==WM_LBUTTONUP) {
+            int prior=std::exchange(state->pressed,-1);
+            if(GetCapture()==item) {
+                ReleaseCapture();
+                if(prior>=0 && prior==state->hitRow(dialog,l) && prior==send(dialog,PICKER_LIST,LB_GETCURSEL))
+                    SendMessageW(dialog,WM_COMMAND,IDOK,0);
+            }
+            return 0;
+        }
+        if(msg==WM_CAPTURECHANGED || msg==WM_CANCELMODE)state->pressed=-1;
+    }
+    return DefSubclassProc(item,msg,w,l);
 }
 INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(msg==WM_MEASUREITEM && w==PICKER_LIST) {
+        reinterpret_cast<MEASUREITEMSTRUCT*>(l)->itemHeight=state?state->rowHeight(h):px(h,30);
+        return TRUE;
+    }
     if(msg==WM_INITDIALOG) {
         state=reinterpret_cast<Picker*>(l);
-        SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
-        RECT at{},r{};
-        GetWindowRect(GetDlgItem(GetParent(h),state->anchor),&at);GetWindowRect(h,&r);
-        MONITORINFO monitor{sizeof monitor};
-        GetMonitorInfoW(MonitorFromRect(&at,MONITOR_DEFAULTTONEAREST),&monitor);
-        int y=std::min(at.bottom,monitor.rcWork.bottom-(r.bottom-r.top));
-        auto x=std::clamp(at.left,monitor.rcWork.left,std::max(monitor.rcWork.left,monitor.rcWork.right-(r.right-r.left)));
-        if(!state->merge)SetWindowPos(h,nullptr,x,std::max<int>(monitor.rcWork.top,y),0,0,SWP_NOSIZE|SWP_NOZORDER);
-        bool repo=(state->anchor==REPOSITORY || state->anchor==RECENT_LOCAL),compare=state->anchor==LOG_COMPARE;
-        send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(repo?L"筛选仓库":L"筛选分支"));
-        send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,px(h,repo?44:29));
+        SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);state->prepare();
+        bool repo=state->repository(),compare=state->anchor==LOG_COMPARE;
+        send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(repo?L"筛选仓库":state->deleting?L"筛选要删除的分支":
+            compare?L"筛选比较分支":L"筛选分支"));
         if(state->merge) {
+            send(h,PICKER_LIST,LB_SETITEMHEIGHT,0,state->rowHeight(h));
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
             set(h,HEADING,(state->squash?L"压缩合并到  ":L"合并到  ")+wide(desktop.version.value("branch","")));
             if(!SetTimer(h,1,50,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
         } else {
+            state->layout(h);
             set(h,PICKER_ADD,state->deleting?L"取消":repo?L"添加本地仓库…":compare?L"结束比较":L"新建分支…");
-            set(h,IDOK,state->deleting?L"核对删除…":repo?L"打开":compare?L"比较":L"切换");
+            if(!compare && !state->deleting) {
+                if(repo)set(h,PICKER_EXTRA,L"克隆仓库…");
+                else {
+                    set(h,PICKER_EXTRA,L"选择分支合并到 "+wide(desktop.version.value("branch",""))+L"…");
+                    enabled(h,PICKER_ADD,state->canCreate());
+                    enabled(h,PICKER_EXTRA,state->canCreate() && (desktop.branches.size()>1 || !desktop.trackingNames.empty()));
+                }
+            }
         }
         for(int id:{QUERY,PICKER_LIST})SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
-        state->filter(h);return TRUE;
+        state->filter(h);
+        SetFocus(GetDlgItem(h,QUERY));return FALSE;
     }
     if(!state)return FALSE;
     if(msg==WM_TIMER && state->merge){state->preview(h);return TRUE;}
-    if(msg==WM_DRAWITEM) {
-        auto& d=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
-        if(d.CtlID!=PICKER_LIST || d.itemID==UINT(-1) || d.itemData>=state->entries.size())return TRUE;
-        auto r=d.rcItem;
-        bool hit=(d.itemState&ODS_SELECTED)!=0,repo=(state->anchor==REPOSITORY || state->anchor==RECENT_LOCAL);
-        fill(d.hDC,r,hit?blue:surface);
-        auto& value=state->entries[d.itemData];
-        int mid=(r.top+r.bottom)/2;
-        glyph(d.hDC,repo?REPOSITORY:BRANCH_PICK,px(h,9),mid-px(h,8),px(h,16),hit?white:muted);
-        r.left=px(h,34);r.right-=px(h,30);
-        auto title=value;
-        if(repo) {
-            title=value.substr(value.find_last_of(L"\\/")+1);
-            label(d.hDC,{r.left,mid,r.right,r.bottom},value,smallFont,hit?white:muted);
-            r.bottom=mid;
-        }
-        label(d.hDC,r,title,compactBold,hit?white:ink);
-        if(int(d.itemData)==state->current)label(d.hDC,{r.right,r.top,d.rcItem.right,r.bottom},L"✓",bodyFont,hit?white:accent,DT_CENTER);
-        return TRUE;
+    if(msg==WM_DRAWITEM && w==PICKER_LIST) {
+        state->draw(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
     }
-    if(msg==WM_ACTIVATE && !state->merge && LOWORD(w)==WA_INACTIVE && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}
+    if(!state->merge) {
+        if(msg==WM_ERASEBKGND || msg==WM_PRINTCLIENT){state->background(h,(HDC)w);return TRUE;}
+        if(msg==WM_LBUTTONDOWN) {
+            RECT frame{};GetClientRect(h,&frame);
+            frame={px(h,10),px(h,10),frame.right-px(h,106),px(h,39)};
+            if(PtInRect(&frame,POINT{short(LOWORD(l)),short(HIWORD(l))})){SetFocus(GetDlgItem(h,QUERY));return TRUE;}
+        }
+        if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}
+    }
     if(msg!=WM_COMMAND)return FALSE;
     int id=LOWORD(w);
     if(id==QUERY && HIWORD(w)==EN_CHANGE){state->filter(h);return TRUE;}
     if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE){state->selectSource(h);return TRUE;}
-    if(id==IDCANCEL || id==PICKER_ADD){EndDialog(h,id);return TRUE;}
+    if(id==IDCANCEL || (id==PICKER_ADD && state->deleting)){EndDialog(h,IDCANCEL);return TRUE;}
+    if(id==PICKER_EXTRA && !state->merge && !state->deleting && state->anchor!=LOG_COMPARE &&
+       IsWindowEnabled(GetDlgItem(h,id))) {EndDialog(h,id);return TRUE;}
+    if(id==PICKER_ADD && !state->merge && IsWindowEnabled(GetDlgItem(h,id))) {
+        if(state->canCreate())state->proposed=readField(h,QUERY);
+        EndDialog(h,id);return TRUE;
+    }
     if(id==IDOK) {
-        if(state->merge && (!IsWindowEnabled(GetDlgItem(h,IDOK)) || state->selectedRow(h)!=state->running))return TRUE;
-        int index=int(send(h,PICKER_LIST,LB_GETCURSEL));
-        if(index>=0) {
-            state->choice=int(send(h,PICKER_LIST,LB_GETITEMDATA,index));
-            EndDialog(h,IDOK);
+        if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
+        int source=state->selectedRow(h);
+        if(source<0 && state->canCreate() && !state->search.query.empty()) {
+            state->proposed=readField(h,QUERY);EndDialog(h,PICKER_ADD);return TRUE;
         }
+        if(state->merge && (source!=state->running || source!=state->requested || !state->plan.is_object()))return TRUE;
+        if(size_t(source)<state->entries.size()){state->choice=source;EndDialog(h,IDOK);}
         return TRUE;
     }
     return FALSE;
 }
-void createBranch(HWND h,bool rename=false) {
+void createBranch(HWND h,bool rename=false,std::string proposed={}) {
     auto current=desktop.version.value("branch","");
     if(!desktop.branchTips.contains(current)){set(h,STATUS,L"请先在本地分支上完成首次提交");return;}
     if(rename && !localView.stashes.empty()){set(h,STATUS,L"请先处理当前分支的搁置记录，再进行重命名");return;}
-    BranchForm form{rename,current};
+    BranchForm form{rename,current,std::move(proposed)};
     if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&form)==IDOK)
         desktop.start(h,{{"op",rename?"renameBranch":"createBranch"},{"version",desktop.version},{"target",form.name},{"confirmed",true}});
 }
@@ -189,12 +210,14 @@ void pickLocal(HWND h,int id) {
         if(branch==desktop.version.at("branch"))picker.current=int(picker.entries.size());
         picker.entries.push_back(wide(branch.get<std::string>()));
     }
+    picker.localCount=picker.entries.size();
     if(id==BRANCH_PICK && !desktop.remoteBranches.empty()) {
         picker.hasRemote=true;
         for(auto& branch:desktop.remoteBranches)
             picker.entries.push_back(L"origin/"+wide(branch.value("name","")));
     }
     auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
+    if(answer==PICKER_EXTRA){SendMessageW(h,WM_COMMAND,picker.repository()?GIT_CLONE:BRANCH_MERGE,0);return;}
     if(answer!=IDOK && answer!=PICKER_ADD)return;
     bool add=answer==PICKER_ADD;
     if(id==REPOSITORY || id==RECENT_LOCAL) {
@@ -203,12 +226,15 @@ void pickLocal(HWND h,int id) {
     } else if(id==LOG_COMPARE) {
         localView.compare=add?"":desktop.branches.at(picker.choice).get<std::string>();
         desktop.command(h,LOCAL_HISTORY,0);
-    } else if(add)createBranch(h);
+    } else if(add)createBranch(h,false,std::move(picker.proposed));
     else if(size_t(picker.choice)>=desktop.branches.size()) {
         auto& item=desktop.remoteBranches.at(size_t(picker.choice)-desktop.branches.size());
         desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",item.at("name")},{"remoteTip",item.at("tip")}});
-    } else if(picker.choice!=picker.current)
-        desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",desktop.branches.at(picker.choice)}});
+    } else if(picker.choice!=picker.current) {
+        auto target=desktop.branches.at(picker.choice).get<std::string>();
+        if(!desktop.branchTips.contains(target)){set(h,STATUS,L"请刷新分支列表后重试");return;}
+        desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",target},{"expectedTip",desktop.branchTips.at(target)}});
+    }
 }
 void chooseMerge(HWND h,int id) {
     if(desktop.task.valid() || !localMode)return;

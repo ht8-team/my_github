@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.16 Windows 仓库与分支选择器 · implemented
+
+- windows/picker.inc 和 picker_list.inc 按默认、最近、本地与远程分组。筛选保留原始下标，键盘跳过组标题。没有匹配分支时按 Enter 预填名称，仍需确认创建。
+- core/local.cpp 按需读取本地 HEAD 日志和分支提交时间，切换前复核所选目标。windows/main.cpp 在已有的账号独立加密记录中保存最近仓库的所有者。没有可识别的 GitHub origin 时归入本地仓库。
+- tests/windows_picker.inc 覆盖筛选、同名仓库、鼠标空白区域、取消创建和明暗主题。尚未在分支面板集成 PR 标签页。
+
 ### v0.15 Windows 历史摘要与列表焦点 · implemented
 
 - core/local.cpp 按需计算相对第一父提交的完整增删行数。windows/desktop.inc 复用当前提交的统计，单文件预览可分别忽略空白。超过读取预算时只显示文件数，仍可查看选中的文件。
@@ -150,6 +156,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.16.0 Windows 工具栏增加仓库与分支分组、模糊搜索和合并、克隆入口。修复点击列表空白区域误选末行的问题。
 
 - 2026-12-28 v0.15.0 Windows 历史页增加整次提交的行数摘要、可复制的短 ID 和文件列表表头。变更、历史与搁置列表按焦点区分选中配色。
 

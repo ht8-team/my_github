@@ -153,6 +153,8 @@ struct Desktop {
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
     Json branchTips=Json::object();
+    Json tipDates=Json::object(),recentBranches=Json::array();
+    std::string displayDefault;
     std::string defaultBranch;
     int staged=0,cursor=0,deferred=0,fileIndex=0;
     Json pendingCheckout,pendingMerge,trackingNames=Json::array();
@@ -540,6 +542,7 @@ struct Desktop {
     }
     void start(HWND h,Json request) {
         operation=request.at("op").get<std::string>();
+        if(operation=="changes")request["branchActivity"]=true;
         if(operation=="checkout")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
         if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
@@ -626,6 +629,8 @@ struct Desktop {
             remoteBranches=result.at("remoteBranches");
             branches=result.at("branches");staged=result.value("staged",0);
             branchTips=result.at("branchTips");defaultBranch=result.value("defaultBranch","");
+            tipDates=result.value("tipDates",Json::object());recentBranches=result.value("recentBranches",Json::array());
+            displayDefault=result.value("displayDefault","");
         }
         author=result.value("author","");email=result.value("email","");
         rows=result.at("rows");
@@ -787,8 +792,7 @@ struct Desktop {
                 changeList.open=false;changeList.clear(h);
                 localView.findDiff=false;set(h,DIFF_QUERY,L"");
                 path=std::move(pendingPath);pendingPath.clear();cursor=0;
-                std::erase(recentPaths,path);recentPaths.insert(recentPaths.begin(),path);
-                if(recentPaths.size()>10)recentPaths.resize(10);
+                rememberLocal(path,result.value("origin",Json::object()));
             }
             render(h,result,operation=="history");
             if(opened)saveRecent(h);
@@ -1017,7 +1021,7 @@ INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         } else if(form->rename) {
             SetWindowTextW(h,L"重命名本地分支");set(h,IDOK,L"重命名");
             set(h,NEW_BRANCH,wide(form->current));
-        }
+        } else if(!form->name.empty())set(h,NEW_BRANCH,wide(form->name));
         send(h,NEW_BRANCH,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 feature/navigation");
         form->validate(h);
         return TRUE;
@@ -1144,7 +1148,7 @@ void mainMenu(HWND h,int id) {
     }
     int choice=popup(h,id,menu);
     if(!choice)return;
-    if(choice==CLEAR_RECENT){recentPaths.clear();set(h,STATUS,L"已清空最近打开的仓库，磁盘中的文件保留");saveRecent(h);}
+    if(choice==CLEAR_RECENT){recentPaths.clear();recentOwners.clear();set(h,STATUS,L"已清空最近打开的仓库，磁盘中的文件保留");saveRecent(h);}
     else if(choice==WORKBENCH)selectAccount(h,selected);
     else if(choice==LOCAL_INFO)ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);
     else if(choice==MENU_HELP)browser(h,"https://github.com/ht8-team/my_github#readme");

@@ -598,25 +598,41 @@ void home(HWND h,int id,Json query) {
     history={std::move(query)};refresh(h);
 }
 std::vector<std::string> recentPaths;
+std::map<std::string,std::string> recentOwners;
+void rememberLocal(const std::string& path,const Json& origin) {
+    std::erase(recentPaths,path);recentPaths.insert(recentPaths.begin(),path);
+    if(recentPaths.size()>10)recentPaths.resize(10);
+    std::erase_if(recentOwners,[&](const auto& item){
+        return item.first==path || std::find(recentPaths.begin(),recentPaths.end(),item.first)==recentPaths.end();
+    });
+    auto repo=origin.value("repo","");
+    auto slash=repo.find('/');
+    if(slash!=repo.npos && slash)recentOwners[path]=repo.substr(0,slash);
+}
 auto recentFolder(){return vault::root().parent_path()/L"local-repositories";}
 std::string recentOwner(){return selected<0?"0":accounts.at(selected).value("id","0");}
 void loadRecent() {
-    recentPaths.clear();
+    recentPaths.clear();recentOwners.clear();
 #ifndef MYGH_SCREEN_FIXTURE
     try {
         std::vector<std::filesystem::path> failed;
         for(const auto& record:vault::load(recentFolder(),failed)) {
             if(record.value("id","")!=recentOwner())continue;
             recentPaths=record.at("paths").get<std::vector<std::string>>();
+            if(record.contains("owners") && record.at("owners").is_object())
+                for(const auto& path:recentPaths) {
+                    auto found=record.at("owners").find(path);
+                    if(found!=record.at("owners").end() && found->is_string())recentOwners[path]=found->get<std::string>();
+                }
             break;
         }
-    } catch(...) {recentPaths.clear();}
+    } catch(...) {recentPaths.clear();recentOwners.clear();}
 #endif
 }
 void saveRecent(HWND h) {
 #ifndef MYGH_SCREEN_FIXTURE
     try {
-        Json record={{"id",recentOwner()},{"paths",recentPaths}};
+        Json record={{"id",recentOwner()},{"paths",recentPaths},{"owners",recentOwners}};
         if(recentOwner().starts_with("ssh-"))record["sshRepo"]="";
         vault::save(record,recentFolder());
     } catch(...){set(h,STATUS,L"无法保存最近打开的仓库");}

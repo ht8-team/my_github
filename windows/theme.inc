@@ -40,7 +40,11 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     Gdiplus::Pen p(rgb(color),1.8f);
     p.SetLineJoin(Gdiplus::LineJoinRound);p.SetStartCap(Gdiplus::LineCapRound);p.SetEndCap(Gdiplus::LineCapRound);
     auto line=[&](int x1,int y1,int x2,int y2){g.DrawLine(&p,x1,y1,x2,y2);};
-    if(id==BRANCH_PICK || id==BRAND) {
+    if(id==QUERY) {
+        g.DrawEllipse(&p,3,3,13,13);line(14,14,21,21);
+    } else if(id==PICKER_LIST) {
+        line(3,12,9,18);line(9,18,21,5);
+    } else if(id==BRANCH_PICK || id==BRAND) {
         g.DrawEllipse(&p,3,2,5,5);g.DrawEllipse(&p,3,17,5,5);g.DrawEllipse(&p,16,2,5,5);
         line(6,7,6,17);g.DrawBezier(&p,18,7,18,15,8,10,6,17);
     } else if(id==CF_TOGGLE_BAR) {

@@ -1,0 +1,191 @@
+// These helpers are part of Picker. Headers occupy the top of the first
+// list item in a group and have no independent keyboard selection.
+struct Item {
+    std::wstring group,folded,description;
+    bool header=false;
+};
+std::vector<Item> items;
+std::vector<int> order;
+int hot=-1,pressed=-1;
+std::string proposed;
+ChangeList search;
+bool repository() const {return anchor==REPOSITORY || anchor==RECENT_LOCAL;}
+bool canCreate() const {return anchor==BRANCH_PICK && !merge && !deleting && desktop.branchTips.contains(desktop.version.value("branch",""));}
+int rowHeight(HWND h) const {return px(h,repository()?44:30);}
+int headerHeight(HWND h) const {return px(h,26);}
+void prepare() {
+    std::vector<int> defaults,other,remote;
+    std::map<std::wstring,std::vector<int>> owners;
+    std::vector<int> recent(desktop.recentBranches.size(),-1);
+    items.resize(entries.size());
+    for(int i=0;i<int(entries.size());++i) {
+        auto& item=items[i];
+        item.folded=ChangeList::fold(entries[i]);
+        if(merge){order.push_back(i);continue;}
+        if(repository()) {
+            auto owner=recentOwners.find(utfPath(entries[i]));
+            if(owner==recentOwners.end())other.push_back(i);
+            else owners[wide(owner->second)].push_back(i);
+            continue;
+        }
+        bool tracking=hasRemote && size_t(i)>=localCount;
+        auto name=utfPath(entries[i]);
+        std::string tip;
+        if(tracking) {
+            auto index=i-localCount;
+            if(index<desktop.remoteBranches.size())tip=desktop.remoteBranches.at(index).value("tip","");
+            remote.push_back(i);
+        } else {
+            tip=desktop.branchTips.value(name,"");
+            auto it=std::find(desktop.recentBranches.begin(),desktop.recentBranches.end(),name);
+            if(name==desktop.displayDefault)defaults.push_back(i);
+            else if(it!=desktop.recentBranches.end())recent[size_t(it-desktop.recentBranches.begin())]=i;
+            else other.push_back(i);
+        }
+        if(desktop.tipDates.contains(tip))
+            item.description=relativeTime(Json{{"time",desktop.tipDates.at(tip)}});
+    }
+    auto append=[&](const std::vector<int>& group,const std::wstring& caption){
+        for(int index:group)if(index>=0){items[index].group=caption;order.push_back(index);}
+    };
+    if(repository()) {
+        for(const auto& [owner,group]:owners)append(group,owner);
+        append(other,L"本地仓库");
+    } else if(!merge) {
+        append(defaults,L"默认分支");
+        append(recent,L"最近使用");
+        append(other,L"其他分支");
+        append(remote,L"远程分支 · origin");
+    }
+}
+void layout(HWND h) const {
+    auto u=[&](int n){return px(h,n);};
+    auto parent=GetParent(h);
+    RECT at{},body{};
+    GetWindowRect(GetDlgItem(parent,anchor),&at);
+    GetClientRect(parent,&body);MapWindowPoints(parent,nullptr,reinterpret_cast<POINT*>(&body),2);
+    MONITORINFO monitor{sizeof monitor};
+    GetMonitorInfoW(MonitorFromRect(&at,MONITOR_DEFAULTTONEAREST),&monitor);
+    auto work=monitor.rcWork;
+    int width=std::min<int>(work.right-work.left,std::max<int>(at.right-at.left,u(repository()?306:365)));
+    int height=std::clamp<int>(body.bottom-at.bottom,u(312),u(575));
+    if(anchor==RECENT_LOCAL)height=u(360);
+    height=std::min<int>(height,work.bottom-work.top);
+    int x=std::clamp<int>(at.left,work.left,work.right-width);
+    int y=at.bottom;
+    if(y+height>work.bottom && at.top-height>=work.top)y=at.top-height;
+    y=std::clamp<int>(y,work.top,work.bottom-height);
+    SetWindowPos(h,nullptr,x,y,width,height,SWP_NOZORDER|SWP_NOACTIVATE);
+    RECT r{};GetClientRect(h,&r);
+    auto place=[&](int id,int left,int top,int w,int size){
+        MoveWindow(GetDlgItem(h,id),left,top,w,size,TRUE);
+        send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
+    };
+    int add=u(88),edge=r.right-u(10)-add;
+    place(QUERY,u(36),u(16),edge-u(51),u(18));
+    place(PICKER_ADD,edge,u(10),add,u(29));
+    int bottom=r.bottom-u(49);
+    place(PICKER_LIST,0,u(49),r.right,bottom-u(49));
+    place(INFO,u(12),u(75),r.right-u(24),u(65));
+    if(anchor==LOG_COMPARE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
+    else place(PICKER_EXTRA,u(10),bottom+u(10),r.right-u(117),u(28));
+    place(IDOK,r.right-u(98),bottom+u(10),u(88),u(28));
+    send(h,QUERY,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
+}
+void background(HWND h,HDC dc) const {
+    auto u=[&](int n){return px(h,n);};
+    RECT r{};GetClientRect(h,&r);fill(dc,r,surface);
+    inputFrame(h,dc,{u(10),u(10),r.right-u(106),u(39)},GetFocus()==GetDlgItem(h,QUERY));
+    glyph(dc,QUERY,u(18),u(17),u(15),muted);
+    for(int y:{u(49)-1,int(r.bottom)-u(49)})fill(dc,{0,y,r.right,y+1},border());
+}
+void filter(HWND h) {
+    search.query=ChangeList::fold(text(h,QUERY));
+    std::vector<std::pair<int,int>> matches;
+    for(auto i:order) {
+        auto score=items[i].folded==search.query?70000:search.rank(items[i].folded);
+        if(score)matches.emplace_back(score,i);
+    }
+    if(!search.query.empty())std::stable_sort(matches.begin(),matches.end(),[](auto a,auto b){return a.first>b.first;});
+    hot=pressed=-1;
+    send(h,PICKER_LIST,WM_SETREDRAW,FALSE);
+    send(h,PICKER_LIST,LB_RESETCONTENT);
+    int selection=0;
+    std::wstring group;
+    for(auto [score,i]:matches) {
+        auto& item=items[i];
+        auto section=search.query.empty()?item.group:L"搜索结果  ·  "+std::to_wstring(matches.size());
+        item.header=!merge && group!=section;
+        auto pos=send(h,PICKER_LIST,LB_ADDSTRING,0,(LPARAM)entries[i].c_str());
+        if(pos<0)continue;
+        group=section;
+        send(h,PICKER_LIST,LB_SETITEMDATA,pos,i);
+        if(!merge)send(h,PICKER_LIST,LB_SETITEMHEIGHT,pos,rowHeight(h)+(item.header?headerHeight(h):0));
+        if(i==current && search.query.empty())selection=int(pos);
+    }
+    int count=int(send(h,PICKER_LIST,LB_GETCOUNT));
+    if(count)send(h,PICKER_LIST,LB_SETCURSEL,selection);
+    send(h,PICKER_LIST,WM_SETREDRAW,TRUE);
+    InvalidateRect(GetDlgItem(h,PICKER_LIST),nullptr,TRUE);
+    if(merge){selectSource(h);return;}
+    bool create=!count && canCreate() && !search.query.empty();
+    set(h,INFO,repository()?L"没有匹配的仓库":create?L"没有匹配的分支\n按 Enter 填写新分支名称":L"没有匹配的分支");
+    ShowWindow(GetDlgItem(h,INFO),count?SW_HIDE:SW_SHOWNA);
+    ShowWindow(GetDlgItem(h,PICKER_LIST),count?SW_SHOWNA:SW_HIDE);
+    set(h,IDOK,create?L"新建分支…":deleting?L"核对删除…":repository()?L"打开":anchor==LOG_COMPARE?L"比较":L"切换");
+    enabled(h,IDOK,count || create);
+}
+int hitRow(HWND h,LPARAM point) const {
+    auto hit=send(h,PICKER_LIST,LB_ITEMFROMPOINT,0,point);
+    RECT r{};
+    auto index=LOWORD(hit);
+    if(HIWORD(hit) || send(h,PICKER_LIST,LB_GETITEMRECT,index,(LPARAM)&r)==LB_ERR)return -1;
+    auto data=send(h,PICKER_LIST,LB_GETITEMDATA,index);
+    if(size_t(data)>=items.size())return -1;
+    if(items[data].header)r.top+=headerHeight(h);
+    return PtInRect(&r,POINT{short(LOWORD(point)),short(HIWORD(point))})?index:-1;
+}
+void draw(HWND h,const DRAWITEMSTRUCT& d) const {
+    if(d.itemID==UINT(-1) || d.itemData>=items.size())return;
+    auto u=[&](int n){return px(h,n);};
+    RECT r=d.rcItem;
+    auto dc=d.hDC;
+    auto& item=items[d.itemData];
+    if(item.header) {
+        auto end=r.top+headerHeight(h);
+        fill(dc,{0,r.top,r.right,end},canvas);
+        auto caption=search.query.empty()?item.group:L"搜索结果  ·  "+std::to_wstring(send(h,PICKER_LIST,LB_GETCOUNT));
+        label(dc,{u(11),r.top,r.right-u(8),end},caption,compactBold,muted);
+        r.top=end;
+    }
+    bool picked=(d.itemState&ODS_SELECTED)!=0;
+    bool active=picked && GetFocus()==d.hwndItem;
+    bool checked=int(d.itemData)==current;
+    auto fg=active?white:ink,secondary=active?white:muted;
+    fill(dc,r,active?blue:picked?highlight:int(d.itemID)==hot?canvas:surface);
+    int mid=(r.top+r.bottom)/2;
+    glyph(dc,checked?PICKER_LIST:repository()?REPOSITORY:BRANCH_PICK,u(10),mid-u(8),u(16),checked && !active?accent:secondary);
+    r.left=u(34);r.right-=u(10);
+    auto& value=entries[d.itemData];
+    if(repository()) {
+        auto name=value.substr(value.find_last_of(L"\\/")+1);
+        label(dc,{r.left,r.top,r.right,mid},name,compactBold,fg);
+        label(dc,{r.left,mid,r.right,r.bottom},value,smallFont,secondary,DT_LEFT|DT_PATH_ELLIPSIS);
+        return;
+    }
+    if(!item.description.empty()) {
+        int w=labelWidth(dc,item.description,smallFont);
+        label(dc,{r.right-w,r.top,r.right,r.bottom},item.description,smallFont,secondary,DT_RIGHT);
+        r.right-=w+u(10);
+    }
+    ChangeList::Spans spans;
+    auto font=checked?compactBold:compactFont;
+    if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(item.folded,&spans)) {
+        for(auto [begin,end]:spans) {
+            int left=r.left+labelWidth(dc,value.substr(0,begin),font);
+            int right=r.left+labelWidth(dc,value.substr(0,end),font);
+            fill(dc,{left,mid-u(9),right,mid+u(9)},active?RGB(8,70,145):dark?RGB(109,83,25):RGB(255,231,153));
+        }
+    }
+    label(dc,r,value,font,fg);
+}

@@ -201,6 +201,7 @@ bool snapshot(HWND window,const wchar_t* name) {
     return ok;
 }
 
+#include "windows_picker.inc"
 #include "windows_panes.inc"
 #include "windows_filter.inc"
 #include "windows_file_menu.inc"
@@ -474,14 +475,7 @@ int captureWindows(bool night) {
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"history-small"))return 47;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
-    Picker fixture{BRANCH_PICK,{L"main",L"feature/pins",L"fix/sidebar",L"origin/feature/sync"},0,-1,true};
-    auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&fixture);
-    if(!chooser || !snapshot(chooser,L"branches"))return 43;
-    send(chooser,QUERY,WM_KEYDOWN,VK_DOWN);
-    if(send(chooser,PICKER_LIST,LB_GETCURSEL)!=1 || fixture.choice!=-1)return 51;
-    set(chooser,QUERY,L"pins");
-    if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=1 || send(chooser,PICKER_LIST,LB_GETITEMDATA,0)!=1)return 44;
-    DestroyWindow(chooser);
+    if(auto error=pickerWindows(h))return error;
     desktop.open(h,"clean-desktop");
     for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
     if(desktop.task.valid() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
@@ -761,7 +755,7 @@ int captureWindows(bool night) {
     if(!waitForGit())return 123;
     send(h,LOG_MORE,BM_CLICK);
     selectAccount(h,1);
-    if(!waitOlder() || localMode || !recentPaths.empty() || rows.size()>=100)return 50;
+    if(!waitOlder() || localMode || !recentPaths.empty() || !recentOwners.empty() || rows.size()>=100)return 50;
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);
     return 0;

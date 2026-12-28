@@ -8,6 +8,7 @@
 #include "tags.hpp"
 #include "image_diff.hpp"
 #include <git2.h>
+#include <algorithm>
 #include <memory>
 #include <map>
 #include <set>
@@ -264,6 +265,45 @@ std::string defaultBranch(git_repository* repo) {
     auto to=git_reference_symbolic_target(ref);
     const std::string prefix="refs/remotes/origin/";
     return to && std::string_view(to).starts_with(prefix)?std::string(to+prefix.size()):"";
+}
+// Optional presentation data. Missing logs, deleted branches and unavailable
+// commit objects must not prevent reading the worktree or switching branches.
+void branchActivity(git_repository* repo,const std::set<std::string>& names,Json& result) {
+    auto fallback=result.value("defaultBranch","");
+    if(fallback.empty())for(auto name:{"main","master"})if(names.contains(name)){fallback=name;break;}
+    result["displayDefault"]=fallback;
+    auto& recent=result["recentBranches"]=Json::array();
+    Handle<git_reflog,git_reflog_free> log;
+    if(git_reference_has_log(repo,"HEAD")==1 && git_reflog_read(log.out(),repo,"HEAD")==0) {
+        std::set<std::string> seen{fallback};
+        for(size_t i=0;i<std::min<size_t>(git_reflog_entrycount(log),2500) && recent.size()<5;++i) {
+            auto message=git_reflog_entry_message(git_reflog_entry_byindex(log,i));
+            if(!message)continue;
+            std::string_view note=message;
+            bool rename=note.starts_with("Branch: renamed ") || note.starts_with("branch: renamed ");
+            if(!rename && !note.starts_with("checkout: moving from "))continue;
+            auto sep=note.rfind(" to ");
+            if(sep==note.npos)continue;
+            auto name=note.substr(sep+4);
+            if(name.starts_with("refs/heads/"))name.remove_prefix(11);
+            if(rename && sep>16) {
+                auto old=note.substr(16,sep-16);
+                if(old.starts_with("refs/heads/"))old.remove_prefix(11);
+                seen.emplace(old);
+            }
+            std::string branch(name);
+            if(names.contains(branch) && seen.insert(branch).second)recent.push_back(branch);
+        }
+    }
+    auto& dates=result["tipDates"]=Json::object();
+    auto read=[&](const std::string& key) {
+        if(dates.size()>=256 || dates.contains(key))return;
+        git_oid id{};Commit commit;
+        if(git_oid_fromstr(&id,key.c_str())==0 && !git_commit_lookup(commit.out(),repo,&id))
+            if(auto author=git_commit_author(commit))dates[key]=author->when.time;
+    };
+    for(const auto& id:result.at("branchTips"))read(id.get_ref<const std::string&>());
+    for(const auto& ref:result.at("remoteBranches"))read(ref.at("tip").get_ref<const std::string&>());
 }
 void readIdentity(git_repository* repo,Json& result) {
     Handle<git_signature,git_signature_free> signature;
@@ -630,6 +670,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     result["defaultBranch"]=defaultBranch(repo);
     result["trackingNames"]=std::move(trackingNames);
     result["remoteBranches"]=std::move(remoteBranches);
+    if(q.value("branchActivity",false))branchActivity(repo,localNames,result);
     result["origin"]=originState(repo,branch,sha);
     readIdentity(repo,result);
     return result;

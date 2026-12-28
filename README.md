@@ -33,6 +33,12 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [历史操作](docs/screenshots/dark-history.png) · [撤销提交](docs/screenshots/light-undo.png) · [选择拣选目标](docs/screenshots/dark-pick-target.png)
 
+### 切换仓库与分支
+
+- 点「当前仓库」按 GitHub 所有者查找最近打开的仓库。同名项目可按完整路径区分，也能直接添加本地仓库或克隆。没有可识别的 GitHub HTTPS 来源时会归入「本地仓库」。
+- 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选，用上下键选择，按 Enter 确认，Esc 关闭。没有匹配项时按 Enter 会把输入内容带入新建分支窗口，取消不会创建分支。
+- 需要合并时，在列表底部选「选择分支合并到…」，核对目标分支和冲突预览。
+
 ### 查看提交和文件统计
 
 在[历史页](docs/screenshots/light-history.png)，上方摘要显示整次提交相对第一父提交的增删行数。切换到[另一个文件](docs/screenshots/dark-history-file.png)时，只有文件名旁边的行数跟随变化。隐藏空白只影响文件预览。纯二进制变更、没有行变化或无法完整统计时会省略数字。

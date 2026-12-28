@@ -31,7 +31,7 @@ void verify(git_repository* repo,const std::string& folder,const Json& version,c
        git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
         throw std::runtime_error("仓库状态已变化，请重新核对工作区与搁置记录");
     if(!base.is_null() && base.value("kind","")!="local" &&
-       current.at("origin").value("repo","")!=base.at("repo"))
+       current.at("origin").value("repo","")!=base.at("repo").get_ref<const std::string&>())
         throw std::runtime_error("origin 已变化，请重新选择起点");
     for(const auto& item:current.at("branches")) {
         const auto& other=item.get_ref<const std::string&>();
@@ -44,7 +44,7 @@ std::string sourceRef(const Json& base) {
     if(!validBranchName(name))throw std::runtime_error("起点分支名无效");
     if(kind=="local")return "refs/heads/"+name;
     if(kind=="origin")return "refs/remotes/origin/"+name;
-    if(kind=="parent" && base.at("parent").at("branch")==name)
+    if(kind=="parent" && base.at("parent").value("branch","")==name)
         return parentBaseRef(base.value("repo",""),base.at("parent"));
     throw std::runtime_error("请选择有效的分支起点");
 }

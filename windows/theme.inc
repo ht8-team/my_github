@@ -223,8 +223,11 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     } else if(localMode && ((id>=MENU_FILE && id<=MENU_HELP) || id==ACCOUNTS)) {
         fill(dc,r,hot || hit?RGB(62,68,76):RGB(30,34,39));
         if(id==ACCOUNTS) {
-            glyph(dc,id,u(12),mid-u(8),u(16),white);
-            label(dc,{u(34),0,r.right-u(12),r.bottom},text(h,id)+L"   ▾",compactFont,white,DT_RIGHT);
+            auto name=text(h,id);
+            int left=std::max<int>(u(34),r.right-u(30)-labelWidth(dc,name,compactFont));
+            glyph(dc,id,left-u(22),mid-u(8),u(16),white);
+            label(dc,{left,0,r.right-u(28),r.bottom},name,compactFont,white);
+            label(dc,{r.right-u(24),0,r.right-u(8),r.bottom},L"▾",compactFont,white,DT_CENTER);
         } else label(dc,r,text(h,id),compactFont,white,DT_CENTER);
     } else if(id==ITEMS) {
         fill(dc,r,hit?highlight:surface);

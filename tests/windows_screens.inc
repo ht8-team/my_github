@@ -539,6 +539,20 @@ int captureWindows(bool night) {
     GetWindowRect(GetDlgItem(h,TOOL_EDITOR),&buttons);GetWindowRect(GetDlgItem(h,TOOL_SETTINGS),&link);
     GetWindowRect(GetDlgItem(h,STATUS),&frame);
     if(link.right>=buttons.left)return 246;
+    {
+        RECT client{};GetClientRect(h,&client);
+        auto panel=emptyPanel(h,panes.fit(h,Pane::sidebar,client.right),client.right,toolbarHeight(h),footerTop(h));
+        MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&link),2);
+        auto dc=GetDC(h);
+        bool fits=false;
+        for(auto& item:localView.suggestions)if(item.button==TOOL_EDITOR) {
+            int end=panel.left+px(h,56)+labelWidth(dc,item.title,compactBold);
+            fits=end<=panel.titleEnd(h,true) && link.left==end+px(h,6) &&
+                labelWidth(dc,item.caption,compactFont)<panel.button;
+        }
+        ReleaseDC(h,dc);
+        if(!fits)return 246;
+    }
     GetWindowRect(GetDlgItem(h,EMPTY_WEB),&buttons);
     if(buttons.bottom>=frame.top)return 246;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);

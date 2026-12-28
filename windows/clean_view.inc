@@ -65,7 +65,7 @@ void drawCleanView(HWND h,HDC dc,const SuggestionLayout& panel) {
         }
         glyph(dc,item.icon,x+u(16),mid-u(12),u(24),primary?accent:muted);
         int limit=end-panel.button-u(30);
-        label(dc,{x+u(56),mid-u(23),item.button==TOOL_EDITOR?x+u(224):limit,mid-u(1)},item.title,compactBold,ink);
+        label(dc,{x+u(56),mid-u(23),panel.titleEnd(h,item.button==TOOL_EDITOR),mid-u(1)},item.title,compactBold,ink);
         drawShortcut(h,dc,{x+u(56),mid+u(1),limit,mid+u(23)},item.subtitle);
         row=last+(primary?panel.gap:0);
     }

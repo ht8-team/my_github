@@ -152,7 +152,7 @@ struct Desktop {
             suggest(PR_PREVIEW,PICKER_PULLS,L"预览当前分支的拉取请求",L"分支  ›  预览拉取请求    Ctrl+Alt+P",L"预览拉取请求");
         else if(github && onBranch && trackingNames.empty())
             suggest(GIT_FETCH,RELOAD,L"获取 origin 的分支和提交",L"仓库  ›  抓取 origin    Ctrl+Shift+T",L"抓取 origin");
-        list.push_back({TOOL_EDITOR,TOOL_EDITOR,TOOL_EDITOR,L"在外部编辑器中打开仓库",
+        list.push_back({TOOL_EDITOR,TOOL_EDITOR,TOOL_EDITOR,L"在编辑器中打开仓库",
             L"仓库  ›  在编辑器中打开    Ctrl+Shift+A",externalTools.editorCaption()});
         list.push_back({LOCAL_INFO,LOCAL_INFO,LOCAL_OPEN,L"在资源管理器中查看仓库文件",
             L"仓库  ›  在资源管理器中显示    Ctrl+Shift+F",L"在资源管理器中显示"});

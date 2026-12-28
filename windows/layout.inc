@@ -12,7 +12,13 @@ WelcomeLayout welcomeLayout(HWND h,RECT r) {
     return {split,margin,std::max(px(h,18),int(r.bottom-px(h,347))/2),
             std::min(px(h,500),split-2*margin)};
 }
-struct SuggestionLayout {int left,right,top,first,height,gap,button;};
+int labelWidth(HDC dc,const std::wstring& text,HFONT font);
+struct SuggestionLayout {
+    int left,right,top,first,height,gap,button;
+    int titleEnd(HWND h,bool editor) const {
+        return right-button-px(h,editor?73:30);
+    }
+};
 SuggestionLayout emptyPanel(HWND h,int split,int width,int bar,int bottom) {
     auto u=[&](int n){return px(h,n);};
     int space=width-split;
@@ -22,7 +28,7 @@ SuggestionLayout emptyPanel(HWND h,int split,int width,int bar,int bottom) {
     int gap=u(10),header=u(88);
     int y=bar+u(bottom-bar<u(440)?16:32);
     int height=std::clamp((bottom-y-header-gap-u(12))/count,u(56),u(80));
-    return {x,x+w,y,y+header,height,gap,w<u(520)?u(146):u(166)};
+    return {x,x+w,y,y+header,height,gap,w<u(520)?u(166):u(178)};
 }
 bool workspaceInput(int id) {
     return id==LOCAL_SUMMARY || id==LOCAL_BODY || id==CF_QUERY || id==DIFF_QUERY;
@@ -287,8 +293,12 @@ void arrange(HWND h) {
             int mid=panel.first+panel.height/2;
             for(const auto& row:localView.suggestions) {
                 place(row.button,panel.right-panel.button-u(16),mid-u(14),panel.button,u(29));
-                if(row.button==TOOL_EDITOR)
-                    place(TOOL_SETTINGS,panel.left+u(227),mid-u(22),u(37),u(21));
+                if(row.button==TOOL_EDITOR) {
+                    auto dc=GetDC(h);
+                    int end=panel.left+u(56)+labelWidth(dc,row.title,compactBold);
+                    ReleaseDC(h,dc);
+                    place(TOOL_SETTINGS,std::min(end,panel.titleEnd(h,true))+u(6),mid-u(22),u(37),u(21));
+                }
                 mid+=panel.height+(row.button==EMPTY_ACTION?panel.gap:0);
             }
         } else {

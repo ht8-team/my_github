@@ -42,8 +42,9 @@ struct FileTarget {
     HMENU menu() const {
         auto result=CreatePopupMenu();
         const auto option=MF_STRING|(available()?MF_ENABLED:MF_GRAYED);
-        AppendMenuW(result,option,FILE_EDITOR,menuText(externalTools.editorCaption()).c_str());
-        AppendMenuW(result,option,FILE_EDITOR_ONCE,L"打开方式…");
+        const auto current=localLog || localView.stash?L"工作区文件 · ":L"";
+        AppendMenuW(result,option,FILE_EDITOR,menuText(current+externalTools.editorCaption()).c_str());
+        AppendMenuW(result,option,FILE_EDITOR_ONCE,(std::wstring(current)+L"打开方式…").c_str());
         AppendMenuW(result,option,FILE_REVEAL,L"在资源管理器中显示");
         AppendMenuW(result,MF_SEPARATOR,0,nullptr);
         AppendMenuW(result,MF_STRING,FILE_COPY_FULL,L"复制完整路径");

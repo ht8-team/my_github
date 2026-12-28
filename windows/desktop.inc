@@ -17,6 +17,8 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
             note+=L"原作者    "+wide(q.value("originalAuthor",""))+L"\r\n";
             note+=q.value("count",0)?L"加入以下更改\r\n":L"只修改提交说明，文件内容不变。\r\n";
         }
+        if(localView.ignoreWhitespace && q.value("count",0))
+            note+=L"当前预览隐藏了空白变更。整文件提交包含空白，部分提交沿用原先选中的行。\r\n\r\n";
         for(const auto& row:rows)if(localView.chosen(row)) {
             note+=wide(row.value("path",""))+(row.value("staged",false)?L"  ·  暂存版本":L"  ·  工作区版本");
             if(row.contains("pickedLines"))note+=L"  ·  仅选 "+std::to_wstring(row.value("pickedLines",0))+
@@ -387,7 +389,7 @@ struct Desktop {
         enabled(h,STASH_NEXT,ready && stashPosition+1<localView.stashes.size());
         bool canApply=!localLog && !localView.stash && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
         bool some=canPickLines() && patchView.partial();
-        enabled(h,DIFF_OPTIONS,!task.valid());
+        enabled(h,DIFF_OPTIONS,!task.valid());enabled(h,DIFF_REVEAL,!task.valid());
         enabled(h,LOCAL_HUNK,!localView.ignoreWhitespace && (canApply || some));
         if(!localLog && size_t(cursor)<rows.size()) {
             auto action=rows.at(cursor).value("staged",false)?L"取消暂存块":L"暂存此块";
@@ -594,6 +596,7 @@ struct Desktop {
             bool opened=!pendingPath.empty();
             if(opened) {
                 localView.compare.clear();localView.clearChoices();
+                localView.findDiff=false;set(h,DIFF_QUERY,L"");
                 path=std::move(pendingPath);pendingPath.clear();cursor=0;
                 std::erase(recentPaths,path);recentPaths.insert(recentPaths.begin(),path);
                 if(recentPaths.size()>10)recentPaths.resize(10);

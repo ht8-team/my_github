@@ -33,6 +33,11 @@ int main(int argc,char** argv) {
     places["101"]={{"id","101"},{"pins",Json::array({"org/sample"})},{"recent",Json::array()}};
     if(!pinned(accounts[0],"ORG/sample") || pinned(accounts[1],"org/sample") ||
        dashboard(accounts[0]).at("rows").size()!=5 || dashboard(accounts[1]).at("rows").size()!=4)return failure(3);
+    {
+        PatchView::Line before{1,0,L'-',L"状态😀完成"},after{0,1,L'+',L"状态😁完成"};
+        PatchView::markReplacement(before,after);
+        if(before.markStart!=2 || before.markEnd!=4 || after.markStart!=2 || after.markEnd!=4)return failure(60);
+    }
     selected=0;
     history={Json{{"op","repo"},{"repo","org/sample"},{"ref","main"}}};
     arrange(h);

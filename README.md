@@ -62,6 +62,15 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [浅色冲突编辑器](docs/screenshots/light-conflict.png) · [深色冲突编辑器](docs/screenshots/dark-conflict.png) · [确认合并](docs/screenshots/dark-merge.png)
 
+### 查看和搜索差异
+
+在「变更」「历史记录」或搁置预览右上角打开「差异」。选择「左右分栏」可并排阅读旧版和新版。成对替换的行会加深显示改动部分。按左右方向键选择一侧，按空格切换该侧的变更行。切回统一视图会保留行选择。
+
+- 按 `Ctrl+F` 查找当前补丁中的文字，不区分大小写。`F3` 或回车跳到下一处，加 `Shift` 回到上一处，`Esc` 关闭。分栏中两边共用的上下文只计一次。搜索范围限于当前文件已加载的差异。
+- 「隐藏空白变更」适合核对夹杂格式调整的代码。过滤期间暂停按行和按块操作，保留已选行。点「显示全部差异」恢复编辑。**整文件暂存和提交仍包含空白变更。**
+
+[分栏查找](docs/screenshots/light-split-search.png) · [按行勾选](docs/screenshots/light-line-selection.png) · [部分提交确认](docs/screenshots/dark-line-confirm.png)
+
 ### 按行选择、暂存与提交
 
 - 对普通文本的增删行，蓝色行号表示已选中。单击行号切换一行，拖动选择连续范围，单击块标题左侧切换整块。方向键移动后按空格切换，按住 Shift 可从上个选择位置扩展范围。`Ctrl+A` 选中所有变更行，`Ctrl+Shift+A` 清空行选择。
@@ -94,6 +103,8 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | 搁置全部更改 / 显示或隐藏搁置记录 | `Ctrl+Shift+S` / `Ctrl+H` |
 | 选择比较分支 | `Ctrl+Shift+B` |
 | 合并 / 压缩合并 | `Ctrl+Shift+M` / `Ctrl+Shift+H` |
+| 查找当前文件的差异 | `Ctrl+F` |
+| 下一处 / 上一处匹配 | `F3` / `Shift+F3` |
 | 聚焦变更页提交摘要 | `Ctrl+G` |
 
 [与 GitHub Desktop 的实现对照和限制](docs/github-desktop.md) · 本地仓库和索引由同一 Windows 用户共享，切换在线账号不会切换本地 Git 身份。当前的本地刷新不包含远程拉取。

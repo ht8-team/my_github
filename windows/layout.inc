@@ -114,7 +114,7 @@ void arrange(HWND h) {
     } else hide(FIND_TERM);
     for(int id:{LOCAL_INFO,EMPTY_LOG,EMPTY_NEW})hide(id);
     int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
-    hide(LOCAL_HUNK);
+    hide(LOCAL_HUNK);hide(DIFF_REVEAL);
     bool diff=localMode && (stash || !rows.empty());
     if(!diff)hide(DIFF_OPTIONS);
     if(!diff || !localView.findDiff)
@@ -160,8 +160,8 @@ void arrange(HWND h) {
                 place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
                 patchLeft+=localView.filesWidth+1;
             } else if(!rows.empty()) {
-                place(HEADING,split+u(12),bar+u(3),width-split-u(localView.ignoreWhitespace?193:317),u(23));
-                if(!localView.ignoreWhitespace)place(LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
+                place(HEADING,split+u(12),bar+u(3),width-split-u(317),u(23));
+                place(localView.ignoreWhitespace?DIFF_REVEAL:LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
                 place(LOCAL_STAGE,width-u(162),bar+u(2),u(80),u(25));
             }
             else {hide(LOCAL_STAGE);hide(HEADING);}

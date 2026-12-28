@@ -4,7 +4,7 @@ struct PatchView {
     struct Line {int oldLine,newLine;wchar_t kind;std::wstring value;
         int key=0;
         bool included=false;
-        int firstHit=0,hitCount=0;
+        int firstHit=0,hitCount=0,markStart=0,markEnd=0;
     };
     std::vector<Line> lines;
     std::string preview;
@@ -84,10 +84,9 @@ struct PatchView {
         if(dragStart>=0 && GetCapture()==GetDlgItem(h,PATCH_VIEW))ReleaseCapture();
         total=checked=0;anchor=dragStart=dragEnd=-1;
         preview.clear();headers.clear();
-        lines.clear();
+        lines.clear();display.clear();rowOf.clear();hits.clear();currentHit=-1;
         int before=0,after=0;
         bool inHunk=false;
-        longest=0;
         auto content=normalize(raw);
         for(size_t pos=0;pos<content.size();) {
             auto end=content.find(L'\r',pos);
@@ -112,8 +111,15 @@ struct PatchView {
                 if(kind!=L'-')b=after++;
                 value.erase(0,1);
             }
-            for(size_t t=0;(t=value.find(L'\t',t))!=std::wstring::npos;t+=4)value.replace(t,1,L"    ");
-
+            if(value.find(L'\t')!=std::wstring::npos) {
+                std::wstring expanded;
+                expanded.reserve(value.size());
+                for(auto c:value) {
+                    if(c==L'\t')expanded.append(4-expanded.size()%4,L' ');
+                    else expanded+=c;
+                }
+                value.swap(expanded);
+            }
             lines.push_back({a,b,kind,std::move(value)});
         }
         if(!keys.empty()) {
@@ -149,11 +155,17 @@ struct PatchView {
         SelectObject(dc,mono);SetBkMode(dc,TRANSPARENT);
         SetTextColor(dc,line.kind==L'@'?accent:ink);
         int x=int(area.left)-scroll;
-        if(matchSize && line.hitCount) {
+        if(line.markEnd>line.markStart || (matchSize && line.hitCount)) {
             std::vector<int> advances(line.value.size());
             SIZE sz{};
             GetTextExtentExPointW(dc,line.value.data(),int(line.value.size()),INT_MAX,nullptr,advances.data(),&sz);
-            for(int i=line.firstHit;i<line.firstHit+line.hitCount;++i) {
+            if(line.markEnd>line.markStart) {
+                int left=x+(line.markStart?advances[line.markStart-1]:0);
+                int end=x+advances[line.markEnd-1];
+                fill(dc,{left,area.top,end,area.bottom},line.kind==L'+'?
+                    (dark?RGB(30,97,60):RGB(172,238,187)):(dark?RGB(128,43,48):RGB(255,192,189)));
+            }
+            for(int i=line.firstHit;matchSize && i<line.firstHit+line.hitCount;++i) {
                 int start=hits[i].offset;
                 int left=x+(start?advances[start-1]:0),end=x+advances[start+matchSize-1];
                 if(left>=area.right)break;

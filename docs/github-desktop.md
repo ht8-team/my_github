@@ -50,9 +50,15 @@
 - 按块操作只更新索引。工作区暂存按最新完整差异和预览逐字核对，取消暂存用反向差异。仅接受同路径、同文件模式的普通文本修改。按行操作还支持普通文件的新增和删除。
 - 对照[官方差异行与拖动选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff.tsx)，[原生行号栏](../windows/line_input.inc)可跨块勾选增删行。[行选择核心](../core/lines.cpp)按原始行号处理补丁，旧行使用负数，新行使用正数。选择状态与原始补丁绑定，提交时只对勾选版本构造新树，撤回暂存则从 HEAD 重建未撤回的内容。[回归](../tests/lines.cpp)直接比较 Git 对象、索引与磁盘版本。
 
+## 差异视图和查找
+
+参照[差异选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-options.tsx)与[查找交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-search-input.tsx)，原生列表在[行映射](../windows/diff_rows.inc)中把连续删除和新增依次配对。缺失的一侧留空。相同行首和行尾之间的改动会加深底色，一个替换行内的多处修改可能连在一起。切换显示方式只更新行映射，不重建 Git 补丁。
+
+查找按显示顺序遍历增删和上下文行，圈定当前匹配，跳过差异块标题。切换文件重新定位，打开其他仓库时清空查找词。隐藏空白时，通过 libgit2 的 `GIT_DIFF_IGNORE_WHITESPACE` 重新生成预览，暂停行选择与块操作。已保留的部分提交仍按未过滤的原始补丁校验。预览上限和二进制限制保持不变。
+
 ## 验证与剩余范围
 
-截图使用临时仓库与虚构账号，来自 [工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
+截图使用临时仓库与虚构账号，来自 [按行选择和分栏查找](https://github.com/ht8-team/my_github/actions/runs/52196820150)、[工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
 
 [搁置回归](../tests/stash.cpp)覆盖跨分支记录、暂存状态、分支前进后的恢复和忽略文件碰撞。[合并回归](../tests/merge.cpp)覆盖快进、三方文本、二进制、删除、签名要求和压缩合并。Windows 使用真实 Rich Edit 和模态对话框处理临时仓库的分叉，先取消，再提交中文内容，通过 Git 独立核对两个父提交和干净的工作区。
 

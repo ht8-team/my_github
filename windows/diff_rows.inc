@@ -10,6 +10,20 @@ int logical(int row,bool right,bool fallback=false) const {
     int id=right?pair.right:pair.left;
     return id>=0 || !fallback?id:right?pair.left:pair.right;
 }
+// Refine the color within a replacement, leaving shared text unmarked.
+// Keep surrogate pairs intact even when two emoji share a high surrogate.
+static void markReplacement(Line& old,Line& updated) {
+    const auto& a=old.value;
+    const auto& b=updated.value;
+    size_t first=0,last=0,shorter=std::min(a.size(),b.size());
+    while(first<shorter && a[first]==b[first])++first;
+    if(first && IS_HIGH_SURROGATE(a[first-1]))--first;
+    while(last<shorter-first && a[a.size()-1-last]==b[b.size()-1-last])++last;
+    if(last && IS_LOW_SURROGATE(a[a.size()-last]))--last;
+    if(!first && !last)return;
+    old.markStart=updated.markStart=int(first);
+    old.markEnd=int(a.size()-last);updated.markEnd=int(b.size()-last);
+}
 void alignRows() {
     display.clear();rowOf.resize(lines.size());
     auto add=[&](int left,int right) {
@@ -19,13 +33,19 @@ void alignRows() {
     };
     int n=int(lines.size());
     for(int i=0;i<n;) {
-        if(!localView.splitDiff || (lines[i].kind!=L'-' && lines[i].kind!=L'+')) {
+        if(lines[i].kind!=L'-' && lines[i].kind!=L'+') {
             add(i,i);++i;continue;
         }
         int old=i;
         while(i<n && lines[i].kind==L'-')++i;
         int updated=i;
         while(i<n && lines[i].kind==L'+')++i;
+        for(int j=0;j<std::min(updated-old,i-updated);++j)
+            markReplacement(lines[old+j],lines[updated+j]);
+        if(!localView.splitDiff) {
+            for(int j=old;j<i;++j)add(j,j);
+            continue;
+        }
         for(int j=0;j<std::max(updated-old,i-updated);++j)
             add(old+j<updated?old+j:-1,updated+j<i?updated+j:-1);
     }
@@ -49,7 +69,7 @@ void locate(HWND h,int step=0) {
         currentHit=(currentHit+step+n)%n;
         auto hit=hits[currentHit];
         int row=rowOf[hit.line];
-        rightSide=localView.splitDiff && display[row].left!=hit.line;
+        side(localView.splitDiff && display[row].left!=hit.line);
         auto list=GetDlgItem(h,PATCH_VIEW);
         send(h,PATCH_VIEW,LB_SETCURSEL,row);
         RECT area{};GetClientRect(list,&area);

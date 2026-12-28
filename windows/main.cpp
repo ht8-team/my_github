@@ -737,6 +737,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         }
         return 0;
     }
+    if(localMode && msg==WM_GETDLGCODE && w==VK_ESCAPE && localView.findDiff && IsWindowVisible(GetDlgItem(h,DIFF_QUERY)))
+        return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(localMode && msg==WM_GETDLGCODE && (((id==ITEMS || id==PATCH_VIEW) && w==VK_SPACE) ||
         (w==VK_RETURN && (GetKeyState(VK_CONTROL)&0x8000))))return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(msg==WM_GETDLGCODE && w==VK_RETURN && (id==QUERY || id==FIND_TERM || id==DIFF_QUERY || id==ITEMS))
@@ -939,10 +941,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(localMode && id==DIFF_REVEAL && localView.ignoreWhitespace){diffCommand(h,DIFF_SPACE,0);return TRUE;}
         if(localMode && id>=DIFF_OPTIONS && id<=DIFF_CLOSE){diffCommand(h,id,HIWORD(w));return TRUE;}
-        if(id==IDCANCEL && localMode && localView.findDiff && IsWindowVisible(GetDlgItem(h,DIFF_QUERY)) && !l) {
-            diffCommand(h,DIFF_CLOSE,0);return TRUE;
-        }
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==ACCOUNT_CENTER))return TRUE;
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}

@@ -163,6 +163,7 @@ int captureWindows(bool night) {
         for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
         return localMode && !desktop.task.valid() && !rows.empty();
     };
+    auto diffAction=[&](int id){SendMessageW(h,WM_COMMAND,id,0);};
     desktop.open(h,"sample-desktop");
     if(!waitForGit() || localLog || patchView.lines.empty())return 28;
     if(desktop.syncAction()!=GIT_FETCH || text(h,RELOAD)!=L"抓取 origin")return 56;
@@ -248,6 +249,12 @@ int captureWindows(bool night) {
     if(!settle() || desktop.fileIndex!=3 || localView.meta.find(L"未跟踪")==std::wstring::npos)return 68;
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"stash-small"))return 69;
+    diffAction(DIFF_SPLIT);diffAction(DIFF_SPACE);
+    if(!settle() || desktop.fileIndex!=3 || !localView.stash || patchView.total)return 163;
+    diffAction(DIFF_FIND);set(h,DIFF_QUERY,L"testPinnedOrder");
+    if(patchView.hits.size()!=1 || !snapshot(h,L"stash-search"))return 164;
+    diffAction(DIFF_CLOSE);diffAction(DIFF_UNIFIED);diffAction(DIFF_SPACE);
+    if(!settle() || desktop.fileIndex!=3)return 165;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     send(h,STASH_RESTORE,BM_CLICK);
     if(!waitForGit() || localView.stash || !localView.stashes.empty() || rows.size()!=4 || desktop.staged!=1 ||
@@ -258,6 +265,12 @@ int captureWindows(bool night) {
     send(h,LOG_FILES,LB_SETCURSEL,1);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);
     if(!waitForGit() || desktop.fileIndex!=1 || patchView.lines.empty())return 41;
+    diffAction(DIFF_SPLIT);diffAction(DIFF_SPACE);
+    if(!waitForGit() || desktop.fileIndex!=1 || !localLog || patchView.total)return 166;
+    diffAction(DIFF_FIND);set(h,DIFF_QUERY,L"loadRecent");
+    if(patchView.hits.size()!=1 || !snapshot(h,L"history-search"))return 167;
+    diffAction(DIFF_CLOSE);diffAction(DIFF_UNIFIED);diffAction(DIFF_SPACE);
+    if(!waitForGit() || desktop.fileIndex!=1)return 168;
     localView.compare="feature/pins";
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || rows.size()!=1 || !snapshot(h,L"compare"))return 42;
@@ -403,9 +416,12 @@ int captureWindows(bool night) {
     };
     desktop.open(h,night?"review-dark":"review-light");
     if(!waitForGit() || patchView.total!=5 || patchView.checked!=5)return 147;
-    auto diffAction=[&](int id){SendMessageW(h,WM_COMMAND,id,0);};
     diffAction(DIFF_SPLIT);
     if(!localView.splitDiff || patchView.display.size()+2!=patchView.lines.size())return 148;
+    for(const auto& line:patchView.lines) {
+        if(line.key==3 && line.value.substr(line.markStart,line.markEnd-line.markStart)!=L"Pinned")return 169;
+        if(line.key==-3 && line.value.substr(line.markStart,line.markEnd-line.markStart)!=L"All")return 170;
+    }
     send(h,PICK_ALL,BM_CLICK);
     selectLines(-3,-3);
     if(patchView.picked()!=std::vector<int>{-3})return 149;
@@ -436,13 +452,15 @@ int captureWindows(bool night) {
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     send(h,DIFF_QUERY,WM_KEYDOWN,VK_ESCAPE);
     if(localView.findDiff || !patchView.hits.empty())return 160;
-    diffAction(DIFF_SPACE);
+    send(h,DIFF_REVEAL,BM_CLICK);
     if(!waitForGit() || patchView.picked()!=replacement || !localView.mixed)return 161;
     send(h,LOCAL_HUNK,BM_CLICK);
     if(!waitForGit() || desktop.staged!=1 || patchView.checked!=2 || !snapshot(h,L"split-staged"))return 162;
     diffAction(DIFF_UNIFIED);
+    diffAction(DIFF_FIND);set(h,DIFF_QUERY,L"Workspace");
     desktop.open(h,night?"lines-dark":"lines-light");
     if(!waitForGit() || rows.size()!=1 || patchView.total!=3 || patchView.checked!=3)return 132;
+    if(localView.findDiff || !text(h,DIFF_QUERY).empty() || !patchView.hits.empty())return 171;
     auto beforeLines=desktop.version;
     send(h,PICK_ALL,BM_CLICK);
     if(patchView.checked || localView.selection)return 135;

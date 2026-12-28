@@ -43,7 +43,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.8 Windows Git 同步与分块暂存 · implemented
 
 - core/git_http.cpp、core/remote.cpp 使用 libgit2 Smart Transport 和每次请求独立的 libcurl 连接，沿用账号直连、HTTP、SOCKS5 策略。windows/sync.inc、desktop.inc 接入克隆、抓取、快进拉取、同名分支推送、进度与取消。复核推送账号、目标和提交。仅支持 GitHub HTTPS origin，原有 SSH 档案保持只读。
-- core/local.cpp、windows/patch.inc、picker.inc 支持创建本地跟踪分支、对已修改文本按块暂存和反向撤回。写入前核对差异与索引。tests/local.cpp、remote.cpp、proxies.py、windows_screens.inc 覆盖临时仓库、代理隔离、拒绝路径和原生控件。真实账号写入、冲突编辑、细粒度按行暂存仍待后续验证或开发。
+- core/local.cpp、windows/patch.inc、picker.inc 支持创建本地跟踪分支、对已修改文本按块暂存和反向撤回。写入前核对差异与索引。tests/local.cpp、remote.cpp、proxies.py、windows_screens.inc 覆盖临时仓库、代理隔离、拒绝路径和原生控件。真实账号远程写入仍需在测试仓库验收。
 
 ### v0.7 GitHub Desktop 交互对齐 · implemented
 
@@ -52,7 +52,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.6 Win32 本地 Git 工作区 · implemented
 
 - 参照 GitHub Desktop 的工作流，core/local.cpp 通过 libgit2 初始化或打开本地仓库、查看按文件划分的差异和最近 100 次提交、暂存与取消暂存、提交暂存区、切换干净工作区的本地分支。tests/local.cpp 使用临时仓库覆盖首次提交、部分暂存、过期快照和分支切换。
-- Windows 端已接入仓库菜单、本地分支创建与切换、变更和历史双栏、虚拟列表差异、核对暂存清单和本次提交身份、独立欢迎页、账号和代理双栏设置。签名、钩子、冲突编辑与历史重写仍待实现。
+- Windows 端已接入仓库菜单、本地分支创建与切换、变更和历史双栏、虚拟列表差异、核对暂存清单和本次提交身份、独立欢迎页、账号和代理双栏设置。签名、钩子与变基仍待实现。
 
 ### v0.5 协作与在线编辑 · implemented
 
@@ -116,6 +116,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 增加差异分栏、行内高亮、空白过滤、查找与匹配跳转。新增跨视图、历史、搁置和紧凑窗口回归。
 
 - 2026-12-28 接入 Win32 差异行勾选、跨页保持选择和按行提交，加入独立 Git 校验。
 

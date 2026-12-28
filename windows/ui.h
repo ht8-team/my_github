@@ -168,3 +168,4 @@
 #define DIFF_PREV 1707
 #define DIFF_NEXT 1708
 #define DIFF_CLOSE 1709
+#define DIFF_REVEAL 1710

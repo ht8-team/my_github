@@ -3,6 +3,8 @@
 #include <limits>
 #include <set>
 #include <string_view>
+#include <vector>
+#include <algorithm>
 
 namespace mygh::gitdetail {
 void LineEdit::put(git_index* index,const std::string& path) const {
@@ -53,6 +55,17 @@ LineEdit selectedLines(git_repository* repo,git_patch* patch,const Json& keys,bo
             throw std::runtime_error("所选行会连接到没有换行符的末行，请同时选择对应的增删行");
         out+=bytes;
     };
+    // Unified diffs put all removals before all additions. Pair the two
+    // groups by position so changing just the first line in a replacement
+    // does not move the subsequent retained lines above it.
+    std::vector<std::string_view> before,after;
+    auto flush=[&] {
+        for(size_t i=0;i<std::max(before.size(),after.size());++i) {
+            if(i<before.size())append(before[i]);
+            if(i<after.size())append(after[i]);
+        }
+        before.clear();after.clear();
+    };
     int sourceLine=1;
     size_t changes=0;
     // Keys refer to the displayed forward patch. To unstage, rebuild HEAD
@@ -83,12 +96,14 @@ LineEdit selectedLines(git_repository* repo,git_patch* patch,const Json& keys,bo
                     throw std::runtime_error("原始文件与差异不匹配，请刷新");
                 original.remove_prefix(bytes.size());++sourceLine;
             }
-            if(kind==' ') {append(bytes);continue;}
+            if(kind==' ') {flush();append(bytes);continue;}
             ++changes;
             int key=kind=='+'?line->new_lineno:-line->old_lineno;
             bool include=(wanted.erase(key)!=0)!=reverse;
-            if(include==(kind=='+'))append(bytes);
+            auto& group=kind=='+'?after:before;
+            group.push_back(include==(kind=='+')?bytes:std::string_view{});
         }
+        flush();
     }
     if(!wanted.empty())throw std::runtime_error("选中了没有变更的行，请刷新并重选");
     append(original);

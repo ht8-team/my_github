@@ -12,6 +12,9 @@ int main() {
     const auto dir=fs::temp_directory_path()/("mygh-lines-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(dir);
     struct Cleanup {fs::path p;~Cleanup(){std::error_code ec;fs::remove_all(p,ec);}} cleanup{dir};
+    auto fail=[](int step) {
+        std::cerr<<"Line selection check "<<step<<" failed"<<std::endl;return step;
+    };
     auto call=[&](const Json& q,bool ok=true) {
         auto result=local(dir.string(),q);
         if(result.value("ok",false)!=ok) {
@@ -65,16 +68,16 @@ int main() {
     write(raw);
     auto initial=diff(false);
     if(initial.value("lineKeys",Json::array())!=Json::array({1,2,3,4})) {
-        std::cerr<<initial.dump()<<std::endl;return 1;
+        std::cerr<<initial.dump()<<std::endl;return fail(1);
     }
     call(lines(false,{1,3,4}));
-    if(contents(true)!="开头\r\nthird\r\nend" || read()!=raw)return 2;
+    if(contents(true)!="开头\r\nthird\r\nend" || read()!=raw)return fail(2);
     call(lines(true,{2}));
-    if(contents(true)!="开头\r\nend" || read()!=raw)return 3;
+    if(contents(true)!="开头\r\nend" || read()!=raw)return fail(3);
     call(lines(true,{1,2}));
-    if(status().at("staged")!=0 || read()!=raw)return 4;
+    if(status().at("staged")!=0 || read()!=raw)return fail(4);
     commit(lines(false,{1,3,4}));
-    if(contents(false)!="开头\r\nthird\r\nend" || contents(true)!=contents(false) || read()!=raw)return 5;
+    if(contents(false)!="开头\r\nthird\r\nend" || contents(true)!=contents(false) || read()!=raw)return fail(5);
     commit(whole(false));
     std::string changed="开头\r\nSECOND\r\nTHIRD\r\nend";
     write(changed);
@@ -82,56 +85,56 @@ int main() {
     for(const Json& invalid:{Json::array(),Json::array({2,2}),Json::array({-1}),Json::array({0}),
              Json::array({-5,2}),Json::array({1.5}),Json::array({"2"})})
         call(lines(false,invalid),false);
-    if(version!=current() || read()!=changed)return 6;
+    if(version!=current() || read()!=changed)return fail(6);
     auto stale=lines(false,{-2,2});
     write("different\n");
     call(stale,false);commit(stale,false);
-    if(contents(true)!=raw || contents(false)!=raw || read()!="different\n")return 7;
+    if(contents(true)!=raw || contents(false)!=raw || read()!="different\n")return fail(7);
     write(changed);
     call(lines(false,{-2,2}));
     std::string one="开头\r\nSECOND\r\nthird\r\nend";
-    if(contents(true)!=one || read()!=changed)return 8;
+    if(contents(true)!=one || read()!=changed)return fail(8);
     call(stale,false);
     call(lines(false,{-3,3}));
-    if(contents(true)!=changed)return 9;
+    if(contents(true)!=changed)return fail(9);
     call(lines(true,{-2,2}));
-    if(contents(true)!="开头\r\nsecond\r\nTHIRD\r\nend" || read()!=changed)return 10;
+    if(contents(true)!="开头\r\nsecond\r\nTHIRD\r\nend" || read()!=changed)return fail(10);
     call(lines(false,{-2,2}));
     write("independent working copy\n");
     commit(lines(true,{-2,2}));
-    if(contents(false)!=one || contents(true)!=changed || read()!="independent working copy\n")return 11;
+    if(contents(false)!=one || contents(true)!=changed || read()!="independent working copy\n")return fail(11);
     write(changed);
     commit(whole(true));
     write("开头\r\nSECOND\r\nTHIRD\r\n末行");
     call(lines(false,{4}),false);
     call(lines(false,{-4,4}));
-    if(contents(true)!=read())return 12;
+    if(contents(true)!=read())return fail(12);
     call(lines(true,{-4,4}));
-    if(contents(true)!=changed)return 13;
+    if(contents(true)!=changed)return fail(13);
     fs::remove(dir/file);
     call(lines(false,{-1,-3}));
-    if(contents(true)!="SECOND\r\nend" || fs::exists(dir/file))return 14;
+    if(contents(true)!="SECOND\r\nend" || fs::exists(dir/file))return fail(14);
     call(lines(true,{-1,-3}));
-    if(contents(true)!=changed)return 15;
+    if(contents(true)!=changed)return fail(15);
     call(lines(false,{-1,-2,-3,-4}));
-    if(status().at("staged")!=1 || fs::exists(dir/file))return 16;
+    if(status().at("staged")!=1 || fs::exists(dir/file))return fail(16);
     call(lines(true,{-1,-2,-3,-4}));
-    if(contents(true)!=changed || fs::exists(dir/file))return 17;
+    if(contents(true)!=changed || fs::exists(dir/file))return fail(17);
     std::string middle;
     for(int i=0;i<30;++i)middle+=std::to_string(i)+"\n";
     write("start\n"+middle+"finish\n");commit(whole(false));
     write("A\nB\n"+middle+"C\nD\n");
-    if(diff(false).value("hunks",0)!=2)return 18;
+    if(diff(false).value("hunks",0)!=2)return fail(18);
     call(lines(false,{-1,2,-32,33}));
-    if(contents(true)!="B\n"+middle+"C\n" || read()!="A\nB\n"+middle+"C\nD\n")return 19;
+    if(contents(true)!="B\n"+middle+"C\n" || read()!="A\nB\n"+middle+"C\nD\n")return fail(19);
     call(lines(true,{-1,1,-32,32}));
-    if(contents(true)!=contents(false))return 20;
+    if(contents(true)!=contents(false))return fail(20);
     write(std::string("bin\0ary",7));
-    if(diff(false).contains("lineKeys"))return 21;
+    if(diff(false).contains("lineKeys"))return fail(21);
     call(lines(false,{1}),false);
     write(std::string(280000,'x')+"\n");
-    if(diff(false).contains("lineKeys"))return 22;
+    if(diff(false).contains("lineKeys"))return fail(22);
     call(lines(false,{1}),false);
-    if(contents(true)!=contents(false))return 23;
+    if(contents(true)!=contents(false))return fail(23);
     std::cout<<"Partial commits and line staging verified for added, modified, deleted, CRLF and multi-hunk files\n";
 }

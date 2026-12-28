@@ -22,6 +22,7 @@ timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do 
 adb shell input keyevent 82
 adb install -t android/app/build/outputs/apk/debug/app-debug.apk
 adb install -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+mkdir -p android-screens
 for shape in phone tablet; do
   if [[ "$shape" == phone ]]; then
     adb shell cmd uimode night no
@@ -34,4 +35,6 @@ for shape in phone tablet; do
   sleep 4
   timeout 90 adb shell am instrument -w -e shape "$shape" team.ht8.mygithub.test/team.ht8.mygithub.DeviceChecks | tee /tmp/result
   grep -q "PASS-$shape" /tmp/result || { adb logcat -b crash -d; exit 1; }
+  adb exec-out run-as team.ht8.mygithub cat "files/home-$shape.png" > "android-screens/home-$shape.png"
+  file "android-screens/home-$shape.png" | grep 'PNG image'
 done

@@ -375,6 +375,13 @@ jobs:
         run: |
           gradle -p android :app:assembleDebugAndroidTest
           bash tests/device.sh
+      - name: Save synthetic phone and tablet home screens
+        if: matrix.abi == 'x86_64' && success()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Android-UI
+          path: android-screens/*.png
+          if-no-files-found: error
       - name: Collect Android package and notices
         if: runner.os == 'Linux'
         run: |

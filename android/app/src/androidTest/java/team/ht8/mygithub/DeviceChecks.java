@@ -76,6 +76,51 @@ public final class DeviceChecks extends Instrumentation {
         waitForIdleSync();
         check(clicked[0] && find(root,name)!=null,"account picker");
     }
+    // Only render the synthetic dashboard in this disposable emulator.
+    // The app's window capture policy stays enabled for all builds.
+    private void checkHome(Activity screen) {
+        waitForIdleSync();
+        runOnMainSync(()->{
+            View root=screen.findViewById(android.R.id.content);
+            View add=root.findViewWithTag("toolbar:新建 Issue");
+            View search=root.findViewWithTag("toolbar:搜索仓库");
+            check(add!=null && add.isShown() && search!=null && search.isShown(),"home actions");
+            TextView issues=(TextView)find(root,"Issues");
+            check(issues.isClickable() && issues.getCompoundDrawablesRelative()[0]!=null,"work row");
+            check((screen.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0,"private window");
+            android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),
+                android.graphics.Bitmap.Config.ARGB_8888);
+            root.draw(new android.graphics.Canvas(image));
+            try(java.io.FileOutputStream out=screen.openFileOutput("home-"+shape+".png",Context.MODE_PRIVATE)) {
+                check(image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out),"render home");
+            } catch(java.io.IOException e) {throw new AssertionError(e);}
+            finally {image.recycle();}
+            add.performClick();
+        });
+        waitForIdleSync();
+        runOnMainSync(()->{
+            for(View window:WindowInspector.getGlobalWindowViews()) {
+                if(find(window,"新建 Issue · @fixture-")==null)continue;
+                AutoCompleteTextView input=findInput(window);
+                check(input!=null,"repository input");
+                input.setText("not-a-repository");
+                window.findViewById(android.R.id.button1).performClick();
+                check(input.getError()!=null,"repository validation");
+                window.findViewById(android.R.id.button2).performClick();
+                return;
+            }
+            throw new AssertionError("new issue dialog");
+        });
+        waitForIdleSync();
+    }
+    private AutoCompleteTextView findInput(View view) {
+        if(view instanceof AutoCompleteTextView field)return field;
+        if(view instanceof ViewGroup group)for(int i=0;i<group.getChildCount();++i) {
+            AutoCompleteTextView match=findInput(group.getChildAt(i));
+            if(match!=null)return match;
+        }
+        return null;
+    }
     private void checkDirectory(Activity host) throws Exception {
         org.json.JSONArray entries=new org.json.JSONArray();
         for(int i=0;i<1000;i++)entries.put(new JSONObject().put("title","test-"+i+".java")
@@ -240,15 +285,19 @@ public final class DeviceChecks extends Instrumentation {
             vault.save(new JSONObject().put("group","dev").put("note","primary").put("login","fixture-one").put("id","101").put("mode","direct"));
             vault.save(new JSONObject().put("login","fixture-two").put("id","102").put("mode","socks5"));
             Places places=new Places(target);
+            places.update("101","octo-lab/desktop",true);
             places.update("101","sample/one",true);
+            places.update("101","octo-lab/mobile",false);
+            places.update("102","sample/docs",true);
             places.update("102","sample/two",false);
             Places restoredPlaces=new Places(target);
             check(restoredPlaces.list("101","pins").contains("sample/one") &&
-                restoredPlaces.list("102","pins").isEmpty(),"per-profile pinned repositories");
+                restoredPlaces.list("102","pins").equals(java.util.List.of("sample/docs")),"per-profile pinned repositories");
             Activity dashboard=startActivitySync(new Intent(target,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
             View work=dashboard.getWindow().getDecorView();
             check(find(work,"我的工作")!=null && find(work,"Pull requests")!=null,"dashboard");
+            checkHome(dashboard);
             runOnMainSync(()->find(work,"探索").performClick());
             waitForIdleSync();
             check(find(work,"搜索 GitHub")!=null,"explore");
@@ -264,7 +313,7 @@ public final class DeviceChecks extends Instrumentation {
             waitForIdleSync();
             check(find(restored,"我的仓库")!=null,"home");
             boolean one=first.equals("@fixture-one");
-            check((find(restored,"sample/one")!=null)==one && (find(restored,"sample/two")!=null)!=one,"account-specific home");
+            check((restored.findViewWithTag("home-repo:sample/one")!=null)==one && (restored.findViewWithTag("home-repo:sample/two")!=null)!=one,"account-specific home");
             String next=one?"@fixture-two":"@fixture-one";
             switchProfile(restored,next,true);
             runOnMainSync(rebuilt::finish);
@@ -273,7 +322,7 @@ public final class DeviceChecks extends Instrumentation {
             waitForIdleSync();
             View landing=reopened.getWindow().getDecorView();
             check(find(landing,next)!=null && find(landing,"我的工作")!=null,"reopen last account");
-            check((find(landing,"sample/two")!=null)==one,"reopen correct account places");
+            check((landing.findViewWithTag("home-repo:sample/two")!=null)==one,"reopen correct account places");
             runOnMainSync(reopened::finish);
             waitForIdleSync();
             check(places.remove("101") && places.remove("102"),"remove places");

@@ -30,7 +30,11 @@ public final class MainActivity extends Activity {
     private Workspace workspace;
     private JSONObject displayedList;
     private boolean destroyed;
-    private LinearLayout nav;
+    private LinearLayout nav,top,bar,homePlaces;
+    private ScrollView homeScroll;
+    private TextView appTitle;
+    private ImageButton findRepo,createIssue,options;
+    private int divider=0xffe6e9ed;
     private int tab;
     private ArrayDeque<JSONObject> history = new ArrayDeque<>();
     private final ArrayList<JSONObject> profiles = new ArrayList<>();
@@ -95,7 +99,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         if((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
             ==android.content.res.Configuration.UI_MODE_NIGHT_YES) {
-            setTheme(android.R.style.Theme_Material_NoActionBar);
+            setTheme(android.R.style.Theme_Material_NoActionBar);divider=0xff30363d;
             INK=0xffedf3fa;MUTED=0xffa3b5cc;BLUE=0xff91bfff;BG=0xff0d1117;SURFACE=0xff161d27;TINT=0xff1a3354;
         }
         super.onCreate(saved);
@@ -114,21 +118,22 @@ public final class MainActivity extends Activity {
                          dp(6)+i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
             return i;
         });
-        LinearLayout top = box(true);
-        top.addView(label("MyGitHub",20,INK,true));
+        top=box(true);
+        appTitle=label("MyGitHub",20,INK,true);top.addView(appTitle);
         account = button("添加账号",this::choose);
         account.setContentDescription("切换或添加账号");
         account.setMaxLines(1); account.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(account,stretch());
-        top.addView(button("授权",this::authorize));
-        top.addView(button("设置",()->edit(active)));
+        findRepo=iconAction(R.drawable.home_search,"搜索仓库",this::search);
+        createIssue=iconAction(R.drawable.home_add,"新建 Issue",this::newIssue);
+        options=iconAction(R.drawable.home_more,"更多选项",this::showOptions);
         root.addView(top);
         tools = box(true);
         tools.addView(button("返回",this::back));
         tools.addView(label("MyGitHub",16,INK,true),stretch());
         tools.addView(button("搜索",this::search));
         root.addView(tools);
-        LinearLayout bar = box(true);
+        bar=box(true);
         status = label("",13,MUTED,false);
         status.setMaxLines(2);
         bar.addView(status,stretch()); bar.addView(button("刷新",()->{remember();refresh();}));
@@ -146,10 +151,13 @@ public final class MainActivity extends Activity {
             detail = new SourceView(this,INK,MUTED);
             preview = new ScrollView(this); preview.addView(detail); paint(preview,SURFACE);
             body.addView(preview,new LinearLayout.LayoutParams(0,-1,1));
+            homePlaces=box(false);homeScroll=new ScrollView(this);homeScroll.addView(homePlaces);
+            homeScroll.setVisibility(View.GONE);homeScroll.setBackgroundColor(SURFACE);
+            body.addView(homeScroll,new LinearLayout.LayoutParams(0,-1,1));
         }
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         nav=box(true);nav.setPadding(0,dp(4),0,dp(4));nav.setBackgroundColor(SURFACE);
-        int[] icons={R.drawable.tab_home,R.drawable.tab_inbox,R.drawable.tab_explore,R.drawable.tab_profile};
+
         for(String name:new String[]{"首页","消息","探索","我的"}) {
             int index=nav.getChildCount();
             TextView item=button(name,()->{
@@ -157,7 +165,7 @@ public final class MainActivity extends Activity {
                 else switchTab(index);
             });
             item.setTextSize(12);item.setPadding(0,dp(3),0,dp(3));
-            item.setCompoundDrawablesRelativeWithIntrinsicBounds(0,icons[index],0,0);
+
             item.setCompoundDrawablePadding(dp(3));
             if(index==3) {
                 item.setTag("profile-tab");item.setContentDescription("我的，长按切换账号");
@@ -165,8 +173,9 @@ public final class MainActivity extends Activity {
             }
             nav.addView(item,stretch());
         }
+        View rule=new View(this);rule.setBackgroundColor(divider);root.addView(rule,-1,dp(1));
         root.addView(nav);
-        setContentView(root);
+        setContentView(root);toolbar("");
         try { profiles.addAll(vault.load()); }
         catch (Exception e) { status.setText("无法解锁本地账号，请检查系统密钥库"); return; }
         String last = getPreferences(0).getString("last","");
@@ -219,6 +228,7 @@ public final class MainActivity extends Activity {
         clearRibbon();
         if (wide) {detail.display("",false);detail.setTag(null);}
         if (p!=null) { switchTab(workspace.forProfile(p).activeTab); return; }
+        toolbar("");
         status.setText("从这里连接 GitHub");
         list.addView(label("你的代码与协作",25,INK,true));
         list.addView(label("在 GitHub 官网用账号密码或通行密钥登录。授权后会在本机加密保存，下次可直接使用。",16,MUTED,false));
@@ -466,7 +476,7 @@ public final class MainActivity extends Activity {
         if(profiles.isEmpty()){choose();return;}
         ArrayList<JSONObject> web=new ArrayList<>();
         for(JSONObject p:profiles) if(!p.has("sshRepo")) web.add(p);
-        if(web.isEmpty()){status.setText("请先添加 GitHub 网页或令牌账号");return;}
+        if(web.isEmpty()){toast("请先添加 GitHub 网页或令牌账号");return;}
         String[] names=new String[web.size()];
         for(int i=0;i<web.size();i++)names[i]=display(web.get(i));
         new AlertDialog.Builder(this).setTitle("用哪个账号授权其他应用？").setItems(names,(dialog,index)->{
@@ -726,6 +736,7 @@ public final class MainActivity extends Activity {
         if(active==null || history.isEmpty() || !profiles.contains(active))return;
         filePane.remember();
         try {
+            if(wide && homeScroll.getVisibility()==View.VISIBLE)history.peek().put("placesY",homeScroll.getScrollY());
             if(document==history.peek())document.put("readingY",(wide?preview:scroll).getScrollY());
             else if(list.getChildCount()>0)history.peek().put("scroll",scroll.getScrollY());
         } catch(JSONException ignored) {}
@@ -740,7 +751,14 @@ public final class MainActivity extends Activity {
             TextView item=(TextView)nav.getChildAt(i);
             item.setTextColor(i==index?BLUE:MUTED);
             item.setSelected(i==index);
-            item.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(i==index?BLUE:MUTED));
+            int icon=new int[]{R.drawable.tab_home,R.drawable.tab_inbox,R.drawable.tab_explore,R.drawable.tab_profile}[i];
+            android.graphics.drawable.Drawable glyph=getDrawable(icon).mutate();
+            glyph.setTint(i==index?BLUE:MUTED);
+            GradientDrawable pill=new GradientDrawable();pill.setCornerRadius(dp(18));pill.setColor(i==index?TINT:Color.TRANSPARENT);
+            android.graphics.drawable.LayerDrawable tile=new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{pill,glyph});
+            tile.setLayerInset(1,dp(19),dp(5),dp(19),dp(5));tile.setBounds(0,0,dp(60),dp(32));
+            item.setCompoundDrawablesRelative(null,tile,null,null);
         }
         if(history.isEmpty())history.push(req(new String[]{"home","inbox","explore","profile"}[tab]));
         refresh();
@@ -756,12 +774,73 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.setMargins(dp(5),0,dp(5),dp(8));list.addView(card,lp);
     }
-    private void placeCards(String group,String title) {
+    private ImageButton iconAction(int icon,String label,Runnable action) {
+        ImageButton button=new ImageButton(this);button.setImageResource(icon);button.setColorFilter(BLUE);
+        button.setContentDescription(label);button.setTooltipText(label);button.setTag("toolbar:"+label);
+        button.setBackgroundResource(android.R.drawable.list_selector_background);
+        button.setOnClickListener(v->action.run());top.addView(button,dp(48),dp(48));return button;
+    }
+    private void toolbar(String op) {
+        boolean home=op.equals("home"),web=active!=null && !active.has("sshRepo");
+        appTitle.setText(switch(op){case "home"->"首页";case "profile"->"我的";case "explore"->"探索";
+            case "inbox"->"消息";default->"MyGitHub";});
+        findRepo.setVisibility(web && history.size()==1?View.VISIBLE:View.GONE);
+        createIssue.setVisibility(web && home?View.VISIBLE:View.GONE);
+        bar.setVisibility(home?View.GONE:View.VISIBLE);
+        ((View)top.getParent()).setBackgroundColor(home?SURFACE:BG);
+        if(wide) {
+            boolean split=home && web;
+            preview.setVisibility(split?View.GONE:View.VISIBLE);
+            homeScroll.setVisibility(split?View.VISIBLE:View.GONE);
+            homePlaces.removeAllViews();
+        }
+    }
+    private void showOptions() {
+        PopupMenu menu=new PopupMenu(this,options);
+        menu.getMenu().add("切换或添加账号").setOnMenuItemClickListener(i->{choose();return true;});
+        if(active!=null)menu.getMenu().add("账号设置").setOnMenuItemClickListener(i->{edit(active);return true;});
+        menu.getMenu().add("代理管理").setOnMenuItemClickListener(i->{proxies.show(null);return true;});
+        if(active!=null && !active.has("sshRepo"))
+            menu.getMenu().add("授权其他应用").setOnMenuItemClickListener(i->{authorize();return true;});
+        menu.show();
+    }
+    private void newIssue() {
+        JSONObject owner=active;
+        LinkedHashSet<String> recent=new LinkedHashSet<>();
+        if(places!=null)for(String group:new String[]{"pins","recent"})recent.addAll(places.list(owner.optString("id"),group));
+        AutoCompleteTextView repo=new AutoCompleteTextView(this);
+        repo.setHint("owner/repository");repo.setSingleLine();repo.setThreshold(1);repo.setSaveEnabled(false);
+        repo.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_dropdown_item_1line,new ArrayList<>(recent)));
+        repo.setOnClickListener(v->{if(!recent.isEmpty())repo.showDropDown();});
+        LinearLayout panel=box(false);panel.setPadding(dp(20),dp(8),dp(20),0);panel.addView(repo);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("新建 Issue · "+display(owner)).setView(panel)
+            .setPositiveButton("继续",null).setNegativeButton("取消",null).show();
+        dialog.getButton(-1).setOnClickListener(v->{
+            String name=repo.getText().toString().trim();
+            if(!name.matches("[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+") || name.endsWith("/.") || name.endsWith("/..")) {
+                repo.setError("请输入所有者和仓库名，例如 octo-lab/desktop");return;
+            }
+            dialog.dismiss();
+            if(owner==active)compose(json("op","createIssue","repo",name));
+        });
+    }
+    private void workHome() {
+        HomePanel work=new HomePanel(list,INK,MUTED,divider);
+        work.section("我的工作");
+        work.action(R.drawable.home_issues,"Issues",()->home(req("issues")));
+        work.action(R.drawable.home_pulls,"Pull requests",()->home(req("pulls")));
+        work.action(R.drawable.home_repos,"我的仓库",()->home(req("repos")));
+        work.action(R.drawable.home_stars,"已加星仓库",()->home(req("stars")));
         if(places==null)return;
-        List<String> names=places.list(active.optString("id"),group);
-        if(names.isEmpty())return;
-        list.addView(label(title,16,MUTED,true));
-        for(String name:names)shortcut(name,"",()->home(json("op","repo","repo",name)));
+        HomePanel favorites=wide?new HomePanel(homePlaces,INK,MUTED,divider):work;
+        Consumer<String> open=name->home(json("op","repo","repo",name));
+        String id=active.optString("id");
+        favorites.repositories("置顶仓库",places.list(id,"pins"),open,true);
+        favorites.repositories("最近访问",places.list(id,"recent"),open,false);
+        if(wide) {
+            JSONObject page=history.peek();
+            homeScroll.post(()->{if(history.peek()==page)homeScroll.scrollTo(0,page.optInt("placesY"));});
+        }
     }
     private void savePlace(String repo,boolean toggle) {
         try {places.update(active.optString("id"),repo,toggle);}
@@ -772,15 +851,8 @@ public final class MainActivity extends Activity {
         status.setText(AccountPicker.subtitle(active));
         list.removeAllViews();
         if(op.equals("home")) {
-            list.addView(label("我的工作",24,INK,true));
-            shortcut(git?"SSH 分支":"我的仓库",git?active.optString("sshRepo"):"文件、提交与工作流",()->home(req("repos")));
-            if(!git) {
-                placeCards("pins","置顶仓库");
-                shortcut("Issues","我参与的问题",()->home(req("issues")));
-                shortcut("Pull requests","查看变更并审查",()->home(req("pulls")));
-                shortcut("已加星仓库","",()->home(req("stars")));
-                placeCards("recent","最近访问");
-            }
+            if(git)shortcut("SSH 分支",active.optString("sshRepo"),()->home(req("repos")));
+            else workHome();
         } else if(op.equals("explore")) {
             list.addView(label("探索",24,INK,true));
             shortcut("搜索 GitHub","按仓库名称或关键词查找",this::search);
@@ -985,7 +1057,7 @@ public final class MainActivity extends Activity {
         JSONObject q=history.peek();
         int generation=++version;
         String op=q.optString("op");
-        document=null;clearRibbon();
+        document=null;clearRibbon();toolbar(op);
         boolean keepDirectory=wide && Workspace.sameDirectory(displayedList,q) && history.contains(displayedList);
         if(!keepDirectory){filePane.clear();scroll.setVisibility(View.VISIBLE);}
         tools.setVisibility(history.size()>1?View.VISIBLE:View.GONE);

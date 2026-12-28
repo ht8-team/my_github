@@ -216,11 +216,14 @@ struct PatchView {
         auto r=item.rcItem;
         auto dc=item.hDC;
         int scroll=GetScrollPos(item.hwndItem,SB_HORZ);
-        r.left=0;r.right=width(h);
-        int mid=r.right/2;
+        // The owner-draw listbox offsets the DC by -scroll before WM_DRAWITEM.
+        // Anchor both gutters in client coordinates. Only code() scrolls text.
+        int client=width(h);
+        r.left=scroll;r.right=scroll+client;
+        int mid=scroll+client/2;
         bool pair=localView.splitDiff && (row.left!=row.right || lines[row.left].kind==L' ');
         if(pair) {
-            cell(h,dc,row.left,{0,r.top,mid,r.bottom},false,scroll);
+            cell(h,dc,row.left,{r.left,r.top,mid,r.bottom},false,scroll);
             cell(h,dc,row.right,{mid,r.top,r.right,r.bottom},true,scroll);
             fill(dc,{mid,r.top,mid+1,r.bottom},border());
             if(rightSide || row.left<0) {

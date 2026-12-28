@@ -99,12 +99,29 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto image=CreateCompatibleBitmap(dc,rect.right,rect.bottom);
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
+    if(ok && std::wstring_view(name)==L"stash-search") {
+        auto list=GetDlgItem(window,PATCH_VIEW);
+        RECT item{};
+        auto row=patchView.rowOf.at(patchView.hits.at(0).line);
+        if(SendMessageW(list,LB_GETITEMRECT,row,(LPARAM)&item)==LB_ERR)std::exit(179);
+        POINT origin{};
+        MapWindowPoints(list,window,&origin,1);
+        int mid=origin.x+patchView.width(window)/2;
+        int y=origin.y+item.top+3;
+        if(GetScrollPos(list,SB_HORZ)<=0 || GetPixel(target,mid,y)!=border() ||
+           GetPixel(target,mid+patchView.gutter(window),y)!=border()) {
+            std::cerr<<"Scrolled split gutter mismatch at "<<mid<<","<<y
+                <<" scroll="<<GetScrollPos(list,SB_HORZ)<<" color="<<GetPixel(target,mid,y)
+                <<" expected="<<border()<<std::endl;
+            ok=false;
+        }
+    }
     SelectObject(target,previous);
     {
         Gdiplus::Bitmap bitmap(image,nullptr);
         CLSID png{0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
         auto path=std::wstring(L"screenshots/")+(dark?L"dark-":L"light-")+name+L".png";
-        ok=ok && bitmap.Save(path.c_str(),&png,nullptr)==Gdiplus::Ok;
+        ok=bitmap.Save(path.c_str(),&png,nullptr)==Gdiplus::Ok && ok;
     }
     DeleteObject(image);DeleteDC(target);ReleaseDC(window,dc);
     return ok;

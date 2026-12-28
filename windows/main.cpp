@@ -691,7 +691,7 @@ struct LocalView {
     Json files=Json::array(),stashes=Json::array(),undo;
     bool stash=false;
     std::string compare,amendSha;
-    std::wstring meta,syncTitle;
+    std::wstring meta,syncTitle,stats;
     std::wstring author;
     std::map<std::string,bool> choices;
     bool selectable(const Json& row) const {
@@ -923,7 +923,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && localLog && id==LOG_EXPAND) {
             localView.expanded=!localView.expanded;arrange(h);return TRUE;
         }
-        if(localMode && ((id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_AMEND)) {
+        if(localMode && historyCommand(id)) {
             if(id==LOG_ACTIONS)showCommitMenu(h,0,true);
             else desktop.historyAction(h,id);
             return TRUE;

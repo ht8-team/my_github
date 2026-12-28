@@ -404,8 +404,18 @@ Json run(const std::string& folder,const Json& q) {
         auto name=q.at("target").get<std::string>();
         Ref target,source;
         Commit dest;
-        bool track=q.contains("remoteTip");
-        if(track) {
+        bool track=q.contains("remoteTip"),fromCommit=q.contains("startPoint");
+        if(fromCommit) {
+            if(track || !q.value("confirmed",false) || !validBranchName(name))
+                throw std::runtime_error("请确认分支名和起始提交");
+            auto start=q.at("startPoint").get<std::string>();
+            git_oid id{};
+            if(start.size()!=GIT_OID_HEXSZ || git_oid_fromstr(&id,start.c_str())<0 ||
+               (!git_oid_equal(&id,git_commit_id(tip)) && git_graph_descendant_of(repo,git_commit_id(tip),&id)!=1))
+                throw std::runtime_error("起始提交不在当前分支历史中，请刷新后重试");
+            check(git_commit_lookup(dest.out(),repo,&id),"找不到起始提交");
+            check(git_branch_create(target.out(),repo,name.c_str(),dest,0),"无法创建本地分支，请检查名称是否已使用");
+        } else if(track) {
             if(name.empty() || name.front()=='-' || name=="HEAD" || name.find('\0')!=std::string::npos)
                 throw std::runtime_error("远程分支名无效");
             auto remoteName="origin/"+name;
@@ -433,14 +443,14 @@ Json run(const std::string& folder,const Json& q) {
                 if(git_status_list_entrycount(remaining))
                     throw std::runtime_error("搁置后仍有变更，已停止切换。请检查工作区与搁置列表");
             } catch(...) {
-                if(track)git_branch_delete(target);
+                if(track || fromCommit)git_branch_delete(target);
                 throw;
             }
         }
         git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
         options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
         if(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options)<0) {
-            if(track)git_branch_delete(target);
+            if(track || fromCommit)git_branch_delete(target);
             throw std::runtime_error(count && strategy=="leave"?"切换失败，更改已搁置在原分支":
                 "本地文件阻止切换分支，请先提交或搁置后再试");
         }

@@ -14,7 +14,12 @@ struct HistoryDriver {
         if(GetTickCount64()>state->deadline)std::exit(95);
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
-        if(GetDlgItem(dlg,PICK_BRANCH) && state->step==0) {
+        if(state->command==LOG_BRANCH && GetDlgItem(dlg,NEW_BRANCH)) {
+            if(text(dlg,HEADING).find(L"初始化工作区")==std::wstring::npos)std::exit(124);
+            set(dlg,NEW_BRANCH,L"feature/from-history");
+            if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) || !snapshot(dlg,L"branch-from-commit"))std::exit(125);
+            ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
+        } else if(GetDlgItem(dlg,PICK_BRANCH) && state->step==0) {
             if(send(dlg,PICK_BRANCH,CB_GETCOUNT)!=1 || IsDlgButtonChecked(dlg,PICK_SWITCH)!=BST_CHECKED ||
                !snapshot(dlg,L"pick-target"))std::exit(96);
             ++state->step;send(dlg,IDOK,BM_CLICK);
@@ -368,6 +373,17 @@ int captureWindows(bool night) {
     if(!runHistory(LOG_UNDO) || desktop.version.at("head")!=picked || desktop.staged || rows.size()!=1 ||
        !text(h,LOCAL_SUMMARY).starts_with(L"Revert") || text(h,LOCAL_BODY).find(L"This reverts commit")==std::wstring::npos ||
        !snapshot(h,L"undone"))return 105;
+    desktop.open(h,night?"branch-dark":"branch-light");
+    if(!settle() || localLog || !rows.empty())return 126;
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    if(!waitForGit() || rows.size()!=2)return 127;
+    send(h,ITEMS,LB_SETCURSEL,1);
+    SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+    if(!waitForGit() || desktop.cursor!=1)return 128;
+    auto initialTip=rows.at(0).at("sha"),startPoint=rows.at(1).at("sha");
+    if(!runHistory(LOG_BRANCH,true) || !localLog || desktop.version.at("head")!=initialTip)return 129;
+    if(!runHistory(LOG_BRANCH) || localLog || !rows.empty() || desktop.version.at("head")!=startPoint ||
+       desktop.version.at("branch")!="feature/from-history" || desktop.branchTips.at("main")!=initialTip)return 130;
     desktop.open(h,"long-history");
     if(!settle() || localLog || !rows.empty())return 116;
     send(h,LOCAL_HISTORY,BM_CLICK);

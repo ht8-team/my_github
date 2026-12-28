@@ -173,5 +173,22 @@ int main() {
     partial["files"].push_back({{"path","file.txt"},{"staged",true}});
     call(partial);
     if(read()!="unstaged" || status().at("staged")!=0 || status().at("rows").size()!=1)return 17;
-    std::cout<<"Undo, amend, protected refs, draft restoration, cherry-pick and revert passed\n";
+    auto currentState=status();
+    Json branch={{"op","checkout"},{"target","from-history"},{"version",currentState.at("version")},{"startPoint",base}};
+    auto choose=local(folder.string(),branch);
+    if(!choose.value("chooseStrategy",false) || status().at("branchTips").contains("from-history"))return 18;
+    branch["strategy"]="leave";
+    call(branch,false);
+    branch["confirmed"]=true;
+    auto unrelated=branch;unrelated["startPoint"]=first;call(unrelated,false);
+    auto existing=branch;existing["target"]="source";call(existing,false);
+    if(read()!="unstaged" || status().at("version")!=currentState.at("version"))return 19;
+    call(branch);
+    auto branched=status();
+    if(branched.at("version").at("head")!=base || branched.at("version").at("branch")!="from-history" ||
+       branched.at("branchTips").at("main")!=currentState.at("version").at("head") ||
+       read()!="base" || !branched.at("rows").empty())return 20;
+    action("checkout",{{"target","main"}});
+    if(status().at("stashes").size()!=1)return 21;
+    std::cout<<"Undo, amend, protected refs, draft restoration, cherry-pick, revert and historical branch passed\n";
 }

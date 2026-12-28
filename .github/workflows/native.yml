@@ -185,7 +185,12 @@ jobs:
               echo current > file.txt
               git commit -am current
             )
+            git clone --local -c core.autocrlf=false "history-$theme" "branch-$theme"
             build/Release/windows_reader_tests.exe "--$theme"
+            test "$(git -C "branch-$theme" branch --show-current)" = feature/from-history
+            test "$(git -C "branch-$theme" rev-parse HEAD)" = "$(git -C "branch-$theme" rev-parse main^)"
+            test "$(cat "branch-$theme/file.txt")" = base
+            test -z "$(git -C "branch-$theme" status --porcelain)"
             test "$(git -C "history-$theme" branch --show-current)" = release/preview
             test "$(git -C "history-$theme" rev-list --count HEAD)" -eq 2
             test "$(git -C "history-$theme" show HEAD:file.txt)" = updated

@@ -1,3 +1,7 @@
+bool historyCommand(int id) {
+    return (id>=LOG_UNDO && id<=LOG_WEB) || id==LOG_AMEND || id==LOG_BRANCH;
+}
+void branchFromHistory(HWND h,const Json& row);
 std::wstring commitText(const std::string& raw) {
     std::wstring out;
     for(auto c:normalize(raw)) {
@@ -83,7 +87,8 @@ INT_PTR CALLBACK replayProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             set(h,INFO,L"无法完整读取提交说明，请取消并检查原提交。");enabled(h,IDOK,false);
         } else set(h,INFO,pick?(q->value("switch",true)?L"完成后切换到目标分支。不会推送。":L"保留当前分支和工作区。不会推送。"):
             L"仅修改本地分支与工作区。不会推送。");
-        return TRUE;
+        SetFocus(GetDlgItem(h,BODY_INPUT));send(h,BODY_INPUT,EM_SETSEL,0,0);
+        return FALSE;
     }
     if(msg!=WM_COMMAND || !q)return FALSE;
     if(LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}

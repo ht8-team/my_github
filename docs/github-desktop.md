@@ -7,7 +7,7 @@
 | [工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx) | [布局](../windows/layout.inc)、[绘制](../windows/theme.inc)、[菜单](../windows/desktop.inc) | 仓库、分支、抓取、拉取、推送与账号。F5 单独刷新本地状态。 |
 | Git 同步 | [原生对话框](../windows/sync.inc)、[Git 操作](../core/remote.cpp)、[HTTPS 传输](../core/git_http.cpp) | 支持 GitHub HTTPS、origin 同名分支、快进拉取和非强制推送。暂不支持自定义远程、SSH 传输和自动合并。 |
 | [状态与索引](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git) | [本地接口](../core/local.cpp) | 通过 libgit2 直接读取 Git 数据。同一文件的已暂存和未暂存差异分开显示，普通文本修改可按块暂存和撤回。 |
-| [分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts) | [筛选与管理](../windows/picker.inc)、[分支操作](../core/local.cpp) | 新建、切换、重命名当前分支。仅允许删除已合入的其他本地分支，不提供强制或远程删除。 |
+| [分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts) | [筛选与管理](../windows/picker.inc)、[分支操作](../core/local.cpp) | 可从当前分支或历史中的指定提交创建并切换本地分支，支持重命名当前分支。仅允许删除已合入的其他本地分支，不提供强制或远程删除。 |
 | [带更改切换](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stash-changes) 与 [搁置预览](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stashing) | [切换窗口](../windows/stash.inc)、[搁置记录](../core/stash.cpp) | 允许每个分支保留多条应用创建的记录，分别查看暂存、工作区和未跟踪文件。 |
 | [合并来源与状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/merge-choose-branch-dialog.tsx) | [选择器](../windows/picker.inc)、[冲突编辑器](../windows/merge.inc)、[合并核心](../core/merge.cpp) | 后台预检提交和冲突，支持快进、双亲或压缩合并。在写入真实索引前解决冲突。 |
 | [变更与提交](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes) | [工作区](../windows/desktop.inc)、[按行差异](../windows/patch.inc) | 勾选文件后从 HEAD 构造提交树，保留未选中的暂存内容。可在确认框填写本次身份，暂不执行钩子和 GPG 签名。 |
@@ -51,7 +51,7 @@
 
 ## 验证与剩余范围
 
-截图使用临时仓库与虚构账号，来自 [工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
+截图使用临时仓库与虚构账号，来自 [工作区](https://github.com/ht8-team/my_github/actions/runs/52150934229)、[搁置与冲突](https://github.com/ht8-team/my_github/actions/runs/52186418509)、[历史操作](https://github.com/ht8-team/my_github/actions/runs/52191592165)及[分支管理](https://github.com/ht8-team/my_github/actions/runs/52186945186)的 Windows Actions 任务。
 
 [搁置回归](../tests/stash.cpp)覆盖跨分支记录、暂存状态、分支前进后的恢复和忽略文件碰撞。[合并回归](../tests/merge.cpp)覆盖快进、三方文本、二进制、删除、签名要求和压缩合并。Windows 使用真实 Rich Edit 和模态对话框处理临时仓库的分叉，先取消，再提交中文内容，通过 Git 独立核对两个父提交和干净的工作区。
 

@@ -26,7 +26,8 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         set(h,AUTHOR_NAME,wide(q.value("author","")));
         set(h,AUTHOR_EMAIL,wide(q.value("email","")));
-        return TRUE;
+        SetFocus(GetDlgItem(h,AUTHOR_NAME));send(h,AUTHOR_NAME,EM_SETSEL,-1,0);
+        return FALSE;
     }
     if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
         if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
@@ -40,8 +41,8 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     return FALSE;
 }
-// One background Git operation at a time. Coalesce file selections while a
-// preview is running, and never send the selected account to the local API.
+// Serialize worktree operations and coalesce file selections during previews.
+// Read-only history prefetch runs separately and never receives an account.
 struct Desktop {
     std::string path,pendingPath,operation,author,email;
 
@@ -176,6 +177,7 @@ struct Desktop {
         }
         if(!localLog || size_t(cursor)>=rows.size())return;
         const auto& row=rows.at(cursor);
+        if(id==LOG_BRANCH){branchFromHistory(h,row);return;}
         if(id==LOG_WEB) {
             if(origin.contains("repo"))browser(h,"https://github.com/"+origin.value("repo","")+"/commit/"+row.value("sha",""));
             return;
@@ -374,6 +376,7 @@ struct Desktop {
         set(h,HEADING,wide(q.value("title","")));
         set(h,LOCAL_STAGE,q.value("staged",false)?L"取消暂存":L"暂存文件");
         if(localLog) {
+            localView.stats.clear();
             if(!fileIndex)set(h,LOG_MESSAGE,L"");
             q["fileIndex"]=fileIndex;
             localView.meta=wide(q.value("author",""))+L"  ·  "+relativeTime(q)+L"  ·  "+wide(q.value("sha","").substr(0,8));
@@ -391,7 +394,7 @@ struct Desktop {
         set(h,LOG_MESSAGE,L"");
         reset(h);
         fileIndex=0;
-        localView.files=Json::array();localView.meta.clear();
+        localView.files=Json::array();localView.meta.clear();localView.stats.clear();
         send(h,LOG_FILES,LB_RESETCONTENT);
         if(version!=result.at("version"))localView.choices.clear();
         version=result.at("version");
@@ -446,7 +449,7 @@ struct Desktop {
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
             if(!localMode)return;
-            if(previewQueued && ((deferred>=LOG_UNDO && deferred<=LOG_WEB) || deferred==LOG_AMEND)){previewQueued=false;preview(h);return;}
+            if(previewQueued && historyCommand(deferred)){previewQueued=false;preview(h);return;}
             if(deferred) {
                 int id=deferred;deferred=0;previewQueued=false;
                 if(id==LOCAL_HISTORY || id==LOCAL_CHANGES || id==RELOAD){command(h,id,0);return;}
@@ -468,7 +471,7 @@ struct Desktop {
                     for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)wide(file.value("title","")).c_str());
                 }
                 send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
-                localView.meta+=L"   ·   "+std::to_wstring(localView.files.size())+L" 个文件   ·   当前文件 +"+
+                localView.stats=std::to_wstring(localView.files.size())+L" 个文件   ·   当前文件 +"+
                     std::to_wstring(result.value("added",0))+L"  −"+std::to_wstring(result.value("removed",0));
                 InvalidateRect(h,nullptr,TRUE);
             }
@@ -660,6 +663,7 @@ HMENU commitMenu(size_t row) {
         if(localView.amendSha.empty())add(LOG_UNDO,L"撤销最近提交…");
     }
     add(LOG_REVERT,L"还原此提交的更改…");
+    add(LOG_BRANCH,L"从此提交创建分支…",desktop.branchTips.contains(desktop.version.value("branch","")));
     add(LOG_PICK,L"拣选到其他分支…",desktop.branches.size()>1);
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     add(LOG_COPY,L"复制提交 ID");
@@ -711,7 +715,7 @@ std::wstring menuText(std::wstring name) {
 }
 struct BranchForm {
     bool rename=false;
-    std::string current,name;
+    std::string current,name,startPoint;
     void validate(HWND h) {
         name=readField(h,NEW_BRANCH);
         const wchar_t* error=nullptr;
@@ -726,6 +730,7 @@ struct BranchForm {
         }
         enabled(h,IDOK,!error);
         set(h,INFO,error?error:rename?L"仅修改本地名称。保留文件、提交和现有上游设置，远程分支不会重命名。":
+            !startPoint.empty()?L"将从所选提交创建并切换到新的本地分支。当前分支的历史保持不变。":
             L"基于当前提交创建并切换。本地更改将保留在工作区中。");
     }
 };
@@ -736,7 +741,10 @@ INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetWindowLongPtrW(h,DWLP_USER,l);
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,HEADING,(form->rename?L"重命名  ":L"从分支创建  ")+wide(form->current));
-        if(form->rename) {
+        if(!form->startPoint.empty()) {
+            SetWindowTextW(h,L"从此提交创建分支");
+            set(h,HEADING,L"从 "+wide(form->startPoint.substr(0,8))+L" 创建    ·    "+wide(form->current));
+        } else if(form->rename) {
             SetWindowTextW(h,L"重命名本地分支");set(h,IDOK,L"重命名");
             set(h,NEW_BRANCH,wide(form->current));
         }
@@ -752,6 +760,13 @@ INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     return FALSE;
+}
+void branchFromHistory(HWND h,const Json& row) {
+    if(!desktop.branchTips.contains(desktop.version.value("branch","")))return;
+    BranchForm form{false,row.value("title",""),{},row.value("sha","")};
+    if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&form)==IDOK)
+        desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",form.name},
+            {"startPoint",form.startPoint},{"confirmed",true}});
 }
 #include "picker.inc"
 void toolbarMenu(HWND h,int id) {

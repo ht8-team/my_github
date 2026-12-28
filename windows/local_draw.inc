@@ -78,7 +78,9 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,{split+1,bottom-1,r.right,bottom},border());
         fill(dc,fileDivider,canvas);
         fill(dc,{fileDivider.left,bottom,fileDivider.left+1,ft},border());
-        label(dc,{split+u(12),bottom-u(34),r.right-u(12),bottom-u(5)},localView.meta,compactFont,muted);
+        auto metadata=localView.expanded?std::wstring():localView.meta;
+        if(!metadata.empty() && !localView.stats.empty())metadata+=L"   ·   ";
+        label(dc,{split+u(12),bottom-u(34),r.right-u(12),bottom-u(5)},metadata+localView.stats,compactFont,muted);
         fill(dc,{x+1,bottom,r.right,bottom+u(29)},canvas);
         auto i=send(h,LOG_FILES,LB_GETCURSEL);
         if(i>=0 && size_t(i)<localView.files.size())
@@ -110,8 +112,10 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);
             auto panel=emptyPanel(h,split,r.right,bar,ft);
             int x=panel.left,y=panel.top;
-            label(dc,{x,y,panel.right-u(78),y+u(44)},L"没有本地更改",brandFont,ink);
-            label(dc,{x,y+u(46),panel.right-u(72),y+u(72)},L"编辑仓库中的文件后，按 F5 查看变更。",bodyFont,muted);
+            bool editing=!localView.amendSha.empty();
+            label(dc,{x,y,panel.right-u(78),y+u(44)},editing?L"修改最近提交":L"没有本地更改",brandFont,ink);
+            label(dc,{x,y+u(46),panel.right-u(72),y+u(72)},editing?L"在左侧编辑提交说明，本次不会改动文件。":
+                L"编辑仓库中的文件后，按 F5 查看变更。",bodyFont,muted);
             glyph(dc,BRANCH_PICK,panel.right-u(64),y+u(4),u(58),accent);
             const wchar_t* names[]={L"在资源管理器中打开工作目录",L"查看最近的提交和文件差异",L"从当前提交开始新的工作"};
             for(int i=0;i<3;++i) {

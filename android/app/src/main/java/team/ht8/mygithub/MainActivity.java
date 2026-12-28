@@ -355,15 +355,50 @@ public final class MainActivity extends Activity {
     static boolean sameIdentity(JSONObject p,JSONObject reply) {
         return !p.optString("id").isEmpty() && p.optString("id").equals(reply.optString("id"));
     }
+    // The remembered value stays outside both the profile list and the UI.
+    final class BackupKey {
+        private final Vault keys=new Vault(MainActivity.this,"backup-key");
+        private final EditText field;
+        private String saved="";
+        private boolean retry;
+        BackupKey(LinearLayout panel) {
+            try {
+                for(JSONObject record:keys.load())
+                    if("0".equals(record.optString("id")))saved=record.optString("password");
+            } catch(Exception ignored) {}
+            field=input(panel,"","",true);
+            field.setFilters(new InputFilter[0]);hint();
+        }
+        private void hint() {
+            field.setHint(retry?"请重新输入备份密码":saved.isEmpty()?"备份密码 · 成功后在本机加密记住":"已记住备份密码，留空复用或输入新密码");
+        }
+        String value() {
+            String typed=field.getText().toString();
+            return typed.isEmpty() && !retry?saved:typed;
+        }
+        void failed(){retry=true;hint();field.requestFocus();}
+        void remember(String password) {
+            if(password.equals(saved))return;
+            try {
+                keys.save(json("id","0","password",password));
+                saved=password;retry=false;
+            } catch(Exception e){toast("本次操作成功，但未能记住密码，请另行妥善保管。");}
+        }
+        boolean forget() {
+            if(!keys.remove("0")){toast("无法删除已记住的密码");return false;}
+            saved="";retry=false;hint();return true;
+        }
+    }
     private void webdav() {
         LinearLayout panel=box(false);panel.setPadding(dp(20),0,dp(20),0);
         panel.addView(label("直连 HTTPS 文件地址。上传时保留远端独有账号，同一账号以本机为准。",14,INK,false));
         EditText url=input(panel,"https://dav.example.com/backup.zip","",false);
         EditText user=input(panel,"WebDAV 用户名","",false);
         EditText secret=input(panel,"WebDAV 应用密码","",true);
-        EditText pass=input(panel,"独立备份密码","",true);
-        pass.setFilters(new InputFilter[0]);secret.setFilters(new InputFilter[0]);
-        TextView info=label("密码仅用于本次同步。",13,MUTED,false);panel.addView(info);
+        BackupKey key=new BackupKey(panel);
+        EditText pass=key.field;
+        secret.setFilters(new InputFilter[0]);
+        TextView info=label("备份密码在本机加密保存，WebDAV 应用密码仅用于本次连接。",13,MUTED,false);panel.addView(info);
         ScrollView scroll=new ScrollView(this);scroll.addView(panel);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("WebDAV 同步").setView(scroll)
             .setPositiveButton("下载预览",null).setNegativeButton("取消",null)
@@ -375,9 +410,11 @@ public final class MainActivity extends Activity {
             if(upload && profiles.isEmpty())continue;
             Runnable start=()->{
                 if(!d.isShowing() || isDestroyed())return;
+                String value=key.value();
+                if(value.trim().isEmpty()){info.setText("请输入备份密码");return;}
                 byte[] server=json("url",url.getText().toString().trim(),"user",user.getText().toString(),
                     "password",secret.getText().toString()).toString().getBytes(UTF_8);
-                byte[] pw=pass.getText().toString().getBytes(UTF_8);
+                byte[] pw=value.getBytes(UTF_8);
                 byte[] records=upload?new JSONArray(profiles).toString().getBytes(UTF_8):null;
                 pass.setText("");secret.setText("");info.setText("正在同步加密备份…");
                 View[] fields={url,user,secret,pass,d.getButton(-1),d.getButton(-2),d.getButton(-3)};
@@ -398,8 +435,12 @@ public final class MainActivity extends Activity {
                         if(isDestroyed() || !d.isShowing())return;
                         d.setCancelable(true);
                         for(View v:fields)if(v!=null)v.setEnabled(true);
-                        if(response.has("error")){info.setText(response.optString("error"));return;}
-                        d.dismiss();
+                        if(response.has("error")){
+                            String error=response.optString("error");info.setText(error);
+                            if(error.contains("备份密码"))key.failed();
+                            return;
+                        }
+                        key.remember(value);d.dismiss();
                         if(upload)toast("已更新远端加密备份");
                         else davPreview(response.optJSONArray("result"));
                     });
@@ -423,15 +464,17 @@ public final class MainActivity extends Activity {
     private void unlock(android.net.Uri uri) {
         LinearLayout panel=box(false);panel.setPadding(dp(16),0,dp(16),0);
         panel.addView(label("仅导入自己导出的 MyGitHub 加密备份。解密后可选择档案并核对代理，已有账号会跳过。",14,INK,false));
-        EditText password=input(panel,"备份密码","",true);
-        password.setFilters(new InputFilter[0]);
+        BackupKey key=new BackupKey(panel);
+        EditText password=key.field;
         TextView note=label("",13,MUTED,false);panel.addView(note);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("恢复加密 ZIP").setView(panel)
             .setPositiveButton("解密",null).setNegativeButton("取消",null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
         dialog.getButton(-1).setOnClickListener(v->{
-            byte[] pw=password.getText().toString().getBytes(UTF_8);password.setText("");
+            String value=key.value();
+            if(value.isEmpty()){note.setText("请输入备份密码");return;}
+            byte[] pw=value.getBytes(UTF_8);password.setText("");
             dialog.getButton(-1).setEnabled(false);note.setText("正在读取备份…");
             worker.execute(()->{
                 ArrayList<JSONObject> entries=new ArrayList<>();
@@ -452,7 +495,8 @@ public final class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(isDestroyed() || !dialog.isShowing())return;
                     dialog.getButton(-1).setEnabled(true);
-                    if(entries.isEmpty()){note.setText("密码错误、文件过大或备份无效");return;}
+                    if(entries.isEmpty()){key.failed();note.setText("密码错误、文件过大或备份无效。请核对后重新输入，原密码未改动。");return;}
+                    key.remember(value);
                     entries.removeIf(p->profiles.stream().anyMatch(a->a.optString("id").equals(p.optString("id"))));
                     if(entries.isEmpty()){note.setText("备份中的账号已全部存在");return;}
                     dialog.dismiss();
@@ -461,8 +505,10 @@ public final class MainActivity extends Activity {
                 });
             });
         });
+        if(!key.saved.isEmpty())dialog.getButton(-1).performClick();
     }
     private Consumer<String> picked;
+    private Runnable archiveWritten;
     private byte[] archive;
 
     private void pick(Consumer<String> callback) {
@@ -489,6 +535,7 @@ public final class MainActivity extends Activity {
         if(code!=PICK_SSH && code!=SAVE_ZIP && code!=OPEN_ZIP) return;
         Consumer<String> receive=picked; picked=null;
         byte[] zip=archive; archive=null;
+        Runnable written=archiveWritten;archiveWritten=null;
         if(result!=RESULT_OK || data==null || data.getData()==null) return;
         android.net.Uri uri=data.getData();
         if(!"content".equals(uri.getScheme())) {status.setText("请选择系统文档");return;}
@@ -497,7 +544,10 @@ public final class MainActivity extends Activity {
             worker.execute(()->{
                 try {
                     try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")) {out.write(zip);}
-                    runOnUiThread(()->status.setText("已保存加密 ZIP，请妥善保管密码"));
+                    runOnUiThread(()->{
+                        if(written!=null)written.run();
+                        status.setText("已保存加密 ZIP，请妥善保管密码");
+                    });
                 } catch(Exception e) {runOnUiThread(()->status.setText("无法写入备份，请重新导出"));}
             });
         } else if(code==PICK_SSH && receive!=null) {
@@ -516,54 +566,57 @@ public final class MainActivity extends Activity {
         } else status.setText("操作中断，请重新选择文件");
     }
 
-    AlertDialog exportZip(List<JSONObject> records, Consumer<byte[]> save) {
+    AlertDialog exportZip(List<JSONObject> records, java.util.function.BiConsumer<byte[],Runnable> save) {
         LinearLayout panel=box(false);panel.setPadding(dp(16),0,dp(16),0);
         panel.addView(label("将导出全部 "+records.size()+" 个档案，包含令牌、代理密码、SSH 私钥、口令和证书。请使用独立长密码，仅保存到可信位置。",14,INK,false));
-        EditText pass=input(panel,"本次备份密码","",true);
-        EditText again=input(panel,"再次输入密码","",true);
-        // Single-line Android fields may add an implicit length filter.
-        pass.setFilters(new InputFilter[0]);again.setFilters(new InputFilter[0]);
-        TextView warning=label("密码不会保存，遗失无法找回。",13,MUTED,false);panel.addView(warning);
+        BackupKey key=new BackupKey(panel);
+        EditText pass=key.field;
+        TextView warning=label("导出成功后在本机加密记住密码。旧备份仍需原密码。",13,MUTED,false);panel.addView(warning);
         ScrollView frame=new ScrollView(this);frame.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("导出加密 ZIP").setView(frame)
-            .setPositiveButton("选择保存位置",null).setNegativeButton("取消",null).create();
+            .setPositiveButton("选择保存位置",null).setNegativeButton("取消",null)
+            .setNeutralButton(key.saved.isEmpty()?null:"忘记本机密码",null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
+        if(!key.saved.isEmpty())dialog.getButton(-3).setOnClickListener(v->{
+            if(key.forget()){v.setVisibility(View.GONE);warning.setText("已忘记密码，旧备份仍需原密码。");}
+        });
         dialog.getButton(-1).setFilterTouchesWhenObscured(true);
         dialog.getButton(-1).setOnClickListener(v->{
-            if(pass.getText().toString().trim().isEmpty()) {
-                warning.setText("请输入备份密码");return;
-            }
-            if(!TextUtils.equals(pass.getText(),again.getText())) {
-                warning.setText("两次输入的密码不一致");return;
-            }
-            byte[] pw=pass.getText().toString().getBytes(UTF_8);
+            String value=key.value();
+            if(value.trim().isEmpty()) {warning.setText("请输入备份密码");return;}
+            byte[] pw=value.getBytes(UTF_8);
             byte[] input=new JSONArray(records).toString().getBytes(UTF_8);
-            pass.setText("");again.setText("");dialog.getButton(-1).setEnabled(false);
+            pass.setText("");if(!key.saved.isEmpty())dialog.getButton(-3).setEnabled(false);dialog.getButton(-1).setEnabled(false);
             warning.setText("正在加密…");
             worker.execute(()->{
                 byte[] encrypted;
-                try { encrypted=backup(input,pw); }
+                try {
+                    byte[] zip=backup(input,pw);
+                    byte[] check=zip==null?null:restore(zip,pw);
+                    encrypted=check==null?null:zip;
+                    if(check!=null)Arrays.fill(check,(byte)0);
+                }
                 finally { Arrays.fill(input,(byte)0); Arrays.fill(pw,(byte)0); }
                 runOnUiThread(()->{
                     if(isDestroyed() || !dialog.isShowing())return;
                     dialog.dismiss();
                     if(encrypted==null){status.setText("无法加密备份");return;}
-                    save.accept(encrypted);
+                    save.accept(encrypted,()->key.remember(value));
                 });
             });
         });
         return dialog;
     }
 
-    private void saveZip(byte[] encrypted) {
-        archive=encrypted;
+    private void saveZip(byte[] encrypted,Runnable written) {
+        archive=encrypted;archiveWritten=written;
         try {
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
                 .putExtra(Intent.EXTRA_TITLE,"MyGitHub-backup.zip"),SAVE_ZIP);
         } catch(android.content.ActivityNotFoundException e) {
-            archive=null;status.setText("系统文件选择器不可用");
+            archive=null;archiveWritten=null;status.setText("系统文件选择器不可用");
         }
     }
 

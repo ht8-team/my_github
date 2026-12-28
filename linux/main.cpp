@@ -1,5 +1,6 @@
 #include "local.hpp"
 #include "backup.hpp"
+#include "backup_key.hpp"
 #include "webdav.hpp"
 #include "route.hpp"
 #include <fcntl.h>
@@ -30,6 +31,8 @@ void help() {
   probe               测试 GitHub API，默认直连
   accounts            列出档案 ID、账号和代理类型
   login               隐藏输入 PAT，验证后创建新档案
+  forget-password     清除当前 Linux 登录会话中记住的备份密码
+  --new-password      login、import、export 时为新文件设置不同的密码
   import 文件          读取加密 ZIP，保存为新的 --vault
   export 文件          导出到新 ZIP，可指定 --account 仅导出一个账号
   dav-push URL 用户    上传合并到 HTTPS .zip 文件，同 ID 以本机为准
@@ -50,6 +53,9 @@ void help() {
   mygithub --proxy socks5://localhost:1080 probe
   mygithub --vault ./new.zip dav-pull https://dav.example.org/team.zip alice
   mygithub -d -color --vault ./profiles.zip --account 123 repos
+交互终端默认复用会话密钥环中的备份密码，失败时提示重输。管道按原顺序逐行输入，不使用密钥环。
+  mygithub --new-password --vault ./old.zip export ./new.zip
+  mygithub forget-password
 密码从终端隐藏输入，管道按行读取。标准输出为 JSON，日志写入标准错误。
 )";
 }
@@ -100,10 +106,26 @@ void saveNew(const std::string& path,const Json& items,const std::string& passwo
         throw std::runtime_error("备份写入失败");
     }
 }
-std::string newPassword() {
+void rememberPassword(const std::string& pw) {
+    if(!backupkey::remember(pw))logLine("WARN","系统会话密钥环不可用，本次密码未保存");
+}
+std::string outputPassword(const std::string& existing,bool change) {
+    if(isatty(STDIN_FILENO) && !change) {
+        auto saved=existing.empty()?backupkey::read():existing;
+        if(!saved.empty())return saved;
+    }
     auto pw=prompt("新备份密码");
-    if(pw!=prompt("再次输入"))throw std::runtime_error("两次密码不一致");
+    if(!isatty(STDIN_FILENO) && pw!=prompt("再次输入"))throw std::runtime_error("两次密码不一致");
     return pw;
+}
+Json unlockArchive(const std::string& bytes,std::string& pw) {
+    pw=backupkey::read();
+    if(!pw.empty()) {
+        try {return mygh::readBackup(bytes,pw);}
+        catch(const std::exception&) {logLine("WARN","已记住的密码不匹配或档案无效，请重新输入");}
+    }
+    pw=prompt("备份密码");
+    return mygh::readBackup(bytes,pw);
 }
 void selectProfile(Json& profiles,const std::string& id) {
     if(id.empty())return;
@@ -117,11 +139,13 @@ void selectProfile(Json& profiles,const std::string& id) {
 int run(int argc,char** argv) {
     std::vector<std::string> args;
     std::string path,id,proxy,proxyUser,base;
+    bool change=false;
     for(int i=1;i<argc;++i) {
         std::string a=argv[i];
         if(a=="--version" || a=="--verison" || a=="-V"){std::cout<<"MyGitHub " MYGH_VERSION "\n";return 0;}
         if(a=="-h" || a=="--help"){help();return 0;}
         if(a=="-d" || a=="-debug" || a=="--debug" || a=="-v")debug=true;
+        else if(a=="--new-password")change=true;
         else if(a=="-color")color=isatty(STDERR_FILENO) && !std::getenv("NO_COLOR");
         else if((a=="--vault" || a=="--account" || a=="--proxy" || a=="--proxy-user" || a=="--base") && i+1<argc) {
             auto& value=a=="--vault"?path:a=="--account"?id:a=="--proxy"?proxy:a=="--base"?base:proxyUser;
@@ -136,6 +160,13 @@ int run(int argc,char** argv) {
     bool dav=cmd=="dav-push" || cmd=="dav-pull";
     bool copy=cmd=="import" || cmd=="export";
     if(local?args.size()>2:args.size()!=(dav?3u:copy?2u:1u))throw std::runtime_error("参数数量错误，请查看 -h");
+    if(change && !copy && cmd!="login")throw std::runtime_error("--new-password 只用于创建新档案");
+    if(cmd=="forget-password") {
+        if(!id.empty() || !base.empty() || !proxy.empty() || !proxyUser.empty() || !path.empty())
+            throw std::runtime_error("清除本机备份密码不使用档案参数");
+        if(!backupkey::forget())throw std::runtime_error("无法清除会话密钥环的备份密码");
+        std::cout<<Json{{"ok",true}}.dump()<<'\n';return 0;
+    }
     if(!id.empty() && (dav || cmd=="login" || cmd=="import" || cmd=="accounts"))
         throw std::runtime_error("该命令不支持 --account");
     if(!base.empty() && cmd!="login")throw std::runtime_error("--base 只用于新增登录账号");
@@ -165,7 +196,8 @@ int run(int argc,char** argv) {
             }
             if(cmd=="login") {
                 auto existing=Json::array();
-                if(!base.empty())existing=mygh::readBackup(readFile(base),prompt("原档案密码"));
+                std::string previous;
+                if(!base.empty())existing=unlockArchive(readFile(base),previous);
                 auto p=profile;
                 p["token"]=prompt("GitHub PAT");
                 auto who=mygh::execute(p,{{"op","check"}});
@@ -174,7 +206,8 @@ int run(int argc,char** argv) {
                 for(const auto& old:existing)if(old.at("id")==p.at("id"))
                     throw std::runtime_error("该账号已存在，请单独创建档案");
                 existing.push_back(p);
-                saveNew(path,existing,newPassword());
+                auto password=outputPassword(previous,change);
+                saveNew(path,existing,password);rememberPassword(password);
                 std::cout<<who.dump()<<'\n';return 0;
             }
             Json profiles=nullptr;
@@ -182,19 +215,31 @@ int run(int argc,char** argv) {
             if(cmd!="dav-pull") {
                 if(debug)logLine("DEBUG","正在解锁加密 ZIP");
                 auto bytes=readFile(cmd=="import"?args[1]:path);
-                password=prompt("备份密码");
-                profiles=mygh::readBackup(bytes,password);
+                profiles=unlockArchive(bytes,password);
+                if(!copy && !dav)rememberPassword(password);
                 selectProfile(profiles,id);
             }
             if(dav) {
                 if(debug)logLine("DEBUG","通过 HTTPS 直连 WebDAV");
+                if(password.empty())password=backupkey::read();
+                bool reused=cmd=="dav-pull" && !password.empty();
                 if(password.empty())password=prompt("备份密码");
                 Json server={{"url",args[1]},{"user",args[2]},{"password",prompt("WebDAV 应用密码")}};
-                auto response=mygh::syncProfiles(server,password,profiles);
-                if(cmd=="dav-push"){std::cout<<response.dump()<<'\n';return 0;}
+                Json response;
+                try {response=mygh::syncProfiles(server,password,profiles);}
+                catch(const std::runtime_error& ex) {
+                    if(!reused || std::string_view(ex.what()).find("备份密码")==std::string_view::npos)throw;
+                    password=prompt("备份密码不匹配，请重新输入");
+                    response=mygh::syncProfiles(server,password,profiles);
+                }
+                if(cmd=="dav-push"){rememberPassword(password);std::cout<<response.dump()<<'\n';return 0;}
                 profiles=std::move(response);
-                saveNew(path,profiles,password);
-            } else if(copy)saveNew(cmd=="export"?args[1]:path,profiles,newPassword());
+                saveNew(path,profiles,password);rememberPassword(password);
+            } else if(copy) {
+                auto updated=outputPassword(password,change);
+                saveNew(cmd=="export"?args[1]:path,profiles,updated);
+                rememberPassword(updated);
+            }
             if(cmd=="accounts" || copy || dav) {
                 Json items=Json::array();
                 for(auto& p:profiles)items.push_back({{"id",p.at("id")},{"login",p.at("login")},{"mode",p.value("mode","direct")}});

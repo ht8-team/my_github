@@ -10,6 +10,9 @@ for flag in --version --verison -V; do
 done
 "$app" -h > help
 grep -q -- '--account' help
+grep -q -- '--new-password' help
+grep -q -- 'forget-password' help
+if "$app" --new-password status; then exit 1; fi
 git init -q -b demo
 echo base > tracked
 git add tracked

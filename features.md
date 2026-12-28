@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.41 记住备份密码 · implemented
+
+- Windows 和 Android 首次输入一次，密码分别用 DPAPI 和 Keystore 单独保存，不放入导出档案。恢复主动尝试本机密码，核验失败后允许重输。ZIP 与 WebDAV 共用本机密码，WebDAV 登录密码单独输入。
+- Linux 交互终端使用内核会话密钥环，管道保持原输入协议。tests/windows_reader.cpp 和 BackupChecks.java 验证重开、错误重试、长密码和忘记操作。
+
 ### v0.40 便携存储、跨端登录与外观 · implemented
 
 - Windows 新安装优先使用程序旁的 MyGitHub.data，保留旧用户目录和 DPAPI。两端恢复 ZIP 或 WebDAV 档案时核对原账号 ID。Android 增加代理摘要与「验证并登录」。
@@ -274,7 +279,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### SSH 仓库与加密导出 · implemented
 
 - 两端默认以 GitHub 官网作为账号密码入口，继续支持 PAT。SSH 是独立的只读 Git 仓库档案，支持手选私钥、解锁口令和 OpenSSH 用户证书。core/ssh.cpp 使用账号代理连接固定 GitHub 主机，核对 Ed25519 主机指纹，读取分支及提交 ID。SSH 档案不参与 API 或网页授权。
-- core/backup.cpp 通过 libzip 在内存中生成 AES-256 ZIP。两端在用户确认本次密码后，通过系统文件选择器导出本应用保存的所有档案。敏感数据包括令牌、代理密码、私钥和口令。无固定密码，不采集 GitHub 网页密码。两端可选择自有 ZIP 中的单个档案，跳过重复账号，保存前重新核验身份。
+- core/backup.cpp 通过 libzip 在内存中生成 AES-256 ZIP。两端在用户指定或复用备份密码后，通过系统文件选择器导出本应用保存的所有档案。敏感数据包括令牌、代理密码、私钥和口令。无固定密码，不采集 GitHub 网页密码。两端可选择自有 ZIP 中的单个档案，跳过重复账号，保存前重新核验身份。
 - tests/backup.cpp 和 tests/ssh_server.py 验证模拟档案备份、错误密码、回环 SSH 服务和两类代理。实际 GitHub 组织签发证书的联调仍待验证。
 
 ### 仓库与协作 · in progress

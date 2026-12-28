@@ -153,13 +153,17 @@ bool browser(HWND h,const std::string& url) {
 }
 std::string display(const Json& p) { return (p.contains("sshRepo")?"":"@")+p.value("login",""); }
 
-INT_PTR CALLBACK zipProc(HWND h,UINT msg,WPARAM w,LPARAM) {
+#include "backup_key.inc"
+INT_PTR CALLBACK zipProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
-        styleDialog(h);
-        for(int id:{PASS_INPUT,ZIP_AGAIN}) send(h,id,EM_SETLIMITTEXT,0);
+        styleDialog(h);SetWindowLongPtrW(h,DWLP_USER,l);
+        reinterpret_cast<BackupKey*>(l)->init(h,PASS_INPUT);
         return TRUE;
     }
     if(msg!=WM_COMMAND) return FALSE;
+    auto key=reinterpret_cast<BackupKey*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(!key)return FALSE;
+    if(LOWORD(w)==FORGET_BACKUP){key->forget(h,PASS_INPUT);return TRUE;}
     if(LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     if(LOWORD(w)!=IDOK) return FALSE;
     struct Secret {
@@ -167,15 +171,10 @@ INT_PTR CALLBACK zipProc(HWND h,UINT msg,WPARAM w,LPARAM) {
         ~Secret(){SecureZeroMemory(value.data(),value.size());}
     };
     try {
-        Secret pw{readField(h,PASS_INPUT)},again{readField(h,ZIP_AGAIN)};
-        if(pw.value.find_first_not_of(" \t")==std::string::npos) {
-            set(h,INFO,L"请输入备份密码");return TRUE;
-        }
-        if(pw.value!=again.value) {
-            set(h,INFO,L"两次输入的密码不一致");return TRUE;
-        }
+        Secret pw;
+        if(!key->take(h,PASS_INPUT,pw.value))return TRUE;
         auto bytes=mygh::makeBackup(accounts,pw.value);
-        set(h,PASS_INPUT,L"");set(h,ZIP_AGAIN,L"");
+        mygh::readBackup(std::string(bytes.begin(),bytes.end()),pw.value);
         wchar_t file[MAX_PATH]=L"MyGitHub-backup.zip";
         OPENFILENAMEW dialog{sizeof dialog};
         dialog.hwndOwner=h;dialog.lpstrFile=file;dialog.nMaxFile=MAX_PATH;
@@ -189,6 +188,7 @@ INT_PTR CALLBACK zipProc(HWND h,UINT msg,WPARAM w,LPARAM) {
         bool ok=WriteFile(out,bytes.data(),static_cast<DWORD>(bytes.size()),&count,nullptr)
                 && count==bytes.size() && FlushFileBuffers(out);
         if(!CloseHandle(out) || !ok){DeleteFileW(file);set(h,INFO,L"写入失败，请重试");return TRUE;}
+        key->remember(h,pw.value);set(h,PASS_INPUT,L"");
         EndDialog(h,IDOK);
     } catch(...) {set(h,INFO,L"无法加密备份，请重试");}
     return TRUE;
@@ -646,6 +646,7 @@ INT_PTR editAccount(HWND owner,Editor& editor) {
 }
 #include "webdav.inc"
 struct Import {
+    BackupKey key;
     std::string bytes;
     std::vector<Json> available;
     Json selectedProfile;
@@ -654,7 +655,9 @@ INT_PTR CALLBACK restoreProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
         SetWindowLongPtrW(h,DWLP_USER,l);
-        send(h,PASS_INPUT,EM_SETLIMITTEXT,0);
+        auto& key=reinterpret_cast<Import*>(l)->key;
+        key.init(h,PASS_INPUT);
+        if(!key.saved.empty())PostMessageW(h,WM_COMMAND,IDOK,0);
         enabled(h,ACCOUNTS,false);
         return TRUE;
     }
@@ -670,10 +673,12 @@ INT_PTR CALLBACK restoreProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         return TRUE;
     }
-    auto pw=readField(h,PASS_INPUT);
+    std::string pw;
+    if(!state.key.take(h,PASS_INPUT,pw))return TRUE;
     set(h,PASS_INPUT,L"");
     try {
         auto profiles=mygh::readBackup(state.bytes,pw);
+        state.key.remember(h,pw);
         SecureZeroMemory(pw.data(),pw.size());
         for(auto& p:profiles) {
             if(std::any_of(accounts.begin(),accounts.end(),[&](auto& a){return a.at("id")==p.at("id");}))continue;
@@ -686,7 +691,7 @@ INT_PTR CALLBACK restoreProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,ACCOUNTS,CB_SETCURSEL,0);set(h,IDOK,L"核对档案");set(h,INFO,L"已跳过本机已有的账号");
     } catch(...) {
         SecureZeroMemory(pw.data(),pw.size());
-        set(h,INFO,L"密码错误或备份无效");
+        state.key.failed(h,PASS_INPUT);set(h,INFO,L"密码错误或备份无效，请重新输入。已记住的密码保持不变。");
     }
     return TRUE;
 }
@@ -1576,7 +1581,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(id==EXPORT_ZIP && !accounts.empty()){
-            if(DialogBoxW(app,MAKEINTRESOURCEW(ZIP_DIALOG),h,zipProc)==IDOK)set(h,STATUS,L"已保存加密 ZIP，请妥善保管密码");
+            BackupKey key;
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(ZIP_DIALOG),h,zipProc,(LPARAM)&key)==IDOK)set(h,STATUS,L"已保存加密 ZIP，请妥善保管密码");
             return TRUE;
         }
         if(id==AUTHORIZE && selected>=0) {

@@ -19,6 +19,33 @@ int main(int argc,char** argv) {
     auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,fixtureProc);
     if(!h)return failure(2);
     {
+        fixtureSettings=std::filesystem::temp_directory_path()/(L"MyGitHub-password-"+std::to_wstring(GetCurrentProcessId()));
+        if(!std::filesystem::create_directory(fixtureSettings))return failure(80);
+        BackupKey first;
+        auto prompt=CreateDialogParamW(app,MAKEINTRESOURCEW(ZIP_DIALOG),h,zipProc,(LPARAM)&first);
+        if(!prompt || GetDlgItem(prompt,ZIP_AGAIN) || !first.saved.empty())return failure(81);
+        first.remember(prompt,"7");
+        DestroyWindow(prompt);
+        BackupKey next;std::string value;
+        prompt=CreateDialogParamW(app,MAKEINTRESOURCEW(ZIP_DIALOG),h,zipProc,(LPARAM)&next);
+        if(!text(prompt,PASS_INPUT).empty() || !next.take(prompt,PASS_INPUT,value) || value!="7")return failure(82);
+        next.failed(prompt,PASS_INPUT);
+        if(next.take(prompt,PASS_INPUT,value))return failure(83);
+        auto old=mygh::makeBackup(Json::array({{{"id","1"},{"login","sample"},{"token","fixture-only"}}}),"新密码");
+        Import sample;sample.bytes.assign(old.begin(),old.end());
+        auto restore=CreateDialogParamW(app,MAKEINTRESOURCEW(RESTORE_DIALOG),h,restoreProc,(LPARAM)&sample);
+        SendMessageW(restore,WM_COMMAND,IDOK,0);
+        if(!sample.key.retry || !sample.available.empty() || sample.key.saved!="7")return failure(84);
+        set(restore,PASS_INPUT,L"新密码");SendMessageW(restore,WM_COMMAND,IDOK,0);
+        if(sample.available.size()!=1 || sample.key.saved!="新密码")return failure(85);
+        DestroyWindow(restore);
+        send(prompt,FORGET_BACKUP,BM_CLICK);
+        if(!next.saved.empty() || std::filesystem::exists(BackupKey::folder()/L"0.dpapi"))return failure(86);
+        DestroyWindow(prompt);
+        std::filesystem::remove_all(fixtureSettings);
+        fixtureSettings.clear();
+    }
+    {
         DavDialog state;
         auto dav=CreateDialogParamW(app,MAKEINTRESOURCEW(DAV_DIALOG),h,davProc,(LPARAM)&state);
         if(!dav || IsWindowEnabled(GetDlgItem(dav,DAV_UPLOAD)) || !IsWindowEnabled(GetDlgItem(dav,IDOK)) ||

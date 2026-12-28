@@ -15,6 +15,8 @@ Windows 和 Android 发行包通过构建变量 MYGH_CLIENT_ID 预置公开应�
 
 两端使用 core/appearance.hpp 的 15 套配色，Windows 保存到选项，Android 存入应用偏好。Windows 新安装在可写程序目录建立 MyGitHub.data，已有用户目录继续可用。本机密文受 DPAPI 或 Keystore 保护。跨端使用 core/backup.cpp 的 AES ZIP，恢复时通过原档案的代理核验账号 ID，成功后使用目标设备的密钥重新保存。浏览器会话和系统密钥不参与传输。
 
+备份密码单独保存在 Windows 数据目录的 backup-key 或 Android 的专用 Keystore 加密记录中，独立于账号与代理目录。Linux 交互终端使用内核会话密钥环，系统不支持时回退到隐藏输入。管道不读写密钥环。没有新增链接依赖。
+
 平台 SDK、编译器、系统组件和 GitHub 服务不属于随程序交付的第三方库。Windows 依赖微软系统 API，无法将整个 Windows 环境静态并入 EXE。Android 需要系统加载器和 ART。独立 EXE 和 ELF **超过 20 MiB** 时，工作流按 SHA-256 核对上游 [UPX 5.3.1](https://github.com/upx/upx/releases/tag/v5.3.1)，压缩后执行完整性检查和启动测试。APK 和 JNI 动态库不使用 UPX。Android 在签名前用固定 NDK 的 llvm-strip 去除调试符号，再通过 APK 标准 ZIP 压缩打包原生库。系统安装时解压，需额外的安装空间。
 
 ## 随包开源依赖

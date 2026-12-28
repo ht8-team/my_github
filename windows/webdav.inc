@@ -1,4 +1,8 @@
 struct DavDialog {
+    BackupKey key;
+    std::string pending;
+    void wipe(){SecureZeroMemory(pending.data(),pending.size());pending.clear();}
+    ~DavDialog(){wipe();}
     std::future<Json> task;
     Json preview,chosen;
     bool uploading=false;
@@ -9,7 +13,7 @@ INT_PTR CALLBACK davProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
         send(h,SERVER,EM_SETCUEBANNER,TRUE,(LPARAM)L"https://dav.example.com/backups/mygithub.zip");
-        for(int id:{PASS_INPUT,ZIP_AGAIN})send(h,id,EM_SETLIMITTEXT,0);
+        send(h,PASS_INPUT,EM_SETLIMITTEXT,0);state->key.init(h,ZIP_AGAIN);
         enabled(h,ACCOUNTS,false);enabled(h,DAV_UPLOAD,!accounts.empty());
         return TRUE;
     }
@@ -23,6 +27,7 @@ INT_PTR CALLBACK davProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         controls(true);
         try {
             auto result=state->task.get();
+            state->key.remember(h,state->pending);state->wipe();
             if(state->uploading) {
                 MessageBoxW(h,L"已更新远端加密备份。",L"WebDAV",MB_OK);
                 EndDialog(h,IDCANCEL);
@@ -38,8 +43,13 @@ INT_PTR CALLBACK davProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             set(h,INFO,L"请选择要恢复的账号。核对后点「保存」才会更新本机档案。");
             set(h,IDOK,L"核对账号");
         } catch(const Json::exception&){set(h,INFO,L"备份档案无效");}
-          catch(const std::runtime_error& ex){set(h,INFO,wide(ex.what()));}
+          catch(const std::runtime_error& ex){
+              auto message=wide(ex.what());
+              if(message.find(L"备份密码")!=message.npos)state->key.failed(h,ZIP_AGAIN);
+              set(h,INFO,message);
+          }
           catch(...){set(h,INFO,L"无法同步备份");}
+        state->wipe();
         return TRUE;
     }
     if(msg==WM_CLOSE && state->task.valid())return TRUE;
@@ -59,11 +69,11 @@ INT_PTR CALLBACK davProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(state->uploading && MessageBoxW(h,L"将全部账号令牌、SSH 私钥、口令和代理配置加密后上传。远端同一账号会更新。继续？",
         L"确认上传到 WebDAV",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING)!=IDYES)return TRUE;
     Json server={{"url",readField(h,SERVER)},{"user",readField(h,USER_INPUT)},{"password",readField(h,PASS_INPUT)}};
-    auto password=readField(h,ZIP_AGAIN);
+    if(!state->key.take(h,ZIP_AGAIN,state->pending))return TRUE;
     set(h,PASS_INPUT,L"");set(h,ZIP_AGAIN,L"");
     controls(false);set(h,INFO,L"正在同步加密备份…");
     try {
-        state->task=std::async(std::launch::async,[server=std::move(server),password=std::move(password),
+        state->task=std::async(std::launch::async,[server=std::move(server),password=state->pending,
             records=state->uploading?Json(accounts):Json(nullptr)]{
             return mygh::syncProfiles(server,password,records);
         });

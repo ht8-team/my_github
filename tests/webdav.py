@@ -83,3 +83,38 @@ with tempfile.TemporaryDirectory() as tmp:
     assert cli(copy,["accounts"],"x")==[dict(id="1",login="first",mode="socks5")]
     cli(copy,["import",archive],"fixture-zip-only\ny\ny",False)
     assert len(cli(path/"new.zip",["import",copy],"x\nz\nz"))==1
+
+    # The disposable CI login session is the only place this test stores a key.
+    import os
+    if os.environ.get("GITHUB_ACTIONS")=="true":
+        import pty, select
+        def interactive(args, answer=None):
+            master, slave=pty.openpty()
+            try:
+                with subprocess.Popen([sys.argv[2],"--vault",archive,*args],stdin=slave,
+                                      stdout=subprocess.PIPE,stderr=subprocess.PIPE) as proc:
+                    try:
+                        initial=b""
+                        if answer is not None:
+                            while "备份密码".encode() not in initial:
+                                assert select.select([proc.stderr],[],[],8)[0],"missing interactive password prompt"
+                                chunk=os.read(proc.stderr.fileno(),4096)
+                                assert chunk,"unexpected interactive exit"
+                                initial+=chunk
+                            os.write(master,answer.encode()+b"\n")
+                        out,err=proc.communicate(timeout=12)
+                        assert proc.returncode==0 and b"fixture-zip-only" not in initial+out+err
+                        return initial+err
+                    finally:
+                        if proc.poll() is None: proc.kill()
+            finally:
+                os.close(master)
+                os.close(slave)
+        result=interactive(["accounts"],"fixture-zip-only")
+        if "密钥环不可用".encode() not in result:
+            try:
+                interactive(["accounts"])
+                interactive(["export",path/"session.zip"])
+                assert len(cli(path/"session.zip",["accounts"]))==2
+            finally:
+                subprocess.run([sys.argv[2],"forget-password"],check=True)

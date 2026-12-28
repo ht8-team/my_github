@@ -30,6 +30,7 @@ final class Vault {
     }
     Vault(Context context,String name) {
         domain=switch(name) {
+            case "backup-key" -> "backup-key:";
             case "routes" -> "route:";
             case "profiles" -> "";
             case "places" -> "places:";

@@ -524,7 +524,7 @@ int captureWindows(bool night) {
     if(!settle() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
        !text(h,LOCAL_SUMMARY).empty() || !snapshot(h,L"clean"))return 48;
     desktop.open(h,"sample-desktop");
-    if(!waitForGit() || text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序" || recentPaths.size()!=2)return 49;
+    if(!waitForGit() || text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序" || repoLibrary.recent.size()!=2)return 49;
     desktop.open(h,"preview-desktop");
     if(!settle() || !rows.empty() || !canPreviewPull() || !snapshot(h,L"clean-pull"))return 230;
     if(auto error=previewWindows(h))return error;
@@ -801,7 +801,7 @@ int captureWindows(bool night) {
     if(!waitForGit())return 123;
     send(h,LOG_MORE,BM_CLICK);
     selectAccount(h,1);
-    if(!waitOlder() || localMode || !recentPaths.empty() || !recentOwners.empty() || rows.size()>=100)return 50;
+    if(!waitOlder() || localMode || !repoLibrary.recent.empty() || !repoLibrary.owners.empty() || rows.size()>=100)return 50;
     if(auto error=newRepositoryWindows(h))return error;
     if(auto error=publishWindows(h))return error;
     DestroyWindow(h);

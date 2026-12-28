@@ -77,7 +77,7 @@ int newRepositoryWindows(HWND h) {
     for(int i=0;i<500 && desktop.task.valid();++i){pumpFixturePaint();Sleep(10);desktop.poll(h);}
     if(driver.step!=7 || desktop.task.valid() || !localMode || localLog || !rows.empty() ||
        desktop.version.value("branch","")!="main" || desktop.version.value("head","").empty() ||
-       recentPaths.size()!=1 || recentPaths.front()!=utfPath(driver.parent/L"desktop-notes"))return 244;
+       repoLibrary.recent.size()!=1 || repoLibrary.recent.front()!=utfPath(driver.parent/L"desktop-notes"))return 244;
     return 0;
 }
 

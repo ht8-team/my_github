@@ -72,7 +72,7 @@ void arrange(HWND h) {
         place(CREATE_REPO,x,y+u(227),action,u(34));
         place(LOCAL_OPEN,x+action+u(10),y+u(227),action,u(34));
         place(GIT_CLONE,x+2*action+u(20),y+u(227),w-2*action-u(20),u(34));
-        if(!recentPaths.empty())place(RECENT_LOCAL,x,y+u(268),w,u(30));
+        if(!repoLibrary.paths.empty())place(RECENT_LOCAL,x,y+u(268),w,u(30));
         set(h,ACCOUNT_CENTER,accounts.empty()?L"账号管理":L"切换已保存的账号");
         int footer=r.bottom-u(43);
         place(ACCOUNT_CENTER,x,footer,u(123),u(28));

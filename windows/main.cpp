@@ -1,3 +1,4 @@
+#include "repositories.hpp"
 #include "preferences.hpp"
 #include "ui.h"
 #include "backup.hpp"
@@ -38,7 +39,7 @@ using mygh::Json;
 using namespace std::chrono_literals;
 HINSTANCE app;
 HFONT heading, mono;
-HFONT bodyFont{},smallFont{},brandFont{},cloneFont{},compactFont{},compactBold{};
+HFONT bodyFont{},smallFont{},brandFont{},cloneFont{},aliasFont{},compactFont{},compactBold{};
 HBRUSH rail, paper;
 bool dark=false,localMode=false,localLog=false;
 COLORREF canvas,surface,ink,accent,highlight,muted;
@@ -728,47 +729,7 @@ void home(HWND h,int id,Json query) {
     for(int i=NAV;i<NAV+5;++i) InvalidateRect(GetDlgItem(h,i),nullptr,TRUE);
     history={std::move(query)};refresh(h);
 }
-std::vector<std::string> recentPaths;
-std::map<std::string,std::string> recentOwners;
-void rememberLocal(const std::string& path,const Json& origin) {
-    std::erase(recentPaths,path);recentPaths.insert(recentPaths.begin(),path);
-    if(recentPaths.size()>10)recentPaths.resize(10);
-    std::erase_if(recentOwners,[&](const auto& item){
-        return item.first==path || std::find(recentPaths.begin(),recentPaths.end(),item.first)==recentPaths.end();
-    });
-    auto repo=origin.value("repo","");
-    auto slash=repo.find('/');
-    if(slash!=repo.npos && slash)recentOwners[path]=repo.substr(0,slash);
-}
-auto recentFolder(){return vault::root().parent_path()/L"local-repositories";}
-std::string recentOwner(){return selected<0?"0":accounts.at(selected).value("id","0");}
-void loadRecent() {
-    recentPaths.clear();recentOwners.clear();
-#ifndef MYGH_SCREEN_FIXTURE
-    try {
-        std::vector<std::filesystem::path> failed;
-        for(const auto& record:vault::load(recentFolder(),failed)) {
-            if(record.value("id","")!=recentOwner())continue;
-            recentPaths=record.at("paths").get<std::vector<std::string>>();
-            if(record.contains("owners") && record.at("owners").is_object())
-                for(const auto& path:recentPaths) {
-                    auto found=record.at("owners").find(path);
-                    if(found!=record.at("owners").end() && found->is_string())recentOwners[path]=found->get<std::string>();
-                }
-            break;
-        }
-    } catch(...) {recentPaths.clear();recentOwners.clear();}
-#endif
-}
-void saveRecent(HWND h) {
-#ifndef MYGH_SCREEN_FIXTURE
-    try {
-        Json record={{"id",recentOwner()},{"paths",recentPaths},{"owners",recentOwners}};
-        if(recentOwner().starts_with("ssh-"))record["sshRepo"]="";
-        vault::save(record,recentFolder());
-    } catch(...){set(h,STATUS,L"无法保存最近打开的仓库");}
-#endif
-}
+#include "library.inc"
 void selectAccount(HWND h,int i,bool persist=true) {
     imageReview.replace(h);
     localMode=false;selected=i;
@@ -1048,6 +1009,14 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         }
         if(ctrl && shift && w=='O'){PostMessageW(h,WM_COMMAND,GIT_CLONE,0);return 0;}
         if(localMode) {
+            if(ctrl && !shift && w==VK_BACK && !workspaceInput(id) && id!=DETAIL && GetKeyState(VK_MENU)>=0) {
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,LIB_REMOVE,0);
+                return 0;
+            }
+            if(ctrl && shift && w=='G' && GetKeyState(VK_MENU)>=0) {
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,LIB_WEB,0);
+                return 0;
+            }
             if(ctrl && !shift && (w=='8' || w=='9')) {
                 panes.step(h,panes.active(id),w=='9'?5:-5);
                 return 0;
@@ -1389,6 +1358,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             (id==REPOSITORY || id==BRANCH_PICK || id==LOG_COMPARE || id==LOCAL_OPEN || id==ACCOUNTS || (id>=MENU_FILE && id<=MENU_HELP))) {
             desktop.deferred=id;return TRUE;
         }
+        if(localMode && id>=LIB_ALIAS && id<=LIB_CLEAR) {
+            if(!desktop.task.valid())repositoryCommand(h,id,desktop.path);
+            else if(desktop.operation=="diff")desktop.deferred=id;
+            return TRUE;
+        }
         if(id==RECENT_LOCAL && !desktop.task.valid()){pickLocal(h,id);return TRUE;}
         if(localMode && !desktop.task.valid()) {
             if(id==EMPTY_LOG)return desktop.command(h,LOCAL_HISTORY,0);
@@ -1531,6 +1505,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     if(desktop.task.valid())desktop.task.wait();
     if(SUCCEEDED(com))CoUninitialize();
     Gdiplus::GdiplusShutdown(graphics);
-    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)compactFont,(HGDIOBJ)compactBold,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)cloneFont,(HGDIOBJ)bodyFont })DeleteObject(obj);
+    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)compactFont,(HGDIOBJ)compactBold,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)cloneFont,(HGDIOBJ)aliasFont,(HGDIOBJ)bodyFont })DeleteObject(obj);
     return result==-1?1:0;
 }

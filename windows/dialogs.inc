@@ -53,7 +53,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     }
     bool check=type==BS_AUTOCHECKBOX || radio;
     int id=GetDlgCtrlID(item);
-    bool drop=id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || id==OPT_ACCOUNT || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
+    bool drop=(id==PICKER_ADD && caption==L"添加") || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || id==OPT_ACCOUNT || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
     bool primary=(!drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
     bool focus=GetFocus()==item;
     int unit=MulDiv(15,GetDpiForWindow(item),96);
@@ -116,7 +116,7 @@ void styleDialog(HWND h) {
     BOOL useDark=dark;
     DwmSetWindowAttribute(h,20,&useDark,sizeof useDark);
     SetWindowSubclass(h,dialogColors,1,0);
-    bool decorate=GetDlgItem(h,ACCOUNT_MORE) || GetDlgItem(h,CLONE_GITHUB) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
+    bool decorate=GetDlgItem(h,LIB_TITLE) || GetDlgItem(h,ACCOUNT_MORE) || GetDlgItem(h,CLONE_GITHUB) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
         GetDlgItem(h,NEW_BRANCH) || GetDlgItem(h,REPO_NAME) || (GetDlgItem(h,PICKER_LIST) && GetDlgItem(h,HEADING));
     if(decorate) {
         SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);

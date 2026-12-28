@@ -66,6 +66,19 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(dialog,DWLP_USER));
     if(!state)return DefSubclassProc(item,msg,w,l);
     bool search=GetDlgCtrlID(item)==QUERY;
+    if(state->repository() && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
+        bool ctrl=GetKeyState(VK_CONTROL)<0;
+        int action=ctrl && w=='N'?CREATE_REPO:ctrl && w=='O'?(GetKeyState(VK_SHIFT)<0?GIT_CLONE:LOCAL_OPEN):
+            w==VK_RETURN && GetDlgCtrlID(item)!=PICKER_ADD?IDOK:0;
+        if(action || w==VK_F1 || (state->repoTips.visible && w==VK_ESCAPE)) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            state->repoTips.clear();
+            if(action)SendMessageW(dialog,WM_COMMAND,action,0);
+            else if(w==VK_F1)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)));
+            return 0;
+        }
+        if(msg==WM_KEYDOWN)state->repoTips.clear();
+    }
     if(state->pullTab && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
         if(w==VK_F1 || (w==VK_ESCAPE && state->quick.index>=0)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
@@ -99,16 +112,19 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         InvalidateRect(GetDlgItem(dialog,PICKER_LIST),nullptr,FALSE);
     }
     if(GetDlgCtrlID(item)==PICKER_LIST && !state->merge) {
-        if(state->pullTab && (msg==WM_VSCROLL || msg==WM_MOUSEWHEEL || msg==LB_SETTOPINDEX ||
+        if((state->pullTab || state->repository()) && (msg==WM_VSCROLL || msg==WM_MOUSEWHEEL || msg==LB_SETTOPINDEX ||
            msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || msg==WM_CONTEXTMENU)) {
-            state->quick.hide();state->hot=-1;
+            state->quick.hide();state->repoTips.clear();state->hot=-1;
         }
-        if(state->pullTab && msg==WM_MOUSEHOVER) {
+        if((state->pullTab || state->repository()) && msg==WM_MOUSEHOVER) {
             int row=state->hitRow(dialog,l);
-            if(row>=0 && row==state->hot && !(w&MK_LBUTTON))state->showQuick(dialog,row,false);
+            if(row>=0 && row==state->hot && !(w&MK_LBUTTON)) {
+                if(state->repository())state->describeRepository(dialog,row);
+                else state->showQuick(dialog,row,false);
+            }
             return 0;
         }
-        if(state->pullTab && msg==WM_CONTEXTMENU) {
+        if((state->pullTab || state->repository()) && msg==WM_CONTEXTMENU) {
             POINT point{short(LOWORD(l)),short(HIWORD(l))};
             if(l==-1) {
                 RECT row{};
@@ -121,10 +137,17 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
                 if(row<0)return 0;
                 SendMessageW(item,LB_SETCURSEL,row,0);
             }
-            HMENU menu=CreatePopupMenu();
-            AppendMenuW(menu,MF_STRING,IDOK,L"查看详情并检出…");
-            AppendMenuW(menu,MF_STRING,PICKER_EXTRA,L"在 GitHub 查看");
-            AppendMenuW(menu,MF_STRING,PULL_COPY,L"复制链接");
+            HMENU menu{};
+            if(state->repository()) {
+                auto index=state->selectedRow(dialog);
+                if(size_t(index)>=state->entries.size())return 0;
+                menu=repositoryMenu(toUtf8(state->entries[index]));
+            } else {
+                menu=CreatePopupMenu();
+                AppendMenuW(menu,MF_STRING,IDOK,L"查看详情并检出…");
+                AppendMenuW(menu,MF_STRING,PICKER_EXTRA,L"在 GitHub 查看");
+                AppendMenuW(menu,MF_STRING,PULL_COPY,L"复制链接");
+            }
             int id=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,point.x,point.y,0,dialog,nullptr);
             DestroyMenu(menu);
             if(id)SendMessageW(dialog,WM_COMMAND,id,0);
@@ -133,12 +156,12 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         if(msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE) {
             int row=msg==WM_MOUSEMOVE?state->hitRow(dialog,l):-1;
             if(state->hot!=row) {
-                state->hot=row;InvalidateRect(item,nullptr,FALSE);
+                state->repoTips.clear();state->hot=row;InvalidateRect(item,nullptr,FALSE);
                 if(state->pullTab) {
                     if(row<0)state->quick.leave();else state->quick.hide();
                 }
                 if(row>=0) {
-                    TRACKMOUSEEVENT track{sizeof track,DWORD(TME_LEAVE|(state->pullTab?TME_HOVER:0)),item,250};
+                    TRACKMOUSEEVENT track{sizeof track,DWORD(TME_LEAVE|((state->pullTab || state->repository())?TME_HOVER:0)),item,250};
                     TrackMouseEvent(&track);
                 }
             }
@@ -187,9 +210,13 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 for(int id:{PICKER_BRANCHES,PICKER_PULLS,PICKER_ADD,PICKER_EXTRA,IDOK,PULL_MORE})
                     SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
             }
+            if(repo) {
+                state->repoTips.init(h);
+                SetWindowSubclass(GetDlgItem(h,PICKER_ADD),pickerKeys,1,0);
+            }
             state->layout(h);
             SetWindowSubclass(GetDlgItem(h,QUERY),darkCue,1,0);
-            set(h,PICKER_ADD,(state->deleting || state->anchor==PR_BASE)?L"取消":repo?L"添加仓库…":compare?L"结束比较":L"新建分支…");
+            set(h,PICKER_ADD,(state->deleting || state->anchor==PR_BASE)?L"取消":repo?L"添加":compare?L"结束比较":L"新建分支…");
             if(!compare && !state->deleting && state->anchor!=PR_BASE) {
                 if(repo)set(h,PICKER_EXTRA,L"克隆仓库…");
                 else {
@@ -205,6 +232,9 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(!state)return FALSE;
     if(msg==WM_DESTROY) {
+        state->repoTips.clear();
+        if(state->repoTips.window)DestroyWindow(state->repoTips.window);
+        state->repoTips.window=nullptr;
         state->quick.close();
         if(state->pullTask.valid())jobs.push_back({0,std::move(state->pullTask)});
     }
@@ -257,7 +287,22 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE){state->selectSource(h);return TRUE;}
     if(id==IDCANCEL || (id==PICKER_ADD && (state->deleting || state->anchor==PR_BASE))){EndDialog(h,IDCANCEL);return TRUE;}
-    if(id==CREATE_REPO && state->repository()){EndDialog(h,id);return TRUE;}
+    if(state->repository()) {
+        if(id==PICKER_ADD) {
+            auto menu=CreatePopupMenu();
+            AppendMenuW(menu,MF_STRING,GIT_CLONE,L"克隆仓库…\tCtrl+Shift+O");
+            AppendMenuW(menu,MF_STRING,CREATE_REPO,L"新建仓库…\tCtrl+N");
+            AppendMenuW(menu,MF_STRING,LOCAL_OPEN,L"添加本地仓库…\tCtrl+O");
+            id=popup(h,id,menu);
+            if(!id)return TRUE;
+        }
+        if(id==CREATE_REPO || id==GIT_CLONE || id==LOCAL_OPEN){EndDialog(h,id);return TRUE;}
+        if(id>=LIB_ALIAS && id<=LIB_REVEAL) {
+            auto index=state->selectedRow(h);
+            if(size_t(index)<state->entries.size()){state->choice=index;EndDialog(h,id);}
+            return TRUE;
+        }
+    }
     if(id==PICKER_EXTRA && !state->merge && !state->deleting && state->anchor!=LOG_COMPARE &&
        IsWindowEnabled(GetDlgItem(h,id))) {EndDialog(h,id);return TRUE;}
     if(id==PICKER_ADD && !state->merge && IsWindowEnabled(GetDlgItem(h,id))) {
@@ -308,7 +353,7 @@ void chooseBranchToDelete(HWND h) {
 void pickLocal(HWND h,int id) {
     Picker picker{id};
     if(id==REPOSITORY || id==RECENT_LOCAL) {
-        for(auto& folder:recentPaths) {
+        for(auto& folder:repoLibrary.paths) {
             if(folder==desktop.path && localMode)picker.current=int(picker.entries.size());
             picker.entries.push_back(wide(folder));
         }
@@ -341,14 +386,19 @@ void pickLocal(HWND h,int id) {
         else reviewPull(h,form);
         return;
     }
-    if(answer==CREATE_REPO && picker.repository()){SendMessageW(h,WM_COMMAND,CREATE_REPO,0);return;}
-    if(answer==PICKER_EXTRA){SendMessageW(h,WM_COMMAND,picker.repository()?GIT_CLONE:BRANCH_MERGE,0);return;}
+    if(picker.repository()) {
+        if(answer==CREATE_REPO || answer==GIT_CLONE || answer==LOCAL_OPEN)SendMessageW(h,WM_COMMAND,answer,0);
+        else if(size_t(picker.choice)<picker.entries.size()) {
+            auto path=toUtf8(picker.entries[picker.choice]);
+            if(answer==IDOK && picker.choice!=picker.current)desktop.open(h,path);
+            else if(answer>=LIB_ALIAS && answer<=LIB_REVEAL)repositoryCommand(h,int(answer),path);
+        }
+        return;
+    }
+    if(answer==PICKER_EXTRA){SendMessageW(h,WM_COMMAND,BRANCH_MERGE,0);return;}
     if(answer!=IDOK && answer!=PICKER_ADD)return;
     bool add=answer==PICKER_ADD;
-    if(id==REPOSITORY || id==RECENT_LOCAL) {
-        if(add)desktop.open(h);
-        else if(picker.choice!=picker.current)desktop.open(h,recentPaths.at(picker.choice));
-    } else if(id==LOG_COMPARE) {
+    if(id==LOG_COMPARE) {
         localView.compare=add?"":desktop.branches.at(picker.choice).get<std::string>();
         desktop.command(h,LOCAL_HISTORY,0);
     } else if(add)createBranch(h,false,std::move(picker.proposed));

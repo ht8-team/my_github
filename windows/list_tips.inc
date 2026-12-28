@@ -53,9 +53,9 @@ struct ListTips {
         }
         return value;
     }
-    void show(HWND item,int row,POINT at) {
+    void show(HWND item,int row,POINT at,std::wstring custom={}) {
         if(!window || !IsWindowVisible(item))return;
-        content=describe(GetDlgCtrlID(item),row);
+        content=custom.empty()?describe(GetDlgCtrlID(item),row):std::move(custom);
         if(content.empty())return;
         tool.lpszText=content.data();
         auto h=GetParent(item);

@@ -3,11 +3,12 @@ constexpr COLORREF toolbar=RGB(36,41,47), blue=RGB(9,105,218), white=RGB(255,255
 HWND hovered=nullptr;
 COLORREF border(){return dark?RGB(52,61,72):RGB(213,220,228);}
 void fonts(HWND h) {
-    auto font=[&](HFONT& f,int n,int weight,const wchar_t* face=L"Microsoft YaHei UI") {
+    auto font=[&](HFONT& f,int n,int weight,const wchar_t* face=L"Microsoft YaHei UI",bool italic=false) {
         if(f)DeleteObject(f);
-        f=CreateFontW(-px(h,n),0,0,0,weight,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,face);
+        f=CreateFontW(-px(h,n),0,0,0,weight,italic,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,face);
     };
     font(compactFont,12,FW_NORMAL,L"Segoe UI");font(compactBold,13,FW_SEMIBOLD,L"Segoe UI");
+    font(aliasFont,12,FW_NORMAL,L"Segoe UI",true);
     font(heading,16,FW_BOLD);font(brandFont,28,FW_BOLD);
     font(cloneFont,32,FW_LIGHT,L"Microsoft YaHei UI");
     font(bodyFont,14,FW_NORMAL);font(smallFont,12,FW_NORMAL);font(mono,14,FW_NORMAL,L"Consolas");

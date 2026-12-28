@@ -2,7 +2,8 @@
 // list item in a group and have no independent keyboard selection.
 struct Item {
     std::wstring group,folded,description;
-    std::wstring_view basename() const {return std::wstring_view(folded).substr(folded.rfind(L'/')+1);}
+    std::wstring title,sortName,remote,context;
+    bool alias=false;
 };
 std::vector<Item> items;
 std::vector<int> order,lastUsed;
@@ -12,23 +13,44 @@ std::vector<std::wstring> headings;
 int hot=-1,pressed=-1;
 std::string proposed;
 ChangeList search;
+ListTips repoTips;
+void describeRepository(HWND h,int row) {
+    auto index=send(h,PICKER_LIST,LB_GETITEMDATA,row);
+    RECT r{};
+    if(size_t(index)>=items.size() || send(h,PICKER_LIST,LB_GETITEMRECT,row,(LPARAM)&r)==LB_ERR)return;
+    auto& item=items[index];
+    std::wstring tip=item.title;
+    if(!item.remote.empty())tip+=L"    ·    "+item.remote;
+    tip+=L"\r\n"+entries[index];
+    if(index==current)tip+=L"\r\n"+wide(desktop.version.value("branch",""))+L"    ·    "+
+        std::to_wstring(desktop.changeCount)+L" 项变更";
+    repoTips.clear();
+    repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
+}
 bool repository() const {return anchor==REPOSITORY || anchor==RECENT_LOCAL;}
 bool canCreate() const {return anchor==BRANCH_PICK && !merge && !deleting && desktop.branchTips.contains(desktop.version.value("branch",""));}
-int rowHeight(HWND h) const {return px(h,repository()?44:30);}
+int rowHeight(HWND h) const {return px(h,repository()?29:30);}
 int headerHeight(HWND h) const {return px(h,26);}
 void prepare() {
     std::vector<int> defaults,other,remote;
     std::map<std::wstring,std::vector<int>> owners;
     std::vector<int> recent(desktop.recentBranches.size(),-1);
+    std::map<std::wstring,int> duplicates;
+    std::map<std::string,int> byPath;
     items.resize(entries.size());
     for(int i=0;i<int(entries.size());++i) {
         auto& item=items[i];
         item.folded=ChangeList::fold(entries[i]);
         if(merge){order.push_back(i);continue;}
         if(repository()) {
-            if(entries.size()>7 && current!=i && lastUsed.size()<3)lastUsed.push_back(i);
-            auto owner=recentOwners.find(utfPath(entries[i]));
-            if(owner==recentOwners.end())other.push_back(i);
+            auto path=toUtf8(entries[i]);
+            byPath.emplace(path,i);
+            item.title=repositoryTitle(path);item.alias=repoLibrary.aliases.contains(path);
+            item.sortName=ChangeList::fold(item.title);
+            item.remote=wide(repositoryRemote(path));
+            ++duplicates[item.sortName];
+            auto owner=repoLibrary.owners.find(path);
+            if(owner==repoLibrary.owners.end())other.push_back(i);
             else owners[wide(owner->second)].push_back(i);
             continue;
         }
@@ -54,8 +76,23 @@ void prepare() {
         for(int index:group)if(index>=0){items[index].group=caption;order.push_back(index);}
     };
     if(repository()) {
+        if(entries.size()>7)for(auto& path:repoLibrary.recent) {
+            auto found=byPath.find(path);
+            if(found!=byPath.end() && found->second!=current)lastUsed.push_back(found->second);
+            if(lastUsed.size()==3)break;
+        }
+        for(auto& [path,index]:byPath) {
+            auto& item=items[index];
+            if(duplicates[item.sortName]<2)continue;
+            auto owner=repoLibrary.owners.find(path);
+            auto& group=owner==repoLibrary.owners.end()?other:owners[wide(owner->second)];
+            if(owner!=repoLibrary.owners.end() && std::count_if(group.begin(),group.end(),[&](int i){
+                return items[i].sortName==item.sortName;
+            })==1)item.context=wide(owner->second)+L"/";
+            else item.context=std::filesystem::path(entries[index]).parent_path().filename().wstring()+L"\\";
+        }
         auto byName=[&](std::vector<int>& group) {
-            std::stable_sort(group.begin(),group.end(),[&](int a,int b){return items[a].basename()<items[b].basename();});
+            std::stable_sort(group.begin(),group.end(),[&](int a,int b){return items[a].sortName<items[b].sortName;});
         };
         byName(lastUsed);
         for(auto& [owner,group]:owners){byName(group);append(group,owner);}
@@ -71,16 +108,18 @@ void layout(HWND h) const {
     auto u=[&](int n){return px(h,n);};
     auto parent=GetParent(h);
     RECT at{},body{};
-    GetWindowRect(GetDlgItem(parent,anchor),&at);
+    auto button=GetDlgItem(parent,anchor);
+    bool welcome=anchor==RECENT_LOCAL && IsWindowVisible(button);
+    GetWindowRect(anchor==RECENT_LOCAL && !welcome?GetDlgItem(parent,REPOSITORY):button,&at);
     GetClientRect(parent,&body);MapWindowPoints(parent,nullptr,reinterpret_cast<POINT*>(&body),2);
     MONITORINFO monitor{sizeof monitor};
     GetMonitorInfoW(MonitorFromRect(&at,MONITOR_DEFAULTTONEAREST),&monitor);
     auto work=monitor.rcWork;
     int width=std::min<int>(work.right-work.left,std::max<int>(at.right-at.left,u(repository()?306:365)));
     // Fit the unfiltered list once. Keep controls stationary while typing.
-    int limit=anchor==RECENT_LOCAL?u(360):std::clamp<int>(body.bottom-at.bottom,u(270),u(575));
+    int limit=welcome?u(360):std::clamp<int>(body.bottom-at.bottom,u(270),u(575));
     int top=tabHeight(h);
-    int content=u(110)+top;
+    int content=u(repository()?51:110)+top;
     if(!lastUsed.empty())content+=headerHeight(h)+int(lastUsed.size())*rowHeight(h);
     std::wstring_view group;
     for(int i:order) {
@@ -109,14 +148,12 @@ void layout(HWND h) const {
     int add=u(88),edge=r.right-u(10)-add;
     place(QUERY,u(36),top+u(16),edge-u(51),u(18));
     place(PICKER_ADD,edge,top+u(10),add,u(29));
-    int bottom=r.bottom-u(49);
+    int bottom=r.bottom-(repository()?0:u(49));
     place(PICKER_LIST,0,top+u(49),r.right,bottom-top-u(49));
     place(INFO,u(12),(r.bottom+top-u(36))/2,r.right-u(24),u(50));
     if(repository()) {
-        int width=(r.right-u(125))/2;
-        place(CREATE_REPO,u(10),bottom+u(10),width,u(28));
-        ShowWindow(GetDlgItem(h,CREATE_REPO),SW_SHOWNA);
-        place(PICKER_EXTRA,u(18)+width,bottom+u(10),width,u(28));
+        for(int id:{CREATE_REPO,PICKER_EXTRA,IDOK,INFO})ShowWindow(GetDlgItem(h,id),SW_HIDE);
+        return;
     } else if(anchor==LOG_COMPARE || anchor==PR_BASE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
     else if(pullTab) {
         place(PICKER_EXTRA,u(10),bottom+u(10),u(116),u(28));
@@ -132,15 +169,30 @@ void background(HWND h,HDC dc) const {
     inputFrame(h,dc,{u(10),top+u(10),r.right-u(106),top+u(39)},GetFocus()==GetDlgItem(h,QUERY));
     glyph(dc,QUERY,u(18),top+u(17),u(15),muted);
     fill(dc,{0,top+u(49)-1,r.right,top+u(49)},border());
+    if(repository()) {
+        if(headings.empty()) {
+            int center=(r.bottom+u(49))/2;
+            glyph(dc,REPOSITORY,r.right/2-u(13),center-u(53),u(26),muted);
+            label(dc,{0,center-u(18),r.right,center+u(6)},entries.empty()?L"尚未添加本地仓库":L"找不到匹配的仓库",compactBold,ink,DT_CENTER);
+            label(dc,{0,center+u(9),r.right,center+u(31)},L"添加本地仓库   Ctrl+O",compactFont,muted,DT_CENTER);
+            label(dc,{0,center+u(30),r.right,center+u(52)},L"克隆仓库   Ctrl+Shift+O",compactFont,muted,DT_CENTER);
+        }
+        return;
+    }
     if(pullTab && headings.empty())drawEmptyPulls(h,dc,r);
     if(!pullTab || !headings.empty() || more)fill(dc,{0,r.bottom-u(49),r.right,r.bottom-u(49)+1},border());
 }
 void filter(HWND h) {
+    repoTips.clear();
     search.query=ChangeList::fold(text(h,QUERY));
     if(pullTab){filterPulls(h);return;}
     std::vector<std::pair<int,int>> matches;
     for(auto i:order) {
         auto score=items[i].folded==search.query?70000:search.rank(items[i].folded);
+        if(repository() && !search.query.empty()) {
+            auto& item=items[i];
+            score=std::max({score,search.rank(item.sortName),search.rank(ChangeList::fold(item.remote))});
+        }
         if(score)matches.emplace_back(score,i);
     }
     if(!search.query.empty())std::stable_sort(matches.begin(),matches.end(),[](auto a,auto b){return a.first>b.first;});
@@ -170,7 +222,8 @@ void filter(HWND h) {
     if(merge){selectSource(h);return;}
     bool create=!count && canCreate() && !search.query.empty();
     set(h,INFO,repository()?L"没有匹配的仓库":create?L"没有匹配的分支\r\n按 Enter 继续新建分支":L"没有匹配的分支");
-    ShowWindow(GetDlgItem(h,INFO),count?SW_HIDE:SW_SHOWNA);
+    ShowWindow(GetDlgItem(h,INFO),count || repository()?SW_HIDE:SW_SHOWNA);
+    if(repository())InvalidateRect(h,nullptr,TRUE);
     ShowWindow(GetDlgItem(h,PICKER_LIST),count?SW_SHOWNA:SW_HIDE);
     set(h,IDOK,create?L"新建分支…":deleting?L"核对删除…":anchor==PR_BASE?L"选择目标":repository()?L"打开":anchor==LOG_COMPARE?L"比较":L"切换");
     enabled(h,IDOK,count || create);
@@ -207,12 +260,24 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     int mid=(r.top+r.bottom)/2;
     glyph(dc,checked?PICKER_LIST:repository()?REPOSITORY:BRANCH_PICK,u(10),mid-u(8),u(16),checked && !active?accent:secondary);
     r.left=u(34);r.right-=u(10);
-    auto& value=entries[d.itemData];
+    const auto& value=repository()?item.title:entries[d.itemData];
     if(repository()) {
-        auto name=value.substr(value.find_last_of(L"\\/")+1);
-        label(dc,{r.left,r.top,r.right,mid},name,compactBold,fg);
-        label(dc,{r.left,mid,r.right,r.bottom},value,smallFont,secondary,DT_LEFT|DT_PATH_ELLIPSIS);
-        return;
+        if(checked) {
+            std::wstring sync;
+            for(auto key:{"behind","ahead"})if(auto count=desktop.origin.value(key,0);count>0)
+                sync+=(key[0]=='b'?L" ↓":L" ↑")+std::to_wstring(count);
+            if(desktop.changeCount)sync+=L"  ●";
+            if(!sync.empty()) {
+                auto width=labelWidth(dc,sync,compactFont);
+                label(dc,{r.right-width,r.top,r.right,r.bottom},sync,compactFont,secondary,DT_RIGHT);
+                r.right-=width+u(6);
+            }
+        }
+        if(!item.context.empty() && (!search.query.empty() || d.itemID<lastUsed.size() || item.context.back()==L'\\')) {
+            auto width=std::min<int>(labelWidth(dc,item.context,compactFont),(r.right-r.left)/2);
+            label(dc,{r.left,r.top,r.left+width,r.bottom},item.context,compactFont,secondary);
+            r.left+=width;
+        }
     }
     if(!item.description.empty()) {
         int w=labelWidth(dc,item.description,smallFont);
@@ -220,8 +285,8 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
         r.right-=w+u(10);
     }
     ChangeList::Spans spans;
-    auto font=checked?compactBold:compactFont;
-    if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(item.folded,&spans)) {
+    auto font=item.alias?aliasFont:checked?compactBold:compactFont;
+    if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(repository()?item.sortName:item.folded,&spans)) {
         for(auto [begin,end]:spans) {
             int left=r.left+labelWidth(dc,value.substr(0,begin),font);
             int right=r.left+labelWidth(dc,value.substr(0,end),font);

@@ -1,3 +1,4 @@
+#include "windows_library.inc"
 #include "windows_pulls.inc"
 // Exercise the same modal route as the toolbar. A filter miss must only
 // propose the typed name, then let the user cancel in the branch dialog.
@@ -46,7 +47,7 @@ int pickerWindows(HWND h) {
     auto fail=[](int line){std::cerr<<"Picker check failed at "<<line<<std::endl;return 223;};
     if(desktop.displayDefault!="main" || desktop.recentBranches!=Json::array({"feature/pins"}) ||
        !desktop.tipDates.contains(desktop.branchTips.at("main").get<std::string>()) ||
-       !recentOwners.contains("sample-desktop") || recentOwners.at("sample-desktop")!="octo-lab")return fail(__LINE__);
+       !repoLibrary.owners.contains("sample-desktop") || repoLibrary.owners.at("sample-desktop")!="octo-lab")return fail(__LINE__);
     Picker fixture{BRANCH_PICK,{L"main",L"feature/pins",L"fix/sidebar",L"release/preview",L"origin/feature/sync"},0,-1,true};
     fixture.localCount=4;
     auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&fixture);
@@ -60,15 +61,14 @@ int pickerWindows(HWND h) {
     set(chooser,QUERY,L"sync");
     if(fixture.selectedRow(chooser)!=4)return fail(__LINE__);
     DestroyWindow(chooser);
-    auto paths=recentPaths;
-    auto owners=recentOwners;
-    rememberLocal("C:\\Dev\\offline",Json::object());
-    rememberLocal("C:\\Dev\\archive\\desktop",{{"repo","labs/desktop"}});
-    rememberLocal("D:\\Code\\mobile",{{"repo","octo-lab/mobile"}});
-    rememberLocal("D:\\Code\\desktop",{{"repo","octo-lab/desktop"}});
+    auto library=repoLibrary;
+    repoLibrary.remember("C:\\Dev\\offline",Json::object());
+    repoLibrary.remember("C:\\Dev\\archive\\desktop",{{"repo","labs/desktop"}});
+    repoLibrary.remember("D:\\Code\\mobile",{{"repo","octo-lab/mobile"}});
+    repoLibrary.remember("D:\\Code\\desktop",{{"repo","octo-lab/desktop"}});
     Picker repos{REPOSITORY,{L"D:\\Code\\desktop",L"D:\\Code\\mobile",L"C:\\Dev\\archive\\desktop",L"C:\\Dev\\offline"},0};
     chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&repos);
-    if(!chooser || repos.tabs() || !snapshot(chooser,L"repositories") || !IsWindowVisible(GetDlgItem(chooser,CREATE_REPO)) ||
+    if(!chooser || repos.tabs() || !snapshot(chooser,L"repositories") || IsWindowVisible(GetDlgItem(chooser,CREATE_REPO)) ||
        repos.selectedRow(chooser)!=0 ||
        send(chooser,PICKER_LIST,LB_GETITEMDATA,0)!=2 || repos.items[3].group!=L"本地仓库")return fail(__LINE__);
     set(chooser,QUERY,L"archive");
@@ -85,9 +85,10 @@ int pickerWindows(HWND h) {
     set(chooser,QUERY,L"desktop");
     if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=2 || many.selectedRow(chooser)!=2)return fail(__LINE__);
     DestroyWindow(chooser);
-    rememberLocal("D:\\Code\\desktop",Json::object());
-    if(recentOwners.contains("D:\\Code\\desktop"))return fail(__LINE__);
-    recentPaths=std::move(paths);recentOwners=std::move(owners);
+    if(!libraryWindows(h))return fail(__LINE__);
+    repoLibrary.remember("D:\\Code\\desktop",Json::object());
+    if(repoLibrary.owners.contains("D:\\Code\\desktop"))return fail(__LINE__);
+    repoLibrary=std::move(library);
     auto old=desktop.version;
     PickerDriver driver;
     if(!SetPropW(h,L"PickerDriver",&driver) || !SetTimer(h,92,40,PickerDriver::tick))return fail(__LINE__);

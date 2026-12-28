@@ -167,7 +167,7 @@ void publishRepository(HWND h) {
         desktop.notice=error;
     } else desktop.notice=wide(job.result.value("warning","已发布到 "+job.query.value("repo","")));
     if(job.result.value("ok",false) || job.result.value("stage","")=="linked") {
-        rememberLocal(job.path,job.query);saveRecent(h);
+        if(!editLibrary(h,[&](auto& list){list.remember(job.path,job.query);}))desktop.notice+=L"    ·    仓库列表未保存";
     }
     desktop.start(h,{{"op",localLog?"history":"changes"},{"compare",localView.compare}});
 }

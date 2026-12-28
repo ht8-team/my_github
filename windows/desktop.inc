@@ -684,7 +684,7 @@ struct Desktop {
         applyIdentity();
         if(!log)updateSelection(h,-1,true);
         auto folder=wide(path);
-        set(h,REPOSITORY,folder.substr(folder.find_last_of(L"\\/")+1));
+        set(h,REPOSITORY,repositoryTitle(path));
         set(h,BRANCH_PICK,wide(version.value("branch","")));
         origin=result.value("origin",Json::object());
         syncLabel(h);
@@ -840,10 +840,11 @@ struct Desktop {
                 changeList.open=false;changeList.clear(h);
                 localView.findDiff=false;set(h,DIFF_QUERY,L"");
                 path=std::move(pendingPath);pendingPath.clear();cursor=0;
-                rememberLocal(path,result.value("origin",Json::object()));
+                auto source=result.value("origin",Json::object());
+                if(!editLibrary(h,[&](auto& list){list.remember(path,source);}))
+                    notice=L"已打开仓库，但无法保存本机仓库列表。原记录已保留。";
             }
             render(h,result,operation=="history");
-            if(opened)saveRecent(h);
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {
             if(operation=="undo" || operation=="replay") {
@@ -1090,6 +1091,7 @@ void branchFromHistory(HWND h,const Json& row) {
         desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",form.name},
             {"startPoint",form.startPoint},{"confirmed",true}});
 }
+#include "repository_actions.inc"
 #include "picker.inc"
 #include "pull_preview.inc"
 #include "new_repository.inc"
@@ -1113,9 +1115,10 @@ void toolbarMenu(HWND h,int id) {
     if(id==REPOSITORY) {
         add(CREATE_REPO,L"新建仓库…");add(GIT_CLONE,L"克隆仓库…");add(LOCAL_OPEN,L"打开本地仓库…");
         if(localMode)add(LOCAL_INFO,L"在资源管理器中查看");
-        if(!recentPaths.empty())separator();
+        if(!repoLibrary.paths.empty())add(RECENT_LOCAL,L"全部本地仓库…");
+        if(!repoLibrary.recent.empty())separator();
         int n=2000;
-        for(auto& path:recentPaths)add(n++,wide(path),localMode && path==desktop.path);
+        for(auto& path:repoLibrary.recent)add(n++,repositoryTitle(path)+L"    ·    "+wide(path),localMode && path==desktop.path);
         separator();add(WORKBENCH,selected<0?L"返回欢迎页":L"返回 GitHub 工作台");
     } else {
         int n=2000;
@@ -1130,7 +1133,7 @@ void toolbarMenu(HWND h,int id) {
     }
     auto choice=popup(h,id,menu);
     if(choice>=2000) {
-        if(id==REPOSITORY)desktop.open(h,recentPaths.at(choice-2000));
+        if(id==REPOSITORY)desktop.open(h,repoLibrary.recent.at(choice-2000));
         else {remember(h);selectAccount(h,choice-2000);}
     } else if(choice==WORKBENCH)selectAccount(h,selected);
     else if(choice==LOCAL_INFO)ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);
@@ -1151,7 +1154,7 @@ void mainMenu(HWND h,int id) {
             add(CREATE_REPO,L"新建仓库…\tCtrl+N");separator();
             add(GIT_CLONE,L"克隆仓库…\tCtrl+Shift+O");
             add(LOCAL_OPEN,L"添加本地仓库…\tCtrl+O");add(REPOSITORY,L"切换仓库…\tCtrl+T");
-            add(CLEAR_RECENT,L"清空最近打开的仓库",!recentPaths.empty());
+            add(LIB_CLEAR,L"清空最近记录",!repoLibrary.recent.empty());
             separator();add(WORKBENCH,selected<0?L"返回欢迎页":L"GitHub 工作台");
             add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…\tCtrl+,");separator();add(IDCANCEL,L"退出");break;
         case MENU_EDIT:
@@ -1176,6 +1179,11 @@ void mainMenu(HWND h,int id) {
             if(desktop.syncAction()==PUBLISH_REPO)add(PUBLISH_REPO,L"发布仓库…\tCtrl+P");
             else add(GIT_PUSH,L"推送当前分支…\tCtrl+P",desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
             separator();
+            add(LIB_ALIAS,repoLibrary.aliases.contains(desktop.path)?L"更改仓库别名…":L"创建仓库别名…");
+            if(repoLibrary.aliases.contains(desktop.path))add(LIB_RESET,L"移除别名");
+            add(LIB_REMOVE,L"移除仓库…\tCtrl+Backspace");
+            separator();
+            add(LIB_WEB,L"在 GitHub 上查看\tCtrl+Shift+G",desktop.origin.contains("repo"));
             add(LOCAL_INFO,L"在资源管理器中显示");
             add(LOG_COPY,L"复制提交 ID",localLog && !rows.empty());
             add(LOG_ACTIONS,L"提交操作…",localLog && !rows.empty());
@@ -1203,8 +1211,7 @@ void mainMenu(HWND h,int id) {
     }
     int choice=popup(h,id,menu);
     if(!choice)return;
-    if(choice==CLEAR_RECENT){recentPaths.clear();recentOwners.clear();set(h,STATUS,L"已清空最近打开的仓库，磁盘中的文件保留");saveRecent(h);}
-    else if(choice==WORKBENCH)selectAccount(h,selected);
+    if(choice==WORKBENCH)selectAccount(h,selected);
     else if(choice==LOCAL_INFO)ShellExecuteW(h,L"open",wide(desktop.path).c_str(),nullptr,nullptr,SW_SHOWNORMAL);
     else if(choice==MENU_HELP)browser(h,"https://github.com/ht8-team/my_github#readme");
     else if(choice==BRAND)MessageBoxW(h,L"MyGitHub\nWin32 · C++20 · libgit2\n独立开发的第三方 GitHub 客户端",L"关于 MyGitHub",MB_OK);

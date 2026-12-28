@@ -38,8 +38,20 @@
 对照上游的[标题栏布局](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/window/_title-bar.scss)、[窗口按钮](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/window/window-controls.tsx)和[键盘导航](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app-menu/app-menu-bar.tsx)。[Win32 主窗口](../windows/title_bar.inc)保留系统窗口样式，通过 `WM_NCCALCSIZE` 把菜单移入原来的标题区域。窗口移动、最大化边界和还原位置由系统管理。非最大化时顶部留出 3 像素供调整大小。
 
 - [绘制代码](../windows/title_draw.inc)按 96 DPI 下每个按钮 45 × 28 像素布局，[关闭按钮悬停时变红](screenshots/dark-title-hover.png)。[欢迎页](screenshots/light-welcome.png)在原插画上绘制窗口按钮。在线工作台和克隆进度页上方保留可拖动的应用名区域。
-- 本地工作区按 Alt 或 F10 进入菜单栏。[深色菜单](screenshots/dark-title-keys.png)显示访问键。左右键在六个入口之间循环，Esc 返回进入菜单前的控件。弹出菜单仍由 Windows 绘制。普通对话框和以高对比度模式启动的主窗口保留系统标题栏。
+- 本地工作区按 Alt 或 F10 进入菜单栏。[深色菜单](screenshots/dark-title-keys.png)显示访问键。左右键在六个入口之间循环，Esc 返回进入菜单前的控件。普通对话框和以高对比度模式启动的主窗口保留系统标题栏。
 - [原生测试](../tests/windows_title.inc)同时读取客户区与窗口外框坐标，核对顶部缩放区、菜单和拖动区，检查最小化、最大化、双击还原和原始窗口位置。测试还检查菜单焦点、命令投递、草稿及逐行选择。[启动测试](../tests/windows-ui.ps1)通过实际应用的关闭按钮退出。[Actions 记录](https://github.com/ht8-team/my_github/actions/runs/52291061353)包含两种主题的实图。尚未在实体多显示器和不同缩放比例之间拖动验证。
+
+## 展开主菜单
+
+| [浅色文件菜单](screenshots/light-menu-file.png) | [深色分支菜单](screenshots/dark-menu-branch.png) |
+| --- | --- |
+| ![方向键选中克隆仓库](screenshots/light-menu-file.png) | ![鼠标悬停在切换分支上](screenshots/dark-menu-branch.png) |
+
+对照上游的[菜单尺寸](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_app-menu.scss)、[展开状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/window/_app-menu-bar.scss)和[键盘选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app-menu/menu-pane.tsx)。[Win32 菜单](../windows/menu_pane.inc)使用可变行高的原生列表框。按 96 DPI 计算，命令高 30 像素，文字左边距 20 像素，快捷键右边距 10 像素。菜单按实际字宽布局，打开的标题与菜单底色一致。
+
+- 鼠标移到相邻标题或按左右键直接换菜单。上下键循环并跳过禁用项，回车或空格执行选中命令。点击外部或按 Esc 取消，保留原来的草稿与文件选择。
+- [紧凑窗口](screenshots/dark-menu-compact.png)中可以使用滚轮或按 End 查看最后一项。以高对比度启动时使用系统菜单。两种模式共用[命令列表与处理逻辑](../windows/desktop.inc)。滚动条、账号菜单和文件右键菜单仍沿用系统样式。
+- [窗口用例](../tests/windows_menu.inc)在虚构仓库中分别用键盘和鼠标执行「转到提交摘要」，并核对悬停、禁用项、滚动、取消及失焦行为。[Actions 实图](https://github.com/ht8-team/my_github/actions/runs/52297226374)覆盖浅色和深色。另见[深色文件菜单](screenshots/dark-menu-file.png)和[浅色分支菜单](screenshots/light-menu-branch.png)。
 
 ## 克隆仓库
 

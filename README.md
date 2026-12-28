@@ -39,6 +39,8 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 按 `Alt` 或 `F10` 将焦点移到[菜单栏](docs/screenshots/light-title-keys.png)，左右键切换菜单，回车或向下键打开。菜单栏获得焦点时，按 `Esc` 可以回到原来的编辑框或列表。也可以按 `Alt+F`、`Alt+E`、`Alt+V`、`Alt+R`、`Alt+B`、`Alt+H` 分别打开文件、编辑、视图、仓库、分支和帮助。
 
+打开[文件菜单](docs/screenshots/light-menu-file.png)后，把指针移到[分支](docs/screenshots/dark-menu-branch.png)等其他标题上就能切换。也可以用左右键切换，使用上下键跳过灰色命令和分隔线。按 `Home` 或 `End` 跳到首尾，按回车或空格执行。按 `Esc` 或点击菜单外部可以取消。[小窗口中的仓库菜单](docs/screenshots/light-menu-compact.png)可以用滚轮浏览。
+
 ### 提交摘要和共同作者
 
 - 点击摘要旁的[头像](docs/screenshots/light-commit-identity.png)，查看这次提交使用的 Git 姓名、邮箱和配置来源。可直接进入「Git 选项…」修改。切换 GitHub 登录账号后，请核对这里的署名。没有设置账号专属身份时，多个账号可能使用同一份 Git 配置。

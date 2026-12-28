@@ -10,9 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.32 Windows 主菜单 · in progress
+### v0.32 Windows 主菜单 · implemented
 
-- 对齐 GitHub Desktop 的展开菜单、快捷键列、悬停和方向键切换。保留系统高对比度菜单。待 Actions 检查窗口焦点、禁用项、紧凑窗口滚动和双主题实图。
+- windows/menu_pane.inc 用 Win32 列表框绘制六个主菜单，支持鼠标悬停切换、方向键循环、首尾定位和滚动。windows/desktop.inc 提供命令与可用状态，高对比度下共用这份列表生成系统菜单。
+- tests/windows_menu.inc 和 tests/windows_screens.inc 验证鼠标命中、选中行颜色、禁用项、焦点恢复和紧凑窗口滚动。已复核两种主题的六张实图。小窗口的滚动条沿用系统配色，账号和右键菜单仍由 Windows 绘制。
 
 ### v0.31 Windows 标题栏 · implemented
 

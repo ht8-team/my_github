@@ -212,6 +212,7 @@ jobs:
               printf '%s\n' 'void Workspace::refresh() {' '    clearList();' '    loadPinned();' '    loadRecent();' '    updateView();' '  restoreFocus();' '}' > workspace.cpp
             )
             git clone --local -c core.autocrlf=false "history-$theme" "branch-$theme"
+            git -C "branch-$theme" pack-refs --all
             build/Release/windows_reader_tests.exe "--$theme"
             git -C "review-$theme" show :workspace.cpp > reviewed.cpp
             sed -e '/loadRecent/d' -e 's/^  restoreFocus/    restoreFocus/' "review-$theme/workspace.cpp" > wanted.cpp
@@ -223,6 +224,9 @@ jobs:
             cmp expected.cpp included.cpp
             grep -Fq 'debugWorkspace();' "lines-$theme/workspace.cpp"
             test "$(git -C "branch-$theme" branch --show-current)" = feature/from-history
+            test "$(git -C "branch-$theme" cat-file -t refs/tags/v0.8.0)" = commit
+            test "$(git -C "branch-$theme" tag --list)" = v0.8.0
+            test "$(git -C "branch-$theme" rev-parse v0.8.0)" = "$(git -C "branch-$theme" rev-parse HEAD)"
             test "$(git -C "branch-$theme" rev-parse HEAD)" = "$(git -C "branch-$theme" rev-parse main^)"
             test "$(cat "branch-$theme/file.txt")" = base
             test -z "$(git -C "branch-$theme" status --porcelain)"

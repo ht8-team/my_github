@@ -161,6 +161,7 @@ struct Desktop {
             job.account=accounts.at(selected);job.title=L"发布标签";job.path=path;
         }
         TagDialog form{id};
+        form.path=path;
         form.request={{"version",version},{"title",row.at("title")},{"sha",sha}};
         form.route=wide(version.value("branch",""))+L"    ·    "+wide(sha.substr(0,12));
         if(id!=TAG_CREATE)form.tags=group->second;

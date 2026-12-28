@@ -14,6 +14,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - core/tags.cpp 支持列出指向提交的本地标签、创建轻量和附注标签、核对对象后删除本地引用。core/remote.cpp 通过账号独立的 HTTPS 传输单独发布指定标签，禁止覆盖远程已有同名标签。tests/history.cpp 与 tests/remote.cpp 覆盖标签保护、重建同名附注和远程拒绝。
 - windows/tags.inc 和 desktop.inc 在历史记录中提供标签徽章、创建、查看、复制、发布和本地删除。tests/windows_screens.inc 覆盖输入校验、取消、提交保护、刷新、分页和账号代理提示。tests/proxies.py 在临时远程仓库核对附注对象和轻量标签。
+- 打开标签时异步核对对象，显示附注作者和最多 16 KiB 的正文。一个提交关联多个标签时可切换查看、复制全部名称，或只删除选中的本地标签。回归覆盖多标签、打包引用、过期选择和中文截断边界。
 
 ### v0.11 Windows 差异显示 · implemented
 

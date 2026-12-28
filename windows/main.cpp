@@ -700,6 +700,7 @@ struct LocalView {
     bool stash=false;
     std::string compare,amendSha;
     std::wstring meta,syncTitle,stats,tagTitle;
+    int tagWidth=0;
     std::map<std::string,Json> byCommit;
     std::set<std::string> tagNames;
     void addTag(const Json& tag) {
@@ -740,6 +741,7 @@ struct LocalView {
     bool chosen(const Json& row) const {return row.value("included",false);}
     int eligible=0;
 } localView;
+int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "layout.inc"
 #include "theme.inc"
 #include "desktop.inc"

@@ -4,7 +4,9 @@ struct TagDialog {
     int command;
     Json request,tags;
     std::wstring route;
-    int index=-1;
+    std::string path;
+    std::future<Json> lookup;
+    int index=-1,loading=-1;
     void validate(HWND h) {
         auto name=readField(h,TAG_NAME);
         auto message=readField(h,TAG_MESSAGE);
@@ -34,13 +36,34 @@ struct TagDialog {
         set(h,INFO,note);enabled(h,IDOK,valid);
     }
     void select(HWND h) {
+        enabled(h,IDOK,false);
         index=int(send(h,TAG_CHOICE,CB_GETCURSEL));
-        if(size_t(index)>=tags.size()){enabled(h,IDOK,false);return;}
+        set(h,TAG_DETAILS,L"正在读取标签…");
+        if(size_t(index)>=tags.size() || lookup.valid())return;
+        loading=index;
+        auto q=tags.at(index);
+        q["op"]="tagDetails";
+        lookup=std::async(std::launch::async,[folder=path,q]{return mygh::local(folder,q);});
+        SetTimer(h,1,30,nullptr);
+    }
+    void poll(HWND h) {
+        if(!lookup.valid() || lookup.wait_for(0s)!=std::future_status::ready)return;
+        KillTimer(h,1);
+        auto info=lookup.get();
+        // Only the most recent selection can enable confirmation.
+        if(loading!=index){select(h);return;}
+        if(!info.value("ok",false)) {
+            set(h,TAG_DETAILS,wide(info.value("error","请关闭窗口并刷新标签")));return;
+        }
         const auto& tag=tags.at(index);
         std::wstring detail=(tag.value("annotated",false)?L"附注标签    ":L"轻量标签    ")+wide(tag.value("name",""));
         detail+=L"\r\n提交    "+wide(tag.value("sha",""));
         if(tag.value("annotated",false))detail+=L"\r\n标签对象    "+wide(tag.value("target",""));
         if(command==TAG_PUSH)detail+=L"\r\n远程    "+wide(request.value("repo",""));
+        if(info.contains("author"))detail+=L"\r\n创建者    "+wide(info.value("author",""))+
+            L"  <"+wide(info.value("email",""))+L">";
+        if(info.contains("message"))detail+=L"\r\n\r\n"+commitText(info.value("message",""));
+        if(info.value("truncated",false))detail+=L"\r\n… 附注预览已截断";
         set(h,TAG_DETAILS,detail);
         enabled(h,IDOK,text(h,TAG_DETAILS)==detail);
     }
@@ -60,6 +83,7 @@ INT_PTR CALLBACK tagProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             form->validate(h);SetFocus(GetDlgItem(h,TAG_NAME));return FALSE;
         }
         bool publish=form->command==TAG_PUSH,remove=form->command==TAG_DELETE;
+        if(publish || remove || form->tags.size()<2)ShowWindow(GetDlgItem(h,TAG_COPY_ALL),SW_HIDE);
         SetWindowTextW(h,publish?L"发布标签到 origin":remove?L"删除本地标签":L"提交标签");
         set(h,IDOK,publish?L"确认发布":remove?L"删除本地标签":L"复制标签名");
         set(h,INFO,publish?L"将上传此标签和关联的 Git 对象，可能触发自动发布。不会覆盖远程同名标签。":
@@ -70,17 +94,37 @@ INT_PTR CALLBACK tagProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(send(h,TAG_CHOICE,CB_ADDSTRING,0,(LPARAM)name.c_str())<0){EndDialog(h,IDCANCEL);return TRUE;}
         }
         send(h,TAG_CHOICE,CB_SETCURSEL,0);
+        bool single=form->tags.size()==1;
+        if(single) {
+            auto choice=GetDlgItem(h,TAG_CHOICE),details=GetDlgItem(h,TAG_DETAILS);
+            RECT above{},box{};
+            GetWindowRect(choice,&above);GetWindowRect(details,&box);
+            box.top=above.top;
+            MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&box),2);
+            ShowWindow(choice,SW_HIDE);
+            MoveWindow(details,box.left,box.top,box.right-box.left,box.bottom-box.top,TRUE);
+        }
         form->select(h);
-        SetFocus(GetDlgItem(h,publish || remove?IDCANCEL:TAG_CHOICE));return FALSE;
+        SetFocus(GetDlgItem(h,publish || remove?IDCANCEL:single?TAG_DETAILS:TAG_CHOICE));return FALSE;
     }
+    if(msg==WM_TIMER && w==1 && form){form->poll(h);return TRUE;}
     if(msg!=WM_COMMAND || !form)return FALSE;
     int id=LOWORD(w);
     if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     if((id==TAG_NAME || id==TAG_MESSAGE) && HIWORD(w)==EN_CHANGE){form->validate(h);return TRUE;}
     if(id==TAG_CHOICE && HIWORD(w)==CBN_SELCHANGE){form->select(h);return TRUE;}
+    if(id==TAG_COPY_ALL && form->command==LOG_TAGS) {
+        std::string names;
+        for(const auto& tag:form->tags) {
+            if(!names.empty())names+=' ';
+            names+=tag.at("name").get_ref<const std::string&>();
+        }
+        form->request["name"]=std::move(names);
+        EndDialog(h,IDOK);return TRUE;
+    }
     if(id!=IDOK)return FALSE;
     if(form->command==TAG_CREATE)form->validate(h);
-    else form->select(h);
+    else if(form->index!=send(h,TAG_CHOICE,CB_GETCURSEL)){form->select(h);return TRUE;}
     if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
     if(form->command!=TAG_CREATE)form->request.update(form->tags.at(form->index));
     form->request["confirmed"]=true;

@@ -138,7 +138,13 @@ void arrange(HWND h) {
                 else hide(LOG_MESSAGE);
             } else hide(LOG_COPY);
             patchTop=bar+u(localView.historyUnits());
-            if(!rows.empty() && !localView.tagTitle.empty())place(LOG_TAGS,width-u(162),patchTop-u(29),u(151),u(24));
+            localView.tagWidth=0;
+            if(!rows.empty() && !localView.tagTitle.empty()) {
+                auto dc=GetDC(h);
+                localView.tagWidth=std::min(u(151),tagWidth(h,dc,localView.tagTitle));
+                ReleaseDC(h,dc);
+                place(LOG_TAGS,width-u(12)-localView.tagWidth,patchTop-u(30),localView.tagWidth,u(22));
+            }
             localView.filesWidth=std::clamp(u(localView.preferredFilesWidth),u(145),std::max(u(145),width-split-u(320)));
             place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
             patchLeft+=localView.filesWidth;

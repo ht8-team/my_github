@@ -7,7 +7,7 @@ bool snapshot(HWND window,const wchar_t* name);
 struct HistoryDriver {
     int command,step=0;
     ULONGLONG deadline=GetTickCount64()+10000;
-    bool cancel=false;
+    bool cancel=false,switched=false;
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
         auto state=reinterpret_cast<HistoryDriver*>(GetPropW(owner,L"HistoryDriver"));
         if(!state)return;
@@ -20,16 +20,34 @@ struct HistoryDriver {
                 set(dlg,TAG_NAME,bad);
                 if(IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(181);
             }
-            set(dlg,TAG_NAME,L"v1.0.0");
+            bool light=text(dlg,HEADING)==L"初始化工作区";
+            set(dlg,TAG_NAME,light?L"v0.8.0":L"v1.0.0");
             if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) || text(dlg,INFO).find(L"轻量")==std::wstring::npos)std::exit(182);
+            if(light){++state->step;send(dlg,IDOK,BM_CLICK);return;}
             send(dlg,TAG_MESSAGE,EM_REPLACESEL,TRUE,(LPARAM)L"发布首个稳定版本。\r\n保留置顶仓库顺序。");
             if(text(dlg,INFO).find(L"附注")==std::wstring::npos || !snapshot(dlg,L"tag-create"))std::exit(183);
             ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
         } else if(GetDlgItem(dlg,TAG_CHOICE)) {
             bool publish=state->command==TAG_PUSH,remove=state->command==TAG_DELETE;
+            if(send(dlg,TAG_CHOICE,CB_GETCOUNT)==2 && !state->switched) {
+                state->switched=true;
+                send(dlg,TAG_CHOICE,CB_SETCURSEL,1);
+                SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(TAG_CHOICE,CBN_SELCHANGE),(LPARAM)GetDlgItem(dlg,TAG_CHOICE));
+                if(IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(194);
+                return;
+            }
+            if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)))return;
             auto detail=text(dlg,TAG_DETAILS);
+            if(state->switched) {
+                if(detail.find(L"v0.9.0")==std::wstring::npos || detail.find(L"轻量")==std::wstring::npos ||
+                   bool(IsWindowVisible(GetDlgItem(dlg,TAG_COPY_ALL)))==remove || publish)std::exit(195);
+                if(!remove && !snapshot(dlg,L"tag-multiple"))std::exit(198);
+                ++state->step;send(dlg,remove?IDOK:TAG_COPY_ALL,BM_CLICK);return;
+            }
             if(send(dlg,TAG_CHOICE,CB_GETCOUNT)!=1 || detail.find(L"v1.0.0")==std::wstring::npos ||
-               detail.find(L"标签对象")==std::wstring::npos || !IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(184);
+               detail.find(L"标签对象")==std::wstring::npos || detail.find(L"Lin Chen")==std::wstring::npos ||
+               detail.find(L"发布首个稳定版本。\r\n保留置顶仓库顺序。")==std::wstring::npos ||
+               IsWindowVisible(GetDlgItem(dlg,TAG_COPY_ALL)))std::exit(184);
             if((publish || remove) && GetFocus()!=GetDlgItem(dlg,IDCANCEL))std::exit(185);
             if(publish && (detail.find(L"octo-lab/desktop")==std::wstring::npos ||
                text(dlg,ROUTE_TITLE).find(L"@lin-demo")==std::wstring::npos ||
@@ -458,6 +476,16 @@ int captureWindows(bool night) {
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
     if(!waitForGit() || desktop.cursor!=1)return 128;
     auto initialTip=rows.at(0).at("sha"),startPoint=rows.at(1).at("sha");
+    if(!runHistory(TAG_CREATE) || localView.tagTitle!=L"v0.8.0  +1" || desktop.cursor!=1 ||
+       !runHistory(LOG_TAGS) || !OpenClipboard(h))return 196;
+    auto copiedTags=GetClipboardData(CF_UNICODETEXT);
+    auto names=copiedTags?static_cast<const wchar_t*>(GlobalLock(copiedTags)):nullptr;
+    bool copied=names && std::wstring_view(names)==L"v0.8.0 v0.9.0";
+    if(names)GlobalUnlock(copiedTags);
+    CloseClipboard();
+    if(!copied)return 197;
+    if(!runHistory(TAG_DELETE) || desktop.cursor!=1 || localView.tagTitle!=L"v0.8.0" ||
+       localView.tagNames.contains("v0.9.0"))return 199;
     if(!runHistory(LOG_BRANCH,true) || !localLog || desktop.version.at("head")!=initialTip)return 129;
     if(!runHistory(LOG_BRANCH) || localLog || !rows.empty() || desktop.version.at("head")!=startPoint ||
        desktop.version.at("branch")!="feature/from-history" || desktop.branchTips.at("main")!=initialTip)return 130;

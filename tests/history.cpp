@@ -101,6 +101,10 @@ int main() {
         auto annotated=call(query).at("tag");
         if(annotated.at("target")==feature || !annotated.at("annotated") || !status().at("undo").is_null() ||
            tags()!=Json::array({light,annotated}))return 24;
+        auto details=[&](Json tag,bool ok=true){tag["op"]="tagDetails";return call(tag,ok);};
+        auto info=details(annotated);
+        if(info.at("author")!="Tag Fixture" || info.at("message")!="第一次发布" ||
+           info.at("truncated") || details(light).contains("message"))return 27;
         call(undo(),false);call(amend("blocked"),false);
         auto remove=[&](Json tag,bool ok=true) {
             tag["op"]="deleteTag";tag["version"]=snapshot;tag["confirmed"]=true;return call(tag,ok);
@@ -111,8 +115,11 @@ int main() {
         unconfirmed.update({{"op","deleteTag"},{"version",snapshot},{"confirmed",false}});
         call(unconfirmed,false);
         remove(annotated);
-        query["message"]="另一条说明";
+        query["message"]=std::string(16383,'x')+"另一条说明";
         auto replaced=call(query).at("tag");
+        details(annotated,false);
+        info=details(replaced);
+        if(!info.at("truncated") || info.at("message")!=std::string(16383,'x'))return 28;
         remove(annotated,false);
         if(tags()!=Json::array({light,replaced}))return 25;
         remove(replaced);

@@ -29,6 +29,13 @@ void tickBox(HWND h,HDC dc,int x,int mid,bool on,bool mixed,bool active) {
         g.DrawLine(&mark,x+size*2/5,y+size*3/4,x+size*4/5,y+size/4);
     }
 }
+int tagWidth(HWND h,HDC dc,const std::wstring& value) {
+    SIZE size{};
+    auto old=SelectObject(dc,compactFont);
+    GetTextExtentPoint32W(dc,value.data(),int(value.size()),&size);
+    SelectObject(dc,old);
+    return px(h,30)+int(size.cx);
+}
 void tagBadge(HWND h,HDC dc,RECT r,const std::wstring& value,bool selected,bool hot=false) {
     auto u=[&](int n){return px(h,n);};
     auto bg=selected?RGB(7,78,162):hot?highlight:dark?RGB(42,51,62):RGB(234,239,244);
@@ -58,10 +65,7 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d) {
         int right=r.right-u(8);
         auto tag=localView.tagLabel(row);
         if(!tag.empty()) {
-            SIZE size{};
-            auto old=SelectObject(dc,compactFont);
-            GetTextExtentPoint32W(dc,tag.data(),int(tag.size()),&size);SelectObject(dc,old);
-            int w=std::min(int(r.right)/2,u(30)+int(size.cx));
+            int w=std::min(int(r.right)/2,tagWidth(h,dc,tag));
             tagBadge(h,dc,{right-w,mid+1,right,r.bottom-u(4)},tag,selected);
             right-=w+u(4);
         }
@@ -101,7 +105,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,{fileDivider.left,bottom,fileDivider.left+1,ft},border());
         auto metadata=localView.expanded?std::wstring():localView.meta;
         if(!metadata.empty() && !localView.stats.empty())metadata+=L"   ·   ";
-        label(dc,{split+u(12),bottom-u(34),r.right-u(localView.tagTitle.empty()?12:170),bottom-u(5)},metadata+localView.stats,compactFont,muted);
+        label(dc,{split+u(12),bottom-u(34),r.right-u(18)-localView.tagWidth,bottom-u(5)},metadata+localView.stats,compactFont,muted);
         fill(dc,{x+1,bottom,r.right,bottom+u(29)},canvas);
         auto i=send(h,LOG_FILES,LB_GETCURSEL);
         if(i>=0 && size_t(i)<localView.files.size())

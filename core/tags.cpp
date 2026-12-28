@@ -19,7 +19,8 @@ Json describe(git_reference* ref) {
     Handle<git_object,git_object_free> commit;
     if(git_reference_peel(commit.out(),ref,GIT_OBJECT_COMMIT)<0)return nullptr;
     const auto* sha=git_object_id(commit);
-    return {{"name",git_reference_name(ref)+10},{"target",oid(id)},{"sha",oid(sha)},
+    constexpr std::string_view prefix="refs/tags/";
+    return {{"name",git_reference_name(ref)+prefix.size()},{"target",oid(id)},{"sha",oid(sha)},
             {"annotated",!git_oid_equal(id,sha)}};
 }
 }
@@ -45,6 +46,25 @@ void verifyTag(git_repository* repo,const Json& q) {
     auto actual=describe(ref);
     if(!actual.is_object() || actual.at("target")!=q.at("target") || actual.at("sha")!=q.at("sha"))
         throw std::runtime_error("标签对象或指向的提交已变化，请刷新并重新确认");
+}
+Json tagDetails(git_repository* repo,const Json& q) {
+    verifyTag(repo,q);
+    // Resolve the verified immutable object, not a potentially replaced ref.
+    if(q.at("target")==q.at("sha"))return Json::object();
+    git_oid id{};
+    check(git_oid_fromstr(&id,q.at("target").get_ref<const std::string&>().c_str()));
+    Handle<git_tag,git_tag_free> tag;
+    check(git_tag_lookup(tag.out(),repo,&id),"无法读取标签对象，请刷新");
+    auto raw=git_tag_message(tag);
+    std::string_view body=raw?raw:"";
+    auto end=std::min<size_t>(16*1024,body.size());
+    while(end && end<body.size() && (static_cast<unsigned char>(body[end])&0xc0)==0x80)--end;
+    Json detail={{"message",std::string(body.substr(0,end))},{"truncated",end<body.size()}};
+    if(auto author=git_tag_tagger(tag)) {
+        detail["author"]=author->name;
+        detail["email"]=author->email;
+    }
+    return detail;
 }
 Json changeTag(git_repository* repo,git_commit* tip,const Json& version,const Json& q) {
     if(!tip || !q.value("confirmed",false))throw std::runtime_error("请确认所选提交和标签名称");

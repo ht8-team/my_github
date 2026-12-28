@@ -263,6 +263,7 @@ Json run(const std::string& folder,const Json& q) {
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
     if(op=="stashPreview")return stashPreview(repo,branch,q);
+    if(op=="tagDetails")return tagDetails(repo,q);
     if(op=="diff") {
         Json result=Json::object();
         result["text"]=patch(repo,base,index,q,result);

@@ -262,9 +262,9 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         label(dc,r,text(h,id),compactFont,fg,DT_CENTER);
     } else if(id==PICK_ALL) {
         fill(dc,r,hot?highlight:canvas);
-        tickBox(h,dc,u(10),mid,changeList.all(),changeList.partial ||
+        if(!localView.merging())tickBox(h,dc,u(10),mid,changeList.all(),changeList.partial ||
             (changeList.checked && changeList.checked<changeList.eligible),false);
-        label(dc,{u(30),0,r.right-u(4),r.bottom},text(h,id),compactFont,ink,changeList.open?DT_LEFT:DT_CENTER);
+        label(dc,{u(localView.merging()?6:30),0,r.right-u(4),r.bottom},text(h,id),compactFont,ink,changeList.open?DT_LEFT:DT_CENTER);
         fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
     } else if(localMode && ((id>=MENU_FILE && id<=MENU_HELP) || id==ACCOUNTS)) {
         if(id==titleBar.openMenu) {

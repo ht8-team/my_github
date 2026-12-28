@@ -1,7 +1,7 @@
 // Keep the native listbox cursor for navigation and assistive technology.
 // The extra selected rows only exist on the Changes tab.
 void selectVisibleChanges(HWND h) {
-    if(!fileList(ITEMS) || desktop.busy() || changeList.indices.empty())return;
+    if(localView.merging() || !fileList(ITEMS) || desktop.busy() || changeList.indices.empty())return;
     std::set<int> all;
     for(int i=0;i<int(changeList.indices.size());++i)all.insert(i);
     auto current=std::max(0,int(send(h,ITEMS,LB_GETCURSEL)));
@@ -12,6 +12,13 @@ void selectVisibleChanges(HWND h) {
 bool changeInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     auto& list=changeList;
     if(list.indices.empty() || desktop.busy())return false;
+    if(localView.merging()) {
+        if(msg==WM_KEYDOWN && w==VK_RETURN && GetKeyState(VK_CONTROL)>=0) {
+            if(!(l&(1L<<30)))desktop.command(h,LOCAL_STAGE,0);
+            return true;
+        }
+        return msg==WM_CHAR && w=='\r';
+    }
     if(msg==WM_GETDLGCODE)return w==VK_ESCAPE && list.multiple();
     // TranslateMessage can also send a character for a shortcut already
     // processed below. It must not start the listbox's type-to-select.

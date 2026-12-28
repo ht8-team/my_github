@@ -184,8 +184,8 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     }
     std::wstring name=wide(row.value("title",""));
     RECT box{u(files?10:30),r.top,r.right-u(31),r.bottom};
-    if(row.value("partial",false)) {
-        auto layer=row.value("staged",false)?L"暂存":L"工作区";
+    if(row.value("partial",false) || (!files && localView.merging())) {
+        auto layer=row.value("conflict",false)?L"冲突":row.value("staged",false)?L"暂存":L"工作区";
         int start=box.right-labelWidth(dc,layer,compactFont);
         label(dc,{start,box.top,box.right,box.bottom},layer,compactFont,secondary);
         box.right=start-u(6);
@@ -284,6 +284,16 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         int composeTop=composeBottom-composerHeight(h);
         fill(dc,{0,composeTop,split,ft},canvas);
         fill(dc,{0,composeTop,split,composeTop+1},border());
+        if(localView.merging()) {
+            bool blocked=!localView.canContinue();
+            auto tone=blocked || localView.remaining()?(dark?RGB(227,179,65):RGB(154,103,0)):accent;
+            fill(dc,{0,composeTop,split,composeTop+u(2)},tone);
+            label(dc,{u(12),composeTop+u(6),split-u(10),composeTop+u(30)},blocked?L"Git 操作进行中":
+                L"合并到  "+text(h,BRANCH_PICK),compactBold,ink);
+            auto detail=blocked?L"当前仅限查看，请检查底部提示":localView.remaining()?
+                L"双击冲突文件，逐个解决并暂存":L"冲突已解决，请核对全部暂存变更";
+            label(dc,{u(12),composeTop+u(28),split-u(10),composeTop+u(50)},detail,smallFont,muted);
+        }
         if(localView.undo.is_object()) {
             fill(dc,{0,composeBottom,split,composeBottom+1},border());
             bool editing=!localView.amendSha.empty();
@@ -314,7 +324,9 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             label(dc,{split,y-u(3),r.right,y+u(20)},L"请调整路径或筛选条件。已勾选的文件会保留。",compactFont,muted,DT_CENTER);
         } else if(rows.empty()) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);
-            drawCleanView(h,dc,emptyPanel(h,split,r.right,bar,ft));
+            if(localView.merging())label(dc,{split+u(16),bar,r.right-u(16),ft},localView.canContinue()?
+                L"文件与当前分支一致，仍需完成合并":L"请在原工具中继续操作",heading,ink,DT_CENTER);
+            else drawCleanView(h,dc,emptyPanel(h,split,r.right,bar,ft));
         }
     }
 }

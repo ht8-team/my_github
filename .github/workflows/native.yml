@@ -268,6 +268,34 @@ jobs:
           )
           for theme in light dark; do
             (
+              git init -b main "continue-$theme"
+              cd "continue-$theme"
+              git config user.name "Review Fixture"
+              git config user.email "review@example.invalid"
+              git config core.autocrlf false
+              echo 'int width = 250;' > layout.cpp
+              echo legacy > legacy.txt
+              echo original > notes.txt
+              git add .
+              git commit -m '创建项目'
+              git switch -c incoming
+              echo 'int width = 320;' > layout.cpp
+              git rm legacy.txt
+              echo upstream > theme.txt
+              git add .
+              git commit -m '更新布局'
+              git switch main
+              echo 'int width = 280;' > layout.cpp
+              echo local > legacy.txt
+              git commit -am '本地调整'
+              git branch before-merge
+              if git merge --no-commit -m '合并布局修改' incoming; then exit 1; fi
+              test "$(git diff --name-only --diff-filter=U | wc -l)" -eq 2
+              sed -i '1i// hand-edited' layout.cpp
+              echo 'user edits' > notes.txt
+              echo draft > draft.md
+            )
+            (
               git init -b main "rebase-$theme"
               cd "rebase-$theme"
               git config user.name "Review Fixture"
@@ -620,6 +648,20 @@ jobs:
               test "$(git log -1 --format='%an|%cn|%s')" = 'Lin Chen|Review Fixture|incoming'
               test "$(git show HEAD:file.txt)" = '已合并两侧内容'
               test -z "$(git status --porcelain)"
+            )
+            (
+              cd "continue-$theme"
+              test "$(git show -s --format=%P HEAD)" = "$(git rev-parse before-merge) $(git rev-parse incoming)"
+              test "$(git log -1 --format='%an|%cn|%s')" = 'Merge Reviewer|Merge Reviewer|合并布局修改'
+              test "$(git log -1 --format=%b)" = '保留手工调整'
+              test "$(git show HEAD:layout.cpp)" = "$(printf '// hand-edited\nint width = 360;')"
+              test "$(git show HEAD:theme.txt)" = upstream
+              test "$(git show HEAD:notes.txt)" = original
+              test "$(cat notes.txt)" = 'user edits'
+              test "$(cat draft.md)" = draft
+              test ! -e legacy.txt && test ! -e .git/MERGE_HEAD && test ! -e .git/index.lock
+              test -z "$(git ls-files --unmerged)"
+              test "$(git status --porcelain)" = "$(printf ' M notes.txt\n?? draft.md')"
             )
             (
               cd "rebase-$theme"

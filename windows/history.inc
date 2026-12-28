@@ -161,6 +161,17 @@ INT_PTR CALLBACK replayProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto message=commitText(q->value("message",""));
         set(h,BODY_INPUT,message);
         set(h,IDOK,creating?L"新建并拣选":pick?L"确认拣选":L"确认还原");
+        if(q->at("action")=="finishMerge") {
+            SetWindowTextW(h,L"完成合并");
+            set(h,HEADING,L"合并到  "+wide(q->at("version").value("branch","")));
+            set(h,ROUTE_TITLE,L"当前  "+wide(q->at("version").value("head","").substr(0,8))+
+                L"    ·    来源  "+wide(q->value("mergeHead","").substr(0,8)));
+            set(h,MERGE_NOTE,L"提交全部 "+std::to_wstring(q->value("staged",0))+L" 项暂存变更，保留未暂存文件。");
+            set(h,INFO,L"创建本地双亲合并提交。取消后保留已解决的文件，可稍后继续。");
+            set(h,IDOK,L"完成合并");
+            if(text(h,BODY_INPUT)!=message){set(h,INFO,L"无法完整显示合并说明，请在原工具中完成。");enabled(h,IDOK,false);}
+            SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
+        }
         if(text(h,BODY_INPUT)!=message) {
             set(h,INFO,L"无法完整读取提交说明，请取消并检查原提交。");enabled(h,IDOK,false);
         } else if(creating) {
@@ -185,5 +196,5 @@ INT_PTR CALLBACK replayProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto message=readField(h,BODY_INPUT);
     message.erase(std::remove(message.begin(),message.end(),'\r'),message.end());
     (*q)["message"]=message;(*q)["author"]=readField(h,AUTHOR_NAME);(*q)["email"]=readField(h,AUTHOR_EMAIL);
-    (*q)["confirmed"]=true;(*q)["op"]="replay";EndDialog(h,IDOK);return TRUE;
+    (*q)["confirmed"]=true;(*q)["op"]=q->at("action")=="finishMerge"?"finishMerge":"replay";EndDialog(h,IDOK);return TRUE;
 }

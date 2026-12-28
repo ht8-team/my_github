@@ -160,7 +160,7 @@ struct ChangeList {
         auto count=std::to_wstring(rows.size());
         if(indices.size()!=rows.size())count=L"显示 "+std::to_wstring(indices.size())+L" / "+count;
         else count+=L" 项变更";
-        set(h,PICK_ALL,count+L"   ·   已勾选 "+std::to_wstring(localView.selection));
+        set(h,PICK_ALL,localView.merging()?count+L"   ·   "+std::to_wstring(localView.remaining())+L" 个冲突":count+L"   ·   已勾选 "+std::to_wstring(localView.selection));
         auto categories=caption();
         set(h,CF_OPTIONS,(categories.empty()?std::wstring(L"筛选"):categories)+L" ▾");
         set(h,CF_REVIEW,L"另有 "+std::to_wstring(hidden)+L" 项将提交    查看已勾选 ›");

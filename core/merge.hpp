@@ -5,6 +5,10 @@
 #include <functional>
 
 namespace mygh::gitdetail {
+#ifdef _WIN32
+Json pendingMerge(git_repository*,git_index*,const Json& version,Json& rows);
+Json continueMerge(git_repository*,git_index*,git_commit*,const Json& version,const Json& request);
+#endif
 bool isolateMergeWrites(git_repository* repo);
 Json handleConflicts(git_repository* repo,git_index* index,const Json& q,bool apply);
 void validateCommit(Handle<git_signature,git_signature_free>& signature,git_repository* repo,const Json& request,bool preserveMessages=false);

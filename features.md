@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.51 Windows 继续外部合并 · implemented
+
+- Windows 变更页从真实索引恢复进度，支持检查工作区文本、逐文件暂存、确认整侧覆盖、继续提交及取消。保持其他未暂存文件和普通提交草稿。
+- core/merge_continue.cpp 与 core/worktree_win.hpp 复用索引锁和文件写入保护，核对分支、来源与原始内容。tests/windows_merge_continue.inc 和 Actions 通过 Git 创建冲突并检查双亲顺序与工作区。多来源、自动搁置、外部变基和中止仍交给原工具。
+
 ### v0.50 Windows 变基当前分支 · implemented
 
 - windows/picker.inc、windows/rebase.inc 和 windows/desktop.inc 支持分支菜单、Ctrl+Shift+E 及比较页。基底列表按整行收紧并显示短 ID，快进与撤销使用不同按钮颜色。可预览本地或 origin 基底，处理重复冲突，核对完整重放列表，确认快进或变基并在会话内撤销。
@@ -345,7 +350,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 - deferred · [macOS](macos/README.md) 预留 mygh、Keychain、文件权限和界面接入边界，暂不构建。
 
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
-- planned · 增加外部冲突接管、变基中断续作和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
+- planned · 增加外部合并中止、变基中断续作和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
@@ -358,6 +363,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.51.0 Windows 支持继续其他工具发起的普通合并，逐文件解决并提交。
 - 2026-12-29 v0.50.0 Windows 支持本地与 origin 基底的变基预览、冲突处理、快进、重放与撤销。
 - 2026-12-29 v0.49.0 Windows 支持从普通历史和比较历史拖动提交到本地分支，预览后确认拣选。
 - 2026-12-29 v0.48.0 Windows 支持拖放和键盘重排、拖动压缩、预览新顺序及撤销重排。

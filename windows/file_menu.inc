@@ -46,7 +46,7 @@ struct FileTarget {
     std::string gitPath() const {return toUtf8(relative.generic_wstring());}
     HMENU menu(IgnoreMenu* ignore=nullptr) const {
         auto result=CreatePopupMenu();
-        if(ignore && !localView.detached && fileList(ITEMS)) {
+        if(ignore && !localView.merging() && !localView.detached && fileList(ITEMS)) {
             AppendMenuW(result,MF_STRING,DISCARD_SELECTED,L"丢弃变更…\tDel");
             AppendMenuW(result,MF_SEPARATOR,0,nullptr);
             ignore->paths={gitPath()};

@@ -121,7 +121,7 @@ struct PatchView {
         int line=logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true);
         return int(std::upper_bound(headers.begin(),headers.end(),line)-headers.begin())-1;
     }
-    void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array(),std::string_view path={}) {
+    void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array(),std::string_view path={},bool plain=false) {
         if(dragStart>=0 && GetCapture()==GetDlgItem(h,PATCH_VIEW))ReleaseCapture();
         total=checked=0;anchor=dragStart=dragEnd=-1;
         preview.clear();headers.clear();
@@ -135,7 +135,11 @@ struct PatchView {
             pos=end==std::wstring::npos?content.size():end+1;
             int a=0,b=0;
             wchar_t kind=0;
-            if(value.starts_with(L"diff --git ")) {
+            if(plain) {
+                a=b=++after;
+                if(value.starts_with(L"<<<<<<<") || value.starts_with(L"|||||||") ||
+                   value.starts_with(L"=======") || value.starts_with(L">>>>>>>"))kind=L'@';
+            } else if(value.starts_with(L"diff --git ")) {
                 inHunk=false;
                 continue;
             } else if(value.starts_with(L"@@ -")) {

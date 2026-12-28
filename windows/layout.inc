@@ -33,6 +33,7 @@ SuggestionLayout emptyPanel(HWND h,int split,int width,int bar,int bottom) {
     return {x,x+w,y,y+header,height,gap,w<u(520)?u(166):u(178)};
 }
 int composerHeight(HWND h) {
+    if(localView.merging())return px(h,96);
     // Keep at least one visible change with the filter, undo and stash rows.
     return std::clamp(footerTop(h)-px(h,325),px(h,144),px(h,192));
 }
@@ -277,17 +278,24 @@ void arrange(HWND h) {
                 patchTop=bar+u(73);
                 placeFiles();
             } else if(diff) {
-                place(HEADING,split+u(12),bar+u(3),width-split-u(picture?116:317),u(23));
+                bool merging=localView.merging();
+                bool resolve=localView.canContinue() && size_t(changeList.source(int(send(h,ITEMS,LB_GETCURSEL))))<rows.size() &&
+                    rows.at(changeList.source(int(send(h,ITEMS,LB_GETCURSEL)))).value("conflict",false);
+                place(HEADING,split+u(12),bar+u(3),width-split-u(merging?(resolve?197:100):picture?116:317),u(23));
                 refreshChangeHeading(h);
-                if(!picture)place(localView.ignoreWhitespace?DIFF_REVEAL:LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
-                place(LOCAL_STAGE,width-u(picture?88:162),bar+u(2),u(80),u(25));
+                if(!picture && !merging)place(localView.ignoreWhitespace?DIFF_REVEAL:LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
+                if(merging && !resolve)hide(LOCAL_STAGE);
+                else place(LOCAL_STAGE,width-u(resolve?178:picture?88:162),bar+u(2),u(resolve?94:80),u(25));
             }
             else {hide(LOCAL_STAGE);hide(HEADING);}
         }
     } else {hide(LOCAL_CHANGES);hide(LOCAL_HISTORY);hide(PICK_ALL);}
     if(!localMode || !localLog)for(int id:{COMPARE_QUERY,LOG_COPY})hide(id);
     if(!stash && (!localMode || !localLog))hide(LOG_FILES);
-    if(changes) {
+    if(localView.merging()) {
+        for(int id:{COMMIT_IDENTITY,LOCAL_SUMMARY,SUMMARY_HINT,LOCAL_BODY,CREDIT_EDIT})hide(id);
+        place(LOCAL_COMMIT,u(10),composeBottom-u(37),split-u(20),u(28));
+    } else if(changes) {
         place(COMMIT_IDENTITY,u(7),composeTop+u(9),u(25),u(25));
         place(LOCAL_SUMMARY,u(36),composeTop+u(9),split-u(44)-(localView.longSummary?u(22):0),u(25));
         if(localView.longSummary)place(SUMMARY_HINT,split-u(31),composeTop+u(11),u(20),u(21));
@@ -342,7 +350,7 @@ void arrange(HWND h) {
                 patchTop+=u(33);
             }
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
-        } else if(multiple || emptyComparison || disjoint) {
+        } else if(multiple || emptyComparison || disjoint || (localView.merging() && rows.empty())) {
             hide(DETAIL);
         } else if(noMatch) {
             hide(DETAIL);

@@ -75,7 +75,7 @@ struct DiscardForm {
     }
 };
 void discardCommand(HWND h,int id) {
-    if(localView.detached || !fileList(ITEMS) || desktop.busy())return;
+    if(localView.merging() || localView.detached || !fileList(ITEMS) || desktop.busy())return;
     DiscardForm form;
     form.restore=id==DISCARD_RESTORE;form.all=id==DISCARD_ALL;
     std::vector<std::string> paths;

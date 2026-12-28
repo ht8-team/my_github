@@ -489,6 +489,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     }
     if(op=="stashPreview")return stashPreview(repo,branch,q,images);
     if(op=="tagDetails")return tagDetails(repo,q);
+#ifdef _WIN32
+    if(op=="mergeFilePreview" || op=="resolveMergeFile" || op=="finishMerge" ||
+       (op=="diff" && q.value("conflict",false)))return continueMerge(repo,index,tip,version,q);
+#endif
     if(op=="diff") {
         Json result=Json::object();
         result["text"]=patch(repo,base,index,q,result,nullptr,false,images);
@@ -841,9 +845,14 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     }
     if(count>10000)throw std::runtime_error("变更超过一万项，请检查 .gitignore");
     Json rows=Json::array();
+    Json active;
+#ifdef _WIN32
+    if(!write)active=pendingMerge(repo,index,version,rows);
+#endif
     int staged=0;
     for(size_t n=0;n<count;++n) {
         auto entry=git_status_byindex(list,n);
+        if(active.is_object() && (entry->status&GIT_STATUS_CONFLICTED))continue;
         for(bool cached:{true,false}) {
             auto delta=cached?entry->head_to_index:entry->index_to_workdir;
             if(!delta)continue;
@@ -872,7 +881,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     }
     if(write)throw std::runtime_error("文件状态已改变，请刷新");
     Json result={{"version",version},{"rows",rows},{"staged",staged}};
-    result["undo"]=undoCandidate(repo,tip,index);
+    if(active.is_object()) {
+        result["mergeState"]=std::move(active);
+        result["undo"]=nullptr;
+    } else result["undo"]=undoCandidate(repo,tip,index);
     result["stashes"]=branchStashes(repo,branch);
     readBranches(repo,result,q.value("branchActivity",false));
     result["origin"]=originState(repo,branch,sha);

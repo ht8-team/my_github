@@ -893,6 +893,10 @@ struct LocalView {
     bool splitDiff=false,ignoreWhitespace=false,findDiff=false;
     int historyUnits() const {return expanded?169:64;}
     Json files=Json::array(),stashes=Json::array(),undo;
+    Json mergeState;
+    bool merging() const {return localMode && !localLog && mergeState.is_object();}
+    bool canContinue() const {return merging() && !mergeState.contains("blocked");}
+    int remaining() const {return merging()?mergeState.value("remaining",0):0;}
     bool stash=false;
     std::string compare,compareHead,mergeStatus,amendSha;
     bool incoming=false,compareRemote=false,choosing=false,canCompare=false;
@@ -957,7 +961,7 @@ struct LocalView {
     bool mixed=false,longSummary=false;
     void clearChoices(){choices.clear();parts.clear();toStage.clear();mixed=false;}
     bool selectable(const Json& row) const {
-        return (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
+        return !merging() && (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
     }
     bool chosen(const Json& row) const {return row.value("included",false);}
 } localView;
@@ -1041,7 +1045,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==ITEMS && fileList(id) && changeInput(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
-    if(localMode && !localLog && !localView.stash && id==ITEMS && msg==WM_LBUTTONDOWN && LOWORD(l)<px(h,30)) {
+    if(localMode && !localLog && !localView.stash && !localView.merging() && id==ITEMS && msg==WM_LBUTTONDOWN && LOWORD(l)<px(h,30)) {
         auto which=SendMessageW(item,LB_ITEMFROMPOINT,0,l);
         RECT rect{};
         if(!HIWORD(which) && changeList.source(LOWORD(which))>=0 &&

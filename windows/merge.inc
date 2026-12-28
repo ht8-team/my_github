@@ -45,6 +45,12 @@ void displayConflict(HWND h,const Json& file) {
     SendMessageW(edit,EM_SETSEL,first,first);SendMessageW(edit,EM_SCROLLCARET,0,0);
     SendMessageW(edit,EM_EMPTYUNDOBUFFER,0,0);SendMessageW(edit,EM_SETREADONLY,!writable,0);
     enabled(h,IDOK,writable);
+    if(file.value("external",false)) {
+        set(h,IDOK,L"保存并暂存");
+        set(h,INFO,writable?L"这里显示工作区的实际内容。移除冲突标记后保存，或选择一侧的完整版本。":
+            L"此文件不支持文本编辑。选择一侧将覆盖工作区并暂存，取消可保留现状。");
+        return;
+    }
     set(h,INFO,writable?L"编辑三方文本并移除所有冲突标记，或直接采用一侧的完整文件。选择只在最终确认后写入。":
         L"请选择一侧的完整版本。取消将放弃此次操作，不改动工作区。");
 }
@@ -71,6 +77,12 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     int id=LOWORD(w);
     if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     if(id==CHOOSE_OURS || id==CHOOSE_THEIRS) {
+        if(item->value("external",false)) {
+            auto action=item->value(id==CHOOSE_OURS?"ours":"theirs",false)?
+                L"用所选版本覆盖工作区文件并暂存？":L"删除工作区文件并暂存删除结果？";
+            auto prompt=std::wstring(action)+L"\n\n"+wide(item->value("path",""))+L"\n当前手工编辑会丢失。";
+            if(MessageBoxW(h,prompt.c_str(),L"确认解决冲突",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        }
         (*item)["answer"]={{"choice",id==CHOOSE_OURS?"ours":"theirs"}};
         EndDialog(h,IDOK);return TRUE;
     }
@@ -88,6 +100,10 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     std::replace(value.begin(),value.end(),L'\r',L'\n');
     const auto& original=item->at("content").get_ref<const std::string&>();
+    if(item->value("external",false) && normalize(original)==normalize(toUtf8(value))) {
+        (*item)["answer"]={{"choice","edit"},{"content",original}};
+        EndDialog(h,IDOK);return TRUE;
+    }
     if(original.find("\r\n")!=std::string::npos) {
         std::wstring crlf;
         for(auto c:value){if(c==L'\n')crlf+=L'\r';crlf+=c;}

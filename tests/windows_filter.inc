@@ -55,6 +55,29 @@ int filterWindows(HWND h,bool night) {
     send(h,ITEMS,WM_KEYDOWN,'L');
     if(!SetKeyboardState(originalKeys))return fail(__LINE__);
     auto& list=changeList;
+    auto key=[&](int code,int modifier=0) {
+        BYTE state[256]{};
+        if(modifier)state[modifier]=0x80;
+        if(!SetKeyboardState(state))return false;
+        send(h,ITEMS,WM_KEYDOWN,code);
+        return SetKeyboardState(originalKeys)!=FALSE;
+    };
+    auto click=[&](int row,int modifier,int x=52) {
+        RECT r{};
+        if(send(h,ITEMS,LB_GETITEMRECT,row,(LPARAM)&r)==LB_ERR)return false;
+        auto point=MAKELPARAM(px(h,x),(r.top+r.bottom)/2);
+        send(h,ITEMS,WM_LBUTTONDOWN,MK_LBUTTON|modifier,point);
+        send(h,ITEMS,WM_LBUTTONUP,0,point);
+        return true;
+    };
+    auto copied=[&](const std::wstring& expected) {
+        if(!OpenClipboard(h))return false;
+        auto memory=GetClipboardData(CF_UNICODETEXT);
+        auto value=memory?static_cast<const wchar_t*>(GlobalLock(memory)):nullptr;
+        bool match=value && expected==value;
+        if(value)GlobalUnlock(memory);
+        CloseClipboard();return match;
+    };
     if(!visible(CF_QUERY) || list.counts[CF_MODIFIED-CF_INCLUDED]!=3 || list.counts[CF_NEW-CF_INCLUDED]!=2 ||
        list.counts[CF_STAGED-CF_INCLUDED]!=1 || list.counts[CF_DELETED-CF_INCLUDED]!=1)return fail(__LINE__);
     query(L"p");
@@ -64,7 +87,14 @@ int filterWindows(HWND h,bool night) {
     if(!settle() || !current("src/cache.cpp") || list.indices.size()!=1 ||
        !list.rank(L"src/cache.cpp",&spans) || spans!=ChangeList::Spans{{4,5},{6,8}} ||
        !snapshot(h,L"filter-fuzzy"))return fail(__LINE__);
-    query(L"README");command(CF_WORKTREE);
+    query(L"README");
+    if(!key('A',VK_CONTROL) || !settle() || list.marked.size()!=2 || localView.selection!=1 ||
+       !key('C',VK_CONTROL) || !copied(L"README.md") || !patchView.lines.empty() ||
+       visible(PATCH_VIEW) || visible(LOCAL_STAGE) || visible(LOCAL_HUNK))return fail(__LINE__);
+    command(LOCAL_STAGE);
+    if(desktop.task.valid() || !key(VK_SPACE) || localView.selection || !key(VK_RETURN) ||
+       localView.selection!=1 || !list.multiple() || desktop.version!=original)return fail(__LINE__);
+    command(CF_WORKTREE);
     if(!settle() || list.indices.size()!=1 || !current("README.md") || list.eligible || !list.hidden ||
        patchView.preview.find("+local notes")==std::string::npos)return fail(__LINE__);
     command(CF_STAGED);
@@ -93,6 +123,28 @@ int filterWindows(HWND h,bool night) {
     query(L"SRC\\");
     if(!settle() || list.indices.size()!=3 || !current("src/cache.cpp") ||
        fileTarget(ITEMS,0).relative.native()!=L"src\\cache.cpp" || !visible(CF_REVIEW))return fail(__LINE__);
+    if(!click(2,MK_CONTROL) || list.marked!=std::set<int>{0,2} || localView.selection!=1 ||
+       !key('C',VK_CONTROL) || !copied(L"src\\cache.cpp\r\nsrc\\palette.hpp"))return fail(__LINE__);
+    auto batch=FileBatch::current();
+    auto groupMenu=batch.menu();
+    bool batchCommands=GetMenuState(groupMenu,FILE_INCLUDE,MF_BYCOMMAND)==MF_ENABLED &&
+        GetMenuState(groupMenu,FILE_EXCLUDE,MF_BYCOMMAND)==MF_ENABLED &&
+        GetMenuState(groupMenu,FILE_COPY_FULL,MF_BYCOMMAND)==MF_ENABLED;
+    DestroyMenu(groupMenu);
+    batch.perform(h,FILE_COPY_FULL);
+    auto root=std::filesystem::absolute(wide(desktop.path)).lexically_normal();
+    if(!batchCommands || !copied((root/L"src\\cache.cpp").native()+L"\r\n"+(root/L"src\\palette.hpp").native()))return fail(__LINE__);
+    batch.perform(h,FILE_INCLUDE);
+    if(localView.selection!=3 || list.hidden!=1 || !snapshot(h,L"changes-multiple"))return fail(__LINE__);
+    batch.perform(h,FILE_EXCLUDE);
+    if(localView.selection!=1 || list.hidden!=1 || !click(0,MK_CONTROL) || list.multiple() ||
+       !settle() || !current("src/palette.hpp") || !visible(PATCH_VIEW))return fail(__LINE__);
+    if(!click(0,MK_SHIFT) || list.marked.size()!=3 || !key(VK_DOWN,VK_SHIFT) ||
+       list.marked!=std::set<int>{1,2} || !key(VK_ESCAPE) || list.multiple() ||
+       !settle() || !current("src/old.cpp") || !list.open)return fail(__LINE__);
+    if(!key('A',VK_CONTROL) || list.marked.size()!=3 || !click(1,0,13) || list.checked!=1 ||
+       !list.multiple() || !click(1,0,13) || list.checked || !click(0,0) ||
+       !settle() || list.multiple() || !current("src/cache.cpp"))return fail(__LINE__);
     send(h,PICK_ALL,BM_CLICK);
     if(!list.all() || localView.selection!=4 || list.hidden!=1)return fail(__LINE__);
     send(h,PICK_ALL,BM_CLICK);
@@ -112,6 +164,8 @@ int filterWindows(HWND h,bool night) {
     command(CF_MODIFIED);
     set(h,LOCAL_SUMMARY,L"缓存仓库列表并添加配色");
     if(!settle() || list.indices.size()!=3 || !list.partial || !snapshot(h,L"filter-path"))return fail(__LINE__);
+    if(!click(2,MK_CONTROL) || !list.partial || !list.multiple() || localView.selection!=3 ||
+       !snapshot(h,L"changes-multiple-lines"))return fail(__LINE__);
     command(CF_NEW);
     if(!settle() || !current("src/palette.hpp") || list.hidden!=2 || list.checked!=1 ||
        desktop.version!=original || !snapshot(h,L"filter-combined"))return fail(__LINE__);

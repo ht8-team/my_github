@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.27 Windows 变更列表 · in progress
+
+- windows/change_input.inc 将高亮行与勾选范围分开，支持 Ctrl、Shift、Ctrl+A 和 Esc。windows/file_menu.inc 按可见顺序复制选中路径，合并同一路径的暂存与工作区条目。
+- windows/desktop.inc 对选中行批量勾选或取消，保留筛选外的提交选择。tests/windows_filter.inc 覆盖键盘、鼠标、剪贴板、混合暂存状态及预览切换。
+
 ### v0.26 Windows 提交区 · implemented
 
 - windows/desktop.inc 对单一勾选文件显示摘要建议，视图筛选不改变实际提交范围。windows/layout.inc 调整说明、共同作者与提交按钮，摘要超过 50 个字符时仅提示。

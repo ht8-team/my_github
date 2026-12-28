@@ -160,7 +160,8 @@ void arrange(HWND h) {
     int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
     hide(LOCAL_HUNK);hide(DIFF_REVEAL);
     bool noMatch=changes && !stash && changeList.emptyResult();
-    bool diff=localMode && (stash || (!rows.empty() && !noMatch));
+    bool multiple=changes && !stash && changeList.multiple();
+    bool diff=localMode && (stash || (!rows.empty() && !noMatch && !multiple));
     if(!noMatch)hide(CF_RESET);
     if(!changes || stash)hide(CF_TOGGLE_BAR);
     if(!changes || stash || !changeList.open)for(int id:{CF_QUERY,CF_CLEAR,CF_OPTIONS})hide(id);
@@ -232,7 +233,7 @@ void arrange(HWND h) {
                 place(STASH_RESTORE,width-u(82),bar+u(8),u(70),u(26));
                 patchTop=bar+u(73);
                 placeFiles();
-            } else if(!rows.empty() && !noMatch) {
+            } else if(diff) {
                 place(HEADING,split+u(12),bar+u(3),width-split-u(picture?116:317),u(23));
                 if(!picture)place(localView.ignoreWhitespace?DIFF_REVEAL:LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
                 place(LOCAL_STAGE,width-u(picture?88:162),bar+u(2),u(80),u(25));
@@ -296,6 +297,8 @@ void arrange(HWND h) {
                 patchTop+=u(33);
             }
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
+        } else if(multiple) {
+            hide(DETAIL);
         } else if(noMatch) {
             hide(DETAIL);
             place(CF_RESET,(split+width-u(134))/2,(bar+bottom)/2+u(31),u(134),u(28));

@@ -116,7 +116,8 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     auto u=[&](int n){return px(h,n);};
     bool files=d.CtlID==LOG_FILES;
     const auto& data=preview?*preview:files?localView.files:rows;
-    bool picked=(d.itemState&ODS_SELECTED)!=0;
+    bool picked=(d.itemState&ODS_SELECTED)!=0 ||
+        (!files && !localLog && !localView.stash && changeList.marked.contains(int(d.itemID)));
     bool selected=picked && GetFocus()==d.hwndItem;
     auto fg=selected?white:ink,secondary=selected?white:muted;
     bool hot=listTips.list==d.hwndItem && listTips.index==int(d.itemID);
@@ -235,6 +236,8 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             label(dc,{split+u(12),bar+u(43),edge-u(6),bar+u(73)},
                 std::to_wstring(localView.files.size())+L" 项更改",compactBold,ink);
             label(dc,{edge+u(10),bar+u(43),r.right-u(83),bar+u(73)},localView.meta,compactFont,ink);
+        } else if(changeList.multiple()) {
+            drawSelectedFiles(h,dc,{split+u(2),bar,r.right,ft});
         } else if(changeList.emptyResult()) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);
             int x=(split+r.right)/2,y=(bar+ft)/2;

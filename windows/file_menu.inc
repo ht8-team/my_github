@@ -14,6 +14,7 @@ int contextRow(HWND h,int id,LPARAM point,POINT& pt) {
     auto hit=send(h,id,LB_ITEMFROMPOINT,0,MAKELPARAM(local.x,local.y));
     int row=LOWORD(hit);
     if(HIWORD(hit) || send(h,id,LB_GETITEMRECT,row,(LPARAM)&bounds)==LB_ERR || !PtInRect(&bounds,local))return -1;
+    if(id==ITEMS && !localLog && !localView.stash && changeList.marked.contains(row))return row;
     if(current!=row) {
         send(h,id,LB_SETCURSEL,row);
         desktop.command(h,id,LBN_SELCHANGE);
@@ -89,11 +90,65 @@ FileTarget fileTarget(int id,int row) {
     if(error)return {};
     return {relative.make_preferred(),root.lexically_normal(),entry.value("kind","")=="删除"};
 }
+// A staged/worktree pair has two rows but only one Windows path. Keep the
+// displayed order when copying, including under a ranked path filter.
+struct FileBatch {
+    std::vector<FileTarget> targets;
+    bool eligible=false,canCopy=true;
+    bool operator==(const FileBatch&) const=default;
+    static FileBatch current() {
+        FileBatch result;
+        std::set<std::filesystem::path> paths;
+        for(int position:changeList.marked) {
+            auto target=fileTarget(ITEMS,position);
+            if(!target.valid())result.canCopy=false;
+            else if(paths.insert(target.relative).second)result.targets.push_back(std::move(target));
+            int source=changeList.source(position);
+            if(size_t(source)<rows.size() && localView.selectable(rows.at(source)))result.eligible=true;
+        }
+        return result;
+    }
+    HMENU menu() const {
+        auto menu=CreatePopupMenu();
+        UINT check=MF_STRING|(eligible?MF_ENABLED:MF_GRAYED);
+        AppendMenuW(menu,check,FILE_INCLUDE,L"勾选选中项");
+        AppendMenuW(menu,check,FILE_EXCLUDE,L"取消勾选选中项");
+        AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+        UINT copy=MF_STRING|(canCopy?MF_ENABLED:MF_GRAYED);
+        AppendMenuW(menu,copy,FILE_COPY_FULL,L"复制选中项的完整路径");
+        AppendMenuW(menu,copy,FILE_COPY_RELATIVE,L"复制选中项的相对路径\tCtrl+C");
+        return menu;
+    }
+    void perform(HWND h,int command) const {
+        if(!changeList.multiple() || desktop.busy() || !fileList(ITEMS))return;
+        if(command==FILE_INCLUDE || command==FILE_EXCLUDE) {
+            if(eligible)desktop.chooseMarked(h,command);
+            return;
+        }
+        if(command!=FILE_COPY_FULL && command!=FILE_COPY_RELATIVE)return;
+        if(!canCopy || targets.empty()){set(h,STATUS,L"选中项含无效 Windows 路径，未复制");return;}
+        Reader copy;
+        for(auto& target:targets) {
+            if(!copy.original.empty())copy.original+="\r\n";
+            copy.original+=utfPath(command==FILE_COPY_FULL?target.root/target.relative:target.relative);
+        }
+        copy.copy(h,(L"已复制 "+std::to_wstring(targets.size())+L" 条路径").c_str());
+    }
+};
 void showFileMenu(HWND h,int id,LPARAM point) {
     if(!fileList(id) || desktop.busy())return;
     POINT pt{};
     int row=contextRow(h,id,point,pt);
     if(row<0)return;
+    if(id==ITEMS && changeList.multiple()) {
+        auto group=FileBatch::current();
+        auto marked=changeList.marked;
+        auto menu=group.menu();
+        auto command=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,pt.x,pt.y,0,h,nullptr);
+        DestroyMenu(menu);
+        if(command && fileList(id) && marked==changeList.marked && group==FileBatch::current())group.perform(h,command);
+        return;
+    }
     auto target=fileTarget(id,row);
     if(!target.valid()){set(h,STATUS,L"无法将该文件名转换为 Windows 路径");return;}
     auto menu=target.menu();

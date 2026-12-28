@@ -923,6 +923,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "theme.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
+#include "change_input.inc"
 #include "line_input.inc"
 #include "preferences.inc"
 
@@ -972,6 +973,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(msg==WM_MOUSELEAVE){if(hovered==item)hovered=nullptr;InvalidateRect(item,nullptr,FALSE);}
         if(msg==WM_SETCURSOR && IsWindowEnabled(item)){SetCursor(LoadCursorW(nullptr,IDC_HAND));return TRUE;}
     }
+    if(id==ITEMS && fileList(id) && changeInput(h,item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(localMode && !localLog && !localView.stash && id==ITEMS && msg==WM_LBUTTONDOWN && LOWORD(l)<px(h,30)) {
         auto which=SendMessageW(item,LB_ITEMFROMPOINT,0,l);
         RECT rect{};
@@ -1050,7 +1053,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             }
             if(ctrl && !shift && w=='C' && fileList(id) && !desktop.busy()) {
                 int row=int(send(h,id,LB_GETCURSEL));
-                if(row>=0)fileTarget(id,row).perform(h,FILE_COPY_RELATIVE);
+                if(id==ITEMS && changeList.multiple())FileBatch::current().perform(h,FILE_COPY_RELATIVE);
+                else if(row>=0)fileTarget(id,row).perform(h,FILE_COPY_RELATIVE);
                 return 0;
             }
             if(IsWindowVisible(GetDlgItem(h,PATCH_VIEW))) {
@@ -1308,6 +1312,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         int id=LOWORD(w);
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
         if(localMode && (id==CREDIT_EDIT || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
+        if(id==FILE_SELECT_ALL){selectVisibleChanges(h);return TRUE;}
         if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
         if(localMode && id>=PIC_TWO && id<=PIC_DIFF && imageReview.pair.paired()) {
             if(GetCapture()==GetDlgItem(h,PIC_VIEW))ReleaseCapture();

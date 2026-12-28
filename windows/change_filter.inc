@@ -2,6 +2,12 @@
 // patch operations always use the original row, including its index/worktree side.
 struct ChangeList {
     std::vector<int> indices;
+    // The shared native list keeps the focused row. Extra highlights are
+    // positions in the current projection, never Git paths or commit choices.
+    std::set<int> marked;
+    int anchor=-1;
+    bool multiple() const {return marked.size()>1;}
+    void resetMarks() {marked.clear();anchor=-1;}
     std::vector<bool> shown;
     int checked=0,eligible=0,hidden=0;
     bool partial=false,open=false,settingText=false;
@@ -144,6 +150,7 @@ struct ChangeList {
             std::stable_sort(next.begin(),next.end(),[&](int left,int right){return score[left]>score[right];});
         bool changed=initial || next!=indices;
         if(changed) {
+            resetMarks();
             send(h,ITEMS,WM_SETREDRAW,FALSE);
             send(h,ITEMS,LB_RESETCONTENT);
             indices=std::move(next);

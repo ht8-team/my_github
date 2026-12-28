@@ -70,3 +70,43 @@ void drawCleanView(HWND h,HDC dc,const SuggestionLayout& panel) {
         row=last+(primary?panel.gap:0);
     }
 }
+
+// Independent vector illustration. The center page stays upright while the
+// side pages fan out, so the shape is legible even in a narrow workspace.
+void drawSelectedFiles(HWND h,HDC dc,RECT area) {
+    using namespace Gdiplus;
+    auto u=[&](int n){return px(h,n);};
+    fill(dc,area,surface);
+    int x=(area.left+area.right)/2,y=(area.top+area.bottom)/2;
+    {
+        Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);
+        g.TranslateTransform(float(x),float(y-u(20)));
+        float scale=std::min(float(u(180))/180.f,float(area.right-area.left-16)/260.f);
+        g.ScaleTransform(scale,scale);
+        SolidBrush paper(rgb(surface)),wash(rgb(dark?RGB(30,46,65):RGB(238,246,255)));
+        Pen edge(rgb(dark?RGB(72,103,138):RGB(155,190,225)),1.5f),mark(rgb(accent),2.f);
+        edge.SetLineJoin(LineJoinRound);mark.SetLineJoin(LineJoinRound);
+        mark.SetStartCap(LineCapRound);mark.SetEndCap(LineCapRound);
+        g.FillEllipse(&wash,-94,36,188,14);
+        for(int side:{-1,1,0}) {
+            auto state=g.Save();
+            g.TranslateTransform(float(43*side),side?0.f:-8.f);
+            g.RotateTransform(float(side*17));
+            Point page[]={{-30,-38},{13,-38},{30,-21},{30,38},{-30,38}};
+            g.FillPolygon(side?&wash:&paper,page,5);
+            auto pen=side?&edge:&mark;
+            g.DrawPolygon(pen,page,5);
+            Point fold[]={{13,-38},{13,-21},{30,-21}};
+            g.DrawLines(pen,fold,3);
+            g.DrawLine(&edge,-17,-6,15,-6);g.DrawLine(&edge,-17,4,10,4);
+            g.DrawLine(&edge,-17,14,16,14);g.DrawLine(&edge,-17,24,1,24);
+            g.Restore(state);
+        }
+        for(auto p:{Point(-101,-13),Point(89,-42),Point(-63,-57),Point(106,18)}) {
+            g.DrawLine(&edge,p.X-4,p.Y,p.X+4,p.Y);g.DrawLine(&edge,p.X,p.Y-4,p.X,p.Y+4);
+        }
+    }
+    label(dc,{area.left,y+u(44),area.right,y+u(72)},L"已选中 "+std::to_wstring(changeList.marked.size())+
+        L" 项变更",heading,ink,DT_CENTER);
+    label(dc,{area.left,y+u(76),area.right,y+u(97)},L"空格切换勾选    ·    Ctrl+C 复制路径",compactFont,muted,DT_CENTER);
+}

@@ -382,6 +382,7 @@ struct Desktop {
     }
     void displayStash(HWND h,const Json& result) {
         localView.stash=true;
+        changeList.resetMarks();
         send(h,ITEMS,LB_SETCURSEL,-1);
         auto& entry=localView.stashes.at(stashPosition);
         auto count=std::to_wstring(localView.stashes.size());
@@ -438,6 +439,7 @@ struct Desktop {
         int prior=initial?cursor:list.source(int(send(h,ITEMS,LB_GETCURSEL)));
         int top=int(send(h,ITEMS,LB_GETTOPINDEX));
         int oldHidden=list.hidden;
+        bool wasMultiple=list.multiple();
         if(list.rebuild(h,initial)) {
             auto found=std::find(list.indices.begin(),list.indices.end(),prior);
             if(found==list.indices.end() && !list.indices.empty()) {
@@ -455,7 +457,7 @@ struct Desktop {
                 auto position=int(found-list.indices.begin());
                 if(!initial && top>0 && prior==*found)send(h,ITEMS,LB_SETTOPINDEX,std::min(position,top));
                 send(h,ITEMS,LB_SETCURSEL,position);
-                if(!initial && *found!=prior)preview(h);
+                if(!initial && (*found!=prior || wasMultiple))preview(h);
             }
             if(!initial)arrange(h);
         } else if(oldHidden!=list.hidden)arrange(h);
@@ -487,6 +489,33 @@ struct Desktop {
             arrange(h);
             SetFocus(GetDlgItem(h,list.open && id!=CF_REVIEW?CF_QUERY:ITEMS));
         }
+    }
+    void markFiles(HWND h,int focus,std::set<int> positions,int anchor) {
+        auto& list=changeList;
+        if(busy() || localLog || localView.stash || list.source(focus)<0)return;
+        if(positions.size()<2)positions.clear();
+        list.marked=std::move(positions);list.anchor=anchor;
+        send(h,ITEMS,LB_SETCURSEL,focus);
+        if(list.multiple()) {
+            cursor=list.source(focus);
+            previewQueued=false;
+            imageReview.replace(h);patchView.load(h,"");
+            set(h,HEADING,L"");
+        } else preview(h);
+        controls(h);arrange(h);
+        InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
+        InvalidateRect(h,nullptr,TRUE);
+    }
+    void chooseMarked(HWND h,int action) {
+        if(!localMode || localLog || localView.stash || busy() || !changeList.multiple())return;
+        for(int position:changeList.marked) {
+            auto& row=rows.at(changeList.source(position));
+            if(!localView.selectable(row))continue;
+            auto path=row.value("path","");
+            localView.choices[path]=action==LOCAL_TOGGLE?!localView.chosen(row):action==FILE_INCLUDE;
+            localView.parts.erase(path);
+        }
+        updateSelection(h);
     }
     void updateSelection(HWND h,int toggle=-1,bool initial=false) {
         auto& view=localView;
@@ -614,7 +643,7 @@ struct Desktop {
         enabled(h,STASH_DROP,ready);
         enabled(h,STASH_PREV,ready && stashPosition>0);
         enabled(h,STASH_NEXT,ready && stashPosition+1<localView.stashes.size());
-        bool canApply=!localLog && !localView.stash && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
+        bool canApply=!localLog && !localView.stash && !changeList.multiple() && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
         bool some=stagePickedLines();
         enabled(h,DIFF_OPTIONS,!task.valid());enabled(h,DIFF_REVEAL,!task.valid());
         enabled(h,LOCAL_HUNK,!localView.ignoreWhitespace && (canApply || some));
@@ -625,7 +654,7 @@ struct Desktop {
             else set(h,LOCAL_HUNK,canApply?std::wstring(action)+L"  "+std::to_wstring(patchView.selected(h)+1)+L"/"+
                 std::to_wstring(patchView.headers.size()):action);
         }
-        enabled(h,LOCAL_STAGE,ready && !localView.stash && size_t(cursor)<rows.size() && !localLog && !task.valid());
+        enabled(h,LOCAL_STAGE,ready && !localView.stash && !changeList.multiple() && size_t(cursor)<rows.size() && !localLog && !task.valid());
         enabled(h,PICK_ALL,ready && !localLog && !localView.stash && changeList.eligible);
         for(int id:{CF_QUERY,CF_OPTIONS,CF_TOGGLE_BAR,CF_REVIEW,CF_RESET})enabled(h,id,ready);
         enabled(h,CF_CLEAR,ready && changeList.active());
@@ -690,6 +719,7 @@ struct Desktop {
         imageReview.replace(h);
         patchView.load(h,"");
         localMode=true;localLog=log;localView.stash=false;
+        changeList.resetMarks();
         nextPage=result.value("page",Json(nullptr));
         localView.more=nextPage.is_object();
         localView.expanded=false;
@@ -772,7 +802,7 @@ struct Desktop {
                 if(task.valid())return;
             }
             if(deferred)PostMessageW(h,WM_COMMAND,std::exchange(deferred,0),0);
-            if(!localLog && changeList.emptyResult()){controls(h);return;}
+            if(!localLog && (changeList.emptyResult() || changeList.multiple())){controls(h);return;}
             if(pictures.ready())imageReview.replace(h,std::move(pictures));
             if(localLog) {
                 auto message=commitText(result.value("message",""));
@@ -997,6 +1027,7 @@ struct Desktop {
             controls(h);return true;
         }
         if(!localLog && !localView.stash && !busy() && (id==PICK_ALL || id==LOCAL_TOGGLE)) {
+            if(id==LOCAL_TOGGLE && changeList.multiple()){chooseMarked(h,id);return true;}
             int i=changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
             if(id==PICK_ALL || i>=0)updateSelection(h,id==PICK_ALL?-2:i);return true;
         }
@@ -1008,6 +1039,8 @@ struct Desktop {
                 localView.expanded=!localView.expanded;arrange(h);return true;
             }
             if(notification==LBN_SELCHANGE && !busy()) {
+                bool wasMultiple=changeList.multiple();
+                if(id==ITEMS)changeList.resetMarks();
                 fileIndex=id==LOG_FILES?std::max(0,int(send(h,LOG_FILES,LB_GETCURSEL))):0;
                 if(localView.stash) {
                     if(id==LOG_FILES)showStash(h,stashPosition,fileIndex);
@@ -1016,6 +1049,7 @@ struct Desktop {
                 }
                 if(id==ITEMS && localLog){localView.files=Json::array();send(h,LOG_FILES,LB_RESETCONTENT);}
                 preview(h);
+                if(wasMultiple)arrange(h);
             }
             return true;
         }
@@ -1023,6 +1057,7 @@ struct Desktop {
             if(operation=="diff" && (id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD))deferred=id;
             return true;
         }
+        if(changeList.multiple() && (id==LOCAL_STAGE || id==LOCAL_HUNK))return true;
         if(id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD) {
             if(id!=RELOAD)cursor=0;
             start(h,{{"op",id==LOCAL_HISTORY || (id==RELOAD && localLog)?"history":"changes"},{"compare",localView.compare}});
@@ -1252,7 +1287,8 @@ void mainMenu(HWND h,int id) {
         case MENU_EDIT:
             add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
             add(WM_COPY,L"复制\tCtrl+C",input);add(WM_PASTE,L"粘贴\tCtrl+V",input);
-            add(LOCAL_TOGGLE,L"切换所选文件\tSpace",!localLog && !localView.stash && !changeList.indices.empty());
+            add(FILE_SELECT_ALL,L"选中全部可见行\tCtrl+A",fileList(ITEMS) && !changeList.indices.empty());
+            add(LOCAL_TOGGLE,L"切换选中项的勾选状态\tSpace",!localLog && !localView.stash && !changeList.indices.empty());
             add(PICK_ALL,L"切换全部可见文件",IsWindowEnabled(GetDlgItem(h,PICK_ALL)));break;
         case MENU_VIEW:
             add(CF_TOGGLE_BAR,changeList.open?L"隐藏变更筛选栏\tCtrl+L":L"显示变更筛选栏\tCtrl+L",!localLog && !localView.stash);

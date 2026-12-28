@@ -481,12 +481,13 @@ struct Desktop {
         task=std::async(std::launch::async,[this,folder=pendingPath.empty()?path:pendingPath,q=std::move(request)]{
             mygh::ImageDiff raw;
             auto result=mygh::local(folder,q,&raw);
+            if(raw.oversized)result["text"]="图片文件超过 16 MiB，已跳过预览。仍可整文件暂存和提交。";
             if(!raw.before.empty() || !raw.after.empty()) {
                 try {
                     if(pendingPictures.decode(raw))return result;
                 } catch(const std::bad_alloc&) {}
                 pendingPictures={};
-                result["text"]="无法解码图片，或图片超过 8192 像素单边、12 Mi 像素总量限制。";
+                result["text"]="无法解码图片。请检查系统解码器和文件内容。\n单边最多 8192 像素，整张图片最多 1200 万像素。";
             }
             return result;
         });

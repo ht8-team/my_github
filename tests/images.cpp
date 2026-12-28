@@ -77,8 +77,12 @@ int main() {
     std::ofstream(folder/name)<<"version https://git-lfs.github.com/spec/v1\n";
     if(call(disk,&output).value("text","").find("git-lfs")==std::string::npos ||
        !output.before.empty() || !output.after.empty())return 11;
+    std::ofstream(folder/name)<<"BMP text, not an encoded bitmap.\n";
+    if(call(disk,&output).value("text","").find("BMP text")==std::string::npos || !output.after.empty())return 13;
     write(name,c);fs::resize_file(folder/name,16*1024*1024+1);
     call(disk,&output);
-    if(!output.after.empty())return 12;
+    if(!output.after.empty() || !output.oversized)return 12;
+    write(name,a);
+    if(!pair(disk,{},a) || output.oversized)return 14;
     return 0;
 }

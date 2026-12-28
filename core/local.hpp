@@ -6,6 +6,7 @@ namespace mygh {
 // UTF-8 worktree paths. No network, Git executable or account credentials.
 struct ImageDiff {
     std::vector<unsigned char> before,after;
+    bool oversized=false;
 };
 Json local(const std::string& folder,const Json& request,ImageDiff* images=nullptr);
 bool validTagName(const std::string& name);

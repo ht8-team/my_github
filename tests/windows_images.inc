@@ -1,3 +1,43 @@
+// Exercise the actual encoders and WIC on the Windows runner. These in-memory
+// streams never become part of the distributed application.
+int imageCodecs() {
+    if(FAILED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)))return 229;
+    struct Apartment {~Apartment(){CoUninitialize();}} apartment;
+    if(Picture::allowed(0,1) || Picture::allowed(8193,1) || Picture::allowed(1,8193) ||
+       Picture::allowed(4000,3001) || !Picture::allowed(4000,3000))return 219;
+    if(sizeChange(9000,8967)!=L"减少 33 B   (0.37%)" || sizeChange(20000,20001).find(L"<0.01%")==std::wstring::npos ||
+       sizeChange(901,901)!=L"文件大小未变")return 230;
+    Gdiplus::Bitmap square(32,32,PixelFormat32bppARGB);
+    { Gdiplus::Graphics g(&square);g.Clear(Gdiplus::Color(32,180,72)); }
+    auto checkFrame=[](mygh::ImageDiff& input) {
+        Pictures decoded;
+        return decoded.decode(input) && decoded.after.width==32 && decoded.after.height==32 &&
+               !decoded.before.present() && decoded.after.pixels[3]==255;
+    };
+    for(int id:{0,1,2,5,6}) {
+        CLSID codec{DWORD(0x557cf400+id),0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+        Microsoft::WRL::ComPtr<IStream> stream;
+        STATSTG status{};
+        if(FAILED(CreateStreamOnHGlobal(nullptr,TRUE,stream.GetAddressOf())) ||
+           square.Save(stream.Get(),&codec,nullptr)!=Gdiplus::Ok ||
+           FAILED(stream->Stat(&status,STATFLAG_NONAME)) || !status.cbSize.QuadPart ||
+           status.cbSize.QuadPart>65535 || FAILED(stream->Seek({},STREAM_SEEK_SET,nullptr)))return 220;
+        mygh::ImageDiff raw;
+        auto length=status.cbSize.LowPart;
+        raw.after.resize(length);
+        ULONG count=0;
+        if(FAILED(stream->Read(raw.after.data(),length,&count)) || count!=length || !checkFrame(raw))return 221+id;
+        if(id==6) {
+            // A one-entry Windows icon with an embedded PNG frame.
+            std::vector<BYTE> icon{0,0,1,0,1,0,32,32,0,0,1,0,32,0,BYTE(length),BYTE(length>>8),0,0,22,0,0,0};
+            icon.insert(icon.end(),raw.after.begin(),raw.after.end());
+            raw.after=std::move(icon);
+            if(!checkFrame(raw))return 228;
+        }
+    }
+    return 0;
+}
+
 // Draw local PNG fixtures with a transparent border, crisp regions for pixel
 // assertions, and smaller details that exercise downsampling on a narrow pane.
 bool writeLandscape(const std::filesystem::path& file,bool evening) {
@@ -49,6 +89,7 @@ bool writeLandscape(const std::filesystem::path& file,bool evening) {
     return image.Save(file.c_str(),&png,nullptr)==Ok;
 }
 int imageWindows(HWND h,bool night) {
+    if(auto failure=std::async(std::launch::async,imageCodecs).get())return failure;
     std::string folder=night?"pictures-dark":"pictures-light";
     auto path=std::filesystem::path(folder)/"assets"/"lake.png";
     auto settle=[&] {

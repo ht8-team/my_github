@@ -6,6 +6,9 @@ struct Picture {
     std::vector<BYTE> scaled;
     int scaledWidth=0,scaledHeight=0;
     bool present() const {return !pixels.empty();}
+    static bool allowed(UINT w,UINT h) {
+        return w && h && w<=8192 && h<=8192 && w*h<=12000000;
+    }
     bool decode(IWICImagingFactory* factory,std::vector<unsigned char>& input) {
         using Microsoft::WRL::ComPtr;
         if(input.empty())return true;
@@ -14,16 +17,13 @@ struct Picture {
         ComPtr<IWICBitmapDecoder> decoder;
         ComPtr<IWICBitmapFrameDecode> frame;
         ComPtr<IWICFormatConverter> format;
-        auto& codec=input[0]==0x89?CLSID_WICPngDecoder:input[0]==0xff?CLSID_WICJpegDecoder:
-            input[0]=='G'?CLSID_WICGifDecoder:input[0]=='B'?CLSID_WICBmpDecoder:
-            input[0]==0?CLSID_WICIcoDecoder:CLSID_WICTiffDecoder;
         UINT w=0,h=0;
         if(FAILED(factory->CreateStream(stream.GetAddressOf())) ||
            FAILED(stream->InitializeFromMemory(input.data(),DWORD(bytes))) ||
-           FAILED(CoCreateInstance(codec,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(decoder.GetAddressOf()))) ||
-           FAILED(decoder->Initialize(stream.Get(),WICDecodeMetadataCacheOnDemand)) ||
+           FAILED(factory->CreateDecoderFromStream(stream.Get(),&GUID_VendorMicrosoft,
+                                                   WICDecodeMetadataCacheOnDemand,decoder.GetAddressOf())) ||
            FAILED(decoder->GetFrame(0,frame.GetAddressOf())) ||
-           FAILED(frame->GetSize(&w,&h)) || !w || !h || w>8192 || h>8192 || w*h>12*1024*1024 ||
+           FAILED(frame->GetSize(&w,&h)) || !allowed(w,h) ||
            FAILED(factory->CreateFormatConverter(format.GetAddressOf())) ||
            FAILED(format->Initialize(frame.Get(),GUID_WICPixelFormat32bppPBGRA,WICBitmapDitherTypeNone,
                                     nullptr,0,WICBitmapPaletteTypeCustom)))return false;

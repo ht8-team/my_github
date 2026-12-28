@@ -207,9 +207,14 @@ void arrange(HWND h) {
             }
             int end=bottom;
             if(imageReview.sliding()) {
-                int w=std::min(u(420),room-u(28));
-                place(PIC_RANGE,patchLeft+(room-w)/2,bottom-u(40),w,u(26));
-                end-=u(44);
+                auto& pair=imageReview.pair;
+                int imageWidth=std::max(pair.before.width,pair.after.width);
+                int imageHeight=std::max(pair.before.height,pair.after.height);
+                int fit=std::min(imageHeight,MulDiv(room-u(36),imageHeight,imageWidth));
+                int pad=std::max(0,(bottom-patchTop-fit-u(119))/2);
+                int w=std::min(room-u(28),std::clamp(imageWidth,u(190),u(420)));
+                patchTop+=pad;end-=pad+u(44);
+                place(PIC_RANGE,patchLeft+(room-w)/2,end+u(4),w,u(26));
             }
             place(PIC_VIEW,patchLeft,patchTop,room,end-patchTop);
         } else if(diff) {

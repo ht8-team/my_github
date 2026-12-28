@@ -147,7 +147,7 @@ struct PullPreview {
         stats={{"added",data.value("added",0)},{"removed",data.value("removed",0)}};
         pictures.pair=std::move(result.pictures);
         InvalidateRect(GetDlgItem(h,PIC_VIEW),nullptr,FALSE);
-        patch.load(h,data.value("text",""));
+        patch.load(h,data.value("text",""),0,Json::array(),size_t(index)<files.size()?files.at(index).value("title",""):"");
         auto merge=summary.value("merge","");
         message=merge=="empty"?L"目标分支已包含当前分支的所有提交":L"没有文件差异";
         std::wstring status=merge=="empty"?L"没有可合入的新提交":merge=="clean"?L"本地预检未发现冲突":

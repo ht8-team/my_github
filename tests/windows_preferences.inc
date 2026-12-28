@@ -94,11 +94,12 @@ void preferencesWindows(HWND h) {
                 gitSettings().branch=="team/develop" && desktop.author=="Lin Chen" &&
                 relativeTime(Json{{"time",1700000000}}).size()==16,__LINE__);
             std::string patch="@@ -1 +1 @@\n-\told\n+\tnew\n";
-            patchView.load(h,patch,1,Json::array({-1,1}));patchView.changeRange(2,2,true);
-            require(patchView.lines.at(2).value==L"        new",__LINE__);
+            patchView.load(h,patch,1,Json::array({-1,1}),"example.cpp");patchView.changeRange(2,2,true);
+            require(patchView.lines.at(2).value==L"        new" && patchView.spans.size()==1 &&
+                patchView.spans.front().start==8,__LINE__);
             preferences.tabs=2;patchView.retab(h);
             require(patchView.lines.at(2).value==L"  new" && patchView.preview==patch &&
-                patchView.picked()==std::vector<int>{1},__LINE__);
+                patchView.picked()==std::vector<int>{1} && patchView.spans.at(0).start==2,__LINE__);
             preferences.tabs=8;patchView.load(h,"");
         }
     }

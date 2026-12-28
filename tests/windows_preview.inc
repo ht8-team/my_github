@@ -45,7 +45,8 @@ struct PreviewDriver {
                     state->ignore!=localView.ignoreWhitespace && state->summary.at("commits")==2,__LINE__);
             bool found=false;
             for(auto& line:state->patch.lines)if(line.kind==L'+' && line.value.find(L"loadPinned")!=line.value.npos)found=true;
-            require(found && snapshot(h,L"preview-pull-split"),__LINE__);
+            require(found && state->patch.language==syntax::Language::Cpp && !state->patch.spans.empty() &&
+                    snapshot(h,L"preview-pull-split"),__LINE__);
             ++step;send(h,PR_BASE,BM_CLICK);
         } else if(step==3) {
             require(state->base=="release/next" && ready && state->summary.at("commits")==1 &&

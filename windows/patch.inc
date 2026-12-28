@@ -1,3 +1,4 @@
+#include "diff_syntax.inc"
 // Native, virtual list. The two columns count original and updated lines
 // independently across hunks. Binary, mode-only and truncated patches keep a label.
 struct PatchView {
@@ -7,8 +8,29 @@ struct PatchView {
         int key=0;
         bool included=false;
         int firstHit=0,hitCount=0,markStart=0,markEnd=0;
+        int firstSpan=0,spanCount=0;
     };
     std::vector<Line> lines;
+    syntax::Language language=syntax::Language::Plain;
+    std::vector<syntax::Span> spans;
+    void styleLines() {
+        spans.clear();
+        bool oldBlock=false,newBlock=false,exhausted=false;
+        std::vector<syntax::Span> run;
+        for(auto& line:lines) {
+            line.firstSpan=int(spans.size());line.spanCount=0;
+            if(language==syntax::Language::Plain || exhausted)continue;
+            if(line.kind==L'@'){oldBlock=newBlock=false;continue;}
+            if(!line.kind)continue;
+            bool shared=line.kind==L' ' && oldBlock==newBlock;
+            if(line.kind==L' ' && !shared)syntax::scan(language,line.value,oldBlock,run);
+            syntax::scan(language,line.value,line.kind==L'-'?oldBlock:newBlock,run);
+            if(shared)oldBlock=newBlock;
+            if(spans.size()+run.size()>32768){exhausted=true;continue;}
+            line.spanCount=int(run.size());
+            spans.insert(spans.end(),run.begin(),run.end());
+        }
+    }
     // Store only lines containing tabs. Formatting must never replace the
     // original patch, change selected Git line keys or clear a partial choice.
     std::vector<std::pair<size_t,std::wstring>> tabbed;
@@ -24,7 +46,7 @@ struct PatchView {
     void retab(HWND h) {
         for(auto& [i,raw]:tabbed)lines.at(i).value=expandTabs(raw);
         for(auto& line:lines)line.markStart=line.markEnd=0;
-        measure(h);arrangeRows(h,true);
+        styleLines();measure(h);arrangeRows(h,true);
     }
     std::string preview;
     std::vector<int> headers;
@@ -99,7 +121,7 @@ struct PatchView {
         int line=logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true);
         return int(std::upper_bound(headers.begin(),headers.end(),line)-headers.begin())-1;
     }
-    void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array()) {
+    void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array(),std::string_view path={}) {
         if(dragStart>=0 && GetCapture()==GetDlgItem(h,PATCH_VIEW))ReleaseCapture();
         total=checked=0;anchor=dragStart=dragEnd=-1;
         preview.clear();headers.clear();
@@ -150,7 +172,8 @@ struct PatchView {
         }
         if(hunks>0 && int(headers.size())==hunks)preview=raw;
         else headers.clear();
-        measure(h);
+        language=syntax::language(path);
+        styleLines();measure(h);
         arrangeRows(h,false);
     }
     void measure(HWND h) {
@@ -168,12 +191,15 @@ struct PatchView {
         int saved=SaveDC(dc);
         IntersectClipRect(dc,area.left,area.top,area.right,area.bottom);
         SelectObject(dc,mono);SetBkMode(dc,TRANSPARENT);
-        SetTextColor(dc,line.kind==L'@'?accent:ink);
         int x=int(area.left)-scroll;
-        if(line.markEnd>line.markStart || (matchSize && line.hitCount)) {
-            std::vector<int> advances(line.value.size());
+        std::vector<int> advances;
+        if(line.spanCount || line.markEnd>line.markStart || (matchSize && line.hitCount)) {
+            advances.resize(line.value.size());
             SIZE sz{};
-            GetTextExtentExPointW(dc,line.value.data(),int(line.value.size()),INT_MAX,nullptr,advances.data(),&sz);
+            if(!GetTextExtentExPointW(dc,line.value.data(),int(line.value.size()),INT_MAX,nullptr,advances.data(),&sz))
+                advances.clear();
+        }
+        if(!advances.empty()) {
             if(line.markEnd>line.markStart) {
                 int left=x+(line.markStart?advances[line.markStart-1]:0);
                 int end=x+advances[line.markEnd-1];
@@ -188,8 +214,29 @@ struct PatchView {
                     (dark?RGB(155,77,8):RGB(255,178,83)):(dark?RGB(104,84,11):RGB(255,234,139)));
             }
         }
-        area.left=x;
-        DrawTextW(dc,line.value.c_str(),int(line.value.size()),&area,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
+        // Measure once across the entire line. A color boundary never changes
+        // the x coordinate of subsequent text, search hits or inline edits.
+        int pos=0;
+        auto drawRun=[&](int end,COLORREF tone) {
+            if(end<=pos)return;
+            area.left=x+(pos?advances[pos-1]:0);
+            if(area.left<area.right) {
+                SetTextColor(dc,tone);
+                DrawTextW(dc,line.value.data()+pos,end-pos,&area,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
+            }
+            pos=end;
+        };
+        if(!advances.empty()) {
+            int hit=line.firstHit,limit=hit+(matchSize?line.hitCount:0);
+            for(int i=0;i<line.spanCount;++i) {
+                auto& span=spans[line.firstSpan+i];
+                drawRun(span.start,ink);
+                while(hit<limit && hits[hit].offset+matchSize<=span.start)++hit;
+                bool matched=hit<limit && hits[hit].offset<span.end;
+                drawRun(span.end,matched?ink:syntax::color(span.tone));
+            }
+        }
+        drawRun(int(line.value.size()),line.kind==L'@'?accent:ink);
         RestoreDC(dc,saved);
     }
     void cell(HWND h,HDC dc,int index,RECT r,bool right,int scroll) const {

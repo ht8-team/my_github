@@ -415,7 +415,7 @@ struct Desktop {
         send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
         auto& file=localView.files.at(fileIndex);
         localView.meta=wide(file.value("group",""))+L"   ·   "+wide(file.value("title",""));
-        patchView.load(h,result.value("text",""));
+        patchView.load(h,result.value("text",""),0,Json::array(),file.value("title",""));
         controls(h);arrange(h);
         RedrawWindow(h,nullptr,nullptr,RDW_ALLCHILDREN|RDW_INVALIDATE);
     }
@@ -856,7 +856,10 @@ struct Desktop {
                     summary.file={{"added",result.at("added")},{"removed",result.at("removed")}};
                 InvalidateRect(h,nullptr,TRUE);
             }
-            patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),result.value("lineKeys",Json::array()));
+            std::string sourcePath;
+            if(localLog && size_t(fileIndex)<localView.files.size())sourcePath=localView.files.at(fileIndex).value("title","");
+            if(!localLog && size_t(cursor)<rows.size())sourcePath=rows.at(cursor).value("path","");
+            patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),result.value("lineKeys",Json::array()),sourcePath);
             if(!localView.ignoreWhitespace && !localLog && size_t(cursor)<rows.size()) {
                 const auto& row=rows.at(cursor);
                 bool forCommit=localView.selectable(row);

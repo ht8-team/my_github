@@ -18,6 +18,34 @@ int main(int argc,char** argv) {
     if(!LoadLibraryW(L"Msftedit.dll"))return failure(1);
     auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,fixtureProc);
     if(!h)return failure(2);
+    {
+        using syntax::Language;
+        using syntax::Tone;
+        std::vector<syntax::Span> tokens;
+        bool block=false;
+        if(syntax::language("src/DEMO.CPP")!=Language::Cpp || syntax::language("a.cpp/readme")!=Language::Plain ||
+           syntax::language("a.json")!=Language::Json || syntax::language("b.tsx")!=Language::Script ||
+           syntax::language("a.kt")!=Language::Kotlin || syntax::language("a.java")!=Language::Java)return failure(64);
+        syntax::scan(Language::Python,L"return print(\"🐍 # \\\"ok\\\"\") # 注释",block,tokens);
+        if(tokens.size()!=4 || tokens[0].tone!=Tone::Keyword || tokens[1].tone!=Tone::Call ||
+           tokens[2].tone!=Tone::Quoted || tokens[3].tone!=Tone::Comment || block)return failure(65);
+        syntax::scan(Language::Json,L"{\"true\":false,\"v\":\"//\"}",block,tokens);
+        if(tokens.size()!=2 || tokens[0].tone!=Tone::Literal || tokens[1].tone!=Tone::Quoted)return failure(66);
+        syntax::scan(Language::Cpp,std::wstring(4097,L'0'),block,tokens);
+        if(!tokens.empty())return failure(67);
+        PatchView view;
+        view.language=Language::Cpp;
+        view.lines={{1,0,L'-',L"/* old"},{0,1,L'+',L"int x = 5;"},{2,2,L' ',L"return x;"},
+                    {3,0,L'-',L"still old */"},{0,3,L'+',L"/* new"},{0,0,L'@',L"@@ -10 +10 @@"},
+                    {10,10,L' ',L"return x;"}};
+        view.styleLines();
+        auto first=[&](int n){return view.spans.at(view.lines.at(n).firstSpan).tone;};
+        if(first(0)!=Tone::Comment || first(1)!=Tone::Keyword || first(2)!=Tone::Keyword ||
+           first(3)!=Tone::Comment || first(4)!=Tone::Comment || view.lines[5].spanCount ||
+           first(6)!=Tone::Keyword)return failure(68);
+        view.language=Language::Plain;view.styleLines();
+        if(!view.spans.empty() || view.lines.front().spanCount)return failure(69);
+    }
     accounts={Json{{"id","101"},{"login","alice"}},Json{{"id","102"},{"login","bob"}}};
     places["101"]={{"id","101"},{"pins",Json::array({"org/sample"})},{"recent",Json::array()}};
     if(!pinned(accounts[0],"ORG/sample") || pinned(accounts[1],"org/sample") ||

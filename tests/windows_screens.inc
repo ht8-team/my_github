@@ -375,6 +375,9 @@ int captureWindows(bool night) {
     send(h,ITEMS,LB_SETCURSEL,1);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
     if(!waitForGit() || !rows.at(desktop.cursor).value("staged",false))return 31;
+    if(patchView.language!=syntax::Language::Cpp)return 31;
+    for(auto tone:{syntax::Tone::Keyword,syntax::Tone::Quoted,syntax::Tone::Literal,syntax::Tone::Call,syntax::Tone::Comment})
+        if(std::none_of(patchView.spans.begin(),patchView.spans.end(),[=](auto span){return span.tone==tone;}))return 31;
     if(std::none_of(patchView.lines.begin(),patchView.lines.end(),[](const auto& line) {
         return line.kind==L'+' && line.newLine>0 && !line.oldLine;
     }))return 32;

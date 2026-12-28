@@ -139,10 +139,10 @@ jobs:
             git commit -m '加载最近访问的仓库'
             git switch feature/pins
             git switch main
-            sed -i '/loadRecent/i\    loadPinned();' src/workspace.cpp
+            sed -i '/loadRecent/i\    loadPinned("favorites", 6);  // 先显示置顶仓库' src/workspace.cpp
             git add src/workspace.cpp
             echo 'Native desktop app' >> README.md
-            echo 'void loadPinned();' >> src/workspace.hpp
+            echo 'void loadPinned(const char* group, int limit);' >> src/workspace.hpp
             mkdir -p tests
             echo 'void testPinnedOrder();' > tests/workspace.cpp
           )

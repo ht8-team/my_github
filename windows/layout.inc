@@ -150,9 +150,9 @@ void arrange(HWND h) {
     if(!diff || picture)hide(DIFF_OPTIONS);
     if(!diff || picture || !localView.findDiff)
         for(int id:{DIFF_QUERY,DIFF_COUNT,DIFF_PREV,DIFF_NEXT,DIFF_CLOSE})hide(id);
-    auto placeFiles=[&] {
+    auto placeFiles=[&](int inset=0) {
         localView.filesWidth=panes.fit(h,panes.files(),width-patchLeft);
-        place(LOG_FILES,patchLeft,patchTop,localView.filesWidth,bottom-patchTop);
+        place(LOG_FILES,patchLeft,patchTop+inset,localView.filesWidth,bottom-patchTop-inset);
         patchLeft+=localView.filesWidth;
         fileDivider={patchLeft,patchTop,patchLeft+u(4),bottom};
         patchLeft=fileDivider.right;
@@ -165,11 +165,11 @@ void arrange(HWND h) {
             place(LOG_COMPARE,u(6),top+u(5),split-u(12),u(26));
             sideTop=top+u(37);
             if(localView.more)place(LOG_MORE,u(6),bottom-u(32),split-u(12),u(26));
-            place(HEADING,split+u(12),bar+u(5),width-split-u(299),u(22));
+            place(HEADING,split+u(12),bar+u(6),width-split-u(208),u(22));
             if(!rows.empty()) {
                 set(h,LOG_EXPAND,localView.expanded?L"收起说明":L"展开说明");
-                place(LOG_EXPAND,width-u(280),bar+u(5),u(75),u(25));
-                place(LOG_COPY,width-u(199),bar+u(5),u(90),u(25));
+                place(LOG_EXPAND,width-u(184),bar+u(5),u(75),u(25));
+                place(LOG_COPY,split+u(9),bar+u(localView.historyUnits()-30),u(99),u(22));
                 place(LOG_ACTIONS,width-u(103),bar+u(5),u(92),u(25));
                 if(localView.expanded)place(LOG_MESSAGE,split+u(12),bar+u(37),width-split-u(24),u(97));
                 else hide(LOG_MESSAGE);
@@ -182,7 +182,7 @@ void arrange(HWND h) {
                 ReleaseDC(h,dc);
                 place(LOG_TAGS,width-u(12)-localView.tagWidth,patchTop-u(30),localView.tagWidth,u(22));
             }
-            placeFiles();
+            placeFiles(u(29));
             patchTop+=u(29);
         } else {
             int head=top;

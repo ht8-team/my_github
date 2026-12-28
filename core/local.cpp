@@ -45,6 +45,38 @@ const char* changeKind(git_delta_t status) {
         default:return "修改";
     }
 }
+// Read the unfiltered changeset once per selection. A large or unavailable
+// sibling blob must never prevent opening the selected file.
+void commitTotals(git_repository* repo,git_tree* previous,git_tree* tree,git_diff* diff,Json& metadata) {
+    metadata["totals"]=nullptr;
+    Handle<git_diff,git_diff_free> original;
+    if(!diff) {
+        git_diff_options options=GIT_DIFF_OPTIONS_INIT;
+        options.max_size=2*1024*1024;
+        if(git_diff_tree_to_tree(original.out(),repo,previous,tree,&options)<0)return;
+        diff=original;
+    }
+    auto count=git_diff_num_deltas(diff);
+    if(count>512)return;
+    Handle<git_odb,git_odb_free> odb;
+    if(git_repository_odb(odb.out(),repo)<0)return;
+    size_t budget=32*1024*1024;
+    for(size_t i=0;i<count;++i) {
+        auto delta=git_diff_get_delta(diff,i);
+        for(auto file:{&delta->old_file,&delta->new_file}) {
+            if(git_oid_is_zero(&file->id))continue;
+            size_t bytes=0;
+            git_object_t type{};
+            if(file->mode==GIT_FILEMODE_COMMIT ||
+               git_odb_read_header(&bytes,&type,odb,&file->id)<0 ||
+               type!=GIT_OBJECT_BLOB || bytes>2*1024*1024 || bytes>budget)return;
+            budget-=bytes;
+        }
+    }
+    Handle<git_diff_stats,git_diff_stats_free> stats;
+    if(git_diff_get_stats(stats.out(),diff)<0)return;
+    metadata["totals"]={{"added",git_diff_stats_insertions(stats)},{"removed",git_diff_stats_deletions(stats)}};
+}
 std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata,
                   LineEdit* edit=nullptr,bool reverse=false,ImageDiff* images=nullptr) {
     git_diff_options options=GIT_DIFF_OPTIONS_INIT;
@@ -103,6 +135,8 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
             files.push_back({{"title",delta->new_file.path},{"kind",changeKind(delta->status)}});
         }
         metadata["files"]=std::move(files);
+        if(q.value("includeTotals",false))
+            commitTotals(repo,previous,tree,filtered?nullptr:diff.ptr,metadata);
         if(!count)return "此提交没有文件变更";
         auto i=q.at("fileIndex").get<size_t>();
         if(i>=count)throw std::runtime_error("文件不存在");

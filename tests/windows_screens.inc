@@ -142,6 +142,21 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
+    if(ok && (screen==L"history" || screen==L"history-file")) {
+        for(int id:{ITEMS,LOG_FILES}) {
+            auto list=GetDlgItem(window,id);
+            RECT row{};
+            auto selected=send(window,id,LB_GETCURSEL);
+            if(selected<0 || send(window,id,LB_GETITEMRECT,selected,(LPARAM)&row)==LB_ERR){ok=false;break;}
+            POINT sample{row.left+2,row.top+2};
+            MapWindowPoints(list,window,&sample,1);
+            bool focused=id==(screen==L"history"?ITEMS:LOG_FILES);
+            if(GetPixel(target,sample.x,sample.y)!=(focused?blue:highlight)) {
+                std::cerr<<"History focus mismatch for list "<<id<<std::endl;
+                ok=false;
+            }
+        }
+    }
     if(ok && (screen==L"picture-swipe" || screen==L"picture-blend" || screen==L"picture-difference")) {
         auto bounds=imageReview.bounds;
         POINT origin{bounds.left,bounds.top};
@@ -389,7 +404,13 @@ int captureWindows(bool night) {
     if(!waitForGit() || localView.stash || !localView.stashes.empty() || rows.size()!=4 || desktop.staged!=1 ||
        text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序")return 70;
     send(h,LOCAL_HISTORY,BM_CLICK);
-    if(!waitForGit() || !localLog || !snapshot(h,L"history"))return 30;
+    if(!waitForGit() || !localLog)return 30;
+    SetActiveWindow(h);SetFocus(GetDlgItem(h,ITEMS));
+    if(!snapshot(h,L"history") || localView.summary.totals!=Json{{"added",8},{"removed",0}} ||
+       localView.summary.file!=Json{{"added",7},{"removed",0}} ||
+       localView.summary.sha!=desktop.version.value("head",""))return 30;
+    send(h,LOG_COPY,BM_CLICK);
+    if(text(h,STATUS)!=L"已复制提交 ID")return 201;
     panes.step(h,panes.active(LOG_FILES),5);
     if(panes.history!=255 || panes.stash!=250 || localView.filesWidth!=px(h,255))return 253;
     panes.step(h,Pane::history,0);
@@ -397,6 +418,9 @@ int captureWindows(bool night) {
     send(h,LOG_FILES,LB_SETCURSEL,1);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);
     if(!waitForGit() || desktop.fileIndex!=1 || patchView.lines.empty())return 41;
+    SetFocus(GetDlgItem(h,LOG_FILES));
+    if(localView.summary.totals!=Json{{"added",8},{"removed",0}} ||
+       localView.summary.file!=Json{{"added",1},{"removed",0}} || !snapshot(h,L"history-file"))return 202;
     diffAction(DIFF_SPLIT);diffAction(DIFF_SPACE);
     if(!waitForGit() || desktop.fileIndex!=1 || !localLog || patchView.total)return 166;
     diffAction(DIFF_FIND);set(h,DIFF_QUERY,L"loadRecent");

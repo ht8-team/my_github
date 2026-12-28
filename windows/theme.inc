@@ -45,6 +45,9 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         line(6,7,6,17);g.DrawBezier(&p,18,7,18,15,8,10,6,17);
     } else if(id==CF_TOGGLE_BAR) {
         line(2,5,22,5);line(6,12,18,12);line(10,19,14,19);
+    } else if(id==LOG_COPY) {
+        g.DrawRectangle(&p,8,8,13,13);
+        line(15,5,15,3);line(15,3,3,3);line(3,3,3,15);line(3,15,5,15);
     } else if(id==LOG_TAGS) {
         Gdiplus::Point points[]={{3,3},{12,3},{22,13},{13,22},{3,12},{3,3}};
         g.DrawLines(&p,points,6);g.DrawEllipse(&p,7,7,3,3);
@@ -146,6 +149,11 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,{0,0,1,r.bottom},line);
         if(id==PIC_DIFF)fill(dc,{r.right-1,0,r.right,r.bottom},line);
         label(dc,r,text(h,id),compactFont,active?white:ink,DT_CENTER);
+    } else if(id==LOG_COPY) {
+        auto fg=disabled?muted:hot?accent:ink;
+        fill(dc,r,hit?highlight:hot?canvas:surface);
+        label(dc,{u(4),0,r.right-u(22),r.bottom},wide(localView.summary.sha.substr(0,8)),mono,fg);
+        glyph(dc,id,r.right-u(19),mid-u(8),u(16),fg);
     } else if(id==LOG_TAGS) {
         fill(dc,r,surface);
         tagBadge(h,dc,r,text(h,id),false,hot || hit);
@@ -232,11 +240,16 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         if(id==LOCAL_CHANGES) {
             auto count=text(h,id);
             auto number=count.substr(count.find_last_of(L' ')+1);
-            int start=mid+int(r.right)/2-u(10);
-            box.right-=u(27);
-            label(dc,box,L"变更",compactFont,ink,DT_CENTER);
-            RECT badge{start,mid-u(8),start+u(27),mid+u(8)};
-            fill(dc,badge,dark?RGB(52,61,72):RGB(231,235,239));
+            int w=std::max(u(19),labelWidth(dc,number,smallFont)+u(10));
+            int title=labelWidth(dc,L"变更",compactFont),gap=u(5);
+            int left=(int(r.right)-w-title-gap)/2,start=left+title+gap;
+            label(dc,{left,0,start-gap,r.bottom},L"变更",compactFont,ink);
+            RECT badge{start,mid-u(8),start+w,mid+u(8)};
+            auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+            auto pen=SelectObject(dc,GetStockObject(NULL_PEN));
+            SetDCBrushColor(dc,dark?RGB(52,61,72):RGB(231,235,239));
+            RoundRect(dc,badge.left,badge.top,badge.right,badge.bottom,u(16),u(16));
+            SelectObject(dc,pen);SelectObject(dc,brush);
             label(dc,badge,number,smallFont,ink,DT_CENTER);
             fill(dc,{r.right-1,0,r.right,r.bottom-1},border());
         } else label(dc,box,text(h,id),localMode?compactFont:bodyFont,fg,welcomeAction?DT_LEFT:DT_CENTER);

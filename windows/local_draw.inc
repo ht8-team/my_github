@@ -65,14 +65,54 @@ void highlightPath(HWND h,HDC dc,RECT box,const std::wstring& name,int index,boo
         fill(dc,{box.left+left,box.top+px(h,5),box.left+ends[stop-1],box.bottom-px(h,5)},bg);
     }
 }
+int labelWidth(HDC dc,const std::wstring& text,HFONT font) {
+    auto previous=SelectObject(dc,font);
+    SIZE extent{};GetTextExtentPoint32W(dc,text.data(),int(text.size()),&extent);
+    SelectObject(dc,previous);
+    return extent.cx;
+}
+// Git paths use forward slashes. Preserve the filename when a native
+// DT_PATH_ELLIPSIS would treat the whole string as a single component.
+void pathLabel(HDC dc,RECT box,const std::wstring& name,COLORREF fg,COLORREF secondary,HFONT font) {
+    auto split=name.find_last_of(L"/\\");
+    if(split==name.npos){label(dc,box,name,font,fg);return;}
+    auto dir=name.substr(0,split+1),file=name.substr(split+1);
+    int room=int(box.right-box.left)-labelWidth(dc,file,font);
+    int width=std::min(room,labelWidth(dc,dir,font));
+    if(width>0) {
+        if(width<labelWidth(dc,dir,font)) {
+            dir=L"…/";
+            width=labelWidth(dc,dir,font);
+            if(width>room)width=0;
+        }
+        if(width)label(dc,{box.left,box.top,box.left+width,box.bottom},dir,font,secondary);
+        box.left+=width;
+    }
+    label(dc,box,file,font,fg);
+}
+// Return the remaining right edge so the path and metadata never overlap
+// a large line count. Omit zero-only totals for binary and empty changes.
+int lineCounts(HWND h,HDC dc,RECT area,const Json& counts) {
+    if(!counts.is_object())return area.right;
+    auto add=counts.value("added",0ULL),remove=counts.value("removed",0ULL);
+    if(!add && !remove)return area.right;
+    auto added=L"+"+std::to_wstring(add),removed=L"−"+std::to_wstring(remove);
+    int w=labelWidth(dc,removed,compactBold),gap=px(h,8);
+    int middle=area.right-w-gap,left=middle-labelWidth(dc,added,compactBold);
+    if(left<area.left)return area.right;
+    label(dc,{left,area.top,middle,area.bottom},added,compactBold,dark?RGB(86,211,100):RGB(26,127,55));
+    label(dc,{middle+gap,area.top,area.right,area.bottom},removed,compactBold,dark?RGB(255,123,114):RGB(207,34,46));
+    return left-gap;
+}
 void localRow(HWND h,const DRAWITEMSTRUCT& d) {
     auto dc=d.hDC;auto r=d.rcItem;int mid=(r.top+r.bottom)/2;
     auto u=[&](int n){return px(h,n);};
     bool files=d.CtlID==LOG_FILES;
     const auto& data=files?localView.files:rows;
-    bool selected=(d.itemState&ODS_SELECTED)!=0;
+    bool picked=(d.itemState&ODS_SELECTED)!=0;
+    bool selected=picked && GetFocus()==d.hwndItem;
     auto fg=selected?white:ink,secondary=selected?white:muted;
-    fill(dc,r,selected?blue:surface);
+    fill(dc,r,selected?blue:picked?highlight:surface);
     int index=files?int(d.itemID):changeList.source(int(d.itemID));
     if(size_t(index)>=data.size())return;
     auto& row=data.at(index);
@@ -99,18 +139,24 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d) {
     if(files && localView.stash)name=wide(row.value("group",""))+L"  ·  "+name;
     if(row.value("partial",false))name+=row.value("staged",false)?L"  (暂存)":L"  (工作区)";
     RECT box{u(files?10:34),r.top,r.right-u(32),r.bottom};
-    if(!files)highlightPath(h,dc,box,name,index,selected);
-    label(dc,box,name,compactFont,fg,DT_LEFT|DT_PATH_ELLIPSIS);
+    if(!files && !changeList.query.empty() && labelWidth(dc,name,compactFont)<=box.right-box.left) {
+        highlightPath(h,dc,box,name,index,selected);
+        label(dc,box,name,compactFont,fg);
+    } else pathLabel(dc,box,name,fg,secondary,compactFont);
     auto kind=row.value("kind","");
     bool add=kind=="新增",del=kind=="删除";
     int x=r.right-u(23),y=mid-u(6),size=u(12);
-    auto color=selected?white:add?RGB(36,161,72):del?RGB(211,63,72):RGB(195,132,28);
+    auto color=selected?white:add?(dark?RGB(86,211,100):RGB(26,127,55)):
+        del || kind=="冲突"?(dark?RGB(255,123,114):RGB(207,34,46)):dark?RGB(227,179,65):RGB(154,103,0);
     Gdiplus::Graphics g(dc);Gdiplus::Pen pen(rgb(color),1.5f);
     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
     g.DrawRectangle(&pen,x,y,size,size);
     if(add || del)g.DrawLine(&pen,x+u(3),mid,x+size-u(3),mid);
     if(add)g.DrawLine(&pen,x+size/2,y+u(3),x+size/2,y+size-u(3));
-    if(!add && !del)g.DrawEllipse(&pen,x+u(4),y+u(4),u(4),u(4));
+    if(kind=="冲突") {
+        g.DrawLine(&pen,x+size/2,y+u(3),x+size/2,mid);
+        g.DrawLine(&pen,x+size/2,mid+u(2),x+size/2,mid+u(3));
+    } else if(!add && !del)g.DrawEllipse(&pen,x+u(4),y+u(4),u(4),u(4));
 }
 void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
     auto u=[&](int n){return px(h,n);};
@@ -124,13 +170,32 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,{split+1,bottom-1,r.right,bottom},border());
         fill(dc,fileDivider,canvas);
         fill(dc,{fileDivider.left,bottom,fileDivider.left+1,ft},border());
-        auto metadata=localView.expanded?std::wstring():localView.meta;
-        if(!metadata.empty() && !localView.stats.empty())metadata+=L"   ·   ";
-        label(dc,{split+u(12),bottom-u(34),r.right-u(18)-localView.tagWidth,bottom-u(5)},metadata+localView.stats,compactFont,muted);
-        fill(dc,{x+1,bottom,r.right,bottom+u(29)},canvas);
+        auto& summary=localView.summary;
+        if(!summary.sha.empty()) {
+            int left=split+u(119),mid=bottom-u(19);
+            avatar(h,dc,left,mid-u(8),u(16),summary.author);
+            left+=u(21);
+            int right=r.right-u(15)-localView.tagWidth;
+            int top=bottom-u(30),end=bottom-u(8);
+            if(localView.tagWidth)right-=u(5);
+            int next=lineCounts(h,dc,{left+u(74),top,right,end},summary.totals);
+            int who=left+labelWidth(dc,summary.author,compactFont);
+            int dateWidth=labelWidth(dc,summary.when,smallFont);
+            int date=std::min(who+u(10),next-dateWidth);
+            bool showDate=date>=left+u(50);
+            label(dc,{left,top,showDate?date-u(8):next,end},summary.author,compactFont,ink);
+            if(showDate)label(dc,{date,top,next,end},summary.when,smallFont,muted);
+        }
+        fill(dc,{split+u(2),bottom,r.right,bottom+u(29)},canvas);
+        fill(dc,{split+u(2),bottom+u(29)-1,r.right,bottom+u(29)},border());
+        fill(dc,{fileDivider.left,bottom,fileDivider.left+1,bottom+u(29)},border());
+        if(!summary.sha.empty())label(dc,{split+u(2),bottom,fileDivider.left,bottom+u(29)},
+            std::to_wstring(localView.files.size())+L" 个变更文件",compactFont,ink,DT_CENTER);
         auto i=send(h,LOG_FILES,LB_GETCURSEL);
-        if(i>=0 && size_t(i)<localView.files.size())
-            label(dc,{x+u(10),bottom,r.right-u(83),bottom+u(29)},wide(localView.files.at(i).value("title","")),compactBold,ink);
+        if(i>=0 && size_t(i)<localView.files.size()) {
+            int edge=lineCounts(h,dc,{x+u(140),bottom,r.right-u(86),bottom+u(29)},summary.file);
+            pathLabel(dc,{x+u(10),bottom,edge,bottom+u(29)},wide(localView.files.at(i).value("title","")),ink,muted,compactBold);
+        }
     } else {
         int composeBottom=ft-(localView.undo.is_object()?u(47):0);
         fill(dc,{0,composeBottom-u(163),split,ft},canvas);

@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.15 Windows 历史摘要与列表焦点 · implemented
+
+- core/local.cpp 按需计算相对第一父提交的完整增删行数。windows/desktop.inc 复用当前提交的统计，单文件预览可分别忽略空白。超过读取预算时只显示文件数，仍可查看选中的文件。
+- windows/local_draw.inc 区分提交与文件的统计、焦点与选中状态、文件名与目录。tests/local.cpp 覆盖首个提交、跨文件汇总、纯空白与大文件，tests/windows_screens.inc 在两栏间移动焦点并核对截图像素。
+
 ### v0.14 登录、账号恢复与网络 · implemented
 
 - windows/welcome.inc 与 dialogs.inc 重新布局首次登录、网络与本地仓库入口。账号密码由 GitHub 官网验证，Token 和 SSH 使用独立表单。windows/vault.hpp 单独加密保存上次选择的 ID，tests/windows_vault.cpp 覆盖档案顺序变化、缺失和损坏。
@@ -144,6 +149,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.15.0 Windows 历史页增加整次提交的行数摘要、可复制的短 ID 和文件列表表头。变更、历史与搁置列表按焦点区分选中配色。
 
 - 2026-12-28 v0.14.0 Windows 重绘欢迎页、登录与账号切换窗口，记住上次选择的账号和工作区栏宽。Android 支持长按「我的」切换账号。两端均可在登录前测试网络。
 - Windows 支持 Ctrl+L 打开变更筛选，按路径模糊匹配并高亮。全选作用于可见项，提交前可查看全部已选内容。

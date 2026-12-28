@@ -751,7 +751,13 @@ struct LocalView {
     Json files=Json::array(),stashes=Json::array(),undo;
     bool stash=false;
     std::string compare,amendSha;
-    std::wstring meta,syncTitle,stats,tagTitle;
+    std::wstring meta,syncTitle,tagTitle;
+    struct Summary {
+        std::string sha;
+        std::wstring author,when;
+        Json totals,file;
+        bool calculated=false;
+    } summary;
     int tagWidth=0;
     std::map<std::string,Json> byCommit;
     std::set<std::string> tagNames;
@@ -928,6 +934,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(command){PostMessageW(h,WM_COMMAND,command,0);return 0;}
     }
     auto result=DefSubclassProc(item,msg,w,l);
+    if(localMode && (id==ITEMS || id==LOG_FILES) &&
+       (msg==WM_SETFOCUS || msg==WM_KILLFOCUS))InvalidateRect(item,nullptr,FALSE);
     if(id==LOCAL_BODY && (msg==WM_SIZE || msg==WM_SETTEXT || msg==WM_SETFONT))updateBodyScroll(h);
     if(id==PATCH_VIEW && msg==WM_SIZE && !patchView.lines.empty())patchView.extent(h);
     if(id==PATCH_VIEW && (msg==WM_HSCROLL || msg==WM_MOUSEHWHEEL))InvalidateRect(item,nullptr,FALSE);

@@ -570,10 +570,20 @@ struct Desktop {
         set(h,HEADING,wide(q.value("title","")));
         set(h,LOCAL_STAGE,q.value("staged",false)?L"取消暂存":L"暂存文件");
         if(localLog) {
-            localView.stats.clear();updateTagTitle(h);
-            if(!fileIndex)set(h,LOG_MESSAGE,L"");
+            auto& summary=localView.summary;
+            if(summary.sha!=q.at("sha").get_ref<const std::string&>()) {
+                summary={};
+                summary.sha=q.at("sha").get<std::string>();
+                summary.author=wide(q.value("author",""));
+                set(h,LOG_MESSAGE,L"");
+                set(h,LOG_COPY,L"复制提交 ID "+wide(summary.sha.substr(0,8)));
+            }
+            summary.when=relativeTime(q);
+            summary.file=nullptr;
+            updateTagTitle(h);
+            InvalidateRect(h,nullptr,FALSE);
+            q["includeTotals"]=!summary.calculated;
             q["fileIndex"]=fileIndex;
-            localView.meta=wide(q.value("author",""))+L"  ·  "+relativeTime(q)+L"  ·  "+wide(q.value("sha","").substr(0,8));
         }
         q["op"]="diff";q["ignoreWhitespace"]=localView.ignoreWhitespace;
         start(h,std::move(q));
@@ -593,7 +603,7 @@ struct Desktop {
         set(h,LOG_MESSAGE,L"");
         reset(h);
         fileIndex=0;
-        localView.files=Json::array();localView.meta.clear();localView.stats.clear();
+        localView.files=Json::array();localView.meta.clear();localView.summary={};
         send(h,LOG_FILES,LB_RESETCONTENT);
         if(version!=result.at("version")) {
             localView.toStage.clear();
@@ -682,9 +692,13 @@ struct Desktop {
                     for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)wide(file.value("title","")).c_str());
                 }
                 send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
-                localView.stats=std::to_wstring(localView.files.size())+L" 个文件   ·   当前文件 +"+
-                    std::to_wstring(result.value("added",0))+L"  −"+std::to_wstring(result.value("removed",0));
-                if(imageReview.pair.ready())localView.stats=std::to_wstring(localView.files.size())+L" 个文件   ·   图片";
+                auto& summary=localView.summary;
+                if(result.contains("totals")) {
+                    summary.totals=result.at("totals");
+                    summary.calculated=true;
+                }
+                if(result.contains("added") && result.contains("removed"))
+                    summary.file={{"added",result.at("added")},{"removed",result.at("removed")}};
                 InvalidateRect(h,nullptr,TRUE);
             }
             patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),result.value("lineKeys",Json::array()));

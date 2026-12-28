@@ -85,6 +85,15 @@ int main() {
     if(after.at("rows").size()!=1 || after.at("staged")!=1 || after.at("rows").at(0).at("path")!="excluded.txt")return 19;
     auto diff=call({{"op","diff"},{"sha",subset.at("commit")},{"fileIndex",1}});
     if(diff.at("files").size()!=2 || diff.at("added")!=1 || diff.at("text").get<std::string>().find("included")==std::string::npos)return 20;
+    if(diff.contains("totals"))return 80;
+    auto totals=[&](const Json& sha,int file,bool ignore=false) {
+        return call({{"op","diff"},{"sha",sha},{"fileIndex",file},{"includeTotals",true},{"ignoreWhitespace",ignore}});
+    };
+    auto selected=totals(subset.at("commit"),0);
+    if(selected.at("added")!=0 || selected.at("removed")!=1 ||
+       selected.at("totals")!=Json{{"added",1},{"removed",1}} ||
+       totals(subset.at("commit"),1,true).at("totals")!=selected.at("totals") ||
+       totals(first,0).at("totals")!=Json{{"added",1},{"removed",0}})return 81;
     auto comparison=call({{"op","history"},{"compare","topic"}});
     if(comparison.at("ahead")!=1 || comparison.at("behind")!=0 || comparison.at("rows").size()!=1)return 21;
     std::ofstream(folder/"excluded.txt")<<"unstaged version\n";
@@ -147,5 +156,18 @@ int main() {
     remove["target"]="topic";remove["targetHead"]=first;
     call(remove);
     if(changes().at("branchTips").contains("topic") || changes().at("rows")!=previous.at("rows"))return 36;
+    std::ofstream(folder/"spaces.txt",std::ios::binary)<<"one two\n";
+    submit(Json::array({select("spaces.txt",false)}));
+    std::ofstream(folder/"spaces.txt",std::ios::binary)<<"one    two\n";
+    auto spaced=submit(Json::array({select("spaces.txt",false)}));
+    auto filtered=totals(spaced.at("commit"),0,true);
+    if(filtered.at("totals")!=Json{{"added",1},{"removed",1}} ||
+       filtered.at("added")!=0 || filtered.at("removed")!=0)return 82;
+    std::ofstream(folder/"z-large.bin",std::ios::binary)<<std::string(2*1024*1024+1,'x');
+    std::ofstream(folder/"spaces.txt",std::ios::binary)<<"still readable\n";
+    auto large=submit(Json::array({select("spaces.txt",false),select("z-large.bin",false)}));
+    auto limited=totals(large.at("commit"),0);
+    if(!limited.at("totals").is_null() || limited.at("added")!=1 ||
+       limited.value("text","").find("+still readable")==std::string::npos)return 83;
     std::cout<<"Local workflow passed\n";
 }

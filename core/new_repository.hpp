@@ -7,6 +7,7 @@ namespace mygh::gitdetail {
 inline constexpr std::array<std::string_view,8> ignorePresets{
     "", "C++", "Visual Studio", "Android", "Java", "Node", "Python", "Rust"};
 inline constexpr std::array<std::string_view,3> licensePresets{"", "MIT", "ISC"};
+std::string initialBranch(const Json& request);
 Json repositoryDefaults();
 Json newRepository(const std::string& parent,const Json& request);
 }

@@ -327,7 +327,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     if(q.value("op","")=="init") {
         git_repository_init_options options=GIT_REPOSITORY_INIT_OPTIONS_INIT;
         options.flags=GIT_REPOSITORY_INIT_NO_REINIT;
-        options.initial_head="main";
+        auto branch=initialBranch(q);
+        options.initial_head=branch.c_str();
         check(git_repository_init_ext(repo.out(),folder.c_str(),&options),"无法创建仓库，请检查目录是否已初始化和写权限");
         return Json::object();
     }

@@ -44,6 +44,23 @@ int main() {
         auto bad=q;bad[field]=std::string("x\0y",3);request(bad,false);
     }
     if(!fs::is_empty(root) || local(".",q).value("ok",false))return 3;
+    for(auto branch:{"","-bad","HEAD","@","refs/tags/test","refs/heads/main","test.lock","../escape","two words"}) {
+        auto invalid=q;
+        invalid["initialBranch"]=branch;
+        request(invalid,false);
+        invalid["confirmed"]=false;
+        request(invalid,false);
+        auto badInit=local(parent,{{"op","init"},{"initialBranch",branch}});
+        if(badInit.value("ok",false) || !fs::is_empty(root))return 17;
+    }
+    auto custom=q;custom["name"]="topic";custom["initialBranch"]="team/develop";custom["confirmed"]=false;
+    if(request(custom).at("branch")!="team/develop" || !fs::is_empty(root))return 18;
+    custom["confirmed"]=true;request(custom);
+    auto branchState=local(pathText(root/"topic"),{{"op","changes"}});
+    if(branchState.at("version").at("branch")!="team/develop" || branchState.at("version").at("head")=="")return 19;
+    fs::create_directory(root/"init");
+    if(!local(pathText(root/"init"),{{"op","init"},{"initialBranch","trunk"}}).value("ok",false) ||
+       local(pathText(root/"init"),{{"op","changes"}}).at("version").at("branch")!="trunk")return 20;
     fs::create_directory(dest);request(q,false);
     if(!fs::is_empty(dest))return 4;
     std::ofstream(dest/"marker")<<"retain";request(q,false);

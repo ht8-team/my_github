@@ -1,4 +1,5 @@
 #include "new_repository.hpp"
+#include "local.hpp"
 #include "git_handles.hpp"
 #include <algorithm>
 #include <chrono>
@@ -111,7 +112,8 @@ void populate(const fs::path& path,const Json& q,const std::string& description,
     Handle<git_repository,git_repository_free> repo;
     git_repository_init_options options=GIT_REPOSITORY_INIT_OPTIONS_INIT;
     options.flags=GIT_REPOSITORY_INIT_NO_REINIT;
-    options.initial_head="main";
+    auto branch=initialBranch(q);
+    options.initial_head=branch.c_str();
     if(!description.empty())options.description=description.c_str();
     check(git_repository_init_ext(repo.out(),utf8(path).c_str(),&options),"无法初始化本地仓库");
     bool commit=q.value("commit",false);
@@ -139,6 +141,14 @@ void populate(const fs::path& path,const Json& q,const std::string& description,
           "首次提交失败，请核对姓名和邮箱");
 }
 }
+std::string initialBranch(const Json& request) {
+    auto name=request.value("initialBranch","main");
+    // libgit2 treats a fully qualified initial_head as an arbitrary ref.
+    // Always create a short branch name under refs/heads.
+    if(name=="@" || name.starts_with("refs/") || !validBranchName(name))
+        throw std::runtime_error("请填写有效的初始分支短名称，例如 main 或 team/develop");
+    return name;
+}
 Json repositoryDefaults() {
     Json result=Json::object();
     Handle<git_config,git_config_free> config;
@@ -154,6 +164,7 @@ Json repositoryDefaults() {
     return result;
 }
 Json newRepository(const std::string& parent,const Json& q) try {
+    auto branch=initialBranch(q);
     auto name=q.value("name",""),description=q.value("description","");
     if(!validName(name))throw std::runtime_error("请填写有效的文件夹名称，不能包含路径、保留名称或末尾的点和空格");
     if(parent.find('\0')!=parent.npos || parent.empty())throw std::runtime_error("请选择本地父目录");
@@ -185,7 +196,7 @@ Json newRepository(const std::string& parent,const Json& q) try {
     git_buf location=GIT_BUF_INIT;
     bool nested=git_repository_discover(&location,parent.c_str(),0,nullptr)==0;
     git_buf_dispose(&location);
-    Json result={{"path",utf8(dest)},{"count",files.size()},{"nested",nested}};
+    Json result={{"branch",branch},{"path",utf8(dest)},{"count",files.size()},{"nested",nested}};
     if(q.value("confirmed",false)) {
         StagingFolder folder(root);
         populate(folder.path,q,description,files);

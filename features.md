@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.22 Windows 选项 · in progress
+
+- core/new_repository.cpp 和 core/local.cpp 对新建目录、模板预览和已有目录初始化使用相同的初始分支校验。tests/new_repository.cpp 覆盖多级分支、无效引用、首次提交与未提交目录。
+- 计划在 Windows 选项中管理账号、Git 身份和初始分支，加入外观预览和差异显示设置。
+
 ### v0.21 Windows 发布仓库与设备码登录 · implemented
 
 - windows/main.cpp 将设备码登录分为权限设置和官网验证，显示剩余时间，过期后清除设备码并恢复输入。tests/windows_screens.inc 使用合成响应检查步骤切换和重试。

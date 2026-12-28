@@ -70,8 +70,12 @@ struct HistoryDriver {
                !IsWindowVisible(GetDlgItem(dlg,PICK_SWITCH)) ||
                !snapshot(dlg,L"pick-target"))std::exit(96);
             send(dlg,PICKER_ADD,BM_CLICK);
-            if(send(dlg,PICK_START,CB_GETCOUNT)!=2 || !IsWindowVisible(GetDlgItem(dlg,PICK_START)) ||
+            if(send(dlg,PICK_START,LB_GETCOUNT)!=2 || !IsWindowVisible(GetDlgItem(dlg,PICK_START)) ||
                IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(294);
+            for(auto name:{L"release",L"release/preview/topic"}) {
+                set(dlg,QUERY,name);
+                if(IsWindowEnabled(GetDlgItem(dlg,IDOK)) || text(dlg,INFO).find(L"路径")==std::wstring::npos)std::exit(302);
+            }
             set(dlg,QUERY,L"release/preview");
             if(IsWindowEnabled(GetDlgItem(dlg,IDOK)) || text(dlg,INFO).find(L"同名")==std::wstring::npos)std::exit(295);
             send(dlg,PICKER_ADD,BM_CLICK);
@@ -121,10 +125,12 @@ struct MergeDriver {
             if(driver.create) {
                 set(dlg,QUERY,L"backport/issue-42");
                 send(dlg,QUERY,WM_KEYDOWN,VK_DOWN);
-                auto base=send(dlg,PICK_START,CB_FINDSTRINGEXACT,-1,(LPARAM)L"release/preview");
-                if(base<0 || GetFocus()!=GetDlgItem(dlg,PICK_START) || text(dlg,PICK_START)!=L"main")std::exit(297);
-                send(dlg,PICK_START,CB_SETCURSEL,base);
-                SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(PICK_START,CBN_SELCHANGE),0);
+                auto base=send(dlg,PICK_START,LB_FINDSTRINGEXACT,-1,(LPARAM)L"release/preview");
+                if(base<0 || GetFocus()!=GetDlgItem(dlg,PICK_START) ||
+                   send(dlg,PICK_START,LB_GETCURSEL)!=send(dlg,PICK_START,LB_FINDSTRINGEXACT,-1,(LPARAM)L"main"))std::exit(297);
+                send(dlg,PICK_START,WM_KEYDOWN,VK_HOME);
+                for(int i=0;i<base;++i)send(dlg,PICK_START,WM_KEYDOWN,VK_DOWN);
+                if(send(dlg,PICK_START,LB_GETCURSEL)!=base)std::exit(303);
                 send(dlg,PICK_SWITCH,BM_CLICK);
                 if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) || IsWindowVisible(GetDlgItem(dlg,PICKER_LIST)) ||
                    !snapshot(dlg,L"pick-new"))std::exit(298);

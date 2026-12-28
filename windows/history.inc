@@ -33,10 +33,21 @@ INT_PTR CALLBACK undoProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return FALSE;
 }
 bool pickDestination(HWND h,Json& q);
-void parentChoices(HWND h,int count) {
+std::wstring parentCaption(int position) {
+    return L"第 "+std::to_wstring(position)+L" 个父提交";
+}
+void setParentChoice(HWND h,Json& q,int position) {
+    if(position<1 || position>q.value("parents",0))return;
+    q["mainline"]=position;
+    set(h,PICK_PARENT,parentCaption(position));
+}
+void chooseParent(HWND h,Json& q) {
+    auto menu=CreatePopupMenu();
+    if(!menu)return;
+    auto count=q.value("parents",0);
     for(int i=1;i<=count;++i)
-        send(h,PICK_PARENT,CB_ADDSTRING,0,(LPARAM)(L"第 "+std::to_wstring(i)+L" 个父提交").c_str());
-    send(h,PICK_PARENT,CB_SETCURSEL,0);
+        AppendMenuW(menu,MF_STRING|(q.value("mainline",0)==i?MF_CHECKED:0),i,parentCaption(i).c_str());
+    setParentChoice(h,q,popup(h,PICK_PARENT,menu));
 }
 INT_PTR CALLBACK revertParentProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto q=reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
@@ -44,15 +55,14 @@ INT_PTR CALLBACK revertParentProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         q=reinterpret_cast<Json*>(l);SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,HEADING,wide(q->value("title","")));
-        parentChoices(h,q->value("parents",0));
+        setParentChoice(h,*q,1);
         return TRUE;
     }
     if(msg!=WM_COMMAND || !q)return FALSE;
     if(LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if(LOWORD(w)==PICK_PARENT){chooseParent(h,*q);return TRUE;}
     if(LOWORD(w)!=IDOK)return FALSE;
-    auto parent=send(h,PICK_PARENT,CB_GETCURSEL);
-    if(parent<0)return TRUE;
-    (*q)["mainline"]=int(parent)+1;
+    if(!q->contains("mainline"))return TRUE;
     EndDialog(h,IDOK);return TRUE;
 }
 INT_PTR CALLBACK replayProc(HWND h,UINT msg,WPARAM w,LPARAM l) {

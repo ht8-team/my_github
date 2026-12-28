@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.38 Windows 拣选到新分支 · implemented
 
-- windows/pick_destination.inc 支持搜索无结果时新建、主动新建和返回列表。可选本地起点、普通历史的父提交和完成后是否切换。
+- windows/pick_destination.inc 支持搜索无结果时新建、主动新建和返回列表。可用方向键选择起点，核对短提交 ID。支持选择普通历史的父提交、校验分支路径冲突，以及决定完成后是否切换。
 - core/merge.cpp 在确认后直接从拣选结果创建本地分支。tests/history.cpp、tests/merge.cpp、tests/windows_compare.inc 检查取消、冲突、分支移动、并发创建和工作区保留。仍一次处理一个提交。
 
 ### v0.37 多浏览器登录 · implemented

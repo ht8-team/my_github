@@ -56,7 +56,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     int id=GetDlgCtrlID(item);
     bool addRepository=id==PICKER_ADD && caption==L"添加";
     bool removing=GetDlgItem(GetParent(item),LIB_TITLE) && !GetDlgItem(GetParent(item),LIB_NAME) && !GetDlgItem(GetParent(item),LIB_BROWSE);
-    bool drop=id==TOOL_CHOICE || id==OPT_SHELL || addRepository || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || id==OPT_ACCOUNT || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
+    bool drop=id==PICK_PARENT || id==TOOL_CHOICE || id==OPT_SHELL || addRepository || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || id==OPT_ACCOUNT || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
     bool review=GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr;
     bool discard=review && id==IDOK && caption.starts_with(L"丢弃");
     bool primary=review?id==IDOK:(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));

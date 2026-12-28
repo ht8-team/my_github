@@ -55,12 +55,13 @@
 | --- | --- |
 | ![目标分支选择器](screenshots/dark-pick-incoming.png) | ![按分支名筛选](screenshots/light-pick-filtered.png) |
 
-[确认拣选](screenshots/dark-pick-confirm.png) · [双主题 Actions 记录](https://github.com/ht8-team/my_github/actions/runs/52325569877)
+[确认拣选](screenshots/dark-pick-confirm.png) · [编辑新分支冲突](screenshots/light-pick-new-conflict.png) · [确认新分支和起点](screenshots/dark-pick-new-confirm.png) · [双主题 Actions 记录](https://github.com/ht8-team/my_github/actions/runs/52334327522)
 
 对照上游的[提交菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx)和[拣选目标窗口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/choose-target-branch.tsx)。[原生目标窗口](../windows/pick_destination.inc)按分组展示可用分支，支持筛选、方向键和回车预览。单击只选择目标。普通历史排除当前分支。上游目标窗口禁用当前分支，本项目在「落后」列表以比较分支为来源，因此允许直接拣选到当前分支。
 
 - [核心实现](../core/merge.cpp)核对所选提交能从来源到达且未包含在当前分支历史中。预览在内存中计算，确认时复核目标和来源，锁定引用后再写入。当前分支和需要切换的目标要求工作区干净。合并提交可指定主线父提交。暂不支持批量拣选。
 - 和上游的无结果操作一致，输入未命中的名称时显示新建入口。这里在同一窗口选择起点，支持主动切换到新建模式和返回列表。比较历史默认从当前分支开始，普通历史允许使用所选提交的父提交。合并提交以选定的主线父提交为准。
+- [上游样式](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/dialogs/_cherry-pick.scss)将窗口宽度设为 450 像素。原生窗口按对话框单位缩放，分支列表占满可用宽度。新分支起点可用方向键选择，显示本地分支名与短提交 ID。
 - 确认时复核起点提交，锁定当前分支、起点和比较来源，用 libgit2 直接从拣选结果创建本地分支，禁止覆盖同名引用。切换单独执行，若切换失败会提示保留的结果。
 - [核心回归](../tests/merge.cpp)使用本地和 origin 跟踪引用，检查非顶端提交、过期来源、来源锁冲突及保留工作区。[原生回归](../tests/windows_compare.inc)分别取消和确认一次冲突拣选，再由 Git 命令核对父提交、作者、提交者及没有修改的分支。
 

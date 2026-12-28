@@ -1,8 +1,8 @@
+int popup(HWND h,int id,HMENU menu);
 #include "stash.inc"
 #include "merge.inc"
 #include "history.inc"
 #include "tags.inc"
-int popup(HWND h,int id,HMENU menu);
 #include "clone.inc"
 #include "add_local.inc"
 #include "external_tools.inc"

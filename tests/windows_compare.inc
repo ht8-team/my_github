@@ -106,6 +106,27 @@ int pickComparisonWindows(HWND h,bool night,const auto& settle) {
     desktop.compareHistory(h,"origin/incoming",true,true);
     if(!settle() || !localView.mergeOffer() || rows.size()!=1 || rows.front().at("title")!="incoming")return 287;
     auto before=desktop.version;
+    // An ordinary merge commit can be replayed relative to its selected parent
+    // even if the repository has no other local branch.
+    {
+        Picker only{LOG_PICK};
+        only.request={{"version",before},{"title","Merge feature/layout"},{"parents",2},
+            {"sha",before.at("head")},{"targets",Json::array()}};
+        auto dialog=CreateDialogParamW(app,MAKEINTRESOURCEW(PICK_COMMIT_DIALOG),h,destinationProc,(LPARAM)&only);
+        if(!dialog)return 304;
+        set(dialog,QUERY,L"fix/merge-parent");
+        ShowWindow(dialog,SW_SHOWNOACTIVATE);
+        if(only.request.value("mainline",0)!=1)return 306;
+        setParentChoice(dialog,only.request,2);
+        if(only.request.value("mainline",0)!=2 || text(dialog,PICK_PARENT)!=L"第 2 个父提交")return 307;
+        RECT note{},parent{},overlap{};
+        GetWindowRect(GetDlgItem(dialog,INFO),&note);GetWindowRect(GetDlgItem(dialog,PICK_PARENT),&parent);
+        if(!IsWindowVisible(GetDlgItem(dialog,PICK_START)) || !IsWindowVisible(GetDlgItem(dialog,PICK_PARENT)) ||
+           IsWindowVisible(GetDlgItem(dialog,PICKER_LIST)) || IntersectRect(&overlap,&note,&parent) ||
+           send(dialog,PICK_START,LB_GETCOUNT)!=1 || send(dialog,PICK_START,LB_GETCURSEL)!=0 ||
+           !IsWindowEnabled(GetDlgItem(dialog,IDOK)) || !snapshot(dialog,L"pick-new-parent"))return 305;
+        DestroyWindow(dialog);
+    }
     for(bool create:{true,false})for(bool cancel:{true,false}) {
         MergeDriver driver{-1,cancel,GetTickCount64()+10000,true,create};
         if(!SetPropW(h,L"MergeDriver",&driver) || !SetTimer(h,88,40,MergeDriver::tick))return 288;

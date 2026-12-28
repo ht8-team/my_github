@@ -1,4 +1,5 @@
 #include "../windows/preferences.hpp"
+#include "../windows/repositories.hpp"
 #include <iostream>
 int main() {
     using namespace vault;
@@ -8,6 +9,36 @@ int main() {
         fs::path dir;
         ~Cleanup(){std::error_code ec;fs::remove_all(dir,ec);}
     } cleanup{dir};
+    auto storage=dir/"local-repositories";
+    using Library=repositories::Library;
+    std::string legacy="D:\\Code\\legacy";
+    save({{"id","10"},{"paths",Json::array({legacy})},{"owners",{{legacy,"octo"}}}},storage);
+    auto before=Library::read(storage,"10");
+    if(before.recent!=before.paths || before.owners.at(legacy)!="octo" || !Library::read(storage,"20").paths.empty())return 31;
+    auto many=Library::update(storage,"10",[&](Library& list) {
+        list.aliases[legacy]="桌面客户端";
+        for(int i=0;i<15;++i)list.remember("D:\\Code\\repo-"+std::to_string(i),{{"repo","org/demo"}});
+    });
+    if(many.paths.size()!=16 || many.recent.size()!=10 || many.recent.front()!="D:\\Code\\repo-14" ||
+       many.aliases.at(legacy)!="桌面客户端" || Library::read(storage,"10")!=many)return 32;
+    auto moved=Library::update(storage,"10",[&](Library& list) {
+        list.relocate(legacy,"D:\\Code\\new",{{"repo","octo/legacy"}});
+        list.recent.clear();
+    });
+    if(!moved.recent.empty() || moved.paths.size()!=16 || moved.contains(legacy) ||
+       moved.aliases.at("D:\\Code\\new")!="桌面客户端" || moved.origins.at("D:\\Code\\new")!="octo/legacy")return 33;
+    try {
+        Library::update(storage,"10",[](Library& list){list.relocate("D:\\Code\\new","D:\\Code\\repo-1",{});});
+        return 34;
+    }catch(const std::runtime_error&){}
+    if(Library::read(storage,"10")!=moved)return 35;
+    auto clean=Library::update(storage,"10",[](Library& list){list.forget("D:\\Code\\new");});
+    if(clean.paths.size()!=15 || !clean.aliases.empty() || clean.owners.size()!=15 || clean.origins.size()!=15)return 36;
+    std::ofstream(storage/"10.dpapi",std::ios::trunc)<<"damaged";
+    try {Library::update(storage,"10",[](Library& list){list.paths.clear();});return 37;}
+    catch(const std::runtime_error&){}
+    auto second=Library::update(storage,"20",[&](Library& list){list.remember(legacy,Json::object());});
+    if(second.paths.size()!=1 || !second.aliases.empty() || fs::file_size(storage/"10.dpapi")!=7)return 38;
     auto settingsDir=dir/"options";
     prefs::Settings first;
     auto configured=first;

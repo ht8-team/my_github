@@ -16,8 +16,21 @@ int main() {
     } cleanup{folder};
     git_repository* repo=nullptr;
     fs::create_directories(folder);
+    auto inspect=[](const fs::path& p){
+        return local(p.string(),{{"op","inspectRepository"}}).value("kind","");
+    };
+    if(inspect(folder)!="plain" || inspect(folder/"absent")!="unavailable" ||
+       inspect("relative")!="" || fs::exists(folder/".git"))return 84;
+    if(git_repository_init(&repo,(folder/"bare.git").string().c_str(),1))return 85;
+    git_repository_free(repo);repo=nullptr;
+    if(inspect(folder/"bare.git")!="bare")return 86;
+    fs::remove_all(folder/"bare.git");
     if(!local(path,{{"op","changes"}}).value("missing",false) || !local(path,{{"op","init"}}).at("ok") ||
        local(path,{{"op","init"}}).at("ok") || git_repository_open(&repo,path.c_str()))return 1;
+    fs::create_directory(folder/"subfolder");
+    if(inspect(folder)!="worktree" || inspect(folder/"subfolder")!="nested" ||
+       inspect(folder/".git")=="worktree" || fs::exists(folder/"subfolder"/".git"))return 87;
+    fs::remove(folder/"subfolder");
     git_config* config=nullptr;
     if(git_repository_config(&config,repo) || git_config_set_string(config,"user.name","Local Fixture") ||
        git_config_set_string(config,"user.email","fixture@example.invalid") || git_config_set_bool(config,"commit.gpgsign",0))return 2;

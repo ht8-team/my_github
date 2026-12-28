@@ -53,11 +53,12 @@ inline void save(const Json& p,const fs::path& dir=root()) {
     std::erase(unavailable,dest);
 }
 
-inline std::vector<Json> load(const fs::path& dir=root(),std::vector<fs::path>& failed=unavailable) {
+inline std::vector<Json> load(const fs::path& dir=root(),std::vector<fs::path>& failed=unavailable,const fs::path& only={}) {
     std::vector<Json> result;
     failed.clear();
     if (!fs::exists(dir)) return result;
     for (const auto& e : fs::directory_iterator(dir)) {
+        if (!only.empty() && e.path()!=only) continue;
         if (e.path().extension() != L".dpapi") continue;
         try {
         if(!e.is_regular_file())continue;

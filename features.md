@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.24 Windows 本地仓库管理 · in progress
+
+- core/local.cpp 提供只读的仓库根目录检查，区分普通文件夹、子目录、裸仓库和不可用路径。tests/local.cpp 验证检查不会创建仓库。
+- windows/repositories.hpp 将账号的完整仓库列表与最近记录分开，兼容 v0.23 的 DPAPI 文件。tests/windows_vault.cpp 覆盖迁移、跨账号隔离、移动路径和损坏记录。
+- 后续在原生选择器接入别名、右键操作、移除和重新定位。
+
 ### v0.23 Windows 克隆仓库与官网登录 · implemented
 
 - core/views.cpp 从当前账号分页读取仓库、私有状态、派生和归档标记。仅允许规范的 owner/repo 名称进入 Git 传输，不采用列表返回的克隆地址。

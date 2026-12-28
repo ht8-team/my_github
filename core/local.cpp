@@ -319,8 +319,41 @@ void readIdentity(git_repository* repo,Json& result) {
         result["email"]=signature.ptr->email;
     }
 }
+// Read only the repository metadata while the path field is being edited.
+// A subdirectory, a bare repo or a missing linked checkout must never be
+// mistaken for an empty directory that can safely be initialized.
+Json inspectRepository(const std::string& folder) {
+    namespace fs=std::filesystem;
+    if(folder.empty() || folder.find('\0')!=folder.npos)throw std::runtime_error("请填写本地路径");
+    auto path=fs::u8path(folder);
+    if(!path.is_absolute())throw std::runtime_error("请填写完整的本地路径");
+    if(!fs::is_directory(path))return {{"kind","unavailable"}};
+    Handle<git_repository,git_repository_free> repo;
+    auto rc=git_repository_open_ext(repo.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr);
+    if(rc==GIT_EOWNER)return {{"kind","unsafe"}};
+    if(rc==GIT_ENOTFOUND) {
+        if(fs::symlink_status(path/".git").type()!=fs::file_type::not_found)
+            return {{"kind","invalid"}};
+        git_buf root=GIT_BUF_INIT;
+        auto found=git_repository_discover(&root,folder.c_str(),0,nullptr);
+        git_buf_dispose(&root);
+        if(found==GIT_EOWNER)return {{"kind","unsafe"}};
+        if(found==0)return {{"kind","nested"}};
+        check(found==GIT_ENOTFOUND?0:found,"无法检查上级仓库");
+        return {{"kind","plain"}};
+    }
+    check(rc,"无法打开仓库，请检查目录和读取权限");
+    if(git_repository_is_bare(repo))return {{"kind","bare"}};
+    auto work=git_repository_workdir(repo);
+    if(!work || !fs::equivalent(path,fs::u8path(work)))return {{"kind","invalid"}};
+    return {{"kind","worktree"}};
+}
 Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     ensureGit();
+    if(q.value("op","")=="inspectRepository") {
+        try {return inspectRepository(folder);}
+        catch(const std::filesystem::filesystem_error&) {throw std::runtime_error("无法访问本地目录，请检查路径和权限");}
+    }
     if(q.value("op","")=="repositoryDefaults")return repositoryDefaults();
     if(q.value("op","")=="newRepository")return newRepository(folder,q);
     Handle<git_repository,git_repository_free> repo;

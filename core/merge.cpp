@@ -6,6 +6,7 @@
 #include <git2/sys/odb_backend.h>
 
 #include <string_view>
+#include <unordered_set>
 
 namespace mygh::gitdetail {
 namespace {
@@ -95,7 +96,8 @@ Json handleConflicts(git_repository* repo,git_index* index,const Json& q,bool ap
     }
     return files;
 }
-void validateCommit(Handle<git_signature,git_signature_free>& signature,git_repository* repo,const Json& q) {
+void validateCommit(Handle<git_signature,git_signature_free>& signature,git_repository* repo,const Json& q,
+                    bool preserveMessages=false) {
     Handle<git_config,git_config_free> config;
     check(git_repository_config_snapshot(config.out(),repo));
     int signing=0;
@@ -105,7 +107,7 @@ void validateCommit(Handle<git_signature,git_signature_free>& signature,git_repo
     if(message.find('\0')!=std::string::npos || author.find('\0')!=std::string::npos || email.find('\0')!=std::string::npos ||
        author.find_first_not_of(" \t")==std::string::npos || email.find('@')==std::string::npos ||
        author.find_first_of("\r\n<>")!=std::string::npos || email.find_first_of(" \t\r\n<>")!=std::string::npos ||
-       message.find_first_not_of(" \r\n\t")==std::string::npos)throw std::runtime_error("请填写提交说明、姓名和邮箱");
+       (!preserveMessages && message.find_first_not_of(" \r\n\t")==std::string::npos))throw std::runtime_error("请填写提交说明、姓名和邮箱");
     check(git_signature_now(signature.out(),author.c_str(),email.c_str()),"提交身份无效");
 }
 // Keep a comparison source fixed until its changes have been installed. The
@@ -206,6 +208,135 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
     result["commit"]=oid(&id);
     return result;
 }
+namespace {
+Json replaySingle(git_repository* repo,const Json& q,git_commit* source,const git_oid* before,
+                  unsigned mainline,git_oid& created) {
+    const bool apply=q.at("op")=="replay",pick=q.at("action")=="pick";
+    auto sha=q.value("sha",""),name=pick?q.value("target",""):q.at("version").value("branch","");
+    Commit destination;
+    check(git_commit_lookup(destination.out(),repo,before));
+    Index combined;
+    git_merge_options options=GIT_MERGE_OPTIONS_INIT;
+    if(pick)check(git_cherrypick_commit(combined.out(),repo,source,destination,mainline,&options),"无法计算拣选结果");
+    else check(git_revert_commit(combined.out(),repo,source,destination,mainline,&options),"无法计算还原结果");
+    auto conflicts=handleConflicts(repo,combined,q,apply);
+    auto original=git_commit_message(source);
+    auto title=git_commit_summary(source);
+    auto originalAuthor=git_commit_author(source);
+    if(!apply) {
+        if(!git_index_has_conflicts(combined)) {
+            Tree base;
+            check(git_commit_tree(base.out(),destination));
+            Handle<git_diff,git_diff_free> diff;
+            check(git_diff_tree_to_index(diff.out(),repo,base,combined,nullptr));
+            if(!git_diff_num_deltas(diff))throw std::runtime_error("操作不会产生文件变化，已跳过空提交");
+        }
+        std::string message=pick?(original?original:""):std::string("Revert \"")+(title?title:"")+"\"\n\nThis reverts commit "+sha+".";
+        return {{"target",name},{"targetHead",oid(before)},{"conflicts",std::move(conflicts)},{"message",message},
+            {"originalAuthor",originalAuthor->name},{"originalEmail",originalAuthor->email}};
+    }
+    Handle<git_signature,git_signature_free> signature;
+    validateCommit(signature,repo,q);
+    git_oid treeId{};
+    check(git_index_write_tree_to(&treeId,combined,repo),"请先解决全部冲突");
+    if(git_oid_equal(&treeId,git_commit_tree_id(destination)))throw std::runtime_error("操作未产生变化，已跳过空提交");
+    Tree tree;
+    check(git_tree_lookup(tree.out(),repo,&treeId));
+    const git_commit* parent=destination;
+    const git_signature* author=pick?originalAuthor:signature.ptr;
+    auto message=q.at("message").get<std::string>();
+    check(git_commit_create(&created,repo,nullptr,author,signature,nullptr,message.c_str(),tree,1,&parent),"无法创建提交");
+    return nullptr;
+}
+
+// Match a subsequence of History in a single walk. Holes in a Ctrl selection
+// must not pull intervening commits into the operation.
+void verifyPicks(git_repository* repo,git_commit* tip,git_reference* comparison,const Json& q) {
+    const auto& picks=q.at("picks");
+    if(!picks.is_array() || picks.size()<2 || picks.front()!=q.at("sha") || q.at("action")!="pick")
+        throw std::runtime_error("请选择至少两个提交进行拣选");
+    std::unordered_set<std::string> seen;
+    for(const auto& item:picks) {
+        const auto& key=item.get_ref<const std::string&>();
+        if(key.size()!=GIT_OID_HEXSZ || key.find_first_not_of("0123456789abcdef")!=key.npos ||
+           !seen.insert(key).second)throw std::runtime_error("拣选列表中存在无效或重复的提交");
+    }
+    Handle<git_revwalk,git_revwalk_free> walk;
+    check(git_revwalk_new(walk.out(),repo));
+    check(git_revwalk_push(walk,comparison?git_reference_target(comparison):git_commit_id(tip)));
+    if(comparison)check(git_revwalk_hide(walk,git_commit_id(tip)));
+    size_t remaining=picks.size();
+    while(remaining) {
+        git_oid id{};
+        if(git_revwalk_next(&id,walk)!=0)throw std::runtime_error("所选提交不在来源历史中，请刷新后重新选择");
+        auto key=oid(&id);
+        if(!seen.contains(key))continue;
+        if(picks.at(--remaining)!=key)throw std::runtime_error("提交顺序已变化，请重新选择");
+    }
+}
+
+// Build commits without updating a ref. A preview uses a private mempack and
+// may stop for input. Bind each answer to the source AND the preceding tree,
+// so independent conflicts in the same path cannot share a resolution.
+Json replaySeries(git_repository* repo,const Json& q,const git_oid* before,git_oid& created) {
+    const auto& picks=q.at("picks");
+    bool apply=q.at("op")=="replay";
+    Handle<git_signature,git_signature_free> committer;
+    Json review={{"target",q.at("target")},{"targetHead",oid(before)},{"switch",q.value("switch",true)},
+                 {"steps",Json::array()}};
+    if(q.contains("createBase"))review["createBase"]=q.at("createBase");
+    if(apply) {
+        if(!q.contains("review") || q.at("review").at("steps").size()!=picks.size())
+            throw std::runtime_error("请先预览完整的拣选列表");
+        validateCommit(committer,repo,q,true);
+    }
+    git_oid previous=*before;
+    for(const auto& item:picks) {
+        const auto& key=item.get_ref<const std::string&>();
+        git_oid id{},treeId{};
+        check(git_oid_fromstr(&id,key.c_str()));
+        Commit source,parent;
+        check(git_commit_lookup(source.out(),repo,&id),"找不到待拣选的提交");
+        check(git_commit_lookup(parent.out(),repo,&previous),"无法读取上一步拣选结果");
+        bool merge=git_commit_parentcount(source)>1;
+        Index combined;
+        git_merge_options options=GIT_MERGE_OPTIONS_INIT;
+        check(git_cherrypick_commit(combined.out(),repo,source,parent,merge?1:0,&options),"无法计算拣选结果");
+        size_t resolved=0;
+        if(git_index_has_conflicts(combined)) {
+            auto base=oid(git_commit_tree_id(parent));
+            if(!q.contains("resolutions") || !q.at("resolutions").contains(key)) {
+                if(apply)throw std::runtime_error("拣选仍有未解决的冲突，请重新预览");
+                return {{"targetHead",oid(before)},{"conflictSha",key},{"baseTree",base},
+                        {"position",review.at("steps").size()+1},{"conflicts",handleConflicts(repo,combined,q,false)}};
+            }
+            const auto& response=q.at("resolutions").at(key);
+            if(response.at("baseTree")!=base)throw std::runtime_error("冲突的基准已变，请重新预览");
+            handleConflicts(repo,combined,response,true);
+            resolved=response.at("answers").size();
+        }
+        check(git_index_write_tree_to(&treeId,combined,repo),"无法生成拣选结果，请检查冲突");
+        auto author=git_commit_author(source);
+        auto summary=git_commit_summary(source);
+        auto message=git_commit_message_raw(source);
+        if(!author || !message)throw std::runtime_error("无法读取原提交的作者或说明");
+        review["steps"].push_back({{"sha",key},{"title",summary?summary:""},{"author",author->name},
+            {"tree",oid(&treeId)},{"empty",git_oid_equal(&treeId,git_commit_tree_id(parent))!=0},
+            {"merge",merge},{"resolved",resolved}});
+        if(apply && review.at("steps").back()!=q.at("review").at("steps").at(review.at("steps").size()-1))
+            throw std::runtime_error("拣选结果与预览不一致，已停止更新分支");
+        Tree tree;
+        check(git_tree_lookup(tree.out(),repo,&treeId));
+        const git_commit* ancestor=parent;
+        check(git_commit_create(&previous,repo,nullptr,author,apply?committer.ptr:author,
+            git_commit_message_encoding(source),message,tree,1,&ancestor),"无法保存拣选的提交");
+    }
+    if(!apply)return {{"targetHead",oid(before)},{"review",std::move(review)}};
+    if(q.at("review")!=review)throw std::runtime_error("拣选目标或起点已变化，请重新预览");
+    created=previous;
+    return nullptr;
+}
+}
 Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const Json& q) {
     const bool apply=q.at("op")=="replay",pick=q.at("action")=="pick";
     if(!pick && q.at("action")!="revert")throw std::runtime_error("未知的提交操作");
@@ -240,10 +371,12 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
             throw std::runtime_error("该提交不在比较分支的独有历史中，请重新选择");
     } else if(!contains(git_commit_id(tip)))
         throw std::runtime_error("提交不在当前分支的历史中，请重新选择");
-    Commit source,destination;
+    const bool series=q.contains("picks");
+    if(series)verifyPicks(repo,tip,comparison,q);
+    Commit source;
     check(git_commit_lookup(source.out(),repo,&id));
     auto parents=git_commit_parentcount(source);
-    auto mainline=q.value("mainline",0u);
+    auto mainline=series?(parents>1?1u:0u):q.value("mainline",0u);
     if(parents>1?(mainline==0 || mainline>parents):mainline!=0)
         throw std::runtime_error("请选择有效的合并主线父提交");
     // A new branch has no target ref until confirmation. Resolve the selected
@@ -268,42 +401,17 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     if(!before || ((apply || !baseName.empty() || q.contains("targetHead")) && q.value("targetHead","")!=oid(before)))
         throw std::runtime_error("目标或起点分支已改变，请重新选择");
     if(!creating && name!=current && git_branch_is_checked_out(target)!=0)throw std::runtime_error("目标分支已在其他工作区打开");
-    if((creating || (comparing && name!=current)) && contains(before))throw std::runtime_error("目标分支已包含该提交");
-    check(git_commit_lookup(destination.out(),repo,before));
+    // Series review explicitly identifies empty steps. The first selected
+    // commit alone cannot tell us whether the whole series is redundant.
+    if(!series && (creating || (comparing && name!=current)) && contains(before))
+        throw std::runtime_error("目标分支已包含该提交");
     if(!apply && !isolateMergeWrites(repo))throw std::runtime_error("无法在内存中预览提交");
-    Index combined;
-    git_merge_options options=GIT_MERGE_OPTIONS_INIT;
-    if(pick)check(git_cherrypick_commit(combined.out(),repo,source,destination,mainline,&options),"无法计算拣选结果");
-    else check(git_revert_commit(combined.out(),repo,source,destination,mainline,&options),"无法计算还原结果");
-    auto conflicts=handleConflicts(repo,combined,q,apply);
-    auto original=git_commit_message(source);
-    auto title=git_commit_summary(source);
-    auto originalAuthor=git_commit_author(source);
-    if(!apply) {
-        if(!git_index_has_conflicts(combined)) {
-            Tree base;
-            check(git_commit_tree(base.out(),destination));
-            Handle<git_diff,git_diff_free> diff;
-            check(git_diff_tree_to_index(diff.out(),repo,base,combined,nullptr));
-            if(!git_diff_num_deltas(diff))throw std::runtime_error("操作不会产生文件变化，已跳过空提交");
-        }
-        std::string message=pick?(original?original:""):std::string("Revert \"")+(title?title:"")+"\"\n\nThis reverts commit "+sha+".";
-        return {{"target",name},{"targetHead",oid(before)},{"conflicts",std::move(conflicts)},{"message",message},
-            {"originalAuthor",originalAuthor->name},{"originalEmail",originalAuthor->email}};
-    }
-    Handle<git_signature,git_signature_free> signature;
-    validateCommit(signature,repo,q);
-    git_oid treeId{},created{};
-    check(git_index_write_tree_to(&treeId,combined,repo),"请先解决全部冲突");
-    if(git_oid_equal(&treeId,git_commit_tree_id(destination)))throw std::runtime_error("操作未产生变化，已跳过空提交");
-    Tree tree;
-    check(git_tree_lookup(tree.out(),repo,&treeId));
-    const git_commit* parent=destination;
-    const git_signature* author=pick?originalAuthor:signature.ptr;
-    auto message=q.at("message").get<std::string>();
-    check(git_commit_create(&created,repo,nullptr,author,signature,nullptr,message.c_str(),tree,1,&parent),"无法创建提交");
+    git_oid created{};
+    auto preview=series?replaySeries(repo,q,before,created):replaySingle(repo,q,source,before,mainline,created);
+    if(!apply)return preview;
     auto ref="refs/heads/"+name;
     Json result={{"commit",oid(&created)},{"target",name},{"action",pick?"pick":"revert"}};
+    if(series)result["picked"]=q.at("picks").size();
     if(name==current) {
         install(repo,version,ref,&created,pick?"MyGitHub: cherry-pick":"MyGitHub: revert commit",comparison);
         return result;

@@ -135,10 +135,14 @@ bool resolveFiles(HWND h,Json& request,Json& plan) {
     for(auto& item:conflicts) {
         auto action=request.value("action","");
         auto current=action=="pick"?request.value("target",""):request.at("version").value("branch","");
-        auto incoming=action.empty()?request.value("target",""):request.value("sha","").substr(0,8);
+        auto incoming=action.empty()?request.value("target",""):plan.value("conflictSha",request.value("sha","")).substr(0,8);
         if(request.contains("compare"))incoming=request.value("compare","")+"  "+incoming;
         auto side=request.contains("createBase")?"新分支 "+current+"（基于 "+request.value("createBase","")+"）":"当前 "+current;
-        item["caption"]="冲突 "+std::to_string(++position)+" / "+std::to_string(conflicts.size())+
+        if(request.contains("createBase") && request.value("createBase","").empty())side="新分支 "+current;
+        std::string prefix;
+        if(plan.contains("position"))prefix="拣选 "+std::to_string(plan.value("position",0))+" / "+
+            std::to_string(request.at("picks").size())+"    ·    ";
+        item["caption"]=prefix+"冲突 "+std::to_string(++position)+" / "+std::to_string(conflicts.size())+
             "    ·    "+side+(action=="revert"?"    ·    还原至提交前 ":"    ·    来源 ")+incoming;
         if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&item)!=IDOK)return false;
         request["answers"][item.at("path").get<std::string>()]=std::move(item.at("answer"));

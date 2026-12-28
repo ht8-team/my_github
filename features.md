@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.46 Windows 多提交拣选 · implemented
+
+- windows/desktop.inc、pick_destination.inc、pick_series.inc 和 merge.inc 支持连续或跳选、已有和新建目标、按提交逐个处理冲突、清单确认与保留工作区。批量按显示历史从旧到新执行，保留空提交，合并使用第一父提交。
+- core/merge.cpp 在内存中建立预览链，核对顺序、目标、每一步的树和冲突基准，最后一次移动分支。tests/pick_series.cpp 和 tests/windows_pick_series.inc 验证多次冲突、取消、过期预览、锁、原作者与跳过未选文件。尚未接入拖放与中断续作。
+
 ### v0.45 Windows 历史提交与文件链接 · implemented
 
 - core/history.cpp 按页判断提交是否已包含在 origin 跟踪分支，生成提交链接与文件差异锚点。windows/desktop.inc、file_menu.inc 支持打开及复制链接，历史行绘制向上箭头并在 F1 提示中说明状态。没有本地依据时禁用链接。
@@ -48,7 +53,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.38 Windows 拣选到新分支 · implemented
 
 - windows/pick_destination.inc 支持搜索无结果时新建、主动新建和返回列表。可用方向键选择起点，核对短提交 ID。支持选择普通历史的父提交、校验分支路径冲突，以及决定完成后是否切换。
-- core/merge.cpp 在确认后直接从拣选结果创建本地分支。tests/history.cpp、tests/merge.cpp、tests/windows_compare.inc 检查取消、冲突、分支移动、并发创建和工作区保留。仍一次处理一个提交。
+- core/merge.cpp 在确认后直接从拣选结果创建本地分支。tests/history.cpp、tests/merge.cpp、tests/windows_compare.inc 检查取消、冲突、分支移动、并发创建和工作区保留。批量工作流见 v0.46。
 
 ### v0.37 多浏览器登录 · implemented
 
@@ -333,6 +338,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.46.0 Windows 支持批量拣选到现有或新建分支，以及按提交处理冲突。
 - 2026-12-29 v0.45.0 Windows 历史新增未推送标记、提交链接和文件差异链接。
 - 2026-12-29 v0.44.0 Windows 增加多提交范围差异、非连续选择提示和批量复制提交 ID。
 - 2026-12-29 v0.43.0 Windows 可检出早期提交、返回原分支或基于旧版本新建分支。

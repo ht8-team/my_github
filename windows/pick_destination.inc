@@ -90,6 +90,12 @@ INT_PTR CALLBACK destinationProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,INFO,WM_SETFONT,(WPARAM)smallFont,TRUE);
         set(h,HEADING,wide(q.value("title","")));
         set(h,ROUTE_TITLE,L"来源  "+wide(q.value("compare",current))+L"    ·    "+wide(q.value("sha","").substr(0,8)));
+        if(q.contains("picks")) {
+            SetWindowTextW(h,L"选择拣选目标");
+            set(h,HEADING,wide(q.value("title",""))+L"    ·    从旧到新");
+            set(h,ROUTE_TITLE,L"来源  "+wide(q.value("compare",current))+L"    ·    "+
+                wide(q.value("sha","").substr(0,8))+L" → "+wide(q.at("picks").back().get<std::string>().substr(0,8)));
+        }
         int start=0;
         for(int i=0;i<int(view->entries.size());++i) {
             const auto& title=view->entries[i];

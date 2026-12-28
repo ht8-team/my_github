@@ -268,6 +268,28 @@ jobs:
           )
           for theme in light dark; do
             (
+              git init -b main "series-$theme"
+              cd "series-$theme"
+              git config user.name "Review Fixture"
+              git config user.email "review@example.invalid"
+              git config core.autocrlf false
+              echo base > file.txt
+              git add file.txt
+              git commit -m '初始化工作区'
+              git switch -c stable
+              echo stable > file.txt
+              git commit -am '稳定分支调整'
+              git switch main
+              echo history > history.txt
+              git add history.txt
+              git commit --author='Alice <alice@example.invalid>' -m '增加历史记录' -m '保留提交正文'
+              echo not-selected > experiment.txt
+              git add experiment.txt
+              git commit -m '实验功能'
+              echo main > file.txt
+              git commit --author='Bob <bob@example.invalid>' -am '调整历史记录布局'
+            )
+            (
               git init -b main "history-$theme"
               cd "history-$theme"
               git remote add origin https://github.com/octo-lab/desktop.git
@@ -547,6 +569,20 @@ jobs:
               test "$(git rev-parse origin/incoming)" = "$(git -C "../merge-$theme" rev-parse refs/remotes/origin/main)"
               test "$(git log -1 --format='%an|%cn|%s')" = 'Lin Chen|Review Fixture|incoming'
               test "$(git show HEAD:file.txt)" = '已合并两侧内容'
+              test -z "$(git status --porcelain)"
+            )
+            (
+              cd "series-$theme"
+              test "$(git branch --show-current)" = main
+              test "$(git rev-list --count stable)" = 4
+              test "$(git rev-list --count main)" = 4
+              test "$(git log -1 --format='%an|%cn|%s' stable~1)" = 'Alice|Review Fixture|增加历史记录'
+              test "$(git log -1 --format=%b stable~1)" = '保留提交正文'
+              test "$(git log -1 --format='%an|%cn|%s' stable)" = 'Bob|Review Fixture|调整历史记录布局'
+              test "$(git show stable:history.txt)" = history
+              test "$(git show stable:file.txt)" = combined
+              test -z "$(git ls-tree --name-only stable -- experiment.txt)"
+              test "$(cat file.txt)" = main
               test -z "$(git status --porcelain)"
             )
             test "$(git -C "history-$theme" branch --show-current)" = release/preview

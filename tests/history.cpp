@@ -333,6 +333,14 @@ int main() {
     review(Json::array({mergedId,mergedId}),false);
     review(Json::array({mergedId,"invalid"}),false);
     review(Json::array({mergedId}),false);
+    // This merge has exactly its first parent's tree. Using the wrong
+    // mainline would replay a change instead of preserving an empty step.
+    auto picks=action("replayPreview",{{"action","pick"},{"sha",left},{"picks",Json::array({left,mergedId})},
+        {"target","preview/merge"},{"createBase",""},{"switch",false}});
+    const auto& steps=picks.at("review").at("steps");
+    if(picks.at("targetHead")!=boundary || steps.size()!=2 || steps.front().at("empty")!=false ||
+       steps.back().at("merge")!=true || steps.back().at("empty")!=true ||
+       status().at("branchTips").contains("preview/merge"))return 89;
     auto full=confirmReset(boundary);
     if(full.at("count")!=4)return 64;
     Ref side;

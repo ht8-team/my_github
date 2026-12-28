@@ -7,6 +7,7 @@ int popup(HWND h,int id,HMENU menu);
 #include "add_local.inc"
 #include "external_tools.inc"
 #include "commit_message.inc"
+#include "pick_series.inc"
 // Reserve the line count before eliding the path. Recompute on both a new
 // diff and a divider drag, independent of the native static's ellipsis style.
 void refreshChangeHeading(HWND h) {
@@ -374,7 +375,8 @@ struct Desktop {
             {"version",version},{"author",author},{"email",email}});
     }
     void historyAction(HWND h,int id) {
-        if(localLog && localView.commits.multiple())return;
+        bool series=localLog && localView.commits.multiple();
+        if(series && (id!=LOG_PICK || !localView.amendSha.empty()))return;
         if(id==LOG_WEB || id==LOG_COPY_WEB) {
             if(localLog && !busy() && size_t(cursor)<rows.size())
                 useHistoryLink(h,id,mygh::historyUrl(origin.value("repo",""),rows.at(cursor)));
@@ -423,7 +425,7 @@ struct Desktop {
             return;
         }
         if(!localLog || size_t(cursor)>=rows.size())return;
-        const auto& row=rows.at(cursor);
+        const auto& row=rows.at(series?*localView.commits.rows.rbegin():cursor);
         if((id>=LOG_TAGS && id<=TAG_PUSH) || id==LOG_COPY_TAGS){tagAction(h,id,row);return;}
         if(id==LOG_CHECKOUT) {
             if(localView.comparing() || !localView.amendSha.empty() || row.at("sha")==version.at("head"))return;
@@ -446,6 +448,13 @@ struct Desktop {
         Json q={{"op","replayPreview"},{"action",pick?"pick":"revert"},{"version",version},
             {"title",row.at("title")},{"sha",row.at("sha")},{"parents",row.at("parents")},
             {"author",author},{"email",email},{"targets",Json::array()}};
+        if(series) {
+            const auto& indices=localView.commits.rows;
+            q["picks"]=Json::array();
+            for(auto it=indices.rbegin();it!=indices.rend();++it)q["picks"].push_back(rows.at(*it).at("sha"));
+            q["parents"]=row.value("parents",0)>0?1:0; // Batch merges always use the first parent.
+            q["title"]="拣选 "+std::to_string(indices.size())+" 个提交";
+        }
         if(pick) {
             if(localView.incoming) {
                 if(!localView.comparing() || !branchTips.contains(branch))return;
@@ -790,7 +799,9 @@ struct Desktop {
         if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
         if(operation=="checkout" || operation=="checkoutCommit")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
-        if(operation=="resetPreview")set(h,STATUS,L"正在核对重置范围、标签和远程跟踪分支…");
+        if(request.contains("picks"))set(h,STATUS,(operation=="replay"?L"正在拣选 ":L"正在预览 ")+
+            std::to_wstring(request.at("picks").size())+L" 个提交…");
+        else if(operation=="resetPreview")set(h,STATUS,L"正在核对重置范围、标签和远程跟踪分支…");
         else if(operation=="changeFiles")set(h,STATUS,request.value("restore",false)?L"正在恢复文件和暂存内容…":L"正在保存恢复记录并丢弃变更…");
         else if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
             L"正在恢复搁置记录…":L"正在读取本地仓库…");
@@ -1023,6 +1034,7 @@ struct Desktop {
             return;
         }
         if(!result.value("ok",false)) {
+            if(operation=="replayPreview")pendingReplay=nullptr;
             searchAfterHistory=false;
             revealStash=false;
             if(operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
@@ -1077,10 +1089,18 @@ struct Desktop {
         }
         if(operation=="replayPreview") {
             auto q=std::move(pendingReplay);
-            for(auto key:{"originalAuthor","originalEmail","message","targetHead"})q[key]=result.at(key);
-            if(resolveFiles(h,q,result) &&
-               DialogBoxParamW(app,MAKEINTRESOURCEW(REPLAY_DIALOG),h,replayProc,(LPARAM)&q)==IDOK) {
-                start(h,std::move(q));return;
+            q["targetHead"]=result.at("targetHead");
+            if(q.contains("picks")) {
+                if(reviewSeries(h,q,result)) {
+                    if(q.at("op")=="replayPreview")pendingReplay=q;
+                    start(h,std::move(q));return;
+                }
+            } else {
+                for(auto key:{"originalAuthor","originalEmail","message"})q[key]=result.at(key);
+                if(resolveFiles(h,q,result) &&
+                   DialogBoxParamW(app,MAKEINTRESOURCEW(REPLAY_DIALOG),h,replayProc,(LPARAM)&q)==IDOK) {
+                    start(h,std::move(q));return;
+                }
             }
             set(h,STATUS,L"操作已取消，分支和工作区没有改动");controls(h);return;
         }
@@ -1124,6 +1144,7 @@ struct Desktop {
                 } else {
                     notice=(result.value("createdBranch",false)?L"已新建并拣选到 ":result.at("action")=="pick"?L"已拣选到 ":L"已还原更改到 ")+wide(result.value("target",""))+
                         L"    ·    "+wide(result.value("commit","").substr(0,8));
+                    if(result.contains("picked"))notice+=L"    ·    共 "+std::to_wstring(result.value("picked",0))+L" 个提交";
                 }
                 if(result.contains("warning")) {
                     notice=wide(result.value("warning",""));
@@ -1264,6 +1285,7 @@ struct Desktop {
                     return true;
                 }
                 if(id==ITEMS && localLog) {
+                    if(deferred==LOG_PICK)deferred=0;
                     int next=int(send(h,ITEMS,LB_GETCURSEL));
                     if(localView.commits.multiple()){selectCommits(h,next,{},next);return true;}
                     localView.commits.anchor=next;
@@ -1335,6 +1357,11 @@ HMENU commitMenu(size_t row) {
         AppendMenuW(menu,MF_STRING|(enabled?MF_ENABLED:MF_GRAYED),id,caption);
     };
     if(localView.commits.contains(int(row))) {
+        auto pick=L"拣选 "+std::to_wstring(localView.commits.rows.size())+L" 个提交…";
+        bool hasBase=desktop.branches.size()>1 || rows.at(*localView.commits.rows.rbegin()).value("parents",0)>0;
+        add(LOG_PICK,pick.c_str(),!localView.detached && localView.amendSha.empty() &&
+            (localView.incoming?localView.comparing():hasBase));
+        AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
         auto label=L"复制 "+std::to_wstring(localView.commits.rows.size())+L" 个提交 ID\tCtrl+C";
         add(LOG_COPY,label.c_str());
         if(!localView.commits.contiguous())add(LOG_FILL,L"补齐中间提交");

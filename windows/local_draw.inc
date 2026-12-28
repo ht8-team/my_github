@@ -244,7 +244,9 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             int mid=(bottom+ft)/2,center=(split+r.right)/2;
             glyph(dc,LOCAL_HISTORY,center-u(19),mid-u(67),u(38),muted);
             label(dc,{split+u(12),mid-u(23),r.right-u(12),mid+u(2)},L"所选提交不连续",heading,ink,DT_CENTER);
-            label(dc,{split+u(12),mid+u(2),r.right-u(12),mid+u(23)},L"按住 Shift 选择连续范围，或补齐中间提交以查看差异。",compactFont,muted,DT_CENTER);
+            label(dc,{split+u(12),mid+u(2),r.right-u(12),mid+u(23)},localView.detached?
+                L"按住 Shift 选择连续范围，或补齐中间提交以查看差异。":
+                L"可右击拣选所选提交，或补齐中间提交以查看差异。",compactFont,muted,DT_CENTER);
             return;
         }
         fill(dc,{split+u(2),bottom,r.right,bottom+u(29)},canvas);

@@ -1546,7 +1546,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(id==COMMIT_IDENTITY) {
                 CommitIdentity identity{wide(desktop.author),wide(desktop.email),gitSettings().custom(),!localView.amendSha.empty()};
                 auto action=DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_ID_DIALOG),h,identityProc,(LPARAM)&identity);
-                if(action==REPOSITORY_SETTINGS){openRepositorySettings(h);return TRUE;}
+                if(action==REPOSITORY_SETTINGS){openRepositorySettings(h,RepositorySettings::Identity);return TRUE;}
                 if(action!=COMMIT_GIT_OPTIONS)return TRUE;
             }
             id=openPreferences(h,editIndex,id==APP_APPEARANCE?2:id==TOOL_SETTINGS?4:id==COMMIT_IDENTITY?1:0);

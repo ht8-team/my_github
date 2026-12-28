@@ -1,5 +1,5 @@
 struct RepositorySettingsDriver {
-    enum Mode {Cancel,Inherit,Save,Profile,Rules} mode;
+    enum Mode {Cancel,Inherit,Save,Profile,Rules,Link,Replace,CancelLink} mode;
     int stage=0;
     ULONGLONG deadline=GetTickCount64()+15000;
     static void check(bool ok,int line) {
@@ -21,13 +21,35 @@ struct RepositorySettingsDriver {
         auto navigate=[&](int page) {
             send(h,OPT_NAV,LB_SETCURSEL,page);
             SendMessageW(h,WM_COMMAND,MAKEWPARAM(OPT_NAV,LBN_SELCHANGE),(LPARAM)GetDlgItem(h,OPT_NAV));
-            check(form->ignorePage==(page==1) && bool(IsWindowVisible(GetDlgItem(h,RULES_EDITOR)))==(page==1) &&
-                  bool(IsWindowVisible(GetDlgItem(h,AUTHOR_EMAIL)))==(page==0),__LINE__);
+            check(form->active==page && bool(IsWindowVisible(GetDlgItem(h,RULES_EDITOR)))==(page==1) &&
+                  bool(IsWindowVisible(GetDlgItem(h,AUTHOR_EMAIL)))==(page==2),__LINE__);
         };
+        if(s->mode==Link || s->mode==Replace || s->mode==CancelLink) {
+            if(s->stage!=0 || !form->origin.is_object()) {
+                std::cerr<<"Origin settings: "<<toUtf8(text(h,INFO))<<std::endl;check(false,__LINE__);
+            }
+            bool replacing=s->mode==Replace;
+            check(form->active==RepositorySettings::Remote && !IsWindowEnabled(GetDlgItem(h,IDOK)) &&
+                  bool(IsWindowVisible(GetDlgItem(h,ORIGIN_PUBLISH)))==!replacing,__LINE__);
+            if(!replacing)check(snapshot(h,L"repository-settings-no-remote"),__LINE__);
+            else check(form->originalRepo=="studio/notes" && form->origin.at("count")==4,__LINE__);
+            set(h,ORIGIN_URL,L"https://example.invalid/studio/repo");
+            check(!IsWindowEnabled(GetDlgItem(h,IDOK)) && !IsWindowVisible(GetDlgItem(h,ORIGIN_CONFIRM)),__LINE__);
+            set(h,ORIGIN_URL,L"studio/draft");send(h,ORIGIN_CONFIRM,BM_CLICK);
+            check(IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+            set(h,ORIGIN_URL,replacing?L"https://github.com/team/desktop-notes.git":L"studio/notes");
+            check(!IsWindowEnabled(GetDlgItem(h,IDOK)) && !IsDlgButtonChecked(h,ORIGIN_CONFIRM),__LINE__);
+            navigate(2);navigate(0);
+            send(h,ORIGIN_CONFIRM,BM_CLICK);
+            check(IsWindowEnabled(GetDlgItem(h,IDOK)) &&
+                snapshot(h,replacing?L"repository-settings-remote":L"repository-settings-link"),__LINE__);
+            s->stage=2;send(h,s->mode==CancelLink?IDCANCEL:IDOK,BM_CLICK);return;
+        }
+        if(s->mode!=Cancel && !s->stage)navigate(2);
         if(s->mode==Rules) {
             auto lock=desktop.path+"/.git/config.lock";
             if(s->stage==1) {
-                check(form->rulesSaved && !form->identitySaved && !form->ignorePage &&
+                check(form->rulesSaved && !form->identitySaved && form->active==RepositorySettings::Identity &&
                       text(h,INFO).find(L"忽略文件已保存")!=std::wstring::npos && text(h,AUTHOR_NAME)==L"Lin Chen" &&
                       !form->rulesDirty && form->identityDirty && std::filesystem::remove(lock),__LINE__);
                 check(snapshot(h,L"repository-settings-retry"),__LINE__);
@@ -50,7 +72,7 @@ struct RepositorySettingsDriver {
             editRules(many);send(h,RULES_EDITOR,EM_LINESCROLL,0,24);
             check(scrollbars()==WS_VSCROLL && send(h,RULES_EDITOR,EM_GETFIRSTVISIBLELINE)>0,__LINE__);
             auto lines=L"# 保留工作区备注\r\n/build/\r\n\r\n# 保留示例日志\r\n*.log\r\n!example.log\r\n";
-            editRules(lines);navigate(0);navigate(1);
+            editRules(lines);navigate(2);navigate(1);
             check(!scrollbars() && text(h,RULES_EDITOR)==lines && form->rulesDirty && form->identityDirty &&
                   IsWindowEnabled(GetDlgItem(h,IDOK)) && snapshot(h,L"repository-settings-ignore"),__LINE__);
             std::ofstream(lock)<<"busy";
@@ -89,7 +111,7 @@ struct RepositorySettingsDriver {
             auto content=L"# "+std::wstring(150,L'0')+L"\r\n# 临时文件\r\n*.tmp\r\n";
             send(h,RULES_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)content.c_str());
             check(send(h,RULES_EDITOR,EM_GETLINECOUNT)>4 && text(h,RULES_EDITOR)==content,__LINE__);
-            navigate(0);
+            navigate(2);
             check(form->rulesDirty && text(h,AUTHOR_NAME)==L"林晨",__LINE__);
         }
         send(h,s->mode==Cancel?IDCANCEL:IDOK,BM_CLICK);
@@ -130,6 +152,20 @@ bool repositorySettingsWindows(HWND h,bool night,const auto& settle) {
     auto version=desktop.version;
     if(!run(Driver::Rules) || desktop.author!="Lin Chen" || desktop.version!=version ||
        !localView.choices.at(".gitignore") || desktop.staged!=1 || rows.size()!=4)return fail(__LINE__);
+    set(h,LOCAL_SUMMARY,L"");
+    desktop.open(h,night?"link-dark":"link-light");
+    if(!settle() || desktop.syncAction()!=PUBLISH_REPO)return fail(__LINE__);
+    set(h,LOCAL_SUMMARY,L"关联已有仓库");draft=desktop.draft(h);
+    if(!run(Driver::CancelLink) || desktop.syncAction()!=PUBLISH_REPO || !run(Driver::Link) ||
+       desktop.syncAction()!=GIT_FETCH || repoLibrary.origins.at(desktop.path)!="studio/notes")return fail(__LINE__);
+    set(h,LOCAL_SUMMARY,L"");
+    desktop.open(h,night?"origin-dark":"origin-light");
+    if(!settle() || desktop.trackingNames.size()!=2 || desktop.origin.value("repo","")!="studio/notes")return fail(__LINE__);
+    set(h,LOCAL_SUMMARY,L"保留远程变更前的草稿");draft=desktop.draft(h);
+    repoLibrary.aliases[desktop.path]="研发笔记";
+    if(!run(Driver::Replace) || desktop.syncAction()!=GIT_FETCH || !desktop.trackingNames.empty() ||
+        desktop.origin!=Json{{"repo","team/desktop-notes"}} || repoLibrary.origins.at(desktop.path)!="team/desktop-notes" ||
+        repoLibrary.aliases.at(desktop.path)!="研发笔记")return fail(__LINE__);
     set(h,LOCAL_SUMMARY,L"");
     return true;
 }

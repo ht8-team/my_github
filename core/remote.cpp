@@ -28,14 +28,19 @@ bool noOrigin(git_repository* repo) {
 std::string originName(git_repository* repo,bool push) {
     Handle<git_config,git_config_free> config;
     check(git_repository_config_snapshot(config.out(),repo));
+    int urls=0;
+    auto count=[](const git_config_entry*,void* data)->int {++*static_cast<int*>(data);return 0;};
+    check(git_config_foreach_match(config,"^remote[.]origin[.]url$",count,&urls));
+    if(urls!=1)throw std::runtime_error("请核对 origin 的唯一 GitHub HTTPS 地址");
     const char* value=nullptr;
     check(git_config_get_string(&value,config,"remote.origin.url"),"请先配置 origin 的 GitHub HTTPS 地址");
     std::string url=value;
     if(!url.starts_with("https://github.com/"))throw std::runtime_error("仅支持 GitHub HTTPS 类型的 origin");
     auto name=githubRepository(url);
+    if(githubRepository(name)!=name)throw std::runtime_error("origin 仓库名有歧义");
     if(push) {
-        int rc=git_config_get_string(&value,config,"remote.origin.pushurl");
-        if(rc!=GIT_ENOTFOUND && (rc!=0 || url!=value))
+        int targets=0;
+        if(git_config_foreach_match(config,"^remote[.]origin[.]pushurl$",count,&targets)!=0 || targets)
             throw std::runtime_error("origin 设置了独立推送地址，请核对 Git 配置");
     }
     return name;

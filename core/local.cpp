@@ -1,5 +1,6 @@
 #include "new_repository.hpp"
 #include "repository_identity.hpp"
+#include "repository_origin.hpp"
 #include "git_handles.hpp"
 #include "ignore.hpp"
 #include "discard.hpp"
@@ -437,6 +438,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     if(opened==GIT_ENOTFOUND)return {{"missing",true}};
     check(opened,"无法读取本地仓库，请检查目录和权限");
     if(git_repository_is_bare(repo))throw std::runtime_error("裸仓库没有工作区");
+    if(q.value("op","")=="repositoryOrigin" || q.value("op","")=="saveRepositoryOrigin")
+        return repositoryOrigin(repo,q);
     if(q.value("op","")=="repositoryIdentity" || q.value("op","")=="saveRepositoryIdentity")
         return repositoryIdentity(repo,q);
     Handle<git_index,git_index_free> index;

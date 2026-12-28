@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.55 Windows 远程仓库设置 · implemented
+
+- windows/repository_settings.inc 支持首次关联、更换标准 HTTPS origin、未关联时进入发布向导。保存后刷新当前账号的仓库列表和同步按钮，保留别名与提交草稿。
+- core/repository_origin.cpp 在配置和引用锁内复核来源，备份跟踪引用和 PR 缓存后再切换目标。跨配置与引用的写入不能原子提交。tests/repository_origin.cpp、tests/windows_repository_settings.inc 和 tests/remote.cpp 覆盖竞争、归档冲突、打包引用、界面确认和首次抓取。后续评估 Fork 目标选择。
+
 ### v0.54 Windows 仓库忽略文件编辑 · implemented
 
 - windows/repository_settings.inc 与 windows/preferences.inc 共享原生侧栏。支持跨页保留草稿、一起保存、部分成功后重试和查看 Git 规则语法。长规则只在屏幕上折行，按需显示纵向滚动条。浅色下为禁用的空输入框绘制提示。
@@ -378,6 +383,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.55.0 Windows 支持管理 origin，切换后清除旧的同步状态并保留历史保护。
 - 2026-12-29 v0.54.0 Windows 仓库设置支持 .gitignore 全文编辑，保留已暂存版本和提交草稿。
 - 2026-12-29 v0.53.0 Windows 增加仓库提交身份设置和档案优先级预览。
 - 2026-12-29 v0.52.0 Windows 增加合并详情和中止，支持找回操作前的文件与暂存内容。

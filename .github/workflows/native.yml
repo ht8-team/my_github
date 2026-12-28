@@ -564,6 +564,25 @@ jobs:
               echo untracked > src/临时.txt
               rm src/gone.txt
             )
+            for kind in link origin; do
+              (
+                git init -b main "$kind-$theme"
+                cd "$kind-$theme"
+                git config user.name Original
+                git config user.email original@example.invalid
+                git commit --allow-empty -m '准备关联远程'
+                if [[ "$kind" == origin ]]; then
+                  git remote add origin https://github.com/studio/notes.git
+                  git update-ref refs/remotes/origin/main HEAD
+                  git update-ref refs/remotes/origin/topic/docs HEAD
+                  git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+                  git update-ref refs/mygithub/pulls/42 HEAD
+                  git update-ref refs/remotes/upstream/main HEAD
+                  git tag preserved
+                  git pack-refs --all
+                fi
+              )
+            done
             git init -b main "identity-$theme"
             git -C "identity-$theme" config user.name Original
             git -C "identity-$theme" config user.email original@example.invalid
@@ -593,6 +612,18 @@ jobs:
             mkdir -p "projects-$theme/existing"
             echo keep > "projects-$theme/existing/marker"
             build/Release/windows_reader_tests.exe "--$theme"
+            test "$(git -C "link-$theme" remote get-url origin)" = https://github.com/studio/notes.git
+            (
+              cd "origin-$theme"
+              test "$(git remote get-url origin)" = https://github.com/team/desktop-notes.git
+              test "$(git config remote.origin.fetch)" = '+refs/heads/*:refs/remotes/origin/*'
+              test -z "$(git for-each-ref refs/remotes/origin refs/mygithub/pulls)"
+              test "$(git rev-parse refs/remotes/upstream/main)" = "$(git rev-parse HEAD)"
+              test "$(git rev-parse preserved)" = "$(git rev-parse HEAD)"
+              test "$(git for-each-ref refs/mygithub/origins | wc -l)" -eq 4
+              test -z "$(git status --porcelain)"
+              git fsck --no-dangling
+            )
             (
               cd "identity-$theme"
               test "$(git config --local user.name)" = '林晨'

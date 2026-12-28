@@ -98,6 +98,12 @@ int main(int argc,char** argv) {
         if(status(path).at("origin").value("ahead",-1)!=0)return 32;
         publish(path,Json::object(),"");
     }
+    auto linked=std::string(argv[4])+"/linked";
+    if(!fs::create_directory(linked) || !local(linked,{{"op","init"}}).at("ok"))return 41;
+    auto review=local(linked,{{"op","repositoryOrigin"}}).at("review");
+    if(!local(linked,{{"op","saveRepositoryOrigin"},{"review",review},{"url","example/testing"},{"confirmed",true}}).at("ok"))return 42;
+    run(linked,"fetch");
+    if(status(linked).at("trackingNames")!=Json::array({"origin/main"}))return 43;
     run(a,"clone");run(b,"clone");run(a,"clone",false);
     run(a,"fetch",false,{{"repo","other/project"}});
     run(a,"push",false,{{"confirmedId","2"}});

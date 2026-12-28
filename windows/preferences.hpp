@@ -1,5 +1,6 @@
 #pragma once
 #include "vault.hpp"
+#include "appearance.hpp"
 #include "integrations.hpp"
 #include "new_repository.hpp"
 #include <algorithm>
@@ -27,6 +28,7 @@ struct GitSettings {
 };
 struct Settings {
     Theme theme=systemDefault;
+    int style=0;
     int tabs=4;
     bool split=false,absolute=false;
     std::string editor; // An empty path selects the first detected editor.
@@ -50,7 +52,7 @@ struct Settings {
             value.validate();
             profiles[key]={{"branch",value.branch},{"name",value.name},{"email",value.email}};
         }
-        return {{"id","0"},{"version",1},{"theme",int(theme)},{"tabs",tabs},{"split",split},
+        return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"split",split},
                 {"absolute",absolute},{"editor",editor},{"commandPrompt",commandPrompt},{"identities",profiles}};
     }
     static Settings read(const vault::fs::path& folder) {
@@ -66,6 +68,8 @@ struct Settings {
            std::find(widths.begin(),widths.end(),result.tabs)==widths.end() || !data.at("identities").is_object())
             throw std::runtime_error("无法识别选项");
         result.theme=Theme(mode);
+        result.style=data.value("style",0);
+        if(unsigned(result.style)>=mygh::appearance::styles.size())result.style=0;
         result.split=data.at("split").get<bool>();
         result.absolute=data.at("absolute").get<bool>();
         result.editor=data.value("editor","");

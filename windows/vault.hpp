@@ -11,13 +11,33 @@
 namespace vault {
 namespace fs = std::filesystem;
 using mygh::Json;
-inline fs::path root() {
+inline fs::path legacyBase() {
     PWSTR path = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &path)))
         throw std::runtime_error("LocalAppData unavailable");
     fs::path result(path);
     CoTaskMemFree(path);
-    return result / L"MyGitHub" / L"accounts";
+    return result / L"MyGitHub";
+}
+inline fs::path portableBase() {
+    std::wstring path(32768,L'\0');
+    auto size=GetModuleFileNameW(nullptr,path.data(),DWORD(path.size()));
+    if(!size || size>=path.size())throw std::runtime_error("Program directory unavailable");
+    path.resize(size);
+    return fs::path(path).parent_path()/L"MyGitHub.data";
+}
+// Resolve once per process. Never change stores midway through a save, and
+// never hide a populated legacy store by creating a blank portable one.
+inline fs::path chooseBase(const fs::path& portable,const fs::path& legacy) {
+    if(fs::is_directory(portable))return portable;
+    if(fs::exists(legacy))return legacy;
+    std::error_code ec;
+    if(fs::create_directory(portable,ec) || fs::is_directory(portable,ec))return portable;
+    return legacy;
+}
+inline fs::path root() {
+    static const auto path=chooseBase(portableBase(),legacyBase())/L"accounts";
+    return path;
 }
 inline std::vector<fs::path> unavailable;
 inline fs::path file(const Json& p,const fs::path& dir=root()) {

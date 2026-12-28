@@ -1,9 +1,9 @@
 // A modal draft owns every change until Save. The renderer can preview a
 // palette without changing the active profile, diff selection or stored theme.
-void updateTheme(HWND owner,HWND dialog,prefs::Theme theme) {
+void updateTheme(HWND owner,HWND dialog,prefs::Theme theme,int style) {
     bool next=themeIsDark(theme);
-    if(next==dark)return;
-    dark=next;applyPalette();
+    if(next==dark && style==appliedStyle)return;
+    dark=next;applyPalette(style);
     send(owner,DETAIL,EM_SETBKGNDCOLOR,0,surface);
     if(IsWindowVisible(GetDlgItem(owner,DETAIL))) {
         CHARRANGE range{};POINT scroll{};
@@ -40,12 +40,13 @@ void drawThemeChoice(HWND h,const DRAWITEMSTRUCT& item,prefs::Theme current) {
         auto block=[&](int a,int b,int c,int d,COLORREF color) {
             fill(dc,{view.left+width*a/100,view.top+height*b/100,view.left+width*c/100,view.top+height*d/100},color);
         };
-        auto base=dim?RGB(13,17,23):white,side=dim?RGB(22,27,34):RGB(246,248,250);
+        auto colors=mygh::appearance::colors(appliedStyle,dim);
+        auto base=fromRgb(colors.paper),side=fromRgb(colors.canvas);
         auto textColor=dim?RGB(108,126,146):RGB(166,179,193);
         fill(dc,view,base);
-        block(0,0,100,21,dim?RGB(32,38,46):toolbar);
+        block(0,0,100,21,toolbar);
         for(int x:{4,36,68})block(x,8,x+19,12,RGB(182,194,206));
-        block(0,21,33,100,side);block(0,31,33,45,dim?RGB(31,61,95):RGB(205,228,254));
+        block(0,21,33,100,side);block(0,31,33,45,fromRgb(colors.selection));
         for(int y:{36,51,66})block(4,y,26,y+4,textColor);
         block(4,84,29,94,blue);
         block(33,43,100,56,dim?RGB(75,35,39):RGB(255,225,225));
@@ -103,7 +104,30 @@ struct OptionsForm {
     int page=0;
     std::future<Json> task;
     static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络",L"集成"};
+    static constexpr int count=int(mygh::appearance::styles.size());
     void draw(HWND h,const DRAWITEMSTRUCT& item) {
+        int style=int(item.CtlID)-STYLE_FIRST;
+        if(style>=0 && style<count) {
+            auto dc=item.hDC;auto r=item.rcItem;
+            auto u=[&](int n){return px(h,n);};
+            bool on=draft.style==style;
+            fill(dc,r,surface);
+            auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+            auto pen=SelectObject(dc,GetStockObject(DC_PEN));
+            SetDCPenColor(dc,on?accent:border());
+            SetDCBrushColor(dc,on?highlight:surface);
+            RoundRect(dc,0,0,r.right,r.bottom,u(10),u(10));
+            int mid=r.bottom/2;
+            auto color=fromRgb(mygh::appearance::styles[style].action);
+            SetDCBrushColor(dc,color);SetDCPenColor(dc,color);
+            Ellipse(dc,u(7),mid-u(8),u(23),mid+u(8));
+            SelectObject(dc,pen);SelectObject(dc,brush);
+            if(on)glyph(dc,PICKER_LIST,u(8),mid-u(7),u(14),white);
+            r.left=u(25);r.right-=u(3);
+            label(dc,r,text(h,item.CtlID),smallFont,on?accent:ink,DT_CENTER);
+            if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
+            return;
+        }
 
         if(item.CtlID>=OPT_LIGHT && item.CtlID<=OPT_SYSTEM){drawThemeChoice(h,item,draft.theme);return;}
         auto dc=item.hDC;auto r=item.rcItem;
@@ -166,7 +190,8 @@ struct OptionsForm {
         auto group=[&](int tab,std::initializer_list<int> ids) {
             for(int id:ids)ShowWindow(GetDlgItem(h,id),page==tab?SW_SHOWNA:SW_HIDE);
         };
-        group(0,{OPT_ADD});
+        for(int i=0;i<count;++i)ShowWindow(GetDlgItem(h,STYLE_FIRST+i),page==2?SW_SHOWNA:SW_HIDE);
+        group(0,{OPT_ADD,STORAGE_INFO});
         group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT});
         group(2,{OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE});
         group(4,{TOOL_LABEL,TOOL_CHOICE,TOOL_PATH,TOOL_BROWSE,OPT_EDITOR_NOTE,OPT_SHELL_LABEL,OPT_SHELL,OPT_SHELL_NOTE});
@@ -182,7 +207,7 @@ struct OptionsForm {
         set(h,HEADING,names[page]);
         const std::wstring help[]={L"下次打开时自动恢复上次使用的账号。",
             L"提交身份   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected)))),
-            L"主题更改会立即预览，取消后恢复。",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。"};
+            L"选择配色即时预览，取消后恢复。   Ctrl+Shift+U",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。"};
         set(h,OPT_ABOUT,help[page]);
         InvalidateRect(h,nullptr,TRUE);
     }
@@ -214,6 +239,16 @@ struct OptionsForm {
         }
     }
     void init(HWND h) {
+        HWND previous=GetDlgItem(h,OPT_SYSTEM);
+        for(int i=0;i<count;++i) {
+            int x=83+(i%5)*42,y=78+(i/5)*18;
+            RECT r{x,y,x+39,y+15};MapDialogRect(h,&r);
+            auto chip=CreateWindowExW(0,L"BUTTON",wide(mygh::appearance::styles[i].name).c_str(),
+                WS_CHILD|WS_TABSTOP|BS_OWNERDRAW,r.left,r.top,r.right-r.left,r.bottom-r.top,
+                h,(HMENU)(INT_PTR)(STYLE_FIRST+i),app,nullptr);
+            SetWindowPos(chip,previous,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+            previous=chip;
+        }
         styleDialog(h);
         for(int id:{HEADING,OPT_SECTION,TOOL_LABEL,OPT_SHELL_LABEL})send(h,id,WM_SETFONT,(WPARAM)heading);
         for(int id:{TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
@@ -253,7 +288,7 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(!form)return FALSE;
     if(msg==WM_DRAWITEM){form->draw(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
     if(msg==WM_SETTINGCHANGE || msg==WM_THEMECHANGED) {
-        updateTheme(GetParent(h),h,form->draft.theme);return FALSE;
+        updateTheme(GetParent(h),h,form->draft.theme,form->draft.style);return FALSE;
     }
     if(msg==WM_TIMER && w==12 && form->task.valid() && form->task.wait_for(0s)==std::future_status::ready) {
         auto response=form->task.get();
@@ -264,6 +299,17 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg!=WM_COMMAND && msg!=WM_CLOSE)return FALSE;
     int id=msg==WM_CLOSE?IDCANCEL:LOWORD(w);
+    if(id==STORAGE_INFO) {
+        try {
+            auto folder=vault::root().parent_path();
+            std::wstring help=folder==vault::portableBase()?L"当前使用程序目录下的便携存储。更新时请保留 MyGitHub.data。":
+                L"当前使用 Windows 用户目录。要迁到同一用户的程序目录，请退出后将此文件夹复制到程序旁，命名为 MyGitHub.data。";
+            MessageBoxW(h,(folder.wstring()+L"\n\n"+help+
+                L"\n\n本机文件由 Windows 加密。换电脑或同步到手机，请使用「导出加密 ZIP」或 WebDAV。").c_str(),
+                L"存储位置",MB_OK|MB_ICONINFORMATION);
+        } catch(...) {set(h,INFO,L"无法确定本机存储目录");}
+        return TRUE;
+    }
     if(id==OPT_ADD) {
         auto menu=CreatePopupMenu();
         AppendMenuW(menu,MF_STRING,QUICK_LOGIN,L"登录 GitHub.com…");
@@ -293,9 +339,12 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         enabled(h,id,false);set(h,NETWORK_HINT,L"正在连接 GitHub API…");
         form->task=request(probeRoute(accounts.at(form->choice)),{{"op","routeCheck"}});
         SetTimer(h,12,100,nullptr);
+    } else if(id>=STYLE_FIRST && id<STYLE_FIRST+OptionsForm::count) {
+        form->draft.style=id-STYLE_FIRST;
+        updateTheme(GetParent(h),h,form->draft.theme,form->draft.style);
     } else if(id>=OPT_LIGHT && id<=OPT_SYSTEM) {
         form->draft.theme=prefs::Theme(id-OPT_LIGHT);
-        updateTheme(GetParent(h),h,form->draft.theme);
+        updateTheme(GetParent(h),h,form->draft.theme,form->draft.style);
         for(int k=OPT_LIGHT;k<=OPT_SYSTEM;++k)InvalidateRect(GetDlgItem(h,k),nullptr,TRUE);
     } else if(id==OPT_WIDTH)form->width(h,true);
     else if(id==OPT_CUSTOM || id==OPT_SPLIT || id==OPT_ABSOLUTE ||
@@ -327,7 +376,7 @@ int openPreferences(HWND h,int& account,int page) {
     int width=preferences.tabs;
     bool split=localView.splitDiff;
     int action=int(DialogBoxParamW(app,MAKEINTRESOURCEW(OPTIONS_DIALOG),h,optionsProc,(LPARAM)&form));
-    updateTheme(h,nullptr,preferences.theme);
+    updateTheme(h,nullptr,preferences.theme,preferences.style);
     account=form.choice;
     if(action==IDOK) {
         desktop.applyIdentity();

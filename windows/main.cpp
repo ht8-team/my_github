@@ -44,13 +44,18 @@ HFONT heading, mono;
 HFONT cleanFont{},bodyFont{},smallFont{},brandFont{},cloneFont{},aliasFont{},compactFont{},compactBold{};
 HBRUSH rail, paper;
 bool dark=false,localMode=false,localLog=false;
-COLORREF canvas,surface,ink,accent,highlight,muted;
-void applyPalette() {
-    canvas=dark?RGB(13,17,23):RGB(243,246,251);
-    surface=dark?RGB(22,29,39):RGB(255,255,255);
+COLORREF canvas,surface,ink,accent,highlight,muted,toolbar,blue,actionHover,actionDown;
+int appliedStyle=0;
+constexpr COLORREF fromRgb(unsigned value) {return RGB(value>>16,value>>8,value);}
+void applyPalette(int style=0) {
+    appliedStyle=style;
+    auto colors=mygh::appearance::colors(style,dark);
+    toolbar=fromRgb(colors.bar);blue=fromRgb(colors.action);
+    actionHover=fromRgb(mygh::appearance::blend(colors.action,0,15));
+    actionDown=fromRgb(mygh::appearance::blend(colors.action,0,30));
+    canvas=fromRgb(colors.canvas);surface=fromRgb(colors.paper);
     ink=dark?RGB(237,243,250):RGB(23,39,59);
-    accent=dark?RGB(145,191,255):RGB(16,85,183);
-    highlight=dark?RGB(26,51,84):RGB(219,234,254);
+    accent=fromRgb(colors.link);highlight=fromRgb(colors.selection);
     muted=dark?RGB(163,181,204):RGB(82,105,129);
     if(rail)DeleteObject(rail);
     if(paper)DeleteObject(paper);
@@ -259,6 +264,7 @@ struct DeviceFlow {
         for(int id:{OAUTH_FIELD,DEVICE_CLIENT,FULL_SCOPE,NOTICE_SCOPE,REGISTER_APP})
             ShowWindow(GetDlgItem(h,id),settings?SW_SHOWNA:SW_HIDE);
         ShowWindow(GetDlgItem(h,VERIFY_CODE),verify?SW_SHOWNA:SW_HIDE);
+        ShowWindow(GetDlgItem(h,COPY_DEVICE),verify?SW_SHOWNA:SW_HIDE);
         ShowWindow(GetDlgItem(h,DEVICE_TIME),settings?SW_HIDE:SW_SHOWNA);
         ShowWindow(GetDlgItem(h,LOGIN_LINK),verify?SW_SHOWNA:SW_HIDE);
         set(h,DEVICE_CAPTION,verify?L"在浏览器中登录":settings?L"设置 GitHub 登录":L"获取设备码");
@@ -329,6 +335,12 @@ INT_PTR CALLBACK deviceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg==WM_COMMAND && LOWORD(w)==REGISTER_APP) {
         browser(h,"https://github.com/settings/applications/new");return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==COPY_DEVICE) {
+        if(f.web || f.device.empty() || GetTickCount64()>=f.end)return TRUE;
+        Reader code;code.original=readField(h,VERIFY_CODE);
+        if(!code.original.empty())code.copy(h,L"已复制设备码。仅在 github.com/login/device 粘贴，请勿转发。",INFO,true);
+        return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(w)==LOGIN_LINK) {
         if(f.web?f.url.empty():(f.device.empty() || GetTickCount64()>=f.end))return TRUE;
@@ -457,6 +469,10 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,SSH_PHRASE,wide(p.value("sshPass","")));
         set(h,TOKEN_INPUT,wide(p.value("token","")));
         updateMode(h,p);
+        if(e->restoring) {
+            set(h,IDOK,L"验证并登录");
+            set(h,INFO,L"正在恢复 "+wide(display(p))+L"。请核对代理，授权仍有效时可直接验证并登录。");
+        }
         if(e->forClone)set(h,INFO,L"克隆私有仓库时，请授予仓库读取权限。");
         if(e->forPublish)set(h,INFO,L"发布仓库需勾选「仓库读写和通知」，或使用具备建仓和推送权限的 Token。");
         set(h,PROFILE_NOTE,wide(p.value("note","")));
@@ -601,6 +617,10 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto who=r.contains("login")?L"已验证  "+wide(r.value("login","")):std::wstring(L"已连通 GitHub API");
         set(h,INFO,who+L"  ·  "+std::to_wstring(r.value("ms",0))+L" ms");
         if(e->save) {
+            if(e->restoring && e->data.at("id")!=r.at("id")) {
+                set(h,INFO,L"验证结果与备份账号不同，未保存。请检查备份或重新添加账号。");
+                return TRUE;
+            }
             if(e->index>=0 && accounts.at(e->index).at("id")!=r.at("id")) {
                 set(h,INFO,L"登录的账号与正在编辑的账号不同。请在 GitHub 官网切换账号，或单独添加新账号。");
                 return TRUE;
@@ -1038,6 +1058,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
         bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
+        if(ctrl && shift && w=='U' && GetKeyState(VK_MENU)>=0) {
+            if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,APP_APPEARANCE,0);
+            return 0;
+        }
         if(ctrl && !shift && w==VK_OEM_COMMA && GetKeyState(VK_MENU)>=0) {
             if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,APP_OPTIONS,0);
             return 0;
@@ -1363,7 +1387,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     case WM_SETTINGCHANGE:case WM_THEMECHANGED:case WM_ENABLE:
         if(IsWindowEnabled(h) && preferences.theme==prefs::systemDefault && GetDlgItem(h,DETAIL))
-            updateTheme(h,nullptr,preferences.theme);
+            updateTheme(h,nullptr,preferences.theme,preferences.style);
         return FALSE;
     case WM_COMMAND: {
         int id=LOWORD(w);
@@ -1462,7 +1486,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(id==RECENT_LOCAL && !desktop.task.valid()){pickLocal(h,id);return TRUE;}
         int editIndex=selected;
-        if(id==APP_OPTIONS || id==TOOL_SETTINGS || (id==COMMIT_IDENTITY && localMode && !localLog)) {
+        if(id==APP_OPTIONS || id==APP_APPEARANCE || id==TOOL_SETTINGS || (id==COMMIT_IDENTITY && localMode && !localLog)) {
             if(desktop.task.valid()) {
                 if(desktop.operation=="diff")desktop.deferred=id;
                 return TRUE;
@@ -1472,7 +1496,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_ID_DIALOG),h,identityProc,(LPARAM)&identity)!=COMMIT_GIT_OPTIONS)
                     return TRUE;
             }
-            id=openPreferences(h,editIndex,id==TOOL_SETTINGS?4:id==COMMIT_IDENTITY?1:0);
+            id=openPreferences(h,editIndex,id==APP_APPEARANCE?2:id==TOOL_SETTINGS?4:id==COMMIT_IDENTITY?1:0);
             if(id==OPT_SWITCH){remember(h);selectAccount(h,editIndex);return TRUE;}
             if(id!=EDIT_ACCOUNT && id!=NEW_ACCOUNT && id!=QUICK_LOGIN && id!=ROUTE_CENTER)return TRUE;
         }
@@ -1544,7 +1568,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             state.bytes.resize(static_cast<size_t>(n));
             if(!input.seekg(0).read(state.bytes.data(),n)){set(h,STATUS,L"读取备份失败");return TRUE;}
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(RESTORE_DIALOG),h,restoreProc,(LPARAM)&state)==IDOK) {
-                Editor e;e.data=std::move(state.selectedProfile);
+                Editor e;e.restoring=true;e.data=std::move(state.selectedProfile);
                 if(DialogBoxParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&e)==IDOK) {
                     accounts.push_back(e.data);selectAccount(h,static_cast<int>(accounts.size())-1);
                 }
@@ -1616,7 +1640,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     try {preferences=prefs::Settings::read(settingsFolder());}
     catch(...) {optionsUnavailable=true;}
     dark=themeIsDark(preferences.theme);
-    applyPalette();
+    applyPalette(preferences.style);
     ULONG_PTR graphics{};
     Gdiplus::GdiplusStartupInput options;
     if(Gdiplus::GdiplusStartup(&graphics,&options,nullptr)!=Gdiplus::Ok)return 1;

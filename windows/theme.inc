@@ -1,4 +1,4 @@
-constexpr COLORREF toolbar=RGB(36,41,47), blue=RGB(9,105,218), white=RGB(255,255,255);
+constexpr COLORREF white=RGB(255,255,255);
 
 HWND hovered=nullptr;
 COLORREF border(){return dark?RGB(52,61,72):RGB(213,220,228);}
@@ -215,7 +215,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         bool merge=id==COMPARE_MERGE || id==COMPARE_OPTIONS;
         bool left=id==COMPARE_BEHIND || id==COMPARE_MERGE;
         bool selectedHalf=merge || (left==localView.incoming);
-        auto bg=selectedHalf?(hit?RGB(5,56,131):hot?RGB(8,86,182):blue):hot?highlight:surface;
+        auto bg=selectedHalf?(hit?actionDown:hot?actionHover:blue):hot?highlight:surface;
         auto fg=selectedHalf?white:disabled?muted:ink;
         fill(dc,r,canvas);
         auto pen=SelectObject(dc,GetStockObject(DC_PEN)),brush=SelectObject(dc,GetStockObject(DC_BRUSH));
@@ -342,7 +342,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             if(hot && !disabled)fill(dc,r,canvas);
             fill(dc,{0,r.bottom-(active?u(3):1),r.right,r.bottom},active?blue:border());
         } else {
-            auto bg=disabled?canvas:primary?(hit?RGB(5,56,131):hot?RGB(8,86,182):blue):hit?highlight:hot?canvas:surface;
+            auto bg=disabled?canvas:primary?(hit?actionDown:hot?actionHover:blue):hit?highlight:hot?canvas:surface;
             auto b=CreateSolidBrush(bg);auto p=CreatePen(PS_SOLID,1,primary && !disabled?bg:border());
             auto ob=SelectObject(dc,b),op=SelectObject(dc,p);
             RoundRect(dc,0,0,r.right,r.bottom,u(11),u(11));

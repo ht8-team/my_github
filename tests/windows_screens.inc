@@ -420,14 +420,19 @@ int captureWindows(bool night) {
        text(setupDialog,DEVICE_TIME).find(L"10:00")==std::wstring::npos ||
        text(setupDialog,INFO).find(L"SOCKS5")==std::wstring::npos ||
        !snapshot(setupDialog,L"oauth-code"))return 248;
-    if(!IsWindowVisible(GetDlgItem(setupDialog,LOGIN_LINK)))return 292;
+    if(!IsWindowVisible(GetDlgItem(setupDialog,LOGIN_LINK)) || !IsWindowVisible(GetDlgItem(setupDialog,COPY_DEVICE)))return 292;
+    send(setupDialog,COPY_DEVICE,BM_CLICK);
+    checkLoginClipboard(setupDialog,L"DEMO-CODE");
     send(setupDialog,LOGIN_LINK,BM_CLICK);
     checkLoginClipboard(setupDialog,L"https://github.com/login/device");
     setupFlow.end=GetTickCount64();
+    auto sequence=GetClipboardSequenceNumber();
+    send(setupDialog,COPY_DEVICE,BM_CLICK);
+    if(GetClipboardSequenceNumber()!=sequence)return 294;
     SendMessageW(setupDialog,WM_TIMER,5,0);
     if(IsWindowVisible(GetDlgItem(setupDialog,LOGIN_LINK)) || IsWindowVisible(GetDlgItem(setupDialog,OAUTH_FIELD)) ||
        IsWindowVisible(GetDlgItem(setupDialog,REGISTER_APP)) || !IsWindowEnabled(GetDlgItem(setupDialog,IDOK)) ||
-       IsWindowVisible(GetDlgItem(setupDialog,VERIFY_CODE)) ||
+       IsWindowVisible(GetDlgItem(setupDialog,COPY_DEVICE)) || IsWindowVisible(GetDlgItem(setupDialog,VERIFY_CODE)) ||
        !text(setupDialog,VERIFY_CODE).empty() || text(setupDialog,IDOK)!=L"重新获取" ||
        text(setupDialog,INFO).find(L"已过期")==std::wstring::npos || !snapshot(setupDialog,L"oauth-expired"))return 249;
     DestroyWindow(setupDialog);

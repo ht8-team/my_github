@@ -21,7 +21,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
         bool on=(state&BST_CHECKED)!=0;
         FillRect(dc,&r,on?paper:rail);
         RECT rule=r;rule.top=rule.bottom-(on?MulDiv(3,GetDpiForWindow(item),96):1);
-        SetDCBrushColor(dc,on?RGB(9,105,218):dark?RGB(52,61,72):RGB(213,220,228));
+        SetDCBrushColor(dc,on?blue:dark?RGB(52,61,72):RGB(213,220,228));
         FillRect(dc,&rule,(HBRUSH)GetStockObject(DC_BRUSH));
         auto font=SelectObject(dc,(HFONT)SendMessageW(item,WM_GETFONT,0,0));
         SetTextColor(dc,!active?muted:on?accent:ink);SetBkMode(dc,TRANSPARENT);
@@ -64,7 +64,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     int unit=MulDiv(15,GetDpiForWindow(item),96);
     auto box=r;
     if(check){box.top=(r.bottom-unit)/2;box.bottom=box.top+unit;box.right=unit;}
-    auto action=discard?(state&BST_PUSHED?RGB(164,14,37):RGB(199,34,53)):RGB(9,105,218);
+    auto action=discard?(state&BST_PUSHED?RGB(164,14,37):RGB(199,34,53)):blue;
     auto bg=!active?canvas:primary?action:state&BST_PUSHED?highlight:surface;
     auto brush=CreateSolidBrush(bg);
     auto pen=CreatePen(PS_SOLID,1,primary && active?action:dark?RGB(74,87,103):RGB(184,196,210));

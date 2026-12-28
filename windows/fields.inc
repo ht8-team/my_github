@@ -22,7 +22,7 @@ void inputFrame(HWND owner,HDC dc,RECT rect,bool focus) {
     int dpi=GetDpiForWindow(owner);
     auto brush=CreateSolidBrush(surface);
     auto pen=CreatePen(PS_SOLID,MulDiv(focus?2:1,dpi,96),
-        focus?(dark?RGB(88,166,255):RGB(9,105,218)):dark?RGB(65,75,88):RGB(190,201,213));
+        focus?(dark?accent:blue):dark?RGB(65,75,88):RGB(190,201,213));
     auto oldPen=SelectObject(dc,pen),oldBrush=SelectObject(dc,brush);
     int diameter=MulDiv(10,dpi,96);
     RoundRect(dc,rect.left,rect.top,rect.right,rect.bottom,diameter,diameter);

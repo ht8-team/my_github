@@ -26,6 +26,9 @@ public final class MainActivity extends Activity {
     private HorizontalScrollView ribbon;
     private LinearLayout actions;
     private JSONObject pendingAsset,assetOwner;
+    private int ACTION=0xff0969da;
+    private JSONArray styles;
+    private int style;
     private int SURFACE=Color.WHITE,TINT=0xffdceafd,INK=0xff17273b, MUTED=0xff526981, BLUE=0xff1055b7, BG=0xfff3f6fb;
     private final ExecutorService worker = Executors.newFixedThreadPool(3);
     private Workspace workspace;
@@ -98,10 +101,20 @@ public final class MainActivity extends Activity {
     private static JSONObject req(String op) { return json("op",op); }
 
     @Override public void onCreate(Bundle saved) {
-        if((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-            ==android.content.res.Configuration.UI_MODE_NIGHT_YES) {
+        boolean night=(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+            ==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if(night) {
             setTheme(android.R.style.Theme_Material_NoActionBar);divider=0xff30363d;
             INK=0xffedf3fa;MUTED=0xffa3b5cc;BLUE=0xff91bfff;BG=0xff0d1117;SURFACE=0xff161d27;TINT=0xff1a3354;
+        }
+        styles=localLogin(json("op","appearance","night",night)).optJSONArray("choices");
+        style=getPreferences(0).getInt("style",0);
+        if(styles!=null && styles.length()>0) {
+            if(style<0 || style>=styles.length())style=0;
+            JSONObject colors=styles.optJSONObject(style);
+            BG=Color.BLACK|colors.optInt("canvas");SURFACE=Color.BLACK|colors.optInt("paper");
+            TINT=Color.BLACK|colors.optInt("selection");BLUE=Color.BLACK|colors.optInt("link");
+            ACTION=Color.BLACK|colors.optInt("action");
         }
         super.onCreate(saved);
         Object retained=getLastNonConfigurationInstance();
@@ -243,11 +256,12 @@ public final class MainActivity extends Activity {
         list.addView(label("你的代码与协作",25,INK,true));
         list.addView(label("在 GitHub 官网用账号密码或通行密钥登录。授权后会在本机加密保存，下次可直接使用。",16,MUTED,false));
         TextView signIn=button("用 GitHub 账号登录",()->edit(null,true));
-        paint(signIn,0xff1055b7);signIn.setTextColor(Color.WHITE);list.addView(signIn);
+        paint(signIn,ACTION);signIn.setTextColor(Color.WHITE);list.addView(signIn);
         list.addView(button("添加 GitHub 账号 · Token、SSH 或代理",()->edit(null)));
         list.addView(button("恢复加密 ZIP",this::importZip));
         list.addView(button("WebDAV 同步",this::webdav));
         list.addView(button("代理管理",()->proxies.show(null)));
+        list.addView(button("界面风格",this::appearance));
     }
     private static final int PICK_SSH=71, SAVE_ZIP=72, OPEN_ZIP=73, SAVE_ASSET=74;
     private void toast(String text){Toast.makeText(this,text,Toast.LENGTH_LONG).show();}
@@ -306,8 +320,40 @@ public final class MainActivity extends Activity {
                     .setNegativeButton("取消",null).setPositiveButton("核对账号",(d,i)->edit(old,false,p)).show();
                 return;
             }
-            edit(null,false,p);
+            reviewImport(p);
         }).setNegativeButton("取消",null).show();
+    }
+    // A new profile is only written after GitHub confirms the identity in the backup.
+    void reviewImport(JSONObject p) {
+        String route=AccountPicker.route(p);
+        if(!"direct".equals(p.optString("mode","direct")))route+=" · "+p.optString("host")+":"+p.optInt("port");
+        TextView note=label("连接方式 · "+route+"\n请核对账号和网络。授权仍有效时，无需再次输入设备码。",15,INK,false);
+        note.setPadding(dp(22),dp(16),dp(22),dp(8));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("恢复 "+display(p)).setView(note)
+            .setPositiveButton("验证并登录",null).setNegativeButton("取消",null)
+            .setNeutralButton("编辑",(d,i)->edit(null,false,p)).create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+        Button login=dialog.getButton(-1);
+        login.setFilterTouchesWhenObscured(true);
+        login.setOnClickListener(v->{
+            login.setEnabled(false);dialog.getButton(-3).setEnabled(false);
+            note.setText("正在验证 "+display(p)+"…");
+            run(p,req("check"),r->{
+                if(!dialog.isShowing())return;
+                login.setEnabled(true);dialog.getButton(-3).setEnabled(true);
+                if(!r.optBoolean("ok")){note.setText(r.optString("error")+"。可编辑代理或重新登录。");return;}
+                if(!sameIdentity(p,r)){note.setText("验证结果与备份账号不同，未保存。");return;}
+                for(JSONObject existing:profiles)if(sameIdentity(existing,r)){note.setText("此账号已存在，未覆盖。");return;}
+                try {
+                    p.put("login",r.getString("login"));
+                    vault.save(p);profiles.add(p);dialog.dismiss();select(p);
+                } catch(Exception e){note.setText("无法安全保存账号");}
+            });
+        });
+    }
+    static boolean sameIdentity(JSONObject p,JSONObject reply) {
+        return !p.optString("id").isEmpty() && p.optString("id").equals(reply.optString("id"));
     }
     private void webdav() {
         LinearLayout panel=box(false);panel.setPadding(dp(20),0,dp(20),0);
@@ -410,10 +456,8 @@ public final class MainActivity extends Activity {
                     entries.removeIf(p->profiles.stream().anyMatch(a->a.optString("id").equals(p.optString("id"))));
                     if(entries.isEmpty()){note.setText("备份中的账号已全部存在");return;}
                     dialog.dismiss();
-                    String[] options=new String[entries.size()];
-                    for(int i=0;i<options.length;i++)options[i]=display(entries.get(i))+" · "+entries.get(i).optString("mode","direct");
-                    new AlertDialog.Builder(this).setTitle("选择要核验的档案")
-                        .setItems(options,(d,i)->edit(null,false,entries.get(i))).setNegativeButton("取消",null).show();
+                    if(entries.size()==1)reviewImport(entries.get(0));
+                    else davPreview(new JSONArray(entries));
                 });
             });
         });
@@ -648,7 +692,8 @@ public final class MainActivity extends Activity {
             panel.addView(label(expanded?"申请权限 · 个人资料、仓库读写和通知":
                 notices?"申请权限 · 个人资料和通知":"申请权限 · 只读个人资料",14,INK,false));
         }
-        TextView code=label("",24,BLUE,true);code.setTextIsSelectable(true);panel.addView(code);
+        TextView code=label("",24,BLUE,true);code.setGravity(Gravity.CENTER);panel.addView(code);
+        TextView copy=button("复制设备码",()->{});copy.setVisibility(View.GONE);panel.addView(copy);
         TextView info=label("默认仅申请 read:user。请在官网确认应用名称。",14,INK,false);panel.addView(info);
         ScrollView frame=new ScrollView(this);frame.addView(panel);
         AlertDialog d=new AlertDialog.Builder(this).setTitle(configured.isEmpty()?"首次设置 GitHub 登录":"设备码登录").setView(frame)
@@ -656,7 +701,7 @@ public final class MainActivity extends Activity {
         class Device implements Runnable {
             String id,device;long end;int delay;
             void error(String message) {
-                code.setText("");info.setText(message);client.setEnabled(true);full.setEnabled(true);inbox.setEnabled(!full.isChecked());
+                copy.setVisibility(View.GONE);code.setText("");info.setText(message);client.setEnabled(true);full.setEnabled(true);inbox.setEnabled(!full.isChecked());
                 d.getButton(-1).setText("重新获取");d.getButton(-1).setEnabled(true);device=null;
             }
             void start() {
@@ -671,6 +716,7 @@ public final class MainActivity extends Activity {
                     device=r.optString("device");delay=r.optInt("interval");end=android.os.SystemClock.elapsedRealtime()+r.optLong("expires")*1000;
                     if(!quick)getPreferences(0).edit().putString("client",id).apply();
                     code.setText(r.optString("code"));
+                    copy.setVisibility(View.VISIBLE);
                     info.setText("客户端连接："+AccountPicker.route(route)+"。浏览器使用自己的代理。请在 github.com/login/device 核对账号后输入设备码，勿转发。");
                     d.getButton(-1).setText("打开 GitHub");d.getButton(-1).setEnabled(true);
                     code.postDelayed(this,delay*1000L);
@@ -693,9 +739,25 @@ public final class MainActivity extends Activity {
             }
         }
         Device device=new Device();
+        copy.setFilterTouchesWhenObscured(true);
+        copy.setOnClickListener(v->{
+            if(!d.isShowing() || device.device==null || code.length()==0)return;
+            if(android.os.SystemClock.elapsedRealtime()>=device.end){copy.setVisibility(View.GONE);info.setText("设备码已过期");return;}
+            try {
+                getSystemService(android.content.ClipboardManager.class).setPrimaryClip(deviceClip(code.getText().toString()));
+                info.setText("已复制设备码。仅在 github.com/login/device 粘贴，请勿转发。");
+            } catch(RuntimeException e){info.setText("无法写入剪贴板，请手动输入设备码。");}
+        });
         d.getButton(-1).setOnClickListener(v->device.start());
         d.setOnDismissListener(v->code.removeCallbacks(device));
         if(quick)device.start();
+    }
+    static android.content.ClipData deviceClip(String userCode) {
+        android.content.ClipData data=android.content.ClipData.newPlainText("MyGitHub",userCode);
+        android.os.PersistableBundle flags=new android.os.PersistableBundle();
+        flags.putBoolean("android.content.extra.IS_SENSITIVE",true);
+        data.getDescription().setExtras(flags);
+        return data;
     }
     private static boolean unchangedConnection(JSONObject a,JSONObject b) {
         for(String key:new String[]{"id","token","mode","host","port","user","password","sshRepo","sshKey","sshCert","sshPass"})
@@ -710,7 +772,7 @@ public final class MainActivity extends Activity {
         LinearLayout fields = box(false); fields.setPadding(dp(20),0,dp(20),0);
         LinearLayout web=box(false);fields.addView(web);
         TextView oauthButton=button("用 GitHub 账号登录",()->{});
-        paint(oauthButton,0xff1055b7);oauthButton.setTextColor(Color.WHITE);web.addView(oauthButton);
+        paint(oauthButton,ACTION);oauthButton.setTextColor(Color.WHITE);web.addView(oauthButton);
         boolean webEnabled=!loginConfig.optString("origin").isEmpty();
         CheckBox extra=new CheckBox(this);extra.setText("另授予仓库读写和通知权限");web.addView(extra);
         CheckBox inbox=new CheckBox(this);inbox.setText("仅追加通知权限");web.addView(inbox);
@@ -828,6 +890,9 @@ public final class MainActivity extends Activity {
                 info.setText((ssh.isChecked()?"":"@")+r.optString("login")+"  ·  已连接  "+r.optLong("ms")+" ms");
                 if(which==-3) return;
                 try {
+                    if(restored!=null && !sameIdentity(restored,r)) {
+                        info.setText("验证结果与备份账号不同，未保存。");return;
+                    }
                     if(!adding && !old.getString("id").equals(r.getString("id"))) {
                         token.setText(old.optString("token"));
                         info.setText("登录的账号与当前档案不同。请切换浏览器账号或单独添加。");return;
@@ -906,10 +971,44 @@ public final class MainActivity extends Activity {
             homePlaces.removeAllViews();
         }
     }
+    void appearance() {
+        if(styles==null || styles.length()==0){toast("暂时无法读取配色");return;}
+        LinearLayout panel=box(false);panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("界面风格").setView(scroll)
+            .setNegativeButton("取消",null).create();
+        LinearLayout row=null;
+        for(int i=0;i<styles.length();++i) {
+            if(i%3==0){row=box(true);panel.addView(row);}
+            int index=i;
+            JSONObject colors=styles.optJSONObject(i);
+            String name=colors.optString("name");
+            TextView cell=button(name,()->{
+                dialog.dismiss();
+                if(style==index)return;
+                getPreferences(0).edit().putInt("style",index).apply();
+                recreate();
+            });
+            cell.setSelected(i==style);cell.setTag("style-"+i);
+            cell.setTextColor(Color.BLACK|colors.optInt("link"));
+            cell.setPadding(dp(4),dp(8),dp(4),dp(8));
+            cell.setText((i==style?"✓ ":"")+name);
+            GradientDrawable background=new GradientDrawable();
+            background.setColor(Color.BLACK|colors.optInt("selection"));
+            background.setCornerRadius(dp(10));
+            if(i==style)background.setStroke(dp(2),BLUE);
+            cell.setBackground(background);
+            LinearLayout.LayoutParams params=stretch();
+            params.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(cell,params);
+        }
+        panel.addView(label("点选即保存，明暗跟随系统。",13,MUTED,false));
+        dialog.show();
+    }
     private void showOptions() {
         PopupMenu menu=new PopupMenu(this,options);
         menu.getMenu().add("切换或添加账号").setOnMenuItemClickListener(i->{choose();return true;});
         if(active!=null)menu.getMenu().add("账号设置").setOnMenuItemClickListener(i->{edit(active);return true;});
+        menu.getMenu().add("界面风格").setOnMenuItemClickListener(i->{appearance();return true;});
         menu.getMenu().add("代理管理").setOnMenuItemClickListener(i->{proxies.show(null);return true;});
         if(active!=null && !active.has("sshRepo"))
             menu.getMenu().add("授权其他应用").setOnMenuItemClickListener(i->{authorize();return true;});
@@ -973,6 +1072,7 @@ public final class MainActivity extends Activity {
             IdentityIcon.attach(identity,active.optString("login"),false);list.addView(identity);
             shortcut("切换或添加账号",profiles.size()+" 个本机档案",this::choose);
             shortcut("账号设置","备注、分组、凭据与连接测试",()->edit(active));
+            shortcut("界面风格","15 套配色，明暗跟随系统",this::appearance);
             shortcut("代理管理","配置并单独测试 HTTP 和 SOCKS5",()->proxies.show(null));
             if(!git)shortcut("授权其他应用","在 GitHub 官网确认账号和权限",this::authorize);
             shortcut("WebDAV 同步","上传合并或下载核对加密档案",this::webdav);

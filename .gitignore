@@ -9,6 +9,9 @@ local.properties
 *.apk
 *.jks
 *.keystore
+MyGitHub.data/
+*.dpapi
+MyGitHub-backup*.zip
 *.p12
 .env*
 *.log

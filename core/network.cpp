@@ -1,4 +1,5 @@
 #include "github.hpp"
+#include "appearance.hpp"
 #ifndef __ANDROID__
 #include "git_http.hpp"
 #endif
@@ -273,6 +274,15 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             if (op!="check" && op!="repos") throw std::runtime_error("此操作需要使用 GitHub 账号或 Token 登录");
             init();
             return sshBranches(p);
+        }
+        if(op=="appearance") {
+            Json choices=Json::array();
+            for(int i=0;i<int(appearance::styles.size());++i) {
+                auto c=appearance::colors(i,q.value("night",false));
+                choices.push_back({{"name",appearance::styles[i].name},{"canvas",c.canvas},{"paper",c.paper},
+                    {"link",c.link},{"selection",c.selection},{"action",c.action}});
+            }
+            return {{"ok",true},{"choices",std::move(choices)}};
         }
         if(op=="loginConfig")return {{"ok",true},{"client",defaultClient()},{"origin",exchangeOrigin()}};
         if(op=="browserStart") {

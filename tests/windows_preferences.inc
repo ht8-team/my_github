@@ -47,7 +47,15 @@ struct OptionsDriver {
             form->choose(h,1);
             require(text(h,ROUTE_TITLE)==L"直连" && text(h,NETWORK_HINT).empty() && selected==0,__LINE__);
             select(OPT_NAV,2);
-            require(snapshot(h,L"options-appearance"),__LINE__);
+            require(snapshot(h,L"options-appearance") && OptionsForm::count==15,__LINE__);
+            for(int i=0;i<OptionsForm::count;++i) {
+                require(IsWindowVisible(GetDlgItem(h,STYLE_FIRST+i))!=FALSE,__LINE__);
+                send(h,STYLE_FIRST+i,BM_CLICK);
+                require(appliedStyle==i && form->draft.style==i && preferences.style==0 &&
+                    blue==fromRgb(mygh::appearance::styles[i].action),__LINE__);
+            }
+            send(h,STYLE_FIRST+2,BM_CLICK);
+            require(snapshot(h,L"options-jade"),__LINE__);
             send(h,dark?OPT_LIGHT:OPT_DARK,BM_CLICK);
             require(dark!=fixtureSystemDark && preferences.theme==prefs::systemDefault,__LINE__);
             send(h,IDCANCEL,BM_CLICK);return;
@@ -85,7 +93,7 @@ void preferencesWindows(HWND h) {
         require(SetTimer(h,96,40,OptionsDriver::tick)!=0,__LINE__);
         DispatchMessageW(&message);
         KillTimer(h,96);
-        require(driver.done && dark==fixtureSystemDark,__LINE__);
+        require(driver.done && dark==fixtureSystemDark && appliedStyle==0,__LINE__);
         if(!driver.pass)require(preferences==prefs::Settings{} && std::filesystem::is_empty(fixtureSettings),__LINE__);
         if(driver.pass==1) {
             require(preferences==prefs::Settings::read(fixtureSettings) && preferences.tabs==8 &&

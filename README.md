@@ -99,7 +99,7 @@ CLI 按顺序输入备份密码、WebDAV 应用密码。上传沿用本地 ZIP �
 | --- | --- |
 | [账号](docs/screenshots/light-options-accounts.png) | 点右上角「添加账号」可登录 GitHub.com 或使用 Token、SSH。双击切换账号，点行末的「···」或按 `Shift+F10` 打开编辑和移除入口。 |
 | [Git](docs/screenshots/dark-options-git.png) | 为当前账号设置提交姓名、邮箱及初始分支。默认沿用 Git 身份和 `main`。未登录时单独保存本地档案。 |
-| [外观](docs/screenshots/light-options-appearance.png) | 预览浅色、深色或跟随系统。选择制表符宽度、默认分栏和历史日期格式。点「取消」或按 Esc 恢复原主题。 |
+| [外观](docs/screenshots/light-options-appearance.png) | 按 Ctrl+Shift+U 直达外观，15 套配色可自由组合浅色、深色或跟随系统。选择制表符宽度、默认分栏和历史日期格式。点「取消」或按 Esc 恢复原主题。 |
 | [网络](docs/screenshots/dark-options-network.png) | 选择任一已保存账号测试 GitHub API 连通性。测试不会切换账号，也不会发送 GitHub 令牌。要改连接方式，点「编辑代理」。 |
 | [集成](docs/screenshots/light-options-tools.png) | 选择默认编辑器和终端。此 Windows 用户下的所有账号共用这两个选项。 |
 
@@ -217,7 +217,7 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 误操作后，使用**同一 Windows 用户和应用账号**打开原工作区，在原分支和原提交下选择「仓库 → [恢复上次丢弃](docs/screenshots/light-discard-restore.png)…」。可按从新到旧的顺序逐次恢复。遇到同名新编辑时会停止。恢复后请重新勾选需要提交的文件。
 
-恢复记录由 Windows DPAPI 加密存放在 `%LOCALAPPDATA%\MyGitHub\recovery`，成功恢复后移除对应记录。未恢复的记录会继续占用磁盘空间。清除这些文件会失去恢复能力。记录不随 Git 同步，也不在账号备份中。每批原始文件和需另存的暂存内容合计最多 64 MiB，检出内容也最多 64 MiB。暂不处理链接、子模块或冲突状态。
+恢复记录由 Windows DPAPI 加密存放在[当前数据目录](#本机存储与跨端迁移)的 `recovery` 子目录中，成功恢复后移除对应记录。未恢复的记录会继续占用磁盘空间。清除这些文件会失去恢复能力。记录不随 Git 同步，也不在账号备份中。每批原始文件和需另存的暂存内容合计最多 64 MiB，检出内容也最多 64 MiB。暂不处理链接、子模块或冲突状态。
 
 ### 忽略文件和文件夹
 
@@ -383,7 +383,7 @@ Windows 在欢迎页点「登录 GitHub.com」。在[登录窗口](docs/screensh
 
 Android 在首页点「用 GitHub 账号登录」，需要先设置代理时点「添加 GitHub 账号 · Token、SSH 或代理」。
 
-**多个浏览器和账号**　每次添加一个账号。Windows 设备码窗口可点「复制网址」，只复制 `https://github.com/login/device`。在已登录目标账号的浏览器窗口或用户配置中打开，再输入应用显示的设备码。配置了自动回调时，点「打开默认浏览器」或「复制授权链接」，授权链接必须在同一台电脑打开，不要发送给他人。Android 会请求系统选择可打开该链接的应用。核对 GitHub 显示的账号和权限，完成后再添加下一位。客户端不读取浏览器 Cookie，也不会改变浏览器代理。
+**多个浏览器和账号**　每次添加一个账号。Windows 设备码窗口可点「复制设备码」，也可点「复制网址」，后者只复制 `https://github.com/login/device`。在已登录目标账号的浏览器窗口或用户配置中打开，再输入应用显示的设备码。配置了自动回调时，点「打开默认浏览器」或「复制授权链接」，授权链接必须在同一台电脑打开，不要发送给他人。Android 会请求系统选择可打开该链接的应用。核对 GitHub 显示的账号和权限，完成后再添加下一位。客户端不读取浏览器 Cookie，也不会改变浏览器代理。
 
 **首次使用**　从 v0.37.0 起，本仓库发布的 Windows 和 Android 包预置 MyGitHub 的公开 Client ID。无需注册应用或填写 ID。Android 首页登录直接申请设备码。需要使用自有应用时，可从账号表单进入设备码设置。旧安装包不会自动获得新配置。
 
@@ -400,6 +400,14 @@ Android 在首页点「用 GitHub 账号登录」，需要先设置代理时点�
 OAuth 默认仅申请 `read:user`。只需收件箱时可勾选「仅追加通知权限」。GitHub 通知 API 不支持细粒度 PAT。勾选扩展权限会申请 `repo` 和 `notifications`，其中 `repo` 包含私有仓库读写权限。需要更细授权时建议选用细粒度 PAT。令牌失效后请重新登录。[GitHub REST API](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api) 不接受账号密码。客户端不保存网页密码，不内置 Client Secret。
 
 自动回调登录会将本次授权码和 PKCE 验证值交给构建时指定的 HTTPS 服务，服务在换码时能看到令牌。请确认信任应用发行方与服务运营者。设备码流程直接向 GitHub 换取令牌。浏览器自行管理会话和网络，换码及身份验证使用所选档案的代理。维护者请参阅[网页登录配置](oauth-service/README.md)。
+
+## 本机存储与跨端迁移
+
+- Windows 新安装优先使用 `MyGitHub.exe` 同目录的 `MyGitHub.data`。请解压到自己独享的可写目录，升级时保留这个文件夹。已存在的便携目录优先。没有便携目录时，已有安装继续使用 `%LOCALAPPDATA%\MyGitHub`，程序目录无法新建文件夹时也使用此位置。可在「选项 → 账号 → 存储位置」查看实际路径。
+- 在同一台电脑、同一 Windows 用户下移到便携目录时，先退出所有实例，再把原数据文件夹复制到程序旁并命名为 `MyGitHub.data`。不要覆盖已有目录。两处数据不会自动合并。不要将程序目录放在公用盘、代码仓库或公开同步目录。
+- **电脑到手机**　在 Windows 账号菜单选择「导出加密 ZIP」，设置独立备份密码。把加密文件传到自己的手机，在 Android 首页或「我的」选择「恢复加密 ZIP」，输入密码。选择档案后核对账号和代理，点「验证并登录」。代理地址在手机上无法访问时先点「编辑」。有效授权可直接复用，已失效的授权须重新登录。也可通过 [WebDAV](#webdav-同步) 手动传输。不同系统之间请勿直接复制 DPAPI 文件。
+- Android 从首屏、「我的」或「更多选项 → 界面风格」选择配色，点击即保存，明暗跟随系统。Windows 按 Ctrl+Shift+U 预览并保存。配色属于本机偏好。
+- 设备授权时可点「复制设备码」，只粘贴到本人打开的 GitHub 设备验证页。Windows 请求将内容排除在剪贴板历史与云同步之外，Android 标为敏感内容。系统或其他剪贴板工具仍可能保留副本，已复制的内容不会随设备码过期自动清除。
 
 ## 账号和代理管理
 

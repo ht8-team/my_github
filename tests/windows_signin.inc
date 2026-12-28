@@ -123,5 +123,12 @@ void signInWindows(HWND owner) {
     reply.set_value({{"ok",true},{"id","102"},{"login","second"}});
     SendMessageW(h,WM_TIMER,2,0);
     require(IsWindow(h) && existing.data==accounts.front() && text(h,INFO).find(L"账号不同")!=std::wstring::npos,__LINE__);
+    DestroyWindow(h);
+    Editor imported;imported.restoring=true;imported.save=true;imported.data=accounts.front();
+    h=CreateDialogParamW(app,MAKEINTRESOURCEW(ACCOUNT),owner,editProc,(LPARAM)&imported);
+    std::promise<Json> wrong;imported.task=wrong.get_future();
+    wrong.set_value({{"ok",true},{"id","102"},{"login","second"}});
+    SendMessageW(h,WM_TIMER,2,0);
+    require(IsWindow(h) && text(h,INFO).find(L"备份账号不同")!=std::wstring::npos,__LINE__);
     DestroyWindow(h);accounts.clear();
 }

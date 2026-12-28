@@ -167,7 +167,7 @@ public final class DeviceChecks extends Instrumentation {
         check(list.getCount()==1 && "test-999.java".equals(opened.get().getString("path")),"filtered target");
         runOnMainSync(dialog[0]::dismiss);waitForIdleSync();
     }
-    private Activity recreate(Activity current) throws Exception {
+    private Activity recreate(Activity current,Runnable action) throws Exception {
         java.util.concurrent.BlockingQueue<Activity> resumed=new java.util.concurrent.LinkedBlockingQueue<>();
         Application.ActivityLifecycleCallbacks callbacks=new Application.ActivityLifecycleCallbacks() {
             public void onActivityCreated(Activity a,Bundle state){}
@@ -180,7 +180,7 @@ public final class DeviceChecks extends Instrumentation {
         };
         current.getApplication().registerActivityLifecycleCallbacks(callbacks);
         try {
-            runOnMainSync(current::recreate);
+            runOnMainSync(action);
             Activity next=resumed.poll(15,java.util.concurrent.TimeUnit.SECONDS);
             check(next!=null,"activity recreation");
             waitForIdleSync();
@@ -247,6 +247,24 @@ public final class DeviceChecks extends Instrumentation {
                 restoredForm.clear();check(drafts.isEmpty(),"clear submitted draft");
             });
             checkDirectory(screen);
+            ClipData clip=MainActivity.deviceClip("DEMO-CODE");
+            check("DEMO-CODE".contentEquals(clip.getItemAt(0).getText()) &&
+                clip.getDescription().getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE),"private device code");
+            JSONObject imported=new JSONObject().put("login","alice").put("id","12").put("mode","socks5")
+                .put("host","proxy.example.invalid").put("port",1080);
+            check(MainActivity.sameIdentity(imported,new JSONObject().put("id","12")) &&
+                !MainActivity.sameIdentity(imported,new JSONObject().put("id","13")),"restore identity");
+            runOnMainSync(()->((MainActivity)screen).reviewImport(imported));
+            waitForIdleSync();
+            control("验证并登录",false);
+            runOnMainSync(()->{
+                for(View window:WindowInspector.getGlobalWindowViews()) {
+                    if(find(window,"proxy.example.invalid:1080")==null)continue;
+                    window.findViewById(android.R.id.button2).performClick();return;
+                }
+                throw new AssertionError("missing backup network");
+            });
+            waitForIdleSync();
             check(BackupChecks.exercise(this,(MainActivity)screen)==5,"export dialog");
             LoginChecks.exercise(this,(MainActivity)screen);
             runOnMainSync(()->add.performClick());
@@ -325,7 +343,18 @@ public final class DeviceChecks extends Instrumentation {
             check(find(work,"我的工作")!=null && find(work,"搜索 GitHub")==null,"independent workspace");
             switchProfile(work,first,false);
             check(find(work,"搜索 GitHub")!=null,"restore active tab");
-            Activity rebuilt=recreate(dashboard);
+            int nextStyle=dashboard.getPreferences(0).getInt("style",0)==2?10:2;
+            runOnMainSync(()->((MainActivity)dashboard).appearance());
+            waitForIdleSync();
+            Activity rebuilt=recreate(dashboard,()->{
+                for(View window:WindowInspector.getGlobalWindowViews()) {
+                    if(window.findViewWithTag("style-0")==null)continue;
+                    for(int i=0;i<15;++i)check(window.findViewWithTag("style-"+i)!=null,"style grid");
+                    window.findViewWithTag("style-"+nextStyle).performClick();return;
+                }
+                throw new AssertionError("missing appearance picker");
+            });
+            check(rebuilt.getPreferences(0).getInt("style",-1)==nextStyle,"persist style");
             View restored=rebuilt.getWindow().getDecorView();
             check(find(restored,"搜索 GitHub")!=null && find(restored,first)!=null,"restore tab after recreation");
             runOnMainSync(()->find(restored,"首页").performClick());

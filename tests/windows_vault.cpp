@@ -9,6 +9,16 @@ int main() {
         fs::path dir;
         ~Cleanup(){std::error_code ec;fs::remove_all(dir,ec);}
     } cleanup{dir};
+    auto local=dir/"MyGitHub.data",legacyFolder=dir/"legacy";
+    if(chooseBase(dir/"missing"/"test",legacyFolder)!=legacyFolder)return 40;
+    fs::create_directory(legacyFolder);
+    if(chooseBase(local,legacyFolder)!=legacyFolder || fs::exists(local))return 41;
+    if(chooseBase(local,dir/"none")!=local || !fs::is_directory(local) || chooseBase(local,legacyFolder)!=local)return 42;
+    save({{"id","12"},{"login","test"},{"token","synthetic"}},local/"accounts");
+    rememberSelection("12",local/"session");
+    auto reopened=chooseBase(local,legacyFolder);
+    auto profiles=load(reopened/"accounts");
+    if(initialAccount(profiles,reopened/"session")!=0 || profiles[0].at("token")!="synthetic")return 43;
     auto storage=dir/"local-repositories";
     using Library=repositories::Library;
     std::string legacy="D:\\Code\\legacy";
@@ -41,7 +51,7 @@ int main() {
     if(second.paths.size()!=1 || !second.aliases.empty() || fs::file_size(storage/"10.dpapi")!=7)return 38;
     auto settingsDir=dir/"options";
     prefs::Settings first;
-    auto prior=first.encode();prior.erase("editor");prior.erase("commandPrompt");
+    auto prior=first.encode();prior.erase("style");prior.erase("editor");prior.erase("commandPrompt");
     save(prior,settingsDir);
     if(prefs::Settings::read(settingsDir)!=first)return 39;
     auto configured=first;
@@ -49,7 +59,7 @@ int main() {
     configured.update("10",{"team/work","Fixture Alpha","a@example.invalid"});
     configured.update("20",{"main","Fixture Beta","b@example.invalid"});
     configured.update("0",{"offline"});
-    configured.theme=prefs::night;configured.split=true;configured.tabs=8;configured.absolute=true;
+    configured.style=10;configured.theme=prefs::night;configured.split=true;configured.tabs=8;configured.absolute=true;
     configured.save(settingsDir,first);
     auto restored=prefs::Settings::read(settingsDir);
     if(restored!=configured || restored.forAccount("0").branch!="offline" ||

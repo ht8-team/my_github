@@ -317,6 +317,7 @@ void branchActivity(git_repository* repo,const std::set<std::string>& names,Json
 void readBranches(git_repository* repo,Json& result,bool activity) {
     auto branches=Json::array(),remoteBranches=Json::array(),trackingNames=Json::array(),tips=Json::object();
     std::set<std::string> localNames;
+    Json trackingTips=Json::object();
     Handle<git_branch_iterator,git_branch_iterator_free> iter;
     check(git_branch_iterator_new(iter.out(),repo,GIT_BRANCH_LOCAL));
     while(true) {
@@ -340,6 +341,7 @@ void readBranches(git_repository* repo,Json& result,bool activity) {
         std::string name=git_reference_shorthand(item);
         if(!name.starts_with("origin/") || !git_reference_target(item) || name=="origin/HEAD")continue;
         trackingNames.push_back(name);
+        if(activity)trackingTips[name]=oid(git_reference_target(item));
         name.erase(0,7);
         if(!localNames.contains(name))
             remoteBranches.push_back({{"name",name},{"tip",oid(git_reference_target(item))}});
@@ -349,7 +351,10 @@ void readBranches(git_repository* repo,Json& result,bool activity) {
     result["defaultBranch"]=defaultBranch(repo);
     result["trackingNames"]=std::move(trackingNames);
     result["remoteBranches"]=std::move(remoteBranches);
-    if(activity)branchActivity(repo,localNames,result);
+    if(activity) {
+        result["trackingTips"]=std::move(trackingTips);
+        branchActivity(repo,localNames,result);
+    }
 }
 void readIdentity(git_repository* repo,Json& result) {
     Handle<git_signature,git_signature_free> signature;
@@ -431,6 +436,27 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     }
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
+    if(op=="branchCounts") {
+        // One bounded batch per visible slice. Count each immutable tip only
+        // once, including local and remote refs pointing at the same commit.
+        const auto& targets=q.at("tips");
+        if(unborn || q.at("head")!=sha || q.at("branch")!=branch)
+            throw std::runtime_error("当前分支已变化，请刷新历史记录");
+        if(!targets.is_array() || targets.size()>16)throw std::runtime_error("分支计数请求无效");
+        Json counts=Json::object();
+        for(const auto& item:targets) {
+            auto key=item.get<std::string>();
+            git_oid other{};
+            if(key.size()!=GIT_OID_HEXSZ || git_oid_fromstrn(&other,key.data(),key.size())<0)
+                throw std::runtime_error("分支提交 ID 无效");
+            if(counts.contains(key))continue;
+            size_t ahead=0,behind=0;
+            // A pruned object should not hide valid counts for the other rows.
+            if(key!=sha && git_graph_ahead_behind(&ahead,&behind,repo,git_commit_id(tip),&other)<0)counts[key]=nullptr;
+            else counts[key]={{"ahead",ahead},{"behind",behind}};
+        }
+        return {{"counts",std::move(counts)}};
+    }
     if(op=="pullPreview") {
         auto result=pullRange(repo,tip,version,q);
         if(q.value("verifyOnly",false))return result;

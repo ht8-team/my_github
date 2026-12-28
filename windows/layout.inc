@@ -47,6 +47,10 @@ RECT inputBounds(HWND h,HWND field) {
     if(GetDlgCtrlID(field)==LOCAL_SUMMARY && localView.longSummary)rect.right+=px(h,22);
     return rect;
 }
+RECT compareBounds(HWND h,int split) {
+    auto top=contentTop(h)+px(h,6);
+    return {px(h,8),top,split-px(h,8),top+px(h,26)};
+}
 void arrange(HWND h) {
     panes.branchGrip=panes.syncGrip={};
     if(cloning.job){cloning.layout(h);return;}
@@ -65,9 +69,12 @@ void arrange(HWND h) {
     bool tabs=online && overviewIndex()>=0;
     bool reading=online && reader.active;
     bool changes=localMode && !localLog;
-    bool comparing=localView.comparing(),emptyComparison=comparing && rows.empty();
-    int mergeHeight=localView.mergeOffer()?u(70):0;
-    if(!comparing)for(int id:{COMPARE_END,COMPARE_BEHIND,COMPARE_AHEAD})hide(id);
+    bool choosing=localView.choosingBranch(),comparing=localView.comparing() && !choosing;
+    bool emptyComparison=localView.comparing() && rows.empty();
+    int mergeHeight=!choosing && localView.mergeOffer()?u(70):0;
+    if(!choosing)hide(PICKER_LIST);
+    if(!comparing && !choosing)hide(COMPARE_END);
+    if(!comparing){hide(COMPARE_BEHIND);hide(COMPARE_AHEAD);}
     if(!mergeHeight){hide(COMPARE_MERGE);hide(COMPARE_OPTIONS);}
     bool stash=changes && localView.stash;
     bool hasStash=changes && !localView.stashes.empty();
@@ -81,7 +88,7 @@ void arrange(HWND h) {
     if(!localMode || !localLog || rows.empty()) {
         hide(LOG_ACTIONS);hide(LOG_EXPAND);hide(LOG_MESSAGE);
     }
-    if(!localMode || !localLog || !localView.more)hide(LOG_MORE);
+    if(!localMode || !localLog || !localView.more || choosing)hide(LOG_MORE);
     for(int id:{STASH_VIEW,STASH_RESTORE,STASH_DROP,STASH_PREV,STASH_NEXT})hide(id);
 
     for(int id:{BRAND,EDIT_ACCOUNT,EXPORT_ZIP,AUTHORIZE})hide(id);
@@ -201,10 +208,15 @@ void arrange(HWND h) {
         if(localLog) {
             hide(PICK_ALL);
             int edge=u(8),right=split-edge;
-            place(LOG_COMPARE,edge,top+u(6),right-edge-(comparing?u(26):0),u(26));
+            auto field=compareBounds(h,split);
+            place(COMPARE_QUERY,field.left+u(28),field.top+u(4),right-edge-u(comparing || choosing?56:36),u(18));
+            if(comparing || choosing)place(COMPARE_END,right-u(25),field.top+u(2),u(22),u(22));
             sideTop=top+u(comparing?73:39);
+            if(choosing) {
+                if(send(h,PICKER_LIST,LB_GETCOUNT)>0)place(PICKER_LIST,0,sideTop,split,bottom-sideTop);
+                else hide(PICKER_LIST);
+            }
             if(comparing) {
-                place(COMPARE_END,right-u(26),top+u(6),u(26),u(26));
                 place(COMPARE_BEHIND,edge,top+u(39),split/2-edge,u(26));
                 place(COMPARE_AHEAD,split/2,top+u(39),right-split/2,u(26));
                 if(mergeHeight) {
@@ -212,7 +224,7 @@ void arrange(HWND h) {
                     place(COMPARE_OPTIONS,right-u(31),bottom-u(37),u(31),u(28));
                 }
             }
-            if(localView.more)place(LOG_MORE,u(6),bottom-mergeHeight-u(32),split-u(12),u(26));
+            if(!choosing && localView.more)place(LOG_MORE,u(6),bottom-mergeHeight-u(32),split-u(12),u(26));
             place(HEADING,split+u(12),bar+u(6),width-split-u(208),u(22));
             if(!rows.empty()) {
                 set(h,LOG_EXPAND,localView.expanded?L"收起说明":L"展开说明");
@@ -266,7 +278,7 @@ void arrange(HWND h) {
             else {hide(LOCAL_STAGE);hide(HEADING);}
         }
     } else {hide(LOCAL_CHANGES);hide(LOCAL_HISTORY);hide(PICK_ALL);}
-    if(!localMode || !localLog)for(int id:{LOG_COMPARE,LOG_COPY})hide(id);
+    if(!localMode || !localLog)for(int id:{COMPARE_QUERY,LOG_COPY})hide(id);
     if(!stash && (!localMode || !localLog))hide(LOG_FILES);
     if(changes) {
         place(COMMIT_IDENTITY,u(7),composeTop+u(9),u(25),u(25));
@@ -283,7 +295,7 @@ void arrange(HWND h) {
     else {
         if(!reading) {
             divider={split,localMode?bar:top,split+u(localMode?2:6),bottom};
-            if(emptyComparison)hide(ITEMS);
+            if(choosing || emptyComparison)hide(ITEMS);
             else place(ITEMS,0,sideTop,split,(changes?listEnd:composeBottom-mergeHeight-(localMode && localView.more?u(37):0))-sideTop-warning);
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;

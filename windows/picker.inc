@@ -61,6 +61,42 @@ struct Picker {
     }
     #include "pull_list.inc"
     #include "picker_list.inc"
+    // Both the toolbar flyout and the inline history list ignore headers
+    // and require the release to land on the row where the press began.
+    int pointer(HWND dialog,HWND item,UINT msg,WPARAM w,LPARAM l) {
+        if(msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE) {
+            int row=msg==WM_MOUSEMOVE?hitRow(dialog,l):-1;
+            if(hot!=row) {
+                repoTips.clear();hot=row;InvalidateRect(item,nullptr,FALSE);
+                if(pullTab) {
+                    if(row<0)quick.leave();else quick.hide();
+                }
+                if(row>=0) {
+                    TRACKMOUSEEVENT track{sizeof track,DWORD(TME_LEAVE|((pullTab || repository() || anchor==LOG_COMPARE)?TME_HOVER:0)),item,250};
+                    TrackMouseEvent(&track);
+                }
+            }
+            return 1;
+        }
+        if(msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK) {
+            pressed=hitRow(dialog,l);
+            if(pressed>=0) {
+                SetFocus(item);SendMessageW(item,LB_SETCURSEL,pressed,0);SetCapture(item);
+            }
+            return 1;
+        }
+        if(msg==WM_LBUTTONUP) {
+            int prior=std::exchange(pressed,-1);
+            if(GetCapture()==item) {
+                ReleaseCapture();
+                if(prior>=0 && prior==hitRow(dialog,l) && prior==send(dialog,PICKER_LIST,LB_GETCURSEL))
+                    return 2;
+            }
+            return 1;
+        }
+        if(msg==WM_CAPTURECHANGED || msg==WM_CANCELMODE)pressed=-1;
+        return 0;
+    }
 };
 LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto dialog=GetParent(item);
@@ -187,37 +223,9 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             if(id)SendMessageW(dialog,WM_COMMAND,id,0);
             return 0;
         }
-        if(msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE) {
-            int row=msg==WM_MOUSEMOVE?state->hitRow(dialog,l):-1;
-            if(state->hot!=row) {
-                state->repoTips.clear();state->hot=row;InvalidateRect(item,nullptr,FALSE);
-                if(state->pullTab) {
-                    if(row<0)state->quick.leave();else state->quick.hide();
-                }
-                if(row>=0) {
-                    TRACKMOUSEEVENT track{sizeof track,DWORD(TME_LEAVE|((state->pullTab || state->repository())?TME_HOVER:0)),item,250};
-                    TrackMouseEvent(&track);
-                }
-            }
-            return 0;
-        }
-        if(msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK) {
-            state->pressed=state->hitRow(dialog,l);
-            if(state->pressed>=0) {
-                SetFocus(item);SendMessageW(item,LB_SETCURSEL,state->pressed,0);SetCapture(item);
-            }
-            return 0;
-        }
-        if(msg==WM_LBUTTONUP) {
-            int prior=std::exchange(state->pressed,-1);
-            if(GetCapture()==item) {
-                ReleaseCapture();
-                if(prior>=0 && prior==state->hitRow(dialog,l) && prior==send(dialog,PICKER_LIST,LB_GETCURSEL))
-                    SendMessageW(dialog,WM_COMMAND,IDOK,0);
-            }
-            return 0;
-        }
-        if(msg==WM_CAPTURECHANGED || msg==WM_CANCELMODE)state->pressed=-1;
+        int result=state->pointer(dialog,item,msg,w,l);
+        if(result==2)SendMessageW(dialog,WM_COMMAND,IDOK,0);
+        if(result)return 0;
     }
     return DefSubclassProc(item,msg,w,l);
 }
@@ -230,9 +238,9 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         state=reinterpret_cast<Picker*>(l);
         SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);state->bindRepo();state->prepare();
-        bool repo=state->repository(),compare=state->anchor==LOG_COMPARE;
+        bool repo=state->repository();
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(repo?L"筛选仓库":state->deleting?L"筛选要删除的分支":
-            compare?L"筛选比较分支":state->anchor==PR_BASE?L"筛选 origin 目标分支":L"筛选分支"));
+            state->anchor==PR_BASE?L"筛选 origin 目标分支":L"筛选分支"));
         if(state->toolbar()) {
             // Match the edge of the toolbar button with no system popup frame.
             SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)&~WS_BORDER);
@@ -255,8 +263,8 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             }
             state->layout(h);
             SetWindowSubclass(GetDlgItem(h,QUERY),darkCue,1,0);
-            set(h,PICKER_ADD,(state->deleting || state->anchor==PR_BASE)?L"取消":repo?L"添加":compare?L"结束比较":L"新建分支…");
-            if(!compare && !state->deleting && state->anchor!=PR_BASE) {
+            set(h,PICKER_ADD,(state->deleting || state->anchor==PR_BASE)?L"取消":repo?L"添加":L"新建分支…");
+            if(!state->deleting && state->anchor!=PR_BASE) {
                 if(repo)set(h,PICKER_EXTRA,L"克隆仓库…");
                 else {
                     set(h,PICKER_EXTRA,L"选择分支合并到 "+wide(desktop.version.value("branch",""))+L"…");
@@ -352,7 +360,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
     }
-    if(id==PICKER_EXTRA && !state->merge && !state->deleting && state->anchor!=LOG_COMPARE &&
+    if(id==PICKER_EXTRA && !state->merge && !state->deleting &&
        IsWindowEnabled(GetDlgItem(h,id))) {EndDialog(h,id);return TRUE;}
     if(id==PICKER_ADD && !state->merge && IsWindowEnabled(GetDlgItem(h,id))) {
         if(state->canCreate())state->proposed=readField(h,QUERY);
@@ -407,18 +415,12 @@ void pickLocal(HWND h,int id) {
             picker.entries.push_back(wide(folder));
         }
     } else for(auto& branch:desktop.branches) {
-        if(id==LOG_COMPARE?!localView.compareRemote && branch==localView.compare:branch==desktop.version.at("branch"))
+        if(branch==desktop.version.at("branch"))
             picker.current=int(picker.entries.size());
         picker.entries.push_back(wide(branch.get<std::string>()));
     }
     picker.localCount=picker.entries.size();
-    if(id==LOG_COMPARE) {
-        picker.hasRemote=!desktop.trackingNames.empty();
-        for(const auto& branch:desktop.trackingNames) {
-            if(localView.compareRemote && branch==localView.compare)picker.current=int(picker.entries.size());
-            picker.entries.push_back(wide(branch.get<std::string>()));
-        }
-    } else if(id==BRANCH_PICK && !desktop.remoteBranches.empty()) {
+    if(id==BRANCH_PICK && !desktop.remoteBranches.empty()) {
         picker.hasRemote=true;
         for(auto& branch:desktop.remoteBranches)
             picker.entries.push_back(L"origin/"+wide(branch.value("name","")));
@@ -456,11 +458,7 @@ void pickLocal(HWND h,int id) {
     if(answer==PICKER_EXTRA){SendMessageW(h,WM_COMMAND,BRANCH_MERGE,0);return;}
     if(answer!=IDOK && answer!=PICKER_ADD)return;
     bool add=answer==PICKER_ADD;
-    if(id==LOG_COMPARE) {
-        if(add)desktop.compareHistory(h,"",false,false);
-        else if(size_t(picker.choice)<picker.entries.size())
-            desktop.compareHistory(h,toUtf8(picker.entries[picker.choice]),true,size_t(picker.choice)>=picker.localCount);
-    } else if(add)createBranch(h,false,std::move(picker.proposed));
+    if(add)createBranch(h,false,std::move(picker.proposed));
     else if(size_t(picker.choice)>=desktop.branches.size()) {
         auto& item=desktop.remoteBranches.at(size_t(picker.choice)-desktop.branches.size());
         desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",item.at("name")},{"remoteTip",item.at("tip")}});

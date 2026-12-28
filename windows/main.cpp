@@ -673,7 +673,10 @@ INT_PTR CALLBACK restoreProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     return TRUE;
 }
+void dismissCompareSearch(HWND h);
+void focusCompareSearch(HWND h);
 void reset(HWND h) {
+    dismissCompareSearch(h);
     waitingForReadme=false;
     ++generation;
     send(h,ITEMS,LB_RESETCONTENT);
@@ -870,7 +873,8 @@ struct LocalView {
     Json files=Json::array(),stashes=Json::array(),undo;
     bool stash=false;
     std::string compare,compareHead,mergeStatus,amendSha;
-    bool incoming=false,compareRemote=false;
+    bool incoming=false,compareRemote=false,choosing=false,canCompare=false;
+    bool choosingBranch() const {return localMode && localLog && choosing;}
     size_t ahead=0,behind=0;
     bool comparing() const {return localMode && localLog && !compare.empty();}
     bool mergeOffer() const {return comparing() && incoming && behind>0;}
@@ -936,6 +940,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "theme.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
+#include "compare_search.inc"
 #include "change_input.inc"
 #include "line_input.inc"
 #include "preferences.inc"
@@ -978,6 +983,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN || msg==WM_GETDLGCODE || msg==WM_SETFOCUS)
             return DefSubclassProc(item,msg,w,l);
     }
+    if((id==COMPARE_QUERY || id==PICKER_LIST || id==COMPARE_END) && compareSearch.input(h,item,id,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if((id==ITEMS || id==LOG_FILES) && (localMode || listTips.list==item) && listTips.input(item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(workspaceInput(id) && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
@@ -1220,7 +1227,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,DIFF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"在差异中查找");
         send(h,FIND_TERM,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入文字或行号");
         EnumChildWindows(h,installKeys,0);
-        for(int field:{LOCAL_SUMMARY,CF_QUERY,DIFF_QUERY})
+        for(int field:{LOCAL_SUMMARY,CF_QUERY,DIFF_QUERY,COMPARE_QUERY})
             SetWindowSubclass(GetDlgItem(h,field),darkCue,1,0);
         listTips.init(h);
         int initial=-1;
@@ -1264,6 +1271,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:
+        if(localMode && localLog && IsWindowEnabled(GetDlgItem(h,COMPARE_QUERY)) &&
+           compareSearch.inField(h,l)) {
+            focusCompareSearch(h);return TRUE;
+        }
         if(localMode)for(int id:{LOCAL_SUMMARY,LOCAL_BODY,CF_QUERY,DIFF_QUERY}) {
             auto field=GetDlgItem(h,id);
             if(!IsWindowVisible(field) || !IsWindowEnabled(field))continue;
@@ -1292,6 +1303,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_DPICHANGED: {
         auto pos=reinterpret_cast<RECT*>(l);
         fonts(h);patchView.measure(h);patchView.extent(h);
+        if(localView.choosingBranch())compareSearch.filter(h);
         SetWindowPos(h,nullptr,pos->left,pos->top,pos->right-pos->left,pos->bottom-pos->top,SWP_NOZORDER|SWP_NOACTIVATE);
         arrange(h);return TRUE;
     }
@@ -1319,12 +1331,14 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         break;
     case WM_DRAWITEM: {
-        if(w==MENU_PANE)menuPane.draw(h,*(DRAWITEMSTRUCT*)l);
+        if(w==PICKER_LIST)compareSearch.draw(h,*(DRAWITEMSTRUCT*)l);
+        else if(w==MENU_PANE)menuPane.draw(h,*(DRAWITEMSTRUCT*)l);
         else drawControl(h,*(DRAWITEMSTRUCT*)l);
         return TRUE;
     }
     case WM_TIMER:
         desktop.poll(h);
+        compareSearch.poll(h);
         if(externalTools.returning && IsWindowEnabled(h) && !desktop.task.valid()) {
             externalTools.returning=false;
             if(std::exchange(externalTools.launched,0u)==generation && localMode && !localLog && !localView.stash)
@@ -1374,6 +1388,14 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==DAV_SYNC || id==ACCOUNT_CENTER))return TRUE;
         if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
+        if(id==COMPARE_QUERY) {
+            if(HIWORD(w)==EN_SETFOCUS)compareSearch.begin(h);
+            if(HIWORD(w)==EN_CHANGE)compareSearch.filter(h);
+            return TRUE;
+        }
+        if(localMode && localLog && id==COMPARE_END && localView.choosing) {
+            compareSearch.clear(h);return TRUE;
+        }
         if(localMode && localLog && id>=COMPARE_END && id<=COMPARE_SQUASH) {
             desktop.compareAction(h,id);return TRUE;
         }
@@ -1464,7 +1486,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(id==LOCAL_OPEN){if(!desktop.task.valid())desktop.open(h);return TRUE;}
         if(localMode && id>=MENU_FILE && id<=MENU_HELP){mainMenu(h,id,l?0:HIWORD(w)?-1:1);return TRUE;}
-        if(id==ACCOUNTS || id==REPOSITORY || id==BRANCH_PICK || id==LOG_COMPARE){toolbarMenu(h,id);return TRUE;}
+        if(localMode && id==LOG_COMPARE){focusCompareSearch(h);return TRUE;}
+        if(id==ACCOUNTS || id==REPOSITORY || id==BRANCH_PICK){toolbarMenu(h,id);return TRUE;}
         if(localMode && (id==PATCH_VIEW || id==LOCAL_HUNK || id==ITEMS || id==PICK_ALL || id==LOCAL_TOGGLE || id==LOG_FILES || id==LOG_COPY || id==RELOAD || id==BACK_BUTTON || id==OPEN_ROW ||
                 (id>=LOCAL_CHANGES && id<=LOCAL_BODY)))return desktop.command(h,id,HIWORD(w));
         if(id==WORKBENCH && selected>=0){remember(h);home(h,WORKBENCH,{{"op","home"}});return TRUE;}

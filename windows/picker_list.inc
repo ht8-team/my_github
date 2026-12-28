@@ -78,7 +78,7 @@ void prepare() {
             else if(it!=desktop.recentBranches.end())recent[size_t(it-desktop.recentBranches.begin())]=i;
             else other.push_back(i);
         }
-        if(anchor!=PR_BASE && desktop.tipDates.contains(tip))
+        if(anchor!=PR_BASE && anchor!=LOG_COMPARE && desktop.tipDates.contains(tip))
             item.description=relativeTime(Json{{"time",desktop.tipDates.at(tip)}});
     }
     auto append=[&](const std::vector<int>& group,const std::wstring& caption){
@@ -176,7 +176,7 @@ void layout(HWND h) const {
         place(IDOK,u(30),center+u(28),r.right-u(60),u(29));
         send(h,QUERY,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
         return;
-    } else if(anchor==LOG_COMPARE || anchor==PR_BASE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
+    } else if(anchor==PR_BASE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
     else if(pullTab) {
         place(PICKER_EXTRA,u(10),bottom+u(10),u(116),u(28));
         place(PULL_MORE,u(134),bottom+u(10),u(87),u(28));
@@ -232,7 +232,7 @@ void background(HWND h,HDC dc) const {
 }
 void filter(HWND h) {
     repoTips.clear();
-    search.query=ChangeList::fold(text(h,QUERY));
+    search.query=ChangeList::fold(text(h,anchor==LOG_COMPARE?COMPARE_QUERY:QUERY));
     if(pullTab){filterPulls(h);return;}
     std::vector<std::pair<int,int>> matches;
     for(auto i:order) {
@@ -267,6 +267,7 @@ void filter(HWND h) {
     if(count)send(h,PICKER_LIST,LB_SETCURSEL,selection);
     send(h,PICKER_LIST,WM_SETREDRAW,TRUE);
     InvalidateRect(GetDlgItem(h,PICKER_LIST),nullptr,TRUE);
+    if(anchor==LOG_COMPARE)return;
     if(merge){selectSource(h);return;}
     bool create=!count && canCreate() && !search.query.empty();
     set(h,INFO,repository()?L"没有匹配的仓库":create?L"没有匹配的分支\r\n按 Enter 继续新建分支":L"没有匹配的分支");
@@ -277,7 +278,7 @@ void filter(HWND h) {
     }
     if(repository() || branchPanel())InvalidateRect(h,nullptr,TRUE);
     ShowWindow(GetDlgItem(h,PICKER_LIST),count?SW_SHOWNA:SW_HIDE);
-    set(h,IDOK,create?L"新建分支…":deleting?L"核对删除…":anchor==PR_BASE?L"选择目标":repository()?L"打开":anchor==LOG_COMPARE?L"比较":L"切换");
+    set(h,IDOK,create?L"新建分支…":deleting?L"核对删除…":anchor==PR_BASE?L"选择目标":repository()?L"打开":L"切换");
     enabled(h,IDOK,count || create);
 }
 int hitRow(HWND h,LPARAM point) const {
@@ -305,7 +306,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
         r.top=end;
     }
     bool picked=(d.itemState&ODS_SELECTED)!=0;
-    bool active=picked && GetFocus()==d.hwndItem;
+    bool active=picked && (GetFocus()==d.hwndItem || (anchor==LOG_COMPARE && GetFocus()==GetDlgItem(h,COMPARE_QUERY)));
     bool checked=int(d.itemData)==current;
     auto fg=active?white:ink,secondary=active?white:muted;
     fill(dc,r,active?blue:picked?highlight:int(d.itemID)==hot?canvas:surface);
@@ -348,7 +349,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     ChangeList::Spans spans;
     auto font=item.alias?aliasFont:checked?compactBold:compactFont;
     if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(repository()?item.sortName:item.folded,&spans)) {
-        if(repository() || branchPanel()) {
+        if(repository() || branchPanel() || anchor==LOG_COMPARE) {
             int start=0;
             auto segment=[&](int end,HFONT face) {
                 if(end<=start)return;

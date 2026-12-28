@@ -85,6 +85,18 @@ int main() {
     }
     action("checkout",{{"target","main"}});
     auto currentId=commit("current version");
+    Json batch={{"op","branchCounts"},{"branch","main"},{"head",currentId},
+                {"tips",Json::array({currentId,base,feature,feature,std::string(40,'a')})}};
+    auto counts=call(batch).at("counts");
+    if(counts.size()!=4 || counts.at(currentId)!=Json{{"ahead",0},{"behind",0}} ||
+       counts.at(base)!=Json{{"ahead",1},{"behind",0}} || counts.at(feature)!=Json{{"ahead",1},{"behind",1}} ||
+       !counts.at(std::string(40,'a')).is_null())return 34;
+    batch["head"]=base;call(batch,false);
+    batch["head"]=currentId;batch["branch"]="feature";call(batch,false);
+    batch["branch"]="main";batch["tips"]=Json::array({"bad"});call(batch,false);
+    batch["tips"]=Json::array();
+    for(int i=0;i<17;++i)batch["tips"].push_back(base);
+    call(batch,false);
     for(bool side:{true,false}) {
         auto split=call({{"op","history"},{"compare","feature"},{"incoming",side}});
         if(split.at("ahead")!=1 || split.at("behind")!=1 || split.at("incoming")!=side ||

@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.36 Windows 历史页内嵌分支搜索 · implemented
+
+- windows/compare_search.inc 与 picker_list.inc 在历史侧栏原位筛选、分组和选择本地及 origin 分支，保留右侧文件预览。支持鼠标、方向键、回车、Esc 和 F1，失焦时恢复原比较。
+- core/local.cpp 按当前可见提交分批计算双向计数，打开期间按提交去重。tests/merge.cpp 和 tests/windows_compare.inc 检查分叉和过期数据、空结果、点击分组、键盘选择与切换账号。比较基于已抓取的引用，远端变动仍需手动抓取。
+
 ### v0.35 Windows 双向分支比较 · implemented
 
 - core/local.cpp 用 libgit2 分别遍历两个方向的独有提交，分页绑定分支、方向、两端提交和边界。windows/desktop.inc 复用现有合并预览与确认，core/merge.cpp 在预览时核对来源未移动。合并预检复用 PR 的内存对象库，刷新历史同时更新分支选择器。
@@ -277,6 +282,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-28 v0.36.0 Windows 历史页在侧栏搜索比较分支，并异步显示可见分支的双向计数。
 - 2026-12-28 v0.35.0 Windows 分支比较增加落后与领先切换、方向空状态和合并预览。
 - 2026-12-28 v0.34.1 Android 在签名前移除原生调试符号，使用系统兼容的压缩打包，增加包体和符号检查。
 

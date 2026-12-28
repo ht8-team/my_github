@@ -269,7 +269,9 @@ struct Desktop {
         start(h,localLog?localView.historyRequest():Json{{"op","changes"}});
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
-    Json branchTips=Json::object();
+    Json branchTips=Json::object(),trackingTips=Json::object();
+    bool searchAfterHistory=false;
+    Json queuedComparison;
     Json tipDates=Json::object(),recentBranches=Json::array();
     std::string displayDefault;
     std::string defaultBranch;
@@ -328,8 +330,10 @@ struct Desktop {
         start(h,std::move(form.request));
     }
     void compareHistory(HWND h,const std::string& target,bool incoming,bool remote) {
-        if(task.valid() || !localMode)return;
-        start(h,{{"op","history"},{"compare",target},{"incoming",incoming},{"compareRemote",remote}});
+        if(busy() || !localMode)return;
+        Json q={{"op","history"},{"compare",target},{"incoming",incoming},{"compareRemote",remote}};
+        if(task.valid()){queuedComparison=std::move(q);deferred=COMPARE_ACCEPT;return;}
+        start(h,std::move(q));
     }
     void compareAction(HWND h,int id) {
         if(!localView.comparing())return;
@@ -676,12 +680,15 @@ struct Desktop {
             set(h,STATUS,wide(result.value("error","无法加载更早的提交")));
             nextPage=nullptr;localView.more=false;arrange(h);return;
         }
-        send(h,ITEMS,WM_SETREDRAW,FALSE);
+        // WM_SETREDRAW(TRUE) also makes a hidden list visible, including
+        // when a page arrives behind the inline comparison search.
+        bool redraw=!localView.choosing;
+        if(redraw)send(h,ITEMS,WM_SETREDRAW,FALSE);
         for(auto& item:result.at("rows")) {
             rows.push_back(std::move(item));
             send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(rows.back().value("title","")).c_str());
         }
-        send(h,ITEMS,WM_SETREDRAW,TRUE);
+        if(redraw)send(h,ITEMS,WM_SETREDRAW,TRUE);
         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,TRUE);
         nextPage=std::move(result.at("page"));
         localView.more=nextPage.is_object();
@@ -725,7 +732,8 @@ struct Desktop {
         enabled(h,LOG_TAGS,ready && localLog && !localView.tagTitle.empty());
         enabled(h,LOG_UNDO,ready && localView.undo.is_object() && localView.amendSha.empty());
         enabled(h,LOG_AMEND,ready && localView.undo.contains("message"));
-        enabled(h,LOG_COMPARE,ready);
+        enabled(h,COMPARE_QUERY,ready && localView.canCompare);
+        enabled(h,PICKER_LIST,ready);
         for(int id:{COMPARE_END,COMPARE_BEHIND,COMPARE_AHEAD,COMPARE_MERGE,COMPARE_OPTIONS})enabled(h,id,ready);
         enabled(h,COMMIT_IDENTITY,ready && !localLog);
         enabled(h,CREDIT_EDIT,ready && !localLog && !localView.stash);
@@ -735,6 +743,7 @@ struct Desktop {
     }
     void start(HWND h,Json request) {
         operation=request.at("op").get<std::string>();
+        if(operation!="diff")dismissCompareSearch(h);
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
         if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
         if(operation=="checkout")pendingCheckout=request;
@@ -826,6 +835,7 @@ struct Desktop {
         }
         if(result.contains("branches")) {
             trackingNames=result.at("trackingNames");
+            trackingTips=result.value("trackingTips",Json::object());
             remoteBranches=result.at("remoteBranches");
             branches=result.at("branches");
             branchTips=result.at("branchTips");defaultBranch=result.value("defaultBranch","");
@@ -845,7 +855,10 @@ struct Desktop {
         set(h,LOCAL_CHANGES,L"变更  "+std::to_wstring(log?changeCount:rows.size()));
         if(!log)changeCount=rows.size();
         commitLabels(h);
-        set(h,LOG_COMPARE,localView.compare.empty()?L"选择要比较的分支…":wide(localView.compare));
+        localView.canCompare=!version.value("head","").empty() && (!trackingNames.empty() ||
+            branches.size()>(branchTips.contains(version.value("branch",""))?1u:0u));
+        send(h,COMPARE_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(localView.canCompare?L"选择要比较的分支…":L"没有可比较的分支"));
+        set(h,COMPARE_QUERY,log?wide(localView.compare):L"");
         if(localView.comparing()) {
             set(h,COMPARE_BEHIND,L"落后 ("+std::to_wstring(localView.behind)+L")");
             set(h,COMPARE_AHEAD,L"领先 ("+std::to_wstring(localView.ahead)+L")");
@@ -874,7 +887,12 @@ struct Desktop {
         auto [result,pictures]=task.get();
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
-            if(!localMode){previewQueued=false;deferred=0;return;}
+            if(!localMode){previewQueued=false;deferred=0;queuedComparison=nullptr;return;}
+            if(deferred==COMPARE_ACCEPT) {
+                deferred=0;previewQueued=false;
+                start(h,std::exchange(queuedComparison,Json(nullptr)));return;
+            }
+            queuedComparison=nullptr;
             if(deferred==LOCAL_HISTORY || deferred==LOCAL_CHANGES || deferred==RELOAD) {
                 previewQueued=false;
                 command(h,std::exchange(deferred,0),0);
@@ -944,6 +962,7 @@ struct Desktop {
             return;
         }
         if(!result.value("ok",false)) {
+            searchAfterHistory=false;
             revealStash=false;
             if(operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="merge" ||
@@ -1017,6 +1036,7 @@ struct Desktop {
                 path=std::move(target);cursor=0;
             }
             render(h,result,operation=="history");
+            if(std::exchange(searchAfterHistory,false) && localLog)focusCompareSearch(h);
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {
             if(operation=="undo" || operation=="replay") {
@@ -1353,7 +1373,7 @@ void toolbarMenu(HWND h,int id) {
         }
         return;
     }
-    if(localMode && (id==BRANCH_PICK || id==REPOSITORY || id==LOG_COMPARE)){pickLocal(h,id);return;}
+    if(localMode && (id==BRANCH_PICK || id==REPOSITORY)){pickLocal(h,id);return;}
     HMENU menu=CreatePopupMenu();
     auto add=[&](int command,const std::wstring& label,bool checked=false){
         AppendMenuW(menu,MF_STRING|(checked?MF_CHECKED:0),command,menuText(label).c_str());
@@ -1461,7 +1481,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(BRANCH_DELETE,L"删除已合并的本地分支…\tCtrl+Shift+D",desktop.branches.size()>1);
             separator();
             add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
-            add(LOG_COMPARE,L"选择比较分支…\tCtrl+Shift+B",!desktop.branches.empty());
+            add(LOG_COMPARE,L"选择比较分支…\tCtrl+Shift+B",localView.canCompare);
             add(PR_PREVIEW,L"预览拉取请求…\tCtrl+Alt+P",canPreviewPull());
             add(PULL_COMPARE,L"在 GitHub 比较并创建拉取请求…\tCtrl+R",!pullCompareUrl().empty());
             separator();

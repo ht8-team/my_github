@@ -159,10 +159,17 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
     if(localLog) {
         int bottom=bar+u(localView.historyUnits()),x=fileDivider.right;
         fill(dc,{split+1,bar+u(29),r.right,bar+u(30)},surface);
-        int listTop=contentTop(h)+u(localView.comparing()?73:39);
+        int listTop=contentTop(h)+u(localView.comparing() && !localView.choosing?73:39);
         fill(dc,{0,contentTop(h),split,listTop},canvas);
         fill(dc,{0,listTop-1,split,listTop},border());
-        if(localView.mergeOffer()) {
+        auto field=compareBounds(h,split);
+        inputFrame(h,dc,field,localView.choosing);
+        glyph(dc,BRANCH_PICK,field.left+u(7),field.top+u(5),u(16),muted);
+        if(localView.choosing && !send(h,PICKER_LIST,LB_GETCOUNT)) {
+            label(dc,{u(8),listTop+u(16),split-u(8),listTop+u(42)},L"没有匹配的分支",compactBold,ink,DT_CENTER);
+            label(dc,{u(8),listTop+u(42),split-u(8),listTop+u(65)},L"换个名称试试。",compactFont,muted,DT_CENTER);
+        }
+        if(!localView.choosing && localView.mergeOffer()) {
             fill(dc,{0,ft-u(70),split,ft},canvas);
             fill(dc,{0,ft-u(70),split,ft-u(70)+1},border());
             const auto& state=localView.mergeStatus;
@@ -174,7 +181,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         if(localView.comparing() && rows.empty()) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);
             bool same=!localView.ahead && !localView.behind;
-            label(dc,{u(8),listTop+u(16),split-u(8),listTop+u(42)},
+            if(!localView.choosing)label(dc,{u(8),listTop+u(16),split-u(8),listTop+u(42)},
                 localView.incoming?L"没有落后的提交":L"没有领先的提交",compactFont,muted,DT_CENTER);
             int center=(split+r.right)/2,mid=(bar+ft)/2;
             glyph(dc,BRANCH_PICK,center-u(21),mid-u(61),u(42),muted);

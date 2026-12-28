@@ -15,7 +15,7 @@ void fonts(HWND h) {
     font(bodyFont,14,FW_NORMAL);font(smallFont,12,FW_NORMAL);font(mono,14,FW_NORMAL,L"Consolas");
     for(int id:{QUERY,FIND_TERM,DIFF_QUERY,DIFF_COUNT,LOCAL_SUMMARY,LOCAL_BODY,HEADING,STATUS})
         send(h,id,WM_SETFONT,(WPARAM)(id==HEADING?heading:(id==STATUS || id==DIFF_COUNT)?smallFont:bodyFont),TRUE);
-    for(int id:{LOCAL_SUMMARY,LOCAL_BODY,CF_QUERY}) {
+    for(int id:{LOCAL_SUMMARY,LOCAL_BODY,CF_QUERY,COMPARE_QUERY}) {
         send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
         send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
     }
@@ -208,18 +208,9 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     } else if(id==TOOL_SETTINGS) {
         fill(dc,r,hot || hit?highlight:surface);
         label(dc,r,L"选项",compactFont,disabled?muted:accent,DT_CENTER);
-    } else if(id==LOG_COMPARE || id==COMPARE_END) {
-        bool clear=id==COMPARE_END;
-        fill(dc,r,canvas);
-        RECT frame=r;
-        if(clear)frame.left-=u(9);
-        else if(localView.comparing())frame.right+=u(9);
-        inputFrame(h,dc,frame,hot || hit);
-        if(clear)label(dc,r,L"×",bodyFont,hot?accent:muted,DT_CENTER);
-        else {
-            glyph(dc,BRANCH_PICK,u(7),mid-u(8),u(16),muted);
-            label(dc,{u(29),0,r.right-u(5),r.bottom},text(h,id),compactFont,localView.comparing()?ink:muted);
-        }
+    } else if(id==COMPARE_END) {
+        fill(dc,r,hot || hit?highlight:surface);
+        label(dc,r,L"×",bodyFont,hot?accent:muted,DT_CENTER);
     } else if(id>=COMPARE_BEHIND && id<=COMPARE_OPTIONS) {
         bool merge=id==COMPARE_MERGE || id==COMPARE_OPTIONS;
         bool left=id==COMPARE_BEHIND || id==COMPARE_MERGE;

@@ -263,6 +263,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 }
 
 #include "windows_picker.inc"
+#include "windows_compare.inc"
 #include "windows_add_local.inc"
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
@@ -627,22 +628,7 @@ int captureWindows(bool night) {
     desktop.open(h,folder);
     if(!settle() || !rows.empty() || desktop.syncAction()!=MERGE_ORIGIN)return 77;
     auto oldHead=desktop.version.at("head");
-    send(h,LOCAL_HISTORY,BM_CLICK);
-    if(!waitForGit())return 256;
-    // Select the tracking branch even though the same local branch exists.
-    static ULONGLONG compareDeadline;
-    compareDeadline=GetTickCount64()+10000;
-    if(!SetTimer(h,89,40,[](HWND owner,UINT,UINT_PTR timer,DWORD) {
-        if(GetTickCount64()>compareDeadline)std::exit(271);
-        auto dialog=GetWindow(owner,GW_ENABLEDPOPUP);
-        if(!dialog || dialog==owner || !IsWindowVisible(dialog) || !GetDlgItem(dialog,PICKER_LIST))return;
-        KillTimer(owner,timer);
-        set(dialog,QUERY,L"origin/main");
-        if(send(dialog,PICKER_LIST,LB_GETCOUNT)!=1)std::exit(257);
-        send(dialog,IDOK,BM_CLICK);
-    }))return 258;
-    send(h,LOG_COMPARE,BM_CLICK);
-    KillTimer(h,89);
+    if(int problem=compareSearchWindows(h,waitForGit))return problem;
     if(!waitForGit() || !localView.mergeOffer() || !localView.compareRemote || localView.compare!="origin/main" ||
        localView.ahead!=1 || localView.behind!=1 || localView.mergeStatus!="conflict" || rows.size()!=1 || rows.front().at("title")!="incoming" ||
        localView.files.empty() || !IsWindowVisible(GetDlgItem(h,COMPARE_MERGE)) || !snapshot(h,L"compare-behind"))return 259;
@@ -942,7 +928,11 @@ int captureWindows(bool night) {
     if(!waitOlder() || rows.size()!=200 || rows.at(100).at("title")!="Revision 105" ||
        send(h,ITEMS,LB_GETCURSEL)!=0 || !localView.more)return 119;
     send(h,LOG_MORE,BM_CLICK);
-    if(!waitOlder() || rows.size()!=205 || rows.back().at("title")!="Revision 1" ||
+    SendMessageW(h,WM_COMMAND,LOG_COMPARE,0);
+    if(!waitOlder() || !compareSearch.picker || IsWindowVisible(GetDlgItem(h,ITEMS)) ||
+       !IsWindowVisible(GetDlgItem(h,PICKER_LIST)))return 274;
+    send(h,COMPARE_QUERY,WM_KEYDOWN,VK_ESCAPE);
+    if(compareSearch.picker || !IsWindowVisible(GetDlgItem(h,ITEMS)) || rows.size()!=205 || rows.back().at("title")!="Revision 1" ||
        IsWindowVisible(GetDlgItem(h,LOG_MORE)))return 120;
     if(localView.tagLabel(rows.at(105))!=L"page-two")return 193;
     localView.compare="base";send(h,LOCAL_HISTORY,BM_CLICK);
@@ -960,7 +950,12 @@ int captureWindows(bool night) {
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit())return 123;
     send(h,LOG_MORE,BM_CLICK);
+    SendMessageW(h,WM_COMMAND,LOG_COMPARE,0);
+    if(!compareSearch.picker || !compareSearch.worker.valid())return 275;
     selectAccount(h,1);
+    for(int i=0;i<500 && compareSearch.worker.valid();++i){Sleep(10);compareSearch.poll(h);}
+    if(compareSearch.picker || compareSearch.worker.valid() || localView.choosing ||
+       !text(h,COMPARE_QUERY).empty() || IsWindowVisible(GetDlgItem(h,PICKER_LIST)))return 276;
     if(!waitOlder() || localMode || !repoLibrary.recent.empty() || !repoLibrary.owners.empty() || rows.size()>=100)return 50;
     if(auto error=newRepositoryWindows(h))return error;
     if(auto error=publishWindows(h))return error;

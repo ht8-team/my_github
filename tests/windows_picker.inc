@@ -11,16 +11,7 @@ struct PickerDriver {
         if(GetTickCount64()>driver->deadline)std::exit(216);
         auto dialog=pickerTestPopup(owner);
         if(!dialog || dialog==owner || !IsWindowVisible(dialog))return;
-        if(driver->step==2 && GetDlgItem(dialog,PICKER_LIST)) {
-            RECT row{};
-            if(send(dialog,PICKER_LIST,LB_GETCOUNT)!=1 || send(dialog,PICKER_LIST,LB_GETITEMDATA,0)!=1 ||
-               send(dialog,PICKER_LIST,LB_GETITEMRECT,0,(LPARAM)&row)==LB_ERR ||
-               IsWindowVisible(GetDlgItem(dialog,PICKER_EXTRA)))std::exit(224);
-            auto point=MAKELPARAM(15,row.bottom-4);
-            ++driver->step;
-            send(dialog,PICKER_LIST,WM_LBUTTONDOWN,MK_LBUTTON,point);
-            send(dialog,PICKER_LIST,WM_LBUTTONUP,0,point);
-        } else if(!driver->step && GetDlgItem(dialog,PICKER_LIST)) {
+        if(!driver->step && GetDlgItem(dialog,PICKER_LIST)) {
             auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(dialog,DWLP_USER));
             if(!state || state->selectedRow(dialog)!=state->current || GetFocus()!=GetDlgItem(dialog,QUERY))std::exit(217);
             RECT row{},body{};GetClientRect(GetDlgItem(dialog,PICKER_LIST),&body);
@@ -114,10 +105,7 @@ int pickerWindows(HWND h) {
     if(!SetPropW(h,L"PickerDriver",&driver) || !SetTimer(h,92,40,PickerDriver::tick))return fail(__LINE__);
     SendMessageW(h,WM_COMMAND,BRANCH_PICK,0);
     if(driver.step!=2 || desktop.task.valid() || desktop.version!=old)return fail(__LINE__);
-    Picker compare{LOG_COMPARE,{L"main",L"feature/pins"},1};
-    auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&compare);
     KillTimer(h,92);RemovePropW(h,L"PickerDriver");
-    if(compare.tabs() || driver.step!=3 || result!=IDOK || compare.choice!=1)return fail(__LINE__);
     PullDriver pulls;
     if(!SetPropW(h,L"PullDriver",&pulls) || !SetTimer(h,93,40,PullDriver::tick))return fail(__LINE__);
     SendMessageW(h,WM_COMMAND,BRANCH_PICK,0);

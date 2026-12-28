@@ -9,7 +9,16 @@ struct PickerDriver {
         if(GetTickCount64()>driver->deadline)std::exit(216);
         auto dialog=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dialog || dialog==owner || !IsWindowVisible(dialog))return;
-        if(!driver->step && GetDlgItem(dialog,PICKER_LIST)) {
+        if(driver->step==2 && GetDlgItem(dialog,PICKER_LIST)) {
+            RECT row{};
+            if(send(dialog,PICKER_LIST,LB_GETCOUNT)!=1 || send(dialog,PICKER_LIST,LB_GETITEMDATA,0)!=1 ||
+               send(dialog,PICKER_LIST,LB_GETITEMRECT,0,(LPARAM)&row)==LB_ERR ||
+               IsWindowVisible(GetDlgItem(dialog,PICKER_EXTRA)))std::exit(224);
+            auto point=MAKELPARAM(15,row.bottom-4);
+            ++driver->step;
+            send(dialog,PICKER_LIST,WM_LBUTTONDOWN,MK_LBUTTON,point);
+            send(dialog,PICKER_LIST,WM_LBUTTONUP,0,point);
+        } else if(!driver->step && GetDlgItem(dialog,PICKER_LIST)) {
             auto state=reinterpret_cast<Picker*>(GetWindowLongPtrW(dialog,DWLP_USER));
             if(!state || state->selectedRow(dialog)!=state->current || GetFocus()!=GetDlgItem(dialog,QUERY))std::exit(217);
             RECT row{},body{};GetClientRect(GetDlgItem(dialog,PICKER_LIST),&body);
@@ -40,8 +49,8 @@ int pickerWindows(HWND h) {
     Picker fixture{BRANCH_PICK,{L"main",L"feature/pins",L"fix/sidebar",L"release/preview",L"origin/feature/sync"},0,-1,true};
     fixture.localCount=4;
     auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&fixture);
-    if(!chooser || !snapshot(chooser,L"branches") || !fixture.items.at(1).header ||
-       fixture.items.at(3).header || !fixture.items.at(4).header || fixture.items.at(1).description.empty())return fail(__LINE__);
+    if(!chooser || !snapshot(chooser,L"branches") || fixture.headings.at(1)!=L"最近使用" ||
+       !fixture.headings.at(3).empty() || fixture.headings.at(4)!=L"远程分支 · origin" || fixture.items.at(1).description.empty())return fail(__LINE__);
     send(chooser,QUERY,WM_KEYDOWN,VK_DOWN);
     if(send(chooser,PICKER_LIST,LB_GETCURSEL)!=1 || fixture.choice!=-1)return fail(__LINE__);
     set(chooser,QUERY,L"Fpin");
@@ -65,6 +74,15 @@ int pickerWindows(HWND h) {
     set(chooser,QUERY,L"unknown");
     if(IsWindowEnabled(GetDlgItem(chooser,IDOK)))return fail(__LINE__);
     DestroyWindow(chooser);
+    Picker many{REPOSITORY,repos.entries,0};
+    for(auto name:{L"book",L"assets",L"build",L"demo"})many.entries.push_back(name);
+    chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&many);
+    if(!chooser || many.headings.at(0)!=L"最近使用" || many.lastUsed.size()!=3 ||
+       send(chooser,PICKER_LIST,LB_GETCOUNT)!=11 || many.selectedRow(chooser)!=0 ||
+       send(chooser,PICKER_LIST,LB_GETITEMDATA,0)!=2 || !snapshot(chooser,L"repositories-recent"))return fail(__LINE__);
+    set(chooser,QUERY,L"desktop");
+    if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=2 || many.selectedRow(chooser)!=2)return fail(__LINE__);
+    DestroyWindow(chooser);
     rememberLocal("D:\\Code\\desktop",Json::object());
     if(recentOwners.contains("D:\\Code\\desktop"))return fail(__LINE__);
     recentPaths=std::move(paths);recentOwners=std::move(owners);
@@ -72,8 +90,11 @@ int pickerWindows(HWND h) {
     PickerDriver driver;
     if(!SetPropW(h,L"PickerDriver",&driver) || !SetTimer(h,92,40,PickerDriver::tick))return fail(__LINE__);
     SendMessageW(h,WM_COMMAND,BRANCH_PICK,0);
-    KillTimer(h,92);RemovePropW(h,L"PickerDriver");
     if(driver.step!=2 || desktop.task.valid() || desktop.version!=old)return fail(__LINE__);
+    Picker compare{LOG_COMPARE,{L"main",L"feature/pins"},1};
+    auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&compare);
+    KillTimer(h,92);RemovePropW(h,L"PickerDriver");
+    if(driver.step!=3 || result!=IDOK || compare.choice!=1)return fail(__LINE__);
     auto after=mygh::local(desktop.path,{{"op","changes"}});
     if(!after.value("ok",false) || after.at("version")!=old || after.at("branchTips").contains("feature/NewPanel"))return fail(__LINE__);
     return 0;

@@ -84,7 +84,8 @@ void styleDialog(HWND h) {
     BOOL useDark=dark;
     DwmSetWindowAttribute(h,20,&useDark,sizeof useDark);
     SetWindowSubclass(h,dialogColors,1,0);
-    bool decorate=GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE);
+    bool decorate=GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
+        GetDlgItem(h,NEW_BRANCH) || (GetDlgItem(h,PICKER_LIST) && GetDlgItem(h,HEADING));
     if(decorate) {
         SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);
         SetWindowSubclass(h,dialogFields,2,0);

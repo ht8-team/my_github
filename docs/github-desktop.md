@@ -34,7 +34,7 @@
 对照 [Desktop 分支分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/group-branches.ts)和[仓库分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repositories-list/group-repositories.ts)。[Win32 选择器](../windows/picker_list.inc)使用原生可变行高列表，组标题和首条记录共享一行，点击标题或空白处不执行操作。筛选结果与分组前的原始下标对应。
 
 - [本地核心](../core/local.cpp)从 HEAD 日志的最近 2500 条记录中寻找至多 5 个仍存在的非默认分支，按提交 ID 去重读取至多 256 个分支尖端的作者时间。日志缺失时仍可选分支。没有 origin/HEAD 时，main 或 master 仅用作界面展示的默认分支。
-- 每份最近仓库列表至多保存 10 条路径和对应的 GitHub 所有者。旧版记录可直接读取，重新打开该仓库后更新分组。分支面板暂未提供独立的 PR 标签页，仓库列表也没有同步线上所有仓库。
+- 每份最近仓库列表至多保存 10 条路径和对应的 GitHub 所有者。旧版记录可直接读取，重新打开该仓库后更新分组。超过 7 个仓库时，按原版取最近 3 个非当前仓库置于顶部，各组按名称排序。搜索时同一路径只出现一次。分支面板暂未提供独立的 PR 标签页，仓库列表也没有同步线上所有仓库。
 - [窗口用例](../tests/windows_picker.inc)核对分组与筛选后选中的原始条目、表头和行外鼠标操作，并在新建窗口取消后复查工作区。合并来源仍需异步预检和二次确认。
 
 ## 提交摘要和列表焦点

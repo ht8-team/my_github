@@ -1014,7 +1014,7 @@ INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         styleDialog(h);form=reinterpret_cast<BranchForm*>(l);
         SetWindowLongPtrW(h,DWLP_USER,l);
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
-        set(h,HEADING,(form->rename?L"重命名  ":L"从分支创建  ")+wide(form->current));
+        set(h,HEADING,(form->rename?L"重命名  ":L"新建分支，基于  ")+wide(form->current));
         if(!form->startPoint.empty()) {
             SetWindowTextW(h,L"从此提交创建分支");
             set(h,HEADING,L"从 "+wide(form->startPoint.substr(0,8))+L" 创建    ·    "+wide(form->current));

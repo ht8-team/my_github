@@ -114,6 +114,7 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q) 
         Handle<git_diff,git_diff_free> diff;
         git_diff_options opts=GIT_DIFF_OPTIONS_INIT;
         opts.max_size=2*1024*1024;
+        if(q.value("ignoreWhitespace",false))opts.flags|=GIT_DIFF_IGNORE_WHITESPACE;
         check(git_diff_tree_to_tree(diff.out(),repo,from,to,&opts));
         for(size_t i=0;i<git_diff_num_deltas(diff);++i) {
             auto d=git_diff_get_delta(diff,i);
@@ -138,6 +139,7 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q) 
     append(base,staged,"已暂存");append(staged,work,"工作区");
     if(extra.ptr)append(nullptr,extra,"未跟踪");
     if(selectedFile>=files.size())throw std::runtime_error("该搁置记录没有可显示的文件");
+    if(text.empty() && q.value("ignoreWhitespace",false))text="隐藏空白变更后没有可显示的差异";
     return {{"files",std::move(files)},{"text",std::move(text)},{"time",git_commit_time(saved)}};
 }
 Json consumeStash(git_repository* repo,const std::string& branch,const Json& q,bool restore) {

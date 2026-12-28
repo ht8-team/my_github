@@ -10,7 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### Windows 按行暂存与提交 · implemented
+### v0.11 Windows 差异显示 · in progress
+
+- core/local.cpp 和 core/stash.cpp 提供忽略空白的只读预览。过滤时不返回可写行号和块编号，拒绝用过滤请求修改索引或提交，tests/lines.cpp 覆盖工作区、暂存区、历史和搁置。
+
+### v0.11 Windows 按行暂存与提交 · implemented
 
 - core/lines.cpp 通过 libgit2 的原始行号和补丁字节生成所选内容，core/local.cpp 提供按行暂存、撤回与部分提交。tests/lines.cpp 覆盖多块、末行、换行符、增删和过期补丁。windows/patch.inc、line_input.inc、desktop.inc 支持拖选、键盘、文件半选与提交确认。部分暂存路径的工作区行需要先暂存，避免覆盖已有索引内容。
 

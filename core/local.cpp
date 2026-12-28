@@ -46,6 +46,11 @@ const char* changeKind(git_delta_t status) {
 std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata,LineEdit* edit=nullptr,bool reverse=false) {
     git_diff_options options=GIT_DIFF_OPTIONS_INIT;
     options.max_size=2*1024*1024;
+    const bool filtered=q.value("ignoreWhitespace",false);
+    if(filtered) {
+        if(edit || q.value("op","")!="diff")throw std::runtime_error("请先显示空白变更，再按行或按块操作");
+        options.flags|=GIT_DIFF_IGNORE_WHITESPACE;
+    }
     Handle<git_diff,git_diff_free> diff;
     Tree previous,tree;
     Commit commit,parent;
@@ -79,7 +84,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         check(git_diff_tree_to_tree(diff.out(),repo,previous,tree,&options));
     } else {
         if(path.empty())throw std::runtime_error("未选择文件");
-        options.flags=GIT_DIFF_DISABLE_PATHSPEC_MATCH | GIT_DIFF_INCLUDE_UNTRACKED |
+        options.flags|=GIT_DIFF_DISABLE_PATHSPEC_MATCH | GIT_DIFF_INCLUDE_UNTRACKED |
             GIT_DIFF_RECURSE_UNTRACKED_DIRS | GIT_DIFF_SHOW_UNTRACKED_CONTENT;
         options.pathspec={&file,1};
         if(q.value("staged",false))check(git_diff_tree_to_index(diff.out(),repo,base,index,&options));
@@ -113,7 +118,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
             return "二进制文件，无法预览";
         }
         rc=git_patch_print(item,Patch::append,&result);
-        if(rc==0 && !result.keys.empty() && selectableLines(item,path)) {
+        if(!filtered && rc==0 && !result.keys.empty() && selectableLines(item,path)) {
             metadata["lineKeys"]=result.keys;
             if(git_patch_get_delta(item)->status==GIT_DELTA_MODIFIED)
                 metadata["hunks"]=git_patch_num_hunks(item);
@@ -155,6 +160,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         if(result.text.empty())return "文件过大或无法预览";
         result.text+="\n… 差异预览已截断";
     }
+    if(filtered && result.text.empty())return "隐藏空白变更后没有可显示的差异";
     return result.text.empty()?"没有可显示的差异":result.text;
 }
 // The checkboxes describe a prospective tree. Start at HEAD, then copy only

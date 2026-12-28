@@ -136,5 +136,30 @@ int main() {
     if(diff(false).contains("lineKeys"))return fail(22);
     call(lines(false,{1}),false);
     if(contents(true)!=contents(false))return fail(23);
+    write("  start\n"+middle+"finish\n");
+    auto filtered=[&](bool staged){
+        return call({{"op","diff"},{"path",file},{"staged",staged},{"ignoreWhitespace",true}});
+    };
+    if(filtered(false).at("text").get<std::string>().find("@@")!=std::string::npos ||
+       !diff(false).contains("lineKeys"))return fail(24);
+    write("  start\n"+middle+"new ending\n");
+    auto visible=filtered(false);
+    auto rendered=visible.at("text").get<std::string>();
+    if(visible.contains("lineKeys") || visible.contains("hunks") ||
+       rendered.find("+new ending")==std::string::npos || rendered.find("+  start")!=std::string::npos)return fail(25);
+    auto blocked=lines(false,{-32,32});
+    blocked["ignoreWhitespace"]=true;
+    call(blocked,false);commit(blocked,false);
+    blocked["op"]="applyHunk";blocked["hunk"]=0;call(blocked,false);
+    if(contents(true)!=contents(false))return fail(26);
+    call({{"op","stage"},{"path",file},{"version",current()}});
+    if(filtered(true).at("text")!=rendered || contents(true)!=read())return fail(27);
+    commit(whole(true));
+    auto history=call({{"op","diff"},{"sha",current().at("head")},{"fileIndex",0},{"ignoreWhitespace",true}});
+    if(history.at("added")!=1 || history.at("removed")!=1 || history.at("text")!=rendered)return fail(28);
+    write("start\n"+middle+"new ending\n");
+    auto stash=call({{"op","stash"},{"version",current()}}).at("stash");
+    auto saved=call({{"op","stashPreview"},{"stash",stash},{"fileIndex",0},{"ignoreWhitespace",true}});
+    if(saved.at("files").size()!=1 || saved.at("text").get<std::string>().find("@@")!=std::string::npos)return fail(29);
     std::cout<<"Partial commits and line staging verified for added, modified, deleted, CRLF and multi-hunk files\n";
 }

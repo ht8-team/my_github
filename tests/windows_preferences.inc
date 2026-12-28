@@ -20,13 +20,18 @@ struct OptionsDriver {
             send(h,id,LB_SETCURSEL,index);
             SendMessageW(h,WM_COMMAND,MAKEWPARAM(id,LBN_SELCHANGE),(LPARAM)GetDlgItem(h,id));
         };
-        require(form->page==0 && form->choice==0 && !IsWindowEnabled(GetDlgItem(h,OPT_SWITCH)),__LINE__);
+        require(form->page==0 && form->choice==0 && IsWindowVisible(GetDlgItem(h,OPT_ADD)),__LINE__);
+        auto menu=OptionsForm::accountMenu(0);
+        require((GetMenuState(menu,OPT_SWITCH,MF_BYCOMMAND)&MF_GRAYED)!=0,__LINE__);
+        DestroyMenu(menu);
         if(self->pass==2) {
             select(OPT_NAV,1);
             require(text(h,AUTHOR_NAME)==L"Lin Chen" && text(h,NEW_BRANCH)==L"team/develop",__LINE__);
             select(OPT_NAV,0);select(ITEMS,1);
-            require(IsWindowEnabled(GetDlgItem(h,OPT_SWITCH)),__LINE__);
-            send(h,OPT_SWITCH,BM_CLICK);return;
+            menu=OptionsForm::accountMenu(1);
+            require(GetMenuState(menu,OPT_SWITCH,MF_BYCOMMAND)==MF_ENABLED && form->choice==1,__LINE__);
+            DestroyMenu(menu);
+            SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_DBLCLK),(LPARAM)GetDlgItem(h,ITEMS));return;
         }
         if(!self->pass) {
             require(snapshot(h,L"options-accounts"),__LINE__);
@@ -38,7 +43,7 @@ struct OptionsDriver {
             std::promise<Json> answer;
             form->task=answer.get_future();answer.set_value({{"ok",true},{"ms",42}});
             SendMessageW(h,WM_TIMER,12,0);
-            require(text(h,NETWORK_HINT).find(L"42 ms")!=std::wstring::npos,__LINE__);
+            require(text(h,NETWORK_HINT).find(L"42 ms")!=std::wstring::npos && snapshot(h,L"options-connected"),__LINE__);
             form->choose(h,1);
             require(text(h,ROUTE_TITLE)==L"直连" && text(h,NETWORK_HINT).empty() && selected==0,__LINE__);
             select(OPT_NAV,2);

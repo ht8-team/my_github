@@ -237,6 +237,11 @@ int captureWindows(bool night) {
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"welcome-small"))return 23;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    OptionsForm emptyOptions;
+    auto optionsWindow=CreateDialogParamW(app,MAKEINTRESOURCEW(OPTIONS_DIALOG),h,optionsProc,(LPARAM)&emptyOptions);
+    if(!optionsWindow || !snapshot(optionsWindow,L"options-empty") || IsWindowVisible(GetDlgItem(optionsWindow,ITEMS)) ||
+       !IsWindowVisible(GetDlgItem(optionsWindow,OPT_EMPTY)) || IsWindowEnabled(GetDlgItem(optionsWindow,TEST_BUTTON)))return 251;
+    DestroyWindow(optionsWindow);
     Editor editor;editor.data=Json::object();editor.quick=true;
     auto dialog=CreateDialogParamW(app,MAKEINTRESOURCEW(ACCOUNT),h,editProc,(LPARAM)&editor);
     if(!dialog || !snapshot(dialog,L"account"))return 24;

@@ -67,26 +67,80 @@ Json probeRoute(const Json& account) {
 
 struct OptionsForm {
     prefs::Settings draft=preferences;
-    Directory directory;
+    static HMENU accountMenu(int index) {
+        auto menu=CreatePopupMenu();
+        AppendMenuW(menu,MF_STRING|(index==selected?MF_GRAYED:0),OPT_SWITCH,L"切换到此账号");
+        AppendMenuW(menu,MF_STRING,EDIT_ACCOUNT,L"编辑账号与代理…");
+        return menu;
+    }
+    static LRESULT CALLBACK accountList(HWND list,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
+        auto h=GetParent(list);
+        if(msg==WM_SETFOCUS || msg==WM_KILLFOCUS)InvalidateRect(h,nullptr,TRUE);
+        if(msg!=WM_LBUTTONDOWN && msg!=WM_CONTEXTMENU)return DefSubclassProc(list,msg,w,l);
+        POINT pt{short(LOWORD(l)),short(HIWORD(l))};
+        int index=int(send(h,ITEMS,LB_GETCURSEL));
+        RECT area{};GetClientRect(list,&area);
+        if(msg==WM_CONTEXTMENU && l==-1) {
+            if(index<0 || send(h,ITEMS,LB_GETITEMRECT,index,(LPARAM)&area)==LB_ERR)return 0;
+            pt={area.right-px(h,16),area.bottom};
+        } else {
+            if(msg==WM_CONTEXTMENU)ScreenToClient(list,&pt);
+            if(msg==WM_LBUTTONDOWN && pt.x<area.right-px(h,36))return DefSubclassProc(list,msg,w,l);
+            auto hit=send(h,ITEMS,LB_ITEMFROMPOINT,0,MAKELPARAM(pt.x,pt.y));
+            index=LOWORD(hit);
+            if(HIWORD(hit) || send(h,ITEMS,LB_GETITEMRECT,index,(LPARAM)&area)==LB_ERR || !PtInRect(&area,pt))return 0;
+        }
+        SetFocus(list);send(h,ITEMS,LB_SETCURSEL,index);
+        SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),(LPARAM)list);
+        ClientToScreen(list,&pt);
+        auto menu=accountMenu(index);
+        int action=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTALIGN,pt.x,pt.y,0,h,nullptr);
+        DestroyMenu(menu);
+        if(action)PostMessageW(h,WM_COMMAND,action,0);
+        return 0;
+    }
     int choice=selected<0 && !accounts.empty()?0:selected;
     int page=0;
     std::future<Json> task;
     static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络"};
     void draw(HWND h,const DRAWITEMSTRUCT& item) {
-        if(item.CtlID==ITEMS){drawDirectory(h,directory,item);return;}
+
         if(item.CtlID>=OPT_LIGHT && item.CtlID<=OPT_SYSTEM){drawThemeChoice(h,item,draft.theme);return;}
         auto dc=item.hDC;auto r=item.rcItem;
-        if(item.CtlID!=OPT_NAV){fill(dc,r,border());return;}
+        if(item.CtlID!=OPT_NAV && item.CtlID!=ITEMS){fill(dc,r,border());return;}
         auto u=[&](int n){return px(h,n);};
         bool on=(item.itemState&ODS_SELECTED)!=0;
+        if(item.CtlID==ITEMS) {
+            bool focus=GetFocus()==item.hwndItem;
+            fill(dc,r,on && focus?highlight:surface);
+            if(item.itemID>=accounts.size())return;
+            auto& profile=accounts[item.itemID];
+            int mid=(r.top+r.bottom)/2;
+            auto login=wide(profile.value("login",""));
+            auto title=wide(display(profile));
+            if(int(item.itemID)==selected)title+=L"    ·    当前账号";
+            auto description=profile.contains("sshRepo")?wide(profile.value("sshRepo","")):L"GitHub.com";
+            if(!profile.value("group","").empty())description+=L"   ·   "+wide(profile.value("group",""));
+            avatar(h,dc,u(12),mid-u(17),u(34),login);
+            label(dc,{u(56),r.top+u(5),r.right-u(105),mid},title,compactBold,ink);
+            label(dc,{u(56),mid,r.right-u(105),r.bottom-u(5)},description,smallFont,muted);
+            label(dc,{r.right-u(101),r.top,r.right-u(39),r.bottom},routeName(profile),smallFont,muted,DT_CENTER);
+            for(int x:{14,20,26})fill(dc,{r.right-u(x)-u(1),mid-u(1),r.right-u(x)+u(2),mid+u(2)},ink);
+            if(item.itemID+1<accounts.size())fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
+            return;
+        }
         fill(dc,r,on?highlight:surface);
         if(item.itemID>=4)return;
         if(on)fill(dc,{0,r.top,u(3),r.bottom},blue);
         constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT};
         glyph(dc,icons[item.itemID],u(14),(r.top+r.bottom-u(17))/2,u(17),on?accent:muted);
+        if((item.itemState&ODS_FOCUS) && !(SendMessageW(item.hwndItem,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
+            auto focus=r;InflateRect(&focus,-u(5),-u(2));
+            SetDCBrushColor(dc,accent);FrameRect(dc,&focus,(HBRUSH)GetStockObject(DC_BRUSH));
+        }
         r.left+=u(41);
         label(dc,r,names[item.itemID],bodyFont,on?accent:ink);
-        if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
+
     }
     void detach(HWND h) {
         KillTimer(h,12);
@@ -96,8 +150,7 @@ struct OptionsForm {
         detach(h);choice=index;
         bool valid=choice>=0;
         send(h,ITEMS,LB_SETCURSEL,choice);
-        enabled(h,OPT_SWITCH,valid && choice!=selected);
-        for(int id:{EDIT_ACCOUNT,OPT_EDIT,TEST_BUTTON,OPT_ACCOUNT})enabled(h,id,valid);
+        for(int id:{OPT_EDIT,TEST_BUTTON,OPT_ACCOUNT})enabled(h,id,valid);
         set(h,NETWORK_HINT,valid?L"":L"请先在账号页添加账号。");
         if(!valid){set(h,OPT_ACCOUNT,L"尚未登录");set(h,ROUTE_TITLE,L"");return;}
         auto& p=accounts.at(choice);
@@ -113,14 +166,15 @@ struct OptionsForm {
         auto group=[&](int tab,std::initializer_list<int> ids) {
             for(int id:ids)ShowWindow(GetDlgItem(h,id),page==tab?SW_SHOWNA:SW_HIDE);
         };
-        group(0,{OPT_SWITCH,EDIT_ACCOUNT,QUICK_LOGIN,NEW_ACCOUNT});
+        group(0,{OPT_ADD});
         group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT});
         group(2,{OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE});
         group(3,{OPT_ROUTE_LABEL,OPT_ACCOUNT,ROUTE_TITLE,TEST_BUTTON,OPT_EDIT,ROUTE_CENTER,NETWORK_HINT,OPT_NETWORK_HINT});
+        ShowWindow(GetDlgItem(h,OPT_ACCOUNT_HINT),!page && !accounts.empty()?SW_SHOWNA:SW_HIDE);
         ShowWindow(GetDlgItem(h,ITEMS),!page && !accounts.empty()?SW_SHOWNA:SW_HIDE);
         ShowWindow(GetDlgItem(h,OPT_EMPTY),!page && accounts.empty()?SW_SHOWNA:SW_HIDE);
         set(h,HEADING,names[page]);
-        const std::wstring help[]={L"登录后，下次打开将恢复上次使用的账号。",
+        const std::wstring help[]={L"下次打开时自动恢复上次使用的账号。",
             L"提交身份   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected)))),
             L"主题更改会立即预览，取消后恢复。",L"每个账号可独立使用直连、HTTP 或 SOCKS5。"};
         set(h,OPT_ABOUT,help[page]);
@@ -154,13 +208,19 @@ struct OptionsForm {
     void init(HWND h) {
         styleDialog(h);
         for(int id:{HEADING,OPT_SECTION})send(h,id,WM_SETFONT,(WPARAM)heading);
-        for(int id:{OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
+        for(int id:{OPT_ACCOUNT_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
         send(h,OPT_NAV,LB_SETITEMHEIGHT,0,px(h,36));
         for(auto name:names)send(h,OPT_NAV,LB_ADDSTRING,0,(LPARAM)name);
         send(h,OPT_NAV,LB_SETCURSEL,0);
-        send(h,ITEMS,LB_SETITEMHEIGHT,0,px(h,56));
+        int row=px(h,56),height=row*std::min(5,int(accounts.size()));
+        send(h,ITEMS,LB_SETITEMHEIGHT,0,row);
+        auto list=GetDlgItem(h,ITEMS);
+        SetWindowSubclass(list,accountList,1,0);
+        auto rect=dialogFieldRect(h,list,0);
+        SetWindowPos(list,nullptr,0,0,rect.right-rect.left,height,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        SetWindowPos(GetDlgItem(h,OPT_ACCOUNT_HINT),nullptr,rect.left,rect.top+height+px(h,12),0,0,
+            SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
         for(int i=0;i<int(accounts.size());++i) {
-            directory.visible.push_back(i);
             send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(display(accounts.at(i))).c_str());
         }
         auto git=gitSettings();
@@ -196,6 +256,13 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg!=WM_COMMAND && msg!=WM_CLOSE)return FALSE;
     int id=msg==WM_CLOSE?IDCANCEL:LOWORD(w);
+    if(id==OPT_ADD) {
+        auto menu=CreatePopupMenu();
+        AppendMenuW(menu,MF_STRING,QUICK_LOGIN,L"登录 GitHub.com…");
+        AppendMenuW(menu,MF_STRING,NEW_ACCOUNT,L"使用 Token 或 SSH…");
+        id=popup(h,OPT_ADD,menu);
+        if(!id)return TRUE;
+    }
     if(id==OPT_NAV && HIWORD(w)==LBN_SELCHANGE)form->showPage(h,int(send(h,OPT_NAV,LB_GETCURSEL)));
     else if(id==ITEMS && HIWORD(w)==LBN_SELCHANGE)form->choose(h,int(send(h,ITEMS,LB_GETCURSEL)));
     else if(id==OPT_ACCOUNT) {

@@ -62,6 +62,13 @@ LRESULT CALLBACK dialogFields(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_ERASEBKGND || msg==WM_PRINTCLIENT) {
         auto dc=HDC(w);
         RECT client{};GetClientRect(h,&client);FillRect(dc,&client,paper);
+        if(GetDlgItem(h,OPT_NAV))for(int id:{ITEMS,OPT_EMPTY}) {
+            auto list=GetDlgItem(h,id);
+            if(IsWindowVisible(list)) {
+                int gap=MulDiv(2,GetDpiForWindow(h),96);
+                inputFrame(h,dc,dialogFieldRect(h,list,MAKELONG(gap,gap)),GetFocus()==list);
+            }
+        }
         for(auto item=GetWindow(h,GW_CHILD);item;item=GetWindow(item,GW_HWNDNEXT)) {
             DWORD_PTR padding{};
             if(IsWindowVisible(item) && GetWindowSubclass(item,fieldFocus,1,&padding))

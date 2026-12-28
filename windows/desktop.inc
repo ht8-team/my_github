@@ -884,7 +884,7 @@ struct Desktop {
         }
         if(!result.value("ok",false)) {
             revealStash=false;
-            if(operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
+            if(operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="merge" ||
                operation=="renameBranch" || operation=="deleteBranch" || operation=="undo" || operation=="replay") {
                 notice=wide(result.value("error","操作失败"));
@@ -994,6 +994,22 @@ struct Desktop {
             if(operation=="stash")notice=L"已搁置全部更改，按 Ctrl+H 查看";
             if(operation=="restoreStash")notice=wide(result.value("warning","已恢复工作区和暂存区"));
             if(operation=="dropStash")notice=L"已丢弃所选搁置记录";
+            if(operation=="appendIgnore") {
+                auto count=result.value("added",0);
+                notice=count?L"已向 .gitignore 添加 "+std::to_wstring(count)+L" 条规则    ·    已跟踪的文件仍会显示变更":
+                    L".gitignore 已有这些规则，文件保持不变";
+                if(count) {
+                    // Don't expand a draft commit to include new ignore rules.
+                    bool stagedIgnore=std::any_of(rows.begin(),rows.end(),[](const auto& row) {
+                        return row.value("staged",false) && row.value("path","")==".gitignore";
+                    });
+                    if(!stagedIgnore) {
+                        localView.choices[".gitignore"]=false;
+                        localView.parts.erase(".gitignore");
+                    }
+                    localView.toStage.erase(".gitignore");
+                }
+            }
             if((operation=="stage" || operation=="unstage" || operation=="applyHunk" || operation=="applyLines")
                && size_t(cursor)<rows.size()) {
                 localView.parts.erase(rows.at(cursor).value("path",""));

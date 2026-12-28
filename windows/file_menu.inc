@@ -25,6 +25,7 @@ bool fileList(int id) {
     return localMode && ((id==ITEMS && !localLog && !localView.stash) ||
                          (id==LOG_FILES && (localLog || localView.stash)));
 }
+#include "ignore_menu.inc"
 struct FileTarget {
     std::filesystem::path relative,root;
     bool deleted=false;
@@ -40,16 +41,21 @@ struct FileTarget {
         }
         return true;
     }
-    HMENU menu() const {
+    std::string gitPath() const {return toUtf8(relative.generic_wstring());}
+    HMENU menu(IgnoreMenu* ignore=nullptr) const {
         auto result=CreatePopupMenu();
-        const auto option=MF_STRING|(available()?MF_ENABLED:MF_GRAYED);
-        const auto current=localLog || localView.stash?L"工作区文件 · ":L"";
-        AppendMenuW(result,option,FILE_EDITOR,menuText(current+externalTools.editorCaption()).c_str());
-        AppendMenuW(result,option,FILE_EDITOR_ONCE,(std::wstring(current)+L"打开方式…").c_str());
-        AppendMenuW(result,option,FILE_REVEAL,L"在资源管理器中显示");
-        AppendMenuW(result,MF_SEPARATOR,0,nullptr);
+        if(ignore && fileList(ITEMS)) {
+            ignore->paths={gitPath()};
+            ignore->add(result);
+        }
         AppendMenuW(result,MF_STRING,FILE_COPY_FULL,L"复制完整路径");
         AppendMenuW(result,MF_STRING,FILE_COPY_RELATIVE,L"复制相对路径\tCtrl+C");
+        AppendMenuW(result,MF_SEPARATOR,0,nullptr);
+        const auto option=MF_STRING|(available()?MF_ENABLED:MF_GRAYED);
+        const auto current=localLog || localView.stash?L"工作区文件 · ":L"";
+        AppendMenuW(result,option,FILE_REVEAL,L"在资源管理器中显示");
+        AppendMenuW(result,option,FILE_EDITOR,menuText(current+externalTools.editorCaption()).c_str());
+        AppendMenuW(result,option,FILE_EDITOR_ONCE,(std::wstring(current)+L"打开方式…").c_str());
         return result;
     }
     void perform(HWND h,int command) const {
@@ -108,8 +114,12 @@ struct FileBatch {
         }
         return result;
     }
-    HMENU menu() const {
+    HMENU menu(IgnoreMenu* ignore=nullptr) const {
         auto menu=CreatePopupMenu();
+        if(ignore && canCopy && fileList(ITEMS)) {
+            for(const auto& target:targets)ignore->paths.push_back(target.gitPath());
+            ignore->add(menu);
+        }
         UINT check=MF_STRING|(eligible?MF_ENABLED:MF_GRAYED);
         AppendMenuW(menu,check,FILE_INCLUDE,L"勾选选中项");
         AppendMenuW(menu,check,FILE_EXCLUDE,L"取消勾选选中项");
@@ -140,19 +150,22 @@ void showFileMenu(HWND h,int id,LPARAM point) {
     POINT pt{};
     int row=contextRow(h,id,point,pt);
     if(row<0)return;
+    IgnoreMenu ignore;
     if(id==ITEMS && changeList.multiple()) {
         auto group=FileBatch::current();
         auto marked=changeList.marked;
-        auto menu=group.menu();
+        auto menu=group.menu(&ignore);
         auto command=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,pt.x,pt.y,0,h,nullptr);
         DestroyMenu(menu);
-        if(command && fileList(id) && marked==changeList.marked && group==FileBatch::current())group.perform(h,command);
+        if(command && fileList(id) && marked==changeList.marked && group==FileBatch::current() &&
+           !ignore.perform(h,command))group.perform(h,command);
         return;
     }
     auto target=fileTarget(id,row);
     if(!target.valid()){set(h,STATUS,L"无法将该文件名转换为 Windows 路径");return;}
-    auto menu=target.menu();
+    auto menu=target.menu(&ignore);
     auto command=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,pt.x,pt.y,0,h,nullptr);
     DestroyMenu(menu);
-    if(command && row==send(h,id,LB_GETCURSEL) && target==fileTarget(id,row))target.perform(h,command);
+    if(command && row==send(h,id,LB_GETCURSEL) && target==fileTarget(id,row) &&
+       !ignore.perform(h,command))target.perform(h,command);
 }

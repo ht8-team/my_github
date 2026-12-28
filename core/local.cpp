@@ -1,5 +1,6 @@
 #include "new_repository.hpp"
 #include "git_handles.hpp"
+#include "ignore.hpp"
 #include "git_http.hpp"
 #include "local.hpp"
 #include "lines.hpp"
@@ -408,7 +409,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         return result;
     }
     bool tag=op=="createTag" || op=="deleteTag";
-    bool write=tag || op=="amend" || op=="undo" || op=="replayPreview" || op=="replay" ||
+    bool write=tag || op=="appendIgnore" || op=="amend" || op=="undo" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="createBranch";
@@ -574,6 +575,9 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     Handle<git_status_list,git_status_list_free> list;
     check(git_status_list_new(list.out(),repo,&opts));
     auto count=git_status_list_entrycount(list);
+#ifdef _WIN32
+    if(op=="appendIgnore")return appendIgnore(repo,index,base,list,folder,q);
+#endif
     if(op=="replayPreview" || op=="replay") {
         if(unborn || (count && (q.value("action","")!="pick" || q.value("switch",true))))
             throw std::runtime_error("请先完成首次提交，并在切换或还原前提交或搁置当前更改");

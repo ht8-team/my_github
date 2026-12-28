@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.28 Windows 忽略规则 · in progress
+
+- windows/ignore_menu.inc 从变更列表的右键菜单进入文件、文件夹和扩展名规则预览。多选排除 .gitignore，保留可见顺序。
+- core/ignore.cpp 复核变更路径、工作区和用户确认的规则，保留既有 UTF-8 内容及换行方式。已跟踪文件、索引和提交历史保持不变。
+- tests/windows_ignore.inc 操作原生菜单和对话框。Actions 用 git check-ignore 及暂存区检查核对临时仓库，待复核双主题实图。
+
 ### v0.27 Windows 变更列表 · implemented
 
 - windows/change_input.inc 将高亮行与勾选范围分开，支持 Ctrl、Shift、Ctrl+A 和 Esc。windows/file_menu.inc 按可见顺序复制选中路径，合并同一路径的暂存与工作区条目。
@@ -232,6 +238,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.28.0 增加从 Windows 变更列表预览并追加 .gitignore 规则的操作。
 
 - 2026-12-28 v0.27.0 Windows 支持多选变更文件、统一勾选和复制路径。窄栏保留路径两端与差异行数，部分勾选的文件再次切换时先取消勾选。
 - 2026-12-28 v0.26.0 Windows 提交区支持单文件建议摘要、实际勾选计数、长度提醒、查看 Git 身份和添加共同作者。

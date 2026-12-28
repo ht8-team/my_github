@@ -24,6 +24,7 @@
 #include <ctime>
 #include <string_view>
 #include "local.hpp"
+#include "ignore.hpp"
 #include "new_repository.hpp"
 #include "remote.hpp"
 #include <objidl.h>

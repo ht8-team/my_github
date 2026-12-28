@@ -286,6 +286,23 @@ jobs:
               echo '新建工作区' > docs/使用说明.md
               rm src/old.cpp
             )
+            (
+              git init -b main "ignore-$theme"
+              cd "ignore-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              printf '# 保留规则\r\n*.log\r\n!*.log' > .gitignore
+              echo base > tracked.txt
+              git add .gitignore tracked.txt
+              git commit -m '保留既有规则'
+              echo staged > tracked.txt
+              git add tracked.txt
+              mkdir -p tmp/cache docs
+              for name in 'docs/调试[1].txt' docs/调试1.txt trace.log docs/build.log tmp/cache/debug.tmp tmp/cache/extra.tmp tmp/readme.txt; do
+                echo keep > "$name"
+              done
+            )
             git init -b main "pictures-$theme"
             mkdir -p "pictures-$theme/assets"
             git -C "pictures-$theme" config user.name "Lin Chen"
@@ -328,6 +345,18 @@ jobs:
               git diff --cached --exit-code
               test ! -e src/old.cpp && test -s docs/使用说明.md
               test "$(git show HEAD:src/old.cpp)" = legacy
+            )
+            (
+              cd "ignore-$theme"
+              for name in 'docs/调试[1].txt' trace.log docs/build.log tmp/cache/debug.tmp tmp/cache/extra.tmp tmp/readme.txt; do
+                test "$(cat "$name")" = keep
+                git check-ignore -q -- "$name"
+              done
+              test "$(git ls-files --others --exclude-standard -- 'docs/调试1.txt' | wc -l)" = 1
+              test "$(git diff --cached --name-only)" = tracked.txt
+              test "$(git diff --name-only)" = .gitignore
+              test "$(git show :tracked.txt)" = staged
+              printf '# 保留规则\r\n*.log\r\n!*.log\r\n/tmp/cache/\r\n*.log\r\n/docs/调试\\[1\\].txt\r\n/tmp/readme.txt\r\n/tracked.txt\r\n' | cmp - .gitignore
             )
             test "$(git -C "pictures-$theme" rev-list --count HEAD)" = 2
             test "$(git -C "pictures-$theme" rev-parse HEAD:assets/lake.png)" != "$(git -C "pictures-$theme" rev-parse HEAD^:assets/lake.png)"

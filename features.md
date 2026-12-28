@@ -10,9 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.20 Windows 新建本地仓库 · in progress
+### v0.20 Windows 新建本地仓库 · implemented
 
-- core/new_repository.cpp 预览新目录，按选择写入模板和首次提交，以不覆盖方式放入目标位置。tests/new_repository.cpp 覆盖中文路径、并发创建、模板和未提交状态。下一步接入欢迎页、文件菜单和原生窗口。
+- windows/new_repository.inc 提供原生新建窗口。欢迎页、文件菜单、仓库选择器和 Ctrl+N 均可进入。使用异步路径预览，提示嵌套仓库，确认后打开工作区并按账号保存最近记录。
+- core/new_repository.cpp 在同级临时目录写入 .gitattributes、可选 README、七种忽略规则之一和 MIT 或 ISC 许可证。可核对并创建首次提交，也可保留未提交文件。目标必须尚不存在，不自动配置远程或发布。
+- tests/new_repository.cpp 和 tests/windows_new_repository.inc 覆盖中文路径、并发创建、签名要求、身份及同名冲突改名重试。Actions 使用 Git 独立复查创建结果。
 
 ### v0.19 Windows 创建 PR 前预览 · implemented
 
@@ -184,6 +186,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.20.0 Windows 新增 Ctrl+N 新建仓库与模板选择，更新欢迎页和仓库选择器。
 
 - 2026-12-28 v0.19.0 Windows 增加创建 PR 前的本地差异与冲突预览，并按仓库状态调整干净工作区的操作。
 

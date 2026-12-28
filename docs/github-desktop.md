@@ -29,13 +29,29 @@
 
 对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
 
+## 新建本地仓库
+
+| 模板和首次提交 | 保留未提交文件 |
+| --- | --- |
+| ![创建仓库并核对首次提交身份](screenshots/light-new-repo.png) | ![创建后手动检查](screenshots/dark-new-repo-uncommitted.png) |
+
+对照 [Desktop 新建仓库](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/add-repository/create-repository.tsx)和[文件菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts)。[Win32 表单](../windows/new_repository.inc)从欢迎页、文件菜单、仓库选择器和 Ctrl+N 打开。编辑期间合并连续输入，后台检查目录，只使用最新结果。创建操作开始后，关闭按钮和重复确认都不会打断写入。
+
+- [仓库核心](../core/new_repository.cpp)只接受尚不存在的子目录。保留中文名称和中间空格，拒绝路径分隔符和 Windows 保留名称。先在同级临时目录初始化 main 并写入用户选择的文件，释放 Git 句柄后再移动到目标路径。若此时出现同名目录，保留原目录及内容。
+- 默认写入 `* text=auto`。内置精简的 C++、Visual Studio、Android、Java、Node、Python 和 Rust 忽略规则，以及 MIT 和 ISC 许可证。没有引入上游模板库。新建操作只处理本地文件，不会设置远程地址。
+- 表单预填 Git 配置中的姓名和邮箱。没有完整身份时，默认保留未提交文件。修改姓名和邮箱只影响本次创建，不写全局 Git 配置，也不会用当前登录账号替代提交身份。
+- 在其他仓库内部创建时会提示嵌套关系，不会注册为子模块。不能在 `.git` 元数据目录中创建。选择已有目录时可改用 Ctrl+O，原来的初始化流程会保留已有文件，不自动生成模板。
+- [核心测试](../tests/new_repository.cpp)检查中文路径、并发创建同一目录、已有文件保护、签名设置和未提交文件。[原生交互](../tests/windows_new_repository.inc)用虚构身份操作对话框，模拟预览后同名目录被占用并改名重试，再由 Git 独立核对首次提交、工作区、忽略规则和远程列表。
+
+[Windows Actions 实图](https://github.com/ht8-team/my_github/actions/runs/52236142116) · [深色新建窗口](screenshots/dark-new-repo.png) · [同名目录](screenshots/dark-new-repo-existing.png) · [紧凑欢迎页](screenshots/dark-welcome-small.png)
+
 ## 仓库与分支下拉菜单
 
 | 当前仓库 | 当前分支 |
 | --- | --- |
 | ![按所有者分组的仓库](screenshots/light-repositories.png) | ![带有最近分支和合并入口的分支面板](screenshots/dark-branches.png) |
 
-以上为 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52223270061) 从原生窗口获取的截图。示例使用虚构路径和临时仓库。
+以上为 [仓库菜单](https://github.com/ht8-team/my_github/actions/runs/52236142116)和[分支菜单](https://github.com/ht8-team/my_github/actions/runs/52223270061)从原生窗口获取的截图。示例使用虚构路径和临时仓库。
 
 对照 [Desktop 分支分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/group-branches.ts)和[仓库分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repositories-list/group-repositories.ts)。[Win32 选择器](../windows/picker_list.inc)使用原生可变行高列表，组标题和首条记录共享一行，点击标题或空白处不执行操作。筛选结果与分组前的原始下标对应。
 

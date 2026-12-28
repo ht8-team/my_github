@@ -33,11 +33,22 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [历史操作](docs/screenshots/dark-history.png) · [撤销提交](docs/screenshots/light-undo.png) · [选择拣选目标](docs/screenshots/dark-pick-target.png)
 
+### 新建本地仓库
+
+1. 在[欢迎页](docs/screenshots/light-welcome.png)或[当前仓库列表](docs/screenshots/light-repositories.png)点「新建仓库」，也可以按 `Ctrl+N`。无需登录 GitHub。
+2. 填写名称和本地父目录，在[窗口底部](docs/screenshots/light-new-repo.png)核对完整路径。比如名称填 `desktop-notes`，父目录选 `D:\Code`，仓库就会建在 `D:\Code\desktop-notes`。如果[目录已存在](docs/screenshots/dark-new-repo-existing.png)，请关闭新建窗口，按 `Ctrl+O` 打开或初始化。
+3. 默认生成 `.gitattributes`。可添加 README、选择忽略规则和 MIT 或 ISC 许可证。描述会写入仓库说明，勾选 README 后也会写入正文。选择许可证时请确认版权所有者姓名。
+4. 勾选「创建首次提交」会将本次生成的文件提交到 `main`，姓名和邮箱将写入 Git 历史。也可[取消勾选](docs/screenshots/dark-new-repo-uncommitted.png)，创建后在变更页检查文件再提交。开启 Git 提交签名时，请使用支持签名的工具提交。
+
+如果右上角提示「嵌套仓库」，说明父目录在另一个 Git 仓库内。继续会创建独立的 Git 仓库，不会将它注册为子模块。想让两个项目完全分开，可以选择与原仓库同级的目录。
+
+创建成功后自动打开仓库，加入当前账号的最近列表。本次操作不会新建 GitHub 远程仓库或上传文件。
+
 ### 切换仓库与分支
 
 [按所有者查看仓库](docs/screenshots/light-repositories.png) · [最近使用](docs/screenshots/dark-repositories-recent.png) · [分支分组](docs/screenshots/dark-branches.png) · [模糊搜索](docs/screenshots/dark-branches-filter.png) · [合并预检](docs/screenshots/dark-merge-source.png)
 
-- 点「当前仓库」按 GitHub 所有者查找最近打开的仓库。超过 7 个时，顶部还会列出最近用过的 3 个其他仓库。同名项目可按完整路径区分，也能直接添加本地仓库或克隆。没有可识别的 GitHub HTTPS 来源时会归入「本地仓库」。
+- 点「当前仓库」按 GitHub 所有者查找最近打开的仓库。超过 7 个时，顶部还会列出最近用过的 3 个其他仓库。同名项目可按完整路径区分，也能直接新建、克隆或添加本地仓库。没有可识别的 GitHub HTTPS 来源时会归入「本地仓库」。
 - 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选，用上下键选择，按 Enter 确认，Esc 关闭。[没有匹配项](docs/screenshots/light-branches-empty.png)时按 Enter 会把输入内容带入[新建分支窗口](docs/screenshots/light-branch-proposed.png)，取消不会创建分支。
 - 需要合并时，在列表底部选「选择分支合并到…」，核对目标分支和冲突预览。
 
@@ -168,6 +179,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 | 操作 | 快捷键 |
 | --- | --- |
+| 新建本地仓库 / 打开本地仓库 | `Ctrl+N` / `Ctrl+O` |
 | 克隆 GitHub 仓库 | `Ctrl+Shift+O` |
 | 抓取 origin | `Ctrl+Shift+F` |
 | 快进拉取 | `Ctrl+Shift+L` |

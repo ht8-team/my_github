@@ -47,6 +47,24 @@ void tagBadge(HWND h,HDC dc,RECT r,const std::wstring& value,bool selected,bool 
     glyph(dc,LOG_TAGS,r.left+u(5),(r.top+r.bottom-u(13))/2,u(13),fg);
     label(dc,{r.left+u(22),r.top,r.right-u(5),r.bottom},value,compactFont,fg);
 }
+void highlightPath(HWND h,HDC dc,RECT box,const std::wstring& name,int index,bool selected) {
+    if(changeList.query.empty() || size_t(index)>=changeList.paths.size())return;
+    ChangeList::Spans hits;
+    if(!changeList.rank(changeList.paths[index],&hits))return;
+    auto previous=SelectObject(dc,compactFont);
+    SIZE size{};
+    std::vector<int> ends(name.size());
+    bool fits=GetTextExtentExPointW(dc,name.data(),int(name.size()),INT_MAX,nullptr,ends.data(),&size)
+        && size.cx<=box.right-box.left;
+    SelectObject(dc,previous);
+    // DrawText may replace path components with ellipses in narrow lists.
+    if(!fits)return;
+    auto bg=selected?RGB(8,70,145):dark?RGB(109,83,25):RGB(255,231,153);
+    for(auto [start,stop]:hits)if(stop<=int(ends.size())) {
+        int left=start?ends[start-1]:0;
+        fill(dc,{box.left+left,box.top+px(h,5),box.left+ends[stop-1],box.bottom-px(h,5)},bg);
+    }
+}
 void localRow(HWND h,const DRAWITEMSTRUCT& d) {
     auto dc=d.hDC;auto r=d.rcItem;int mid=(r.top+r.bottom)/2;
     auto u=[&](int n){return px(h,n);};
@@ -80,7 +98,9 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d) {
     std::wstring name=wide(row.value("title",""));
     if(files && localView.stash)name=wide(row.value("group",""))+L"  ·  "+name;
     if(row.value("partial",false))name+=row.value("staged",false)?L"  (暂存)":L"  (工作区)";
-    label(dc,{u(files?10:34),r.top,r.right-u(32),r.bottom},name,compactFont,fg,DT_LEFT|DT_PATH_ELLIPSIS);
+    RECT box{u(files?10:34),r.top,r.right-u(32),r.bottom};
+    if(!files)highlightPath(h,dc,box,name,index,selected);
+    label(dc,box,name,compactFont,fg,DT_LEFT|DT_PATH_ELLIPSIS);
     auto kind=row.value("kind","");
     bool add=kind=="新增",del=kind=="删除";
     int x=r.right-u(23),y=mid-u(6),size=u(12);

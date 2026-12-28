@@ -64,6 +64,14 @@
 
 查找按显示顺序遍历增删和上下文行，圈定当前匹配，跳过差异块标题。切换文件重新定位，打开其他仓库时清空查找词。隐藏空白时，通过 libgit2 的 `GIT_DIFF_IGNORE_WHITESPACE` 重新生成预览，暂停行选择与块操作。已保留的部分提交仍按未过滤的原始补丁校验。预览上限和二进制限制保持不变。
 
+## 变更列表筛选
+
+对照[变更列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx)、[条件逻辑](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-logic.ts)和[路径匹配](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/fuzzy-find.ts)，[原生筛选](../windows/change_filter.inc)用列表行号映射回完整变更集，保留同一路径的不同版本。匹配优先考虑完整文件名、连续文字和间隔较小的有序字符。评分与上游可能不同。为避免命中底色错位，路径被省略时不绘制高亮。
+
+选中状态、文件类型和暂存状态可组合，各组选项数量根据路径与其余组的条件计算。顶部复选框只操作当前可见的可选行。[提交确认](../windows/desktop.inc)列出全部选择并标记隐藏项，允许回到变更页复核。已部分暂存文件的工作区行仅供暂存，直接提交仍以勾选的暂存版本为准。
+
+[原生控件回归](../tests/windows_filter.inc)覆盖查询、排序、菜单条件、勾选、部分行和提交复核。[Actions](../.github/workflows/native.yml)使用 Git 独立检查临时仓库的提交、索引和工作区。
+
 ## 文件右键菜单
 
 对照[上游文件操作](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx)，[原生菜单](../windows/file_menu.inc)支持定位工作区文件、复制完整或相对路径。指针右键按实际行定位，键盘菜单以当前行定位。路径使用 Windows 分隔符。已删除、缺失或经过重解析点的文件禁用定位。调用系统 Shell 选择文件，不执行文件。[测试](../tests/windows_file_menu.inc)核对菜单状态和 Unicode 剪贴板内容，未在无人值守环境中启动资源管理器。

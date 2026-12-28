@@ -47,10 +47,22 @@ int filterWindows(HWND h,bool night) {
     desktop.open(h,night?"filter-dark":"filter-light");
     if(!settle() || localLog || changeList.open || rows.size()!=6 || localView.selection!=1)return fail(__LINE__);
     auto original=desktop.version;
-    send(h,CF_TOGGLE_BAR,BM_CLICK);
+    BYTE originalKeys[256]{},ctrl[256]{};
+    if(!GetKeyboardState(originalKeys))return fail(__LINE__);
+    ctrl[VK_CONTROL]=0x80;
+    if(!SetKeyboardState(ctrl))return fail(__LINE__);
+    send(h,ITEMS,WM_KEYDOWN,'L');
+    if(!SetKeyboardState(originalKeys))return fail(__LINE__);
     auto& list=changeList;
     if(!visible(CF_QUERY) || list.counts[CF_MODIFIED-CF_INCLUDED]!=3 || list.counts[CF_NEW-CF_INCLUDED]!=2 ||
        list.counts[CF_STAGED-CF_INCLUDED]!=1 || list.counts[CF_DELETED-CF_INCLUDED]!=1)return fail(__LINE__);
+    query(L"p");
+    if(!settle() || list.indices.size()!=3 || fileTarget(ITEMS,0).relative.filename()!=L"palette.hpp")return fail(__LINE__);
+    query(L"CcH");
+    ChangeList::Spans spans;
+    if(!settle() || !current("src/cache.cpp") || list.indices.size()!=1 ||
+       !list.rank(L"src/cache.cpp",&spans) || spans!=ChangeList::Spans{{4,5},{6,8}} ||
+       !snapshot(h,L"filter-fuzzy"))return fail(__LINE__);
     query(L"README");command(CF_WORKTREE);
     if(!settle() || list.indices.size()!=1 || !current("README.md") || list.eligible || !list.hidden ||
        patchView.preview.find("+local notes")==std::string::npos)return fail(__LINE__);

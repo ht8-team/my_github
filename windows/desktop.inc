@@ -343,8 +343,11 @@ struct Desktop {
         int top=int(send(h,ITEMS,LB_GETTOPINDEX));
         int oldHidden=list.hidden;
         if(list.rebuild(h,initial)) {
-            auto found=std::lower_bound(list.indices.begin(),list.indices.end(),prior);
-            if(found==list.indices.end() && !list.indices.empty())--found;
+            auto found=std::find(list.indices.begin(),list.indices.end(),prior);
+            if(found==list.indices.end() && !list.indices.empty()) {
+                found=list.indices.begin();
+                if(initial && list.query.empty() && prior>list.indices.back())found=std::prev(list.indices.end());
+            }
             if(found==list.indices.end()) {
                 cursor=-1;
                 if(!initial) {
@@ -367,8 +370,7 @@ struct Desktop {
         if(!localMode || localLog || localView.stash || busy() || list.settingText)return;
         if(id==CF_QUERY) {
             if(notification!=EN_CHANGE || !list.open)return;
-            list.query=text(h,CF_QUERY);
-            std::replace(list.query.begin(),list.query.end(),L'\\',L'/');
+            list.query=ChangeList::fold(text(h,CF_QUERY));
         } else {
             if(id==CF_OPTIONS) {
                 id=popup(h,id,list.menu());

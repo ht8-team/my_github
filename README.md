@@ -26,12 +26,20 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 [欢迎页](docs/screenshots/light-welcome.png) · [克隆仓库](docs/screenshots/light-clone.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png) · [比较分支](docs/screenshots/light-compare.png) · [干净工作区](docs/screenshots/light-clean.png) · [分支列表](docs/screenshots/light-branches.png) · [紧凑历史页](docs/screenshots/dark-history-small.png)
 
 1. 按 `Ctrl+O` 或拖入一个仓库文件夹。也可选择普通文件夹，核对路径后确认初始化。文件菜单可返回 GitHub 工作台或清空最近列表。每个账号独立加密保存最近打开的 10 个路径。
-2. 在「变更」中单击文件查看差异，点击复选框或按空格切换是否包含在本次提交中。顶部复选框切换全选。没有已暂存文件时默认选中可提交项，已有暂存时默认只勾选暂存版本。外部修改后按 `F5` 刷新。
+2. 在「变更」中单击文件查看差异，点击复选框或按空格切换是否包含在本次提交中。顶部复选框只切换可见且允许勾选的文件。没有已暂存文件时默认选中可提交项，已有暂存时默认只勾选暂存版本。外部修改后按 `F5` 刷新。
 3. **只有勾选的文件会进入本次提交。** 勾选本身不会改动 Git 索引。「暂存文件」和「取消暂存」则立即更新索引。同一路径存在两种版本时，只能直接勾选暂存版本，若需提交工作区完整内容请先显式暂存。未暂存文件会读取提交时的磁盘内容。
 4. 填写摘要和可选说明，按 `Ctrl+Enter` 核对文件、分支和本次提交身份。未勾选的暂存文件仍留在索引中。不会自动推送、修改全局 Git 身份或执行钩子。需要签名、LFS 或钩子时请用原有 Git 工具完成写入。
 5. 在「历史记录」中选择一条提交，再选中间栏的文件查看补丁。滚动到列表底部附近会自动加载更早的记录，每次 100 条。双击提交或点「展开说明」查看作者、完整 ID 和多行正文。拖动文件与差异之间的分隔线可调整栏宽。可复制完整提交 ID，或选择另一条本地分支，查看领先、落后数量和当前分支独有的提交。新建分支会保留本地更改。
 
 [历史操作](docs/screenshots/dark-history.png) · [撤销提交](docs/screenshots/light-undo.png) · [选择拣选目标](docs/screenshots/dark-pick-target.png)
+
+### 筛选变更文件
+
+在「变更」页按 `Ctrl+L`，或点文件计数右侧的筛选图标。输入路径的一部分即可查找，支持 `/` 和 `\`。也可以按顺序输入不连续的字符，例如 `cch` 能找到 `src/cache.cpp`。匹配不区分大小写，连续匹配优先。
+
+- 点「筛选」可按已选或未选、变更类型、暂存或工作区版本缩小范围。不同组的条件同时生效。同组内再点一次当前选项即可取消。
+- **筛选不会取消已勾选的文件。** 例如先选中 README，再筛选 `src/` 并勾选全部，README 也会提交。列表下方的黄色提示可以切换到全部待提交文件，确认窗口会给隐藏项加上「筛选外」标记。点「查看全部已选」会返回列表，保留提交草稿。
+- 在筛选框中按回车转到文件列表。按 `Esc` 清除条件，再按一次收起筛选栏。查看历史后返回变更页会保留筛选，打开其他仓库会清空条件。
 
 ### 修改、撤销、还原与拣选
 
@@ -130,6 +138,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | 选择比较分支 | `Ctrl+Shift+B` |
 | 合并 / 压缩合并 | `Ctrl+Shift+M` / `Ctrl+Shift+H` |
 | 复制选中文件的相对路径 | `Ctrl+C` |
+| 显示或隐藏变更筛选栏 | `Ctrl+L` |
 | 查找当前文件的差异 | `Ctrl+F` |
 | 下一处 / 上一处匹配 | `F3` / `Shift+F3` |
 | 聚焦变更页提交摘要 | `Ctrl+G` |

@@ -27,9 +27,45 @@ struct ChangeList {
         auto& group=id<=CF_EXCLUDED?inclusion:id<=CF_CONFLICT?kind:layer;
         group=group==id?0:id;
     }
-    bool contains(const std::wstring& path) const {
-        return query.empty() || FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|NORM_IGNORECASE,
-            path.data(),int(path.size()),query.data(),int(query.size()),nullptr,nullptr,nullptr,0)>=0;
+    using Spans=std::vector<std::pair<int,int>>;
+    std::vector<std::wstring> paths;
+    static std::wstring fold(std::wstring value) {
+        std::replace(value.begin(),value.end(),L'\\',L'/');
+        if(!value.empty())CharLowerBuffW(value.data(),DWORD(value.size()));
+        return value;
+    }
+    // Prefer exact basenames and contiguous matches, then favor compact
+    // ordered matches. Preserve Git order for ties and staged pairs.
+    int rank(std::wstring_view path,Spans* hits=nullptr) const {
+        if(query.empty())return 1;
+        auto base=path.rfind(L'/')+1;
+        auto mark=[&](size_t pos,size_t end) {
+            if(!hits)return;
+            if(!hits->empty() && hits->back().second==int(pos))hits->back().second=int(end);
+            else hits->emplace_back(int(pos),int(end));
+        };
+        auto at=path.find(query,base);
+        if(at==path.npos)at=path.find(query);
+        if(at!=path.npos) {
+            mark(at,at+query.size());
+            if(at==base && path.size()-base==query.size())return 60000;
+            if(at==base || at==0)return 50000;
+            return at>base?40000:30000;
+        }
+        auto scan=[&](size_t from) {
+            size_t pos=from,first=from;
+            for(size_t i=0;i<query.size();) {
+                size_t length=IS_HIGH_SURROGATE(query[i]) && i+1<query.size() && IS_LOW_SURROGATE(query[i+1])?2:1;
+                auto found=path.find(std::wstring_view(query).substr(i,length),pos);
+                if(found==path.npos){if(hits)hits->clear();return 0;}
+                if(!i)first=found;
+                pos=found+length;mark(found,pos);
+                i+=length;
+            }
+            return 10000-std::min(9999,int(pos-first-query.size()));
+        };
+        if(auto score=scan(base))return 10000+score;
+        return base?scan(0):0;
     }
     static const wchar_t* title(int id) {
         switch(id) {
@@ -67,7 +103,16 @@ struct ChangeList {
     // Compute counts against the other groups so switching a category never
     // hides how many results its alternatives would yield.
     bool rebuild(HWND h,bool initial) {
-        std::vector<int> next;
+        std::vector<int> next,score;
+        if(initial)paths.clear();
+        if(!query.empty()) {
+            if(paths.empty()) {
+                paths.reserve(rows.size());
+                for(const auto& row:rows)paths.push_back(fold(wide(row.value("path",""))));
+            }
+            score.reserve(paths.size());
+            for(const auto& name:paths)score.push_back(rank(name));
+        }
         checked=eligible=hidden=0;partial=false;
         shown.assign(rows.size(),false);
         std::fill(std::begin(counts),std::end(counts),0);
@@ -80,7 +125,7 @@ struct ChangeList {
                 int type=status=="新增"?CF_NEW:status=="删除"?CF_DELETED:status=="冲突"?CF_CONFLICT:CF_MODIFIED;
                 int side=row.value("staged",false)?CF_STAGED:CF_WORKTREE;
                 int selection=chosen?CF_INCLUDED:CF_EXCLUDED;
-                bool name=query.empty() || contains(wide(row.value("path","")));
+                bool name=query.empty() || score[i]!=0;
                 bool a=!inclusion || inclusion==selection,b=!kind || kind==type,c=!layer || layer==side;
                 if(name && b && c)++counts[selection-CF_INCLUDED];
                 if(name && a && c)++counts[type-CF_INCLUDED];
@@ -95,6 +140,8 @@ struct ChangeList {
                 if(row.contains("pickedLines"))partial=true;
             }
         }
+        if(!query.empty())
+            std::stable_sort(next.begin(),next.end(),[&](int left,int right){return score[left]>score[right];});
         bool changed=initial || next!=indices;
         if(changed) {
             send(h,ITEMS,WM_SETREDRAW,FALSE);

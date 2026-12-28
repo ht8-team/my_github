@@ -44,6 +44,15 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 创建成功后自动打开仓库，加入当前账号的最近列表。本次操作不会新建 GitHub 远程仓库或上传文件。
 
+### 发布到 GitHub
+
+1. 在普通分支上完成首次提交。没有 `origin` 配置且没有残留的同名跟踪引用时，点击[工具栏中的「发布仓库」](docs/screenshots/light-publish-worktree.png)，也可按 `Ctrl+P`。
+2. 在[发布窗口](docs/screenshots/light-publish-repo.png)选择 OAuth 或 Token 账号，核对连接方式。可以发布到个人账号或[组织](docs/screenshots/dark-publish-org.png)。这里的账号只用于本次发布。切换后会恢复私有设置并清空组织选择。
+3. 填写名称和可选描述。空格等字符会替换为短横线，底部显示实际名称。默认私有。取消勾选后，仓库及推送的提交历史将[公开可见](docs/screenshots/dark-publish-public.png)。
+4. 核对所有者、可见性、分支和提交。**当前分支的完整历史都会上传**，包括过去提交后又删除的内容。未提交文件不会上传。推送可能触发 Actions。请先检查敏感信息。
+
+OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓和推送权限，组织还可能限制成员建仓。组织列表只显示 API 返回的前 100 个可见组织。若建仓结果未确认，请先在 GitHub 核对同名仓库。若已创建并设置 `origin`，但推送中断，请先抓取并检查远程分支。应用不会自动删除远程仓库或强制推送。
+
 ### 切换仓库与分支
 
 [按所有者查看仓库](docs/screenshots/light-repositories.png) · [最近使用](docs/screenshots/dark-repositories-recent.png) · [分支分组](docs/screenshots/dark-branches.png) · [模糊搜索](docs/screenshots/dark-branches-filter.png) · [合并预检](docs/screenshots/dark-merge-source.png)
@@ -183,7 +192,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | 克隆 GitHub 仓库 | `Ctrl+Shift+O` |
 | 抓取 origin | `Ctrl+Shift+F` |
 | 快进拉取 | `Ctrl+Shift+L` |
-| 推送当前分支 | `Ctrl+P` |
+| 发布新仓库或推送当前分支 | `Ctrl+P` |
 | 切换到变更或历史 | `Ctrl+1` / `Ctrl+2` |
 | 搜索最近仓库或分支 | `Ctrl+T` / `Ctrl+B` |
 | 在分支面板切换分支与拉取请求 / 刷新拉取请求 | `Ctrl+Tab` / `F5` |
@@ -222,7 +231,7 @@ Windows 在欢迎页点「登录 GitHub.com」，默认进入「账号密码」�
 [欢迎页](docs/screenshots/light-welcome.png) · [账号密码入口](docs/screenshots/light-account.png) · [首次设置](docs/screenshots/light-oauth-setup.png) · [账号代理](docs/screenshots/dark-account-proxy.png) · [账号切换](docs/screenshots/light-account-switch.png) · [Token](docs/screenshots/light-account-token.png) · [SSH](docs/screenshots/dark-account-ssh.png)
 
 - **用 GitHub 账号登录**。已启用自动回调的版本会直接打开 GitHub。核对域名、账号、应用和权限，按官网提示使用密码、通行密钥或二次验证。已登录浏览器可能只需选择账号并授权。成功后客户端验证身份并加密保存令牌。若浏览器阻止自动切回，在完成页点「返回 MyGitHub」或手动切回。取消或超过 10 分钟需要重新发起。
-- **设备码登录**。没有换码服务时默认使用此方式。未预置公开 Client ID 的版本会提示首次设置。使用自己注册或信任的 OAuth App，开启 Device Flow，只填写公开 Client ID。获取设备码后点击「打开 GitHub」，在官网输入本次显示的设备码并确认。应用会自动核验账号。
+- **设备码登录**。没有换码服务时默认使用此方式。未预置公开 Client ID 的版本会提示首次设置。使用自己注册或信任的 OAuth App，开启 Device Flow，只填写公开 Client ID。Windows 会在[第二步](docs/screenshots/dark-oauth-code.png)显示设备码和剩余时间。点击「打开 GitHub」，在官网输入设备码，核对账号和权限后确认。应用会自动核验账号。设备码[过期](docs/screenshots/light-oauth-expired.png)后可以重新获取。
 - **访问令牌登录**。填写 [个人访问令牌](https://github.com/settings/personal-access-tokens)，Windows 点「验证身份」，Android 点「测试连接」，确认账号和耗时后保存。按需给选定仓库授予 Contents 读取、Issues 读写、Actions 读取等权限。部分接口对细粒度令牌有限制。
 - **SSH 私钥与证书**。在 Windows 选择「SSH」标签，在 Android 选择 SSH 模式，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。保存时验证访问权限。证书需由目标组织信任的 CA 签发。
 - **切换和移除**。Windows 使用右上角账号菜单，Android 长按底部「我的」或点顶部用户名。进入账号设置可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。

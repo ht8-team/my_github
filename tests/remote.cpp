@@ -58,6 +58,8 @@ int main(int argc,char** argv) {
             auto q=query;q["version"]=status(folder).at("version");q.update(extra);
             Transfer progress;
             auto r=remote(folder,p,q,progress,argv[3]);
+            if(q.at("repo")=="user1/limited" && r.value("error","").find("仓库读写")==std::string::npos)
+                throw std::runtime_error("missing OAuth permission guidance");
             if(r.value("ok",false)!=(expected=="ok") || r.value("stage","ok")!=expected || r.contains("warning")) {
                 std::cerr<<q<<" -> "<<r<<std::endl;
                 throw std::runtime_error("unexpected publication stage");
@@ -74,7 +76,7 @@ int main(int argc,char** argv) {
             publish(path,{{"repo","other/demo"}},"");
             publish(path,{{"ownerId","2"}},"");
             for(auto folder:{"pushonly","ssh-origin"})publish(std::string(argv[4])+"/"+folder,Json::object(),"");
-            for(auto name:{"wrong","taken","changed"}) {
+            for(auto name:{"wrong","taken","changed","limited"}) {
                 publish(path,{{"repo","user1/"+std::string(name)}},"creating");
                 if(!status(path).at("origin").value("canPublish",false))return 30;
             }

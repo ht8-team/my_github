@@ -91,7 +91,7 @@ class Proxy(socketserver.BaseRequestHandler):
                 length=next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
                 params=json.loads(exact(tls,length))
                 name=params["name"]
-                assert name in ("demo","denied","wrong","taken","changed","existing","race")
+                assert name in ("demo","denied","wrong","taken","changed","existing","race","limited")
                 personal=i==1
                 assert request[0].split()[1]==(b"/user/repos" if personal else b"/orgs/org2/repos")
                 assert params==dict(name=name,description="Publish fixture",private=personal,auto_init=False)
@@ -100,7 +100,9 @@ class Proxy(socketserver.BaseRequestHandler):
                 assert full not in published
                 data=dict(id=100+len(published),full_name=full,owner=owner,private=personal,
                           visibility="private" if personal else "public")
-                if name=="taken":
+                if name=="limited":
+                    status,body=b"403 Forbidden",b"{}"
+                elif name=="taken":
                     status,body=b"422 Unprocessable Entity",b"{}"
                 else:
                     if name=="wrong": data["private"]=not personal

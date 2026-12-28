@@ -45,6 +45,19 @@
 
 [Windows Actions 实图](https://github.com/ht8-team/my_github/actions/runs/52236142116) · [深色新建窗口](screenshots/dark-new-repo.png) · [同名目录](screenshots/dark-new-repo-existing.png) · [紧凑欢迎页](screenshots/dark-welcome-small.png)
 
+## 发布仓库
+
+| 个人账号 | 组织与代理 |
+| --- | --- |
+| ![默认私有的发布窗口](screenshots/light-publish-repo.png) | ![使用独立 SOCKS5 代理发布到组织](screenshots/dark-publish-org.png) |
+
+对照 [Desktop 发布表单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/publish-repository/publish-repository.tsx)、[450 像素的窗口宽度](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/dialogs/_publish-repository.scss)和[工作区建议](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/no-changes.tsx)。[Win32 窗口](../windows/publish.inc)依次展示账号、名称、描述、私有选项和组织。底部补充最终仓库名和分支，确认时显示所用代理及历史上传范围。保留中文、系统标题栏和独立图标。
+
+- [工具栏](screenshots/light-publish-worktree.png)、仓库菜单和 Ctrl+P 复用同一个操作。空仓库需要先提交。已有 SSH 地址、非 GitHub 地址、独立推送地址或残留的 origin 跟踪引用都不会触发首次发布。
+- [网络层](../core/network.cpp)按所选账号读取前 100 个可见组织。换账号会丢弃未完成的旧查询，恢复私有和个人所有。组织列表读取失败时仍可发布到个人账号。组织登录名和数字 ID 在创建前再次核对。
+- [远程操作](../core/remote.cpp)要求建仓请求返回 201，再读取仓库核对数字 ID、所有者和可见性。重新打开本地仓库核对状态后才配置 GitHub HTTPS origin。首次推送必须新建目标分支，服务器已有同名分支时停止。成功后仅在没有现有分支上游设置时尝试建立跟踪关系。
+- [回环测试](../tests/proxies.py)使用模拟 API、临时 Git HTTP 服务和两个虚构账号，覆盖 HTTP CONNECT、SOCKS5、仓库重名、身份变化、并发设置 origin、推送被拒和同名分支保护。[Windows 测试](../tests/windows_new_repository.inc)操作真实窗口，切换私有与公开、账号和组织后取消，并核对本地未新增远程。没有使用真实账号创建 GitHub 仓库。
+
 ## 仓库与分支下拉菜单
 
 | 当前仓库 | 当前分支 |
@@ -161,6 +174,12 @@
 ## 欢迎页与登录
 
 对照[欢迎页起始操作](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/welcome/start.tsx)与[布局](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_welcome.scss)，左侧约占 60%，右侧使用 [GDI+ 矢量插画](../windows/welcome.inc)。保留独立名称、中文界面、Token、SSH 和本地仓库入口。编辑框使用系统输入与选择行为，焦点和边框按当前主题绘制。
+
+| 首次设置 | 在浏览器中验证 |
+| --- | --- |
+| ![填写公开 Client ID 和选择权限](screenshots/light-oauth-setup.png) | ![演示设备码和有效时间](screenshots/dark-oauth-code.png) |
+
+参照 [Desktop 的浏览器登录](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/sign-in/sign-in.tsx)，账号密码、通行密钥和二次验证均由 GitHub 网页处理。未配置自动回调服务的构建采用公开的 Device Flow。拿到设备码后隐藏配置项，显示验证码、倒计时和官网入口。[过期](screenshots/light-oauth-expired.png)时清除旧码并保留原有设置。[Actions 实图](https://github.com/ht8-team/my_github/actions/runs/52240126856)使用合成响应，没有登录真实账号。
 
 登录窗口可先选择账号专用的连接方式。匿名探测只接收网络参数，测试成功不会保存账号。账号验证成功后，[凭据库](../windows/vault.hpp)以 DPAPI 加密保存档案，另存上次选择的账号 ID。启动时根据 ID 匹配，已选档案缺失或选择记录损坏时停留在欢迎页。首次升级且有多个账号时，请手动选择一次。
 

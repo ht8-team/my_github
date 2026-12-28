@@ -10,7 +10,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.21 Windows 发布仓库与设备码登录 · in progress
+### v0.21 Windows 发布仓库与设备码登录 · implemented
 
 - windows/main.cpp 将设备码登录分为权限设置和官网验证，显示剩余时间，过期后清除设备码并恢复输入。tests/windows_screens.inc 使用合成响应检查步骤切换和重试。
 - core/remote.cpp、core/network.cpp 核对登录身份、目标所有者、可见性和本地状态，按账号代理创建空仓库并尝试首次推送。未确认创建时不会向同名仓库推送。
@@ -192,6 +192,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.21.0 Windows 新增发布仓库、独立账号及组织选择，设备码登录增加分步提示、倒计时和过期重试。
 
 - 2026-12-28 v0.20.0 Windows 新增 Ctrl+N 新建仓库与模板选择，更新欢迎页和仓库选择器。
 

@@ -176,6 +176,7 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
         return result;
     }
     if((path=="/user/repos" || (path.starts_with("/orgs/") && path.ends_with("/repos"))) && !post.empty()) {
+        if(status==403)throw std::runtime_error("无法创建仓库 (403)，请核对组织建仓权限、Token 权限或 OAuth 登录时的「仓库读写和通知」选项");
         if(status==422)throw std::runtime_error("请检查仓库是否重名、名称是否合法及组织规则 (422)");
         if(status>=200 && status<300 && status!=201)throw std::runtime_error("未收到 GitHub 创建仓库的确认");
     }

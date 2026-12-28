@@ -131,8 +131,18 @@ struct MergeDriver {
     }
 };
 
+// Outside modal dialogs the fixture drives controls synchronously. Service the
+// paint queue without consuming commands, simulated input, or driver timers.
+void pumpFixturePaint() {
+    MSG msg{};
+    for(int i=0;i<64 && PeekMessageW(&msg,nullptr,WM_PAINT,WM_PAINT,PM_REMOVE);++i) {
+        if(msg.message==WM_QUIT){PostQuitMessage(int(msg.wParam));break;}
+        DispatchMessageW(&msg);
+    }
+}
 bool snapshot(HWND window,const wchar_t* name) {
     ShowWindow(window,SW_SHOWNOACTIVATE);
+    pumpFixturePaint();
     RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
     RECT rect{};
     GetClientRect(window,&rect);
@@ -209,6 +219,8 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_images.inc"
 int captureWindows(bool night) {
     app=GetModuleHandleW(nullptr);
+    // Never let PrintWindow receive a frozen replacement window on a slow VM.
+    DisableProcessWindowsGhosting();
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     InitCommonControls();
     if(!LoadLibraryW(L"Msftedit.dll"))return 20;
@@ -304,10 +316,11 @@ int captureWindows(bool night) {
     set(source,CLONE_SOURCE,L"owner/src");
     if(IsWindowEnabled(GetDlgItem(source,IDOK)))return 55;
     DestroyWindow(source);
-    auto waitForGit=[&]() {
-        for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
-        return localMode && !desktop.task.valid() && !rows.empty();
+    auto settle=[&] {
+        for(int i=0;i<500 && desktop.task.valid();++i){pumpFixturePaint();Sleep(10);desktop.poll(h);}
+        return !desktop.task.valid();
     };
+    auto waitForGit=[&] {return settle() && localMode && !rows.empty();};
     auto diffAction=[&](int id){SendMessageW(h,WM_COMMAND,id,0);};
     desktop.open(h,"sample-desktop");
     if(!waitForGit() || localLog || patchView.lines.empty())return 28;
@@ -397,10 +410,6 @@ int captureWindows(bool night) {
     if(!fast || GetDlgItem(fast,SUBJECT_INPUT) || text(fast,IDOK)!=L"快进合并" ||
        text(fast,ROUTE_TITLE).find(L"冲突")!=std::wstring::npos || !snapshot(fast,L"fast-forward"))return 91;
     DestroyWindow(fast);
-    auto settle=[&] {
-        for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
-        return !desktop.task.valid();
-    };
     desktop.start(h,{{"op","stash"},{"version",desktop.version}});
     if(!settle() || !rows.empty() || localView.stashes.size()!=1 || !IsWindowVisible(GetDlgItem(h,STASH_VIEW)))return 66;
     send(h,STASH_VIEW,BM_CLICK);
@@ -494,8 +503,7 @@ int captureWindows(bool night) {
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     if(auto error=pickerWindows(h))return error;
     desktop.open(h,"clean-desktop");
-    for(int i=0;i<500 && desktop.task.valid();++i){Sleep(10);desktop.poll(h);}
-    if(desktop.task.valid() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
+    if(!settle() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
        !text(h,LOCAL_SUMMARY).empty() || !snapshot(h,L"clean"))return 48;
     desktop.open(h,"sample-desktop");
     if(!waitForGit() || text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序" || recentPaths.size()!=2)return 49;

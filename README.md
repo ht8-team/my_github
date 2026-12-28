@@ -41,6 +41,14 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 - 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选，用上下键选择，按 Enter 确认，Esc 关闭。[没有匹配项](docs/screenshots/light-branches-empty.png)时按 Enter 会把输入内容带入[新建分支窗口](docs/screenshots/light-branch-proposed.png)，取消不会创建分支。
 - 需要合并时，在列表底部选「选择分支合并到…」，核对目标分支和冲突预览。
 
+### 在本地查看拉取请求
+
+1. 打开带 GitHub HTTPS `origin` 的仓库，按 `Ctrl+B`，选择[拉取请求](docs/screenshots/light-pulls.png)。只有打开这个标签时才联网。未登录时可匿名读取公开仓库，已登录时使用当前 OAuth 或 Token 账号及其代理。
+2. 输入 `#42`、作者、标题或分支名[筛选已加载的请求](docs/screenshots/dark-pulls-filter.png)。每页最多 30 条，点「加载更多」继续。右键可复制链接或在浏览器查看。浏览器使用自己的登录状态和网络。
+3. 点击一条请求，或用方向键选择后按 Enter，在[详情窗口](docs/screenshots/dark-pull-detail.png)核对提交、来源、账号和代理。确认后才会从 origin 抓取代码。同名本地分支指向其他提交时不会覆盖。未提交的更改可以留在原分支或带到审查分支。
+
+审查分支不会自动跟踪贡献者的 fork。检出不会运行项目，请先审查代码。若远端已更新或关闭，按 `F5` 刷新列表后再选。
+
 ### 查看提交和文件统计
 
 在[历史页](docs/screenshots/light-history.png)，上方摘要显示整次提交相对第一父提交的增删行数。切换到[另一个文件](docs/screenshots/dark-history-file.png)时，只有文件名旁边的行数跟随变化。隐藏空白只影响文件预览。纯二进制变更、没有行变化或无法完整统计时会省略数字。
@@ -152,6 +160,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | 推送当前分支 | `Ctrl+P` |
 | 切换到变更或历史 | `Ctrl+1` / `Ctrl+2` |
 | 搜索最近仓库或分支 | `Ctrl+T` / `Ctrl+B` |
+| 在分支面板切换分支与拉取请求 / 刷新拉取请求 | `Ctrl+Tab` / `F5` |
 | 新建本地分支 | `Ctrl+Shift+N` |
 | 重命名当前分支 / 删除已合并的其他分支 | `Ctrl+Shift+R` / `Ctrl+Shift+D` |
 | 搁置全部更改 / 显示或隐藏搁置记录 | `Ctrl+Shift+S` / `Ctrl+H` |
@@ -167,6 +176,14 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [与 GitHub Desktop 的实现对照和限制](docs/github-desktop.md) · 本地仓库和索引由同一 Windows 用户共享，切换在线账号不会切换本地 Git 身份。当前的本地刷新不包含远程拉取。
 
+## Android 手机与平板首页
+
+[手机浅色首页](docs/screenshots/home-phone.png) · [平板深色首页](docs/screenshots/home-tablet.png) · [GitHub Mobile 对照说明](docs/github-mobile-review.md)
+
+- 「我的工作」可打开 Issues、Pull requests、我的仓库和已加星仓库。平板在右栏显示置顶和最近访问，左右两栏可以分别滚动。
+- 点放大镜搜索仓库。点加号可从当前账号的置顶和最近访问中挑选仓库，也可输入 `owner/repository`，填写 Issue 后仍需确认发布。
+- 点顶部用户名或长按底部「我的」切换账号。右上角的更多菜单提供账号设置、代理管理和第三方应用授权。
+
 ## 登录与切换
 
 Windows 在欢迎页点「登录 GitHub.com」，默认进入「账号密码」。先选择直连、HTTP 或 SOCKS5。未配置时点「设置 GitHub 登录…」，已有配置时点「继续登录 GitHub.com」。账号密码、通行密钥和二次验证只在 GitHub 官网输入。Android 在首页点「用 GitHub 账号登录」，需要先设置代理时点「添加 GitHub 账号 · Token、SSH 或代理」。
@@ -179,7 +196,7 @@ Windows 在欢迎页点「登录 GitHub.com」，默认进入「账号密码」�
 - **设备码登录**。没有换码服务时默认使用此方式。未预置公开 Client ID 的版本会提示首次设置。使用自己注册或信任的 OAuth App，开启 Device Flow，只填写公开 Client ID。获取设备码后点击「打开 GitHub」，在官网输入本次显示的设备码并确认。应用会自动核验账号。
 - **访问令牌登录**。填写 [个人访问令牌](https://github.com/settings/personal-access-tokens)，Windows 点「验证身份」，Android 点「测试连接」，确认账号和耗时后保存。按需给选定仓库授予 Contents 读取、Issues 读写、Actions 读取等权限。部分接口对细粒度令牌有限制。
 - **SSH 私钥与证书**。在 Windows 选择「SSH」标签，在 Android 选择 SSH 模式，填入 `owner/repo`，选择 OpenSSH 私钥，按需填私钥口令并选择匹配的 OpenSSH 用户证书（`*-cert.pub`）。普通公钥文件不能充当证书。单个文件最多 64 KiB。保存时验证访问权限。证书需由目标组织信任的 CA 签发。
-- **切换和移除**。Windows 使用右上角账号菜单，Android 长按底部「我的」或点顶部用户名。进入「设置」可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
+- **切换和移除**。Windows 使用右上角账号菜单，Android 长按底部「我的」或点顶部用户名。进入账号设置可以调整代理、重新登录或移除该账号。移除只清除本机记录，若需撤销服务端授权，请在 [GitHub 应用设置](https://github.com/settings/applications) 或令牌设置页操作。
 
 **保持登录**　Windows 使用 DPAPI，Android 使用 Keystore 保护已保存的授权。重新打开应用会按账号 ID 恢复上次选择。若该账号已移除或档案不可用，请在欢迎页选择其他已保存账号。令牌过期或被撤销后需要重新授权。
 
@@ -197,7 +214,7 @@ OAuth 默认仅申请 `read:user`。只需收件箱时可勾选「仅追加通�
 
 ## 给其他应用授权
 
-从 Windows 右上角账号菜单的「授权其他应用」或 Android 顶部「授权」进入，选择希望使用的账号。
+从 Windows 右上角账号菜单的「授权其他应用」或 Android 右上角「更多选项 → 授权其他应用」进入，选择希望使用的账号。
 
 1. **其他应用提供了网页 OAuth 链接**。粘贴原始的 `https://github.com/login/oauth/authorize?…` 链接。Android 也可从系统分享菜单分享纯文本授权链接。程序保留原始回调、state 和 PKCE 等参数，按所选账号设置 login 提示及 prompt=select_account。
 2. **其他应用显示了设备码**。链接留空，前往 [GitHub 设备授权页](https://github.com/login/device)。请在网页切换至目标账号，仅输入自己刚在目标应用中发起的设备码。
@@ -213,7 +230,7 @@ SSH 只能证明对目标 Git 仓库的访问权限。查看所有仓库、操�
 
 ## 导出加密 ZIP
 
-Windows 在右上角账号菜单选「导出加密 ZIP」，Android 在顶部账号菜单选「导出全部档案」。每次输入并确认一个独立密码，选择新的保存位置。密码不能留空，应用不设长度限制。建议用密码管理器生成长随机密码并单独保管。没有预设密码或密码找回功能。
+Windows 在右上角账号菜单选「导出加密 ZIP」，Android 在「我的」选「导出加密 ZIP」。每次输入并确认一个独立密码，选择新的保存位置。密码不能留空，应用不设长度限制。建议用密码管理器生成长随机密码并单独保管。没有预设密码或密码找回功能。
 
 归档只包含本应用已保存的全部档案，包含账号标识、PAT 或 OAuth 令牌、代理配置与密码、SSH 私钥、私钥口令和证书。GitHub 网页密码、浏览器 Cookie、系统密钥不会写入。应用在内存中生成 WinZip AES-256 格式的 ZIP，将密文交给所选目录或文档提供方。云盘目录可能会同步文件。导出后请限制访问范围。
 

@@ -35,13 +35,25 @@
 | --- | --- |
 | ![按所有者分组的仓库](screenshots/light-repositories.png) | ![带有最近分支和合并入口的分支面板](screenshots/dark-branches.png) |
 
-以上为 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52218754177) 从原生窗口获取的截图。示例使用虚构路径和临时仓库。
+以上为 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52223270061) 从原生窗口获取的截图。示例使用虚构路径和临时仓库。
 
 对照 [Desktop 分支分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/group-branches.ts)和[仓库分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repositories-list/group-repositories.ts)。[Win32 选择器](../windows/picker_list.inc)使用原生可变行高列表，组标题和首条记录共享一行，点击标题或空白处不执行操作。筛选结果与分组前的原始下标对应。
 
 - [本地核心](../core/local.cpp)从 HEAD 日志的最近 2500 条记录中寻找至多 5 个仍存在的非默认分支，按提交 ID 去重读取至多 256 个分支尖端的作者时间。日志缺失时仍可选分支。没有 origin/HEAD 时，main 或 master 仅用作界面展示的默认分支。
-- 每份最近仓库列表至多保存 10 条路径和对应的 GitHub 所有者。旧版记录可直接读取，重新打开该仓库后更新分组。超过 7 个仓库时，按原版取最近 3 个非当前仓库置于顶部，各组按名称排序。搜索时同一路径只出现一次。分支面板暂未提供独立的 PR 标签页，仓库列表也没有同步线上所有仓库。
+- 每份最近仓库列表至多保存 10 条路径和对应的 GitHub 所有者。旧版记录可直接读取，重新打开该仓库后更新分组。超过 7 个仓库时，按原版取最近 3 个非当前仓库置于顶部，各组按名称排序。搜索时同一路径只出现一次。仓库列表不自动同步线上所有仓库。
 - [窗口用例](../tests/windows_picker.inc)核对分组与筛选后选中的原始条目、表头和行外鼠标操作，并在新建窗口取消后复查工作区。合并来源仍需异步预检和二次确认。
+
+## 拉取请求与检出
+
+| 按更新时间排列的 PR | 按标题筛选 |
+| --- | --- |
+| ![拉取请求列表](screenshots/light-pulls.png) | ![标题匹配高亮](screenshots/dark-pulls-filter.png) |
+
+对照 [Desktop 分支标签](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx)和[拉取请求行](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-list-item.tsx)。[Win32 列表](../windows/pull_list.inc)按 47 个逻辑像素绘制标题和副标题。列表保留各自的筛选词与选择，第二页起按编号去重。计数后的加号表示可能还有下一页。
+
+[详情窗口](screenshots/dark-pull-detail.png)先显示 Markdown 和目标分支，需要明确确认才检出。[传输层](../core/remote.cpp)从当前仓库的 `refs/pull/<编号>/head` 下载，核对 Git 公布的提交、最新 API 状态、工作区和 origin。成功后更新本仓库的 `refs/mygithub/pulls/<编号>`，不写 FETCH_HEAD。缓存引用不随删除本地分支自动清理，同一 PR 再次成功抓取时会更新它。
+
+[本地切换](../core/local.cpp)复查缓存与仓库，创建新分支或复用已指向同一提交的本地分支。不会增加 fork 远程。当前缺少原版的独立工作树、检查状态图标和悬停预览。窗口操作使用[模拟响应](../tests/windows_pulls.inc)，HTTP 和 SOCKS5 的 [Git 检出测试](../tests/remote.cpp)使用临时仓库。
 
 ## 提交摘要和列表焦点
 

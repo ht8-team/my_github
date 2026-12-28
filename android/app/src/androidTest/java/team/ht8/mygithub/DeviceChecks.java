@@ -106,10 +106,22 @@ public final class DeviceChecks extends Instrumentation {
                 input.setText("not-a-repository");
                 window.findViewById(android.R.id.button1).performClick();
                 check(input.getError()!=null,"repository validation");
-                window.findViewById(android.R.id.button2).performClick();
+                input.setText("octo-lab/desktop",false);
+                window.findViewById(android.R.id.button1).performClick();
                 return;
             }
             throw new AssertionError("new issue dialog");
+        });
+        waitForIdleSync();
+        runOnMainSync(()->{
+            for(View window:WindowInspector.getGlobalWindowViews()) {
+                if(find(window,"发布 Issue")==null)continue;
+                String user=find(screen.getWindow().getDecorView(),"@fixture-one")!=null?"@fixture-one":"@fixture-two";
+                check(find(window,user+"  →  octo-lab/desktop")!=null,"issue author and target");
+                window.findViewById(android.R.id.button2).performClick();
+                return;
+            }
+            throw new AssertionError("issue editor");
         });
         waitForIdleSync();
     }

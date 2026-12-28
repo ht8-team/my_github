@@ -12,6 +12,14 @@
 
 MyGitHub Android 已加入带图标的四栏导航和长按「我的」切换账号。手机与平板的 [Actions 用例](../android/app/src/androidTest/java/team/ht8/mygithub/DeviceChecks.java)覆盖切换、返回、界面重建和关闭后重新打开。用户名、分组和连接类型可在列表中查看。应用请求使用账号代理，系统浏览器的网络由浏览器管理。
 
+## v0.17 首页对照
+
+[Google Play 的官方首页示例](https://play.google.com/store/apps/details?id=com.github.android)用一行工具栏承载标题、搜索、新建和更多操作。工作入口按彩色图标排列，收藏仓库分两行显示所有者与名称，底部选中项带有浅色背景。
+
+[MyGitHub 手机](screenshots/home-phone.png)采用这一布局，顶部保留可点击的账号名。加号可选仓库并新建 Issue。常用项目来自按账号保存在本机的置顶和最近访问记录，不会修改 GitHub Star。[平板](screenshots/home-tablet.png)将仓库移到右栏。仓库图标在设备上绘制，不会额外下载头像。
+
+两张图均来自 [Actions 模拟器](https://github.com/ht8-team/my_github/actions/runs/52223024974)上的虚构账号。当前没有官方客户端的 Discussions、Projects、组织目录和 Copilot 入口。下文仍保留最初评审时的行为记录。
+
 ## 最值得先补的操作
 
 如果同事在 PR 中请求审查，官方客户端可以从通知进入 PR，展开变更、逐行评论、查看失败的检查，并按权限提交审查或合并。MyGitHub 当前能显示通知标题、仓库及原因。点进去仍然是文字摘要，用户还要自己找 PR。即使找到了，也只能读正文。

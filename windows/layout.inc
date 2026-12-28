@@ -86,8 +86,7 @@ void arrange(HWND h) {
     int composeTop=composeBottom-composerHeight(h);
     int listEnd=composeTop-(hasStash?u(36):0);
     hide(LOG_UNDO);hide(LOG_AMEND);
-    if(localView.canContinue())place(MERGE_OVERVIEW,split-u(85),composeTop+u(6),u(78),u(24));
-    else hide(MERGE_OVERVIEW);
+    if(!localView.canContinue())hide(MERGE_OVERVIEW);
     if(!localMode || !localLog || rows.empty() || localView.tagTitle.empty())hide(LOG_TAGS);
     fileDivider={};
     if(!localMode || !localLog || rows.empty()) {
@@ -295,6 +294,7 @@ void arrange(HWND h) {
     if(!localMode || !localLog)for(int id:{COMPARE_QUERY,LOG_COPY})hide(id);
     if(!stash && (!localMode || !localLog))hide(LOG_FILES);
     if(localView.merging()) {
+        if(localView.canContinue())place(MERGE_OVERVIEW,split-u(85),composeTop+u(6),u(78),u(24));
         for(int id:{COMMIT_IDENTITY,LOCAL_SUMMARY,SUMMARY_HINT,LOCAL_BODY,CREDIT_EDIT})hide(id);
         place(LOCAL_COMMIT,u(10),composeBottom-u(37),split-u(20),u(28));
     } else if(changes) {

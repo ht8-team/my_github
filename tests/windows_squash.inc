@@ -31,7 +31,7 @@ bool squashWindows(HWND h,const auto& settle) {
     if(!settle() || !localLog || rows.size()!=4 || !historyClick(h,2,MK_CONTROL) || !settle())return fail(__LINE__);
     auto original=desktop.version;
     auto invoke=[&](bool undo,bool cancel) {
-        int command=undo?LOG_UNSQUASH:LOG_SQUASH;
+        int command=undo?LOG_UNDO_REWRITE:LOG_SQUASH;
         auto menu=commitMenu(0);
         bool available=GetMenuState(menu,command,MF_BYCOMMAND)==MF_ENABLED;
         DestroyMenu(menu);
@@ -47,10 +47,10 @@ bool squashWindows(HWND h,const auto& settle) {
     if(!invoke(false,true) || desktop.version!=original || !localView.commits.multiple())return fail(__LINE__);
     if(!invoke(false,false) || rows.size()!=3 || rows.front().at("title")!="更新历史记录布局" ||
        rows.front().at("author")!="Alice" || rows.at(1).at("title")!="实验功能" ||
-       !desktop.squashReceipt.is_object() || !snapshot(h,L"squash-result"))return fail(__LINE__);
+       !desktop.rewriteReceipt.is_object() || !snapshot(h,L"squash-result"))return fail(__LINE__);
     auto updated=desktop.version;
     if(!invoke(true,true) || desktop.version!=updated)return fail(__LINE__);
-    if(!invoke(true,false) || desktop.version!=original || rows.size()!=4 || desktop.squashReceipt.is_object())
+    if(!invoke(true,false) || desktop.version!=original || rows.size()!=4 || desktop.rewriteReceipt.is_object())
         return fail(__LINE__);
     return true;
 }

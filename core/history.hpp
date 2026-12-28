@@ -7,7 +7,7 @@ namespace mygh::gitdetail {
 void markOriginCommits(git_repository* repo,Json& rows);
 void historyRange(git_repository* repo,git_commit* newest,git_tree** base,const Json& request,Json& metadata);
 Json undoCandidate(git_repository* repo,git_commit* tip,git_index* index);
-Json squashHistory(git_repository* repo,git_commit* tip,const Json& version,const Json& request);
+Json rewriteHistory(git_repository* repo,git_commit* tip,const Json& version,const Json& request);
 void checkRewriteRange(git_repository* repo,const std::vector<git_oid>& newestFirst);
 Json resetCommit(git_repository* repo,git_commit* tip,git_index* index,const Json& version,const Json& request);
 Json undoCommit(git_repository* repo,git_commit* tip,git_index* index,const Json& version,const Json& request);

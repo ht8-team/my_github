@@ -576,11 +576,21 @@ jobs:
               test "$(git branch --show-current)" = main
               test "$(git rev-list --count stable)" = 4
               test "$(git rev-list --count main)" = 4
-              # The native dialog cancels, squashes two nonadjacent rows,
-              # then restores the original tip. Inspect both reflog entries.
+              # Inspect both intermediate histories after the native undo
+              # actions. Neither the cancelled preview nor a drag may write.
               test "$(git rev-parse ORIG_HEAD)" = "$(git rev-parse main)"
               test "$(git rev-parse 'main@{2}')" = "$(git rev-parse main)"
-              reviewed=$(git rev-parse 'main@{1}')
+              test "$(git rev-parse 'main@{4}')" = "$(git rev-parse main)"
+              moved=$(git rev-parse 'main@{1}')
+              test "$(git rev-list --count "$moved")" = 4
+              test "$(git rev-parse "$moved^{tree}")" = "$(git rev-parse 'main^{tree}')"
+              test "$(git log -1 --format='%an|%s' "$moved")" = 'Review Fixture|实验功能'
+              test "$(git log -1 --format='%an|%s' "$moved~1")" = 'Bob|调整历史记录布局'
+              test "$(git log -1 --format='%an|%s' "$moved~2")" = 'Alice|增加历史记录'
+              test "$(git log -1 --format=%b "$moved~2")" = '保留提交正文'
+              test -z "$(git ls-tree --name-only "$moved~1" -- experiment.txt)"
+              test "$(git show "$moved~1:file.txt")" = main
+              reviewed=$(git rev-parse 'main@{3}')
               test "$(git rev-list --count "$reviewed")" = 3
               test "$(git rev-parse "$reviewed^{tree}")" = "$(git rev-parse 'main^{tree}')"
               test "$(git log -1 --format='%an|%cn|%s' "$reviewed")" = 'Alice|Review Fixture|更新历史记录布局'

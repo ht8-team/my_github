@@ -227,6 +227,18 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
+    if(ok && (screen==L"drag-squash" || screen==L"drag-reorder" || screen==L"reorder-keyboard")) {
+        bool squash=screen==L"drag-squash";
+        RECT row{};
+        if(send(window,ITEMS,LB_GETITEMRECT,squash?0:1,LPARAM(&row))==LB_ERR)return false;
+        POINT p{squash?1L:row.right/2,squash?(row.top+row.bottom)/2:row.bottom-1};
+        MapWindowPoints(GetDlgItem(window,ITEMS),window,&p,1);
+        auto pixel=GetPixel(target,p.x,p.y);
+        if(pixel!=accent) {
+            std::cerr<<"Missing drop indicator at "<<p.x<<","<<p.y<<" got "<<pixel<<" expected "<<accent<<std::endl;
+            ok=false;
+        }
+    }
     if(ok && screen.starts_with(L"foldout-")) {
         auto panel=HWND(GetPropW(GetDlgItem(window,REPOSITORY),L"MyGitHub.Foldout"));
         if(!panel)panel=HWND(GetPropW(GetDlgItem(window,BRANCH_PICK),L"MyGitHub.Foldout"));
@@ -361,6 +373,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_history_range.inc"
 #include "windows_pick_series.inc"
 #include "windows_squash.inc"
+#include "windows_reorder.inc"
 #include "windows_picker.inc"
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
@@ -816,6 +829,7 @@ int captureWindows(bool night) {
     if(int error=pickComparisonWindows(h,night,settle))return error;
     if(!seriesWindows(h,night,settle))return 318;
     if(!squashWindows(h,settle))return 331;
+    if(!reorderWindows(h,settle))return 337;
     desktop.open(h,night?"history-dark":"history-light");
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
     auto runHistory=[&](int command,bool cancel=false) {

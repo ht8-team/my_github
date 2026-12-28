@@ -140,9 +140,9 @@ bool resolveFiles(HWND h,Json& request,Json& plan) {
         auto side=request.contains("createBase")?"新分支 "+current+"（基于 "+request.value("createBase","")+"）":"当前 "+current;
         if(request.contains("createBase") && request.value("createBase","").empty())side="新分支 "+current;
         std::string prefix;
-        if(plan.contains("position"))prefix=std::string(action=="squash"?"压缩重放 ":"拣选 ")+
+        if(plan.contains("position"))prefix=std::string(action=="squash"?"压缩重放 ":action=="reorder"?"重排 ":"拣选 ")+
             std::to_string(plan.value("position",0))+" / "+
-            std::to_string(action=="squash"?plan.at("total").get<size_t>():request.at("picks").size())+"    ·    ";
+            std::to_string(plan.contains("total")?plan.at("total").get<size_t>():request.at("picks").size())+"    ·    ";
         item["caption"]=prefix+"冲突 "+std::to_string(++position)+" / "+std::to_string(conflicts.size())+
             "    ·    "+side+(action=="revert"?"    ·    还原至提交前 ":"    ·    来源 ")+incoming;
         if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&item)!=IDOK)return false;

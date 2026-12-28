@@ -10,10 +10,15 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.48 Windows 拖动压缩与重排 · implemented
+
+- windows/history_move.inc 处理捕获、落点、边缘滚动、键盘插入和取消，windows/local_draw.inc 绘制插入线与压缩目标，windows/pick_series.inc 显示新顺序和原行号。压缩正文仅在需要时显示滚动条。
+- core/squash.cpp 复用线性历史检查、内存树重放和恢复记录，按完整提交 ID 固定移动组和插入位置。tests/squash.cpp 覆盖根提交、跳选与重复冲突，tests/windows_reorder.inc 覆盖鼠标、键盘、取消和撤销。暂未支持拖到分支拣选或重启后继续操作。
+
 ### v0.47 Windows 历史压缩与撤销 · implemented
 
 - windows/squash.inc 和 desktop.inc 支持右击选择压缩位置，编辑摘要、说明、署名，压缩后留在历史页。批量拣选清单按实际行数收紧短列表。
-- core/squash.cpp 只改写未受保护的线性历史。使用内存树预演跳选、按提交解决冲突并核对最终树，撤销时核对分支引用日志和 ORIG_HEAD。tests/squash.cpp 与 tests/windows_squash.inc 覆盖跳选、重复冲突、原地撤销和部分暂存。尚不支持拖动压缩、自由重排或重启后继续撤销。
+- core/squash.cpp 只改写未受保护的线性历史。使用内存树预演跳选、按提交解决冲突并核对最终树，撤销时核对分支引用日志和 ORIG_HEAD。tests/squash.cpp 与 tests/windows_squash.inc 覆盖跳选、重复冲突、原地撤销和部分暂存。拖动压缩与重排见 v0.48，尚不支持重启后继续撤销。
 
 ### v0.46 Windows 多提交拣选 · implemented
 
@@ -343,6 +348,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.48.0 Windows 支持拖放和键盘重排、拖动压缩、预览新顺序及撤销重排。
 - 2026-12-29 v0.47.0 Windows 支持连续和跳选压缩、编辑共同作者、恢复压缩前的历史。
 - 2026-12-29 v0.46.0 Windows 支持批量拣选到现有或新建分支，以及按提交处理冲突。
 - 2026-12-29 v0.45.0 Windows 历史新增未推送标记、提交链接和文件差异链接。

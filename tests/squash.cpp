@@ -110,6 +110,46 @@ int main() {
     call(restore);call(restore,false);
     if(log()!=original || version()!=before)return 5;
     check(git_reference_remove(repo,"refs/remotes/other/protected"));
+    auto move=[&](Json selected,std::string anchor) {
+        return Json{{"op","reorderPreview"},{"version",version()},{"selection",selected},{"before",anchor}};
+    };
+    auto applyMove=[&](Json request,const Json& prepared) {
+        auto value=confirm(request,prepared);value.erase("message");value["op"]="reorder";return value;
+    };
+    auto undoMove=[&](Json r){auto value=undo(r);value["op"]="undoReorder";return value;};
+    call(move(Json::array({last}),""),false);
+    call(move(Json::array({last,third}),last),false);
+    call(move(Json::array({first,middle}),""),false);
+    call(move(Json::array({third,third}),middle),false);
+    call(move(Json::array({last}),"bad"),false);
+    q=move(Json::array({third,first}),"");
+    saved=objects();plan=call(q);
+    auto steps=plan.at("review").at("steps");
+    if(steps.size()!=4 || steps[0].at("sha")!=third || steps[0].at("from")!=2 ||
+       steps[1].at("sha")!=first || steps[1].at("from")!=4 || steps[2].at("sha")!=last ||
+       steps[3].at("sha")!=middle || objects()!=saved || version()!=before)return 12;
+    apply=applyMove(q,plan);
+    bad=apply;bad["before"]=middle;call(bad,false);
+    bad=apply;bad["review"]["steps"][0]["from"]=1;call(bad,false);
+    bad=apply;bad["confirmed"]=false;call(bad,false);
+    ref("refs/tags/keep",middle);call(apply,false);check(git_reference_remove(repo,"refs/tags/keep"));
+    result=call(apply);
+    history=log();
+    if(history.size()!=5 || history[0].at("author")!="Carol" || history[1].at("author")!="Alice" ||
+       history[2].at("author")!="Dan" || history[3].at("author")!="Bob" || history.back().at("sha")!=root ||
+       version().at("index")!=before.at("index") || state().at("staged")!=1)return 13;
+    call(undo(result),false);
+    call(undoMove(result));
+    if(log()!=original || version()!=before)return 14;
+    q=move(Json::array({last}),root);
+    plan=call(q);
+    if(plan.at("review").at("steps").back().at("sha")!=last)return 15;
+    ref("refs/remotes/other/base",root);call(applyMove(q,plan),false);
+    check(git_reference_remove(repo,"refs/remotes/other/base"));
+    result=call(applyMove(q,plan));
+    if(log().back().at("parents")!=0 || log().back().at("author")!="Dan")return 16;
+    call(undoMove(result));
+    if(log()!=original || version()!=before)return 17;
     q=preview(Json::array({first,root}),root);
     result=call(confirm(q,call(q)));
     if(log().size()!=4 || log().back().at("parents")!=0 || log().back().at("author")!="Root")return 6;
@@ -136,5 +176,19 @@ int main() {
     if(log().front().at("author")!="B" || log().at(1).at("title")!="combined")return 10;
     call(undo(result));
     if(version().at("head")!=c)return 11;
+    q=move(Json::array({b}),"");
+    conflict=call(q);
+    if(conflict.at("conflictSha")!=c || conflict.at("position")!=1)return 18;
+    q["resolutions"][c]={{"baseTree",conflict.at("baseTree")},{"answers",{{"file",{{"choice","theirs"}}}}}};
+    conflict=call(q);
+    if(conflict.at("conflictSha")!=b || conflict.at("position")!=2)return 19;
+    q["resolutions"][b]={{"baseTree",conflict.at("baseTree")},{"answers",{{"file",{{"choice","ours"}}}}}};
+    plan=call(q);
+    if(!plan.at("review").at("steps").front().value("empty",false))return 20;
+    result=call(applyMove(q,plan));
+    if(log()[0].at("title")!="beta" || log()[1].at("title")!="gamma")return 21;
+    call(undoMove(result));
+    if(version().at("head")!=c)return 22;
+    std::cout<<"Reorder and undo: group order, empty commits, protected roots and repeated conflicts passed\n";
     std::cout<<"Squash and undo: anchors, partial staging, roots, repeated conflicts, locks and protected ranges passed\n";
 }

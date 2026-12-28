@@ -142,6 +142,8 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     bool picked=(d.itemState&ODS_SELECTED)!=0 ||
         (!files && localLog && localView.commits.contains(int(d.itemID))) ||
         (!files && !localLog && !localView.stash && changeList.marked.contains(int(d.itemID)));
+    bool moving=!files && localLog && historyDrag.active();
+    if(moving)picked=historyDrag.source.contains(int(d.itemID));
     bool selected=picked && GetFocus()==d.hwndItem;
     auto fg=selected?white:ink,secondary=selected?white:muted;
     bool hot=listTips.list==d.hwndItem && listTips.index==int(d.itemID);
@@ -152,10 +154,28 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     if(!selected)fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
     if(localLog && !files) {
         auto author=wide(row.value("author",""));
-        int right=historyIndicators(h,dc,r,row,picked,selected);
+        bool combine=moving && historyDrag.target==index;
+        int right=combine?r.right-u(58):historyIndicators(h,dc,r,row,picked,selected);
+        if(combine) {
+            fill(dc,r,highlight);fg=ink;secondary=muted;
+            int edge=u(2);
+            for(auto rect:{RECT{0,r.top,r.right,r.top+edge},RECT{0,r.bottom-edge,r.right,r.bottom},
+                           RECT{0,r.top,edge,r.bottom},RECT{r.right-edge,r.top,r.right,r.bottom}})
+                fill(dc,rect,accent);
+            label(dc,{right,r.top,r.right-u(4),r.bottom},L"压缩",compactBold,accent,DT_CENTER);
+        }
         label(dc,{u(10),r.top+u(4),right,mid},wide(row.value("title","")),compactBold,fg);
         avatar(h,dc,u(10),mid+u(2),u(16),author);
         label(dc,{u(31),mid,right,r.bottom-u(4)},author+L" · "+relativeTime(row),smallFont,secondary);
+        if(moving && (historyDrag.slot==index || historyDrag.slot==index+1)) {
+            bool top=historyDrag.slot==index;
+            int y=top?r.top:r.bottom-u(2);
+            auto color=selected?white:accent;
+            fill(dc,{u(4),y,r.right-u(4),y+u(2)},color);
+            int dot=top?y:y-u(2);
+            fill(dc,{u(2),dot,u(7),dot+u(4)},color);
+            fill(dc,{r.right-u(7),dot,r.right-u(2),dot+u(4)},color);
+        }
         return;
     }
     if(!files) {

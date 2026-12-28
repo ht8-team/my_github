@@ -34,13 +34,14 @@ INT_PTR CALLBACK squashProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto split=raw.find('\n');
         auto title=wide(raw.substr(0,split));
         auto body=split==raw.npos?std::wstring():commitText(raw.substr(split+1+(raw.substr(split,2)=="\n\n")));
-        set(h,SUBJECT_INPUT,title);set(h,BODY_INPUT,body);
+        set(h,SUBJECT_INPUT,title);set(h,BODY_INPUT,body);updateBodyScroll(h,BODY_INPUT);
         set(h,IDOK,L"压缩 "+count+L" 个提交");
         if(text(h,SUBJECT_INPUT)!=title || text(h,BODY_INPUT)!=body) {
             set(h,INFO,L"无法完整显示提交说明，请取消操作。");enabled(h,IDOK,false);
         } else set(h,INFO,L"将改写本地历史，文件和暂存区保持不变。不会推送。\r\n原分支位置保存在 ORIG_HEAD，可在最新提交的菜单中撤销。");
         SetFocus(GetDlgItem(h,SUBJECT_INPUT));send(h,SUBJECT_INPUT,EM_SETSEL,0,-1);return FALSE;
     }
+    if(msg==WM_COMMAND && LOWORD(w)==BODY_INPUT && HIWORD(w)==EN_CHANGE)updateBodyScroll(h,BODY_INPUT);
     if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
     if(msg!=WM_COMMAND || !q)return FALSE;
     if(LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}

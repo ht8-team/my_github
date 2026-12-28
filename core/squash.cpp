@@ -9,19 +9,23 @@ namespace {
 using Chain=std::vector<git_oid>;
 using Transaction=Handle<git_transaction,git_transaction_free>;
 
-Chain linearRange(git_repository* repo,git_commit* tip,const std::string& oldest) {
+Chain linearRange(git_repository* repo,git_commit* tip,const std::string& oldest,const std::string& anchor={}) {
     Chain ids;
+    bool found=false,anchored=anchor.empty();
     auto id=*git_commit_id(tip);
     for(;;) {
         Commit item;
         check(git_commit_lookup(item.out(),repo,&id),"历史不完整，无法改写");
-        if(git_commit_parentcount(item)>1)throw std::runtime_error("从最早的选择到当前分支顶端包含合并提交，无法压缩");
+        if(git_commit_parentcount(item)>1)throw std::runtime_error("改写范围包含合并提交，已停止操作");
         auto header=std::string_view(git_commit_raw_header(item));
         if(header.find("\ngpgsig")!=header.npos || header.find("\nmergetag ")!=header.npos ||
            git_commit_message_encoding(item) || !git_commit_message_raw(item) || !git_commit_author(item))
             throw std::runtime_error("无法无损改写包含签名、特殊编码或缺失作者的提交");
         ids.push_back(id);
-        if(oid(&id)==oldest)break;
+        auto key=oid(&id);
+        if(key==oldest)found=true;
+        if(key==anchor)anchored=true;
+        if(found && anchored)break;
         auto parent=git_commit_parent_id(item,0);
         if(!parent)throw std::runtime_error("选择不在当前分支历史中");
         id=*parent;
@@ -41,6 +45,7 @@ void lockForRewrite(Transaction& tx,git_repository* repo,const std::string& ref,
 }
 
 Json restore(git_repository* repo,git_commit* tip,const Json& version,const std::string& ref,const Json& q) {
+    bool reorder=q.at("op")=="undoReorder";
     auto first=q.value("first","");
     auto chain=linearRange(repo,tip,first);
     Transaction tx;
@@ -50,22 +55,24 @@ Json restore(git_repository* repo,git_commit* tip,const Json& version,const std:
     Handle<git_reflog,git_reflog_free> log;
     check(git_reflog_read(log.out(),repo,ref.c_str()),"无法读取分支操作记录");
     auto entry=git_reflog_entry_byindex(log,0);
-    if(!entry || !git_reflog_entry_message(entry) || git_reflog_entry_message(entry)!="MyGitHub: squash "+first ||
+    auto expected=(reorder?"MyGitHub: reorder ":"MyGitHub: squash ")+first;
+    if(!entry || !git_reflog_entry_message(entry) || git_reflog_entry_message(entry)!=expected ||
        !git_oid_equal(git_reflog_entry_id_new(entry),git_commit_id(tip)) ||
        !git_oid_equal(git_reflog_entry_id_old(entry),&previous) || oid(&previous)!=q.value("previous",""))
-        throw std::runtime_error("压缩后的分支或 ORIG_HEAD 已变化，无法撤销");
+        throw std::runtime_error("分支操作记录或 ORIG_HEAD 已变化，无法撤销");
     Commit original;
     check(git_commit_lookup(original.out(),repo,&previous));
     if(!git_oid_equal(git_commit_tree_id(tip),git_commit_tree_id(original)))
         throw std::runtime_error("原提交文件与当前提交不一致");
-    check(git_transaction_set_target(tx,ref.c_str(),&previous,nullptr,"MyGitHub: undo squash"));
-    check(git_transaction_commit(tx),"无法恢复压缩前的提交");
+    check(git_transaction_set_target(tx,ref.c_str(),&previous,nullptr,reorder?"MyGitHub: undo reorder":"MyGitHub: undo squash"));
+    check(git_transaction_commit(tx),"无法恢复原提交");
     return {{"commit",oid(&previous)}};
 }
 
 struct Step {
     git_oid source;
     bool selected;
+    size_t row;
 };
 struct Output {
     git_oid source,tree;
@@ -73,41 +80,49 @@ struct Output {
 };
 // Build the same order as the History context menu: preserve unselected
 // rows, insert the selected group at the clicked row and play oldest first.
-std::vector<Step> order(const Chain& chain,const Json& selection,const std::string& onto) {
-    std::vector<Step> plan;
-    std::vector<git_oid> group;
+std::vector<Step> order(const Chain& chain,const Json& selection,const std::string& onto,bool reorder) {
+    std::vector<Step> plan,group;
     size_t insert=0,remaining=selection.size();
     bool found=false;
-    for(auto it=chain.rbegin();it!=chain.rend();++it) {
-        auto key=oid(&*it);
+    for(size_t i=chain.size();i>0;--i) {
+        const auto& id=chain[i-1];
+        auto key=oid(&id);
         if(remaining && selection.at(remaining-1)==key) {
             --remaining;
-            if(key==onto){found=true;insert=plan.size();}
-            group.push_back(*it);
-        } else plan.push_back({*it,false});
+            if(!reorder && key==onto){found=true;insert=plan.size();}
+            group.push_back({id,true,i});
+        } else {
+            // "before" names the unselected commit just above the insertion
+            // line in newest-first History. Empty means the new branch tip.
+            if(reorder && key==onto){found=true;insert=plan.size();}
+            plan.push_back({id,false,i});
+        }
     }
-    if(remaining || !found)throw std::runtime_error("选择顺序或压缩位置无效，请重新选择");
-    std::vector<Step> selected;
-    for(auto id:group)selected.push_back({id,true});
-    plan.insert(plan.begin()+insert,selected.begin(),selected.end());
+    if(reorder && onto.empty()){found=true;insert=plan.size();}
+    if(remaining || !found)throw std::runtime_error("选择顺序或目标位置无效，请重新选择");
+    plan.insert(plan.begin()+insert,group.begin(),group.end());
+    if(reorder && std::equal(plan.begin(),plan.end(),chain.rbegin(),
+        [](const Step& a,const git_oid& b){return git_oid_equal(&a.source,&b)!=0;}))
+        throw std::runtime_error("提交顺序没有变化");
     return plan;
 }
 }
 
-Json squashHistory(git_repository* repo,git_commit* tip,const Json& version,const Json& q) {
-    if(!tip || git_repository_is_shallow(repo)!=0)throw std::runtime_error("压缩需要完整的本地分支历史");
-    bool apply=q.at("op")!="squashPreview";
+Json rewriteHistory(git_repository* repo,git_commit* tip,const Json& version,const Json& q) {
+    if(!tip || git_repository_is_shallow(repo)!=0)throw std::runtime_error("改写需要完整的本地分支历史");
+    bool reorder=q.at("op")=="reorderPreview" || q.at("op")=="reorder";
+    bool apply=q.at("op")!="squashPreview" && q.at("op")!="reorderPreview";
     if(apply && !q.value("confirmed",false))throw std::runtime_error("请先确认历史改写");
     auto ref="refs/heads/"+version.value("branch","");
-    if(q.at("op")=="undoSquash")return restore(repo,tip,version,ref,q);
+    if(q.at("op")=="undoSquash" || q.at("op")=="undoReorder")return restore(repo,tip,version,ref,q);
     auto& selection=q.at("selection");
-    if(!selection.is_array() || selection.size()<2)throw std::runtime_error("请选择至少两个提交");
-    auto onto=q.value("onto","");
-    auto chain=linearRange(repo,tip,selection.back().get<std::string>());
-    auto plan=order(chain,selection,onto);
+    if(!selection.is_array() || selection.size()<(reorder?1u:2u))throw std::runtime_error("请选择要改写的提交");
+    auto onto=q.at(reorder?"before":"onto").get<std::string>();
+    auto chain=linearRange(repo,tip,selection.back().get<std::string>(),reorder?onto:"");
+    auto plan=order(chain,selection,onto,reorder);
     Handle<git_signature,git_signature_free> committer;
-    if(apply)validateCommit(committer,repo,q);
-    else if(!isolateMergeWrites(repo))throw std::runtime_error("无法在内存中预览压缩");
+    if(apply)validateCommit(committer,repo,q,reorder);
+    else if(!isolateMergeWrites(repo))throw std::runtime_error("无法在内存中预览历史改写");
 
     Commit oldest;
     check(git_commit_lookup(oldest.out(),repo,&chain.back()));
@@ -122,7 +137,8 @@ Json squashHistory(git_repository* repo,git_commit* tip,const Json& version,cons
         check(git_treebuilder_new(empty.out(),repo,nullptr));
         check(git_treebuilder_write(&current,empty));
     }
-    Json review={{"selection",selection},{"onto",onto},{"steps",Json::array()}};
+    Json review={{"selection",selection},{"steps",Json::array()}};
+    review[reorder?"before":"onto"]=onto;
     Json authors=Json::array();
     std::vector<Output> outputs;
     std::string message,otherMessages,author;
@@ -133,7 +149,7 @@ Json squashHistory(git_repository* repo,git_commit* tip,const Json& version,cons
         Commit source,parent;
         check(git_commit_lookup(source.out(),repo,&step.source));
         if(git_commit_parentcount(source))check(git_commit_parent(parent.out(),source,0));
-        if(step.selected) {
+        if(step.selected && !reorder) {
             auto identity=git_commit_author(source);
             authors.push_back({{"name",identity->name},{"email",identity->email}});
             std::string raw=git_commit_message_raw(source);
@@ -142,6 +158,8 @@ Json squashHistory(git_repository* repo,git_commit* tip,const Json& version,cons
             else if(!raw.empty())otherMessages+="\n\n"+raw;
             if(author.empty())author=identity->name;
         }
+        auto prior=current;
+        size_t resolvedBefore=resolved;
         // Contiguous groups and unchanged suffixes only need new parents.
         if((parent.ptr && git_oid_equal(git_commit_tree_id(parent),&current)) || (!parent.ptr && i==0))
             current=*git_commit_tree_id(source);
@@ -163,22 +181,33 @@ Json squashHistory(git_repository* repo,git_commit* tip,const Json& version,cons
                 handleConflicts(repo,merged,answer,true);
                 resolved+=answer.at("answers").size();
             }
-            check(git_index_write_tree_to(&current,merged,repo),"无法生成压缩后的文件树");
+            check(git_index_write_tree_to(&current,merged,repo),"无法生成重放后的文件树");
         }
         review["steps"].push_back({{"sha",key},{"tree",oid(&current)}});
-        if(!step.selected || i+1==plan.size() || !plan[i+1].selected)
+        if(reorder) {
+            auto title=git_commit_summary(source);
+            review["steps"].back().update({{"title",title?title:""},{"author",git_commit_author(source)->name},
+                {"from",step.row},{"moved",step.selected},{"empty",git_oid_equal(&prior,&current)!=0},
+                {"resolved",resolved-resolvedBefore}});
+            outputs.push_back({step.source,current,false});
+        } else if(!step.selected || i+1==plan.size() || !plan[i+1].selected)
             outputs.push_back({step.selected?chain.back():step.source,current,step.selected});
     }
     if(!git_oid_equal(&current,git_commit_tree_id(tip)))
         throw std::runtime_error("重放会改变最终文件内容，已停止。请检查冲突选择或补齐中间提交");
+    if(reorder) {
+        auto& steps=review["steps"];
+        std::reverse(steps.begin(),steps.end());
+        if(!apply)return {{"review",std::move(review)}};
+    }
     if(!apply)return {{"review",std::move(review)},{"message",message+otherMessages},{"authors",authors},
         {"originalAuthor",author},{"retained",outputs.size()-1},{"resolved",resolved}};
-    if(q.at("review")!=review)throw std::runtime_error("压缩计划已变化，请重新预览");
+    if(q.at("review")!=review)throw std::runtime_error("改写计划已变化，请重新预览");
     Transaction tx;
     lockForRewrite(tx,repo,ref,version,chain);
     git_oid previous{},first{},squashed{};
     if(base)previous=*base;
-    std::string edited=q.at("message").get<std::string>();
+    std::string edited=reorder?"":q.at("message").get<std::string>();
     for(const auto& out:outputs) {
         Commit original,parent;
         Tree tree;
@@ -192,13 +221,16 @@ Json squashHistory(git_repository* repo,git_commit* tip,const Json& version,cons
         if(git_oid_is_zero(&first))first=previous;
         if(out.combined)squashed=previous;
     }
-    auto log="MyGitHub: squash "+oid(&first);
+    auto log=(reorder?"MyGitHub: reorder ":"MyGitHub: squash ")+oid(&first);
     // Never check out a tree or reset the index. Save recovery information
     // before moving the branch, even when the working copy is dirty.
-    check(git_transaction_set_target(tx,"ORIG_HEAD",git_commit_id(tip),committer,"MyGitHub: before squash"));
+    check(git_transaction_set_target(tx,"ORIG_HEAD",git_commit_id(tip),committer,
+        reorder?"MyGitHub: before reorder":"MyGitHub: before squash"));
     check(git_transaction_set_target(tx,ref.c_str(),&previous,committer,log.c_str()));
     check(git_transaction_commit(tx),"无法更新分支，请核对 ORIG_HEAD 和当前历史");
-    return {{"commit",oid(&previous)},{"first",oid(&first)},{"squashed",oid(&squashed)},
-            {"previous",oid(git_commit_id(tip))},{"count",selection.size()}};
+    Json result={{"commit",oid(&previous)},{"first",oid(&first)},{"reorder",reorder},
+                 {"previous",oid(git_commit_id(tip))},{"count",selection.size()}};
+    if(!reorder)result["squashed"]=oid(&squashed);
+    return result;
 }
 }

@@ -961,6 +961,7 @@ struct LocalView {
     }
     bool chosen(const Json& row) const {return row.value("included",false);}
 } localView;
+#include "history_drag.inc"
 #include "change_filter.inc"
 int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "sync.inc"
@@ -1015,6 +1016,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             return DefSubclassProc(item,msg,w,l);
     }
     if((id==COMPARE_QUERY || id==PICKER_LIST || id==COMPARE_END) && compareSearch.input(h,item,id,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    if(id==ITEMS && (historyDrag.mode!=HistoryDrag::Idle || (localMode && localLog)) && historyDrag.input(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if((id==ITEMS || id==LOG_FILES) && (localMode || listTips.list==item) && listTips.input(item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
@@ -1300,7 +1303,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_ACTIVATEAPP:
         externalTools.activate(w!=0);return FALSE;
     case WM_ACTIVATE:
-        if(LOWORD(w)==WA_INACTIVE)listTips.clear();
+        if(LOWORD(w)==WA_INACTIVE){listTips.clear();historyDrag.cancel(h);}
         return FALSE;
     case WM_SETCURSOR:
         if((HWND)w==h && (overDivider(h) || overDivider(h,fileDivider) ||

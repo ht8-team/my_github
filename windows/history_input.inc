@@ -1,3 +1,4 @@
+#include "history_move.inc"
 // A single-selection listbox keeps focus and scrolling native. Extended
 // selections are painted independently so Ctrl-click can leave holes.
 bool historyInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {

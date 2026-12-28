@@ -10,6 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### Windows 图片差异 · in progress
+
+- core/image_diff.cpp 只为当前所选差异读取图片。历史和搁置从 Git 对象库读取，工作区与索引分开取值。tests/images.cpp 使用不同的 BMP 内容验证新增、修改、删除、部分暂存、历史、搁置和大文件回退。Win32 对比视图正在接入。
+
 ### v0.12 Windows 历史标签 · implemented
 
 - core/tags.cpp 支持列出指向提交的本地标签、创建轻量和附注标签、核对对象后删除本地引用。core/remote.cpp 通过账号独立的 HTTPS 传输单独发布指定标签，禁止覆盖远程已有同名标签。tests/history.cpp 与 tests/remote.cpp 覆盖标签保护、重建同名附注和远程拒绝。

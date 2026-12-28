@@ -1,9 +1,13 @@
 #pragma once
 #include "github.hpp"
+#include <vector>
 
 namespace mygh {
 // UTF-8 worktree paths. No network, Git executable or account credentials.
-Json local(const std::string& folder, const Json& request);
+struct ImageDiff {
+    std::vector<unsigned char> before,after;
+};
+Json local(const std::string& folder,const Json& request,ImageDiff* images=nullptr);
 bool validTagName(const std::string& name);
 bool validBranchName(const std::string& name);
 }

@@ -1,5 +1,6 @@
 #include "stash.hpp"
 #include "git_handles.hpp"
+#include "image_diff.hpp"
 #include <algorithm>
 
 namespace mygh::gitdetail {
@@ -97,7 +98,7 @@ std::string stashAll(git_repository* repo,const std::string& branch) {
         "无法搁置，可能没有可保存的变更。请检查工作区和搁置列表");
     return oid(&id);
 }
-Json stashPreview(git_repository* repo,const std::string& branch,const Json& q) {
+Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,ImageDiff* images) {
     auto entry=selected(repo,branch,q);
     git_oid id{};
     check(git_oid_fromstr(&id,entry.at("sha").get_ref<const std::string&>().c_str()));
@@ -119,7 +120,7 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q) 
         for(size_t i=0;i<git_diff_num_deltas(diff);++i) {
             auto d=git_diff_get_delta(diff,i);
             std::string path=d->new_file.path;
-            if(files.size()==selectedFile) {
+            if(files.size()==selectedFile && !readImageDiff(images,repo,d,false)) {
                 Handle<git_patch,git_patch_free> patch;
                 check(git_patch_from_diff(patch.out(),diff,i));
                 if(!patch.ptr || (git_patch_get_delta(patch)->flags&GIT_DIFF_FLAG_BINARY))
@@ -139,7 +140,8 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q) 
     append(base,staged,"已暂存");append(staged,work,"工作区");
     if(extra.ptr)append(nullptr,extra,"未跟踪");
     if(selectedFile>=files.size())throw std::runtime_error("该搁置记录没有可显示的文件");
-    if(text.empty() && q.value("ignoreWhitespace",false))text="隐藏空白变更后没有可显示的差异";
+    if(text.empty() && q.value("ignoreWhitespace",false) && (!images || (images->before.empty() && images->after.empty())))
+        text="隐藏空白变更后没有可显示的差异";
     return {{"files",std::move(files)},{"text",std::move(text)},{"time",git_commit_time(saved)}};
 }
 Json consumeStash(git_repository* repo,const std::string& branch,const Json& q,bool restore) {

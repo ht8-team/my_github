@@ -1,0 +1,75 @@
+#include "image_diff.hpp"
+#include "git_handles.hpp"
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <string_view>
+
+namespace mygh::gitdetail {
+namespace {
+namespace fs=std::filesystem;
+constexpr size_t maxBytes=16*1024*1024;
+bool candidate(const char* path) {
+    std::string_view name(path);
+    auto dot=name.rfind('.');
+    if(dot==name.npos || name.size()-dot>5)return false;
+    std::string ext(name.substr(dot));
+    for(auto& c:ext)if(c>='A' && c<='Z')c+=('a'-'A');
+    return ext==".png" || ext==".jpg" || ext==".jpeg" || ext==".bmp" ||
+           ext==".gif" || ext==".ico" || ext==".tif" || ext==".tiff";
+}
+bool loadWorktree(std::vector<unsigned char>& bytes,git_repository* repo,const char* path) {
+    auto relative=fs::u8path(path);
+    if(relative.empty() || relative.has_root_path())return false;
+    auto file=fs::u8path(git_repository_workdir(repo));
+    for(const auto& part:relative) {
+        if(part==".." || part==".")return false;
+        file/=part;
+        if(fs::is_symlink(fs::symlink_status(file)))return false;
+    }
+    if(!fs::is_regular_file(file) || fs::canonical(file)!=fs::canonical(fs::u8path(git_repository_workdir(repo)))/relative)
+        return false;
+    auto size=fs::file_size(file);
+    if(!size || size>maxBytes)return false;
+    std::ifstream stream(file,std::ios::binary);
+    bytes.resize(static_cast<size_t>(size));
+    return stream.read(reinterpret_cast<char*>(bytes.data()),bytes.size()) && stream.peek()==std::char_traits<char>::eof();
+}
+bool load(std::vector<unsigned char>& bytes,git_repository* repo,const git_diff_file& file,bool disk) {
+    if(file.mode!=GIT_FILEMODE_BLOB && file.mode!=GIT_FILEMODE_BLOB_EXECUTABLE)return false;
+    if(disk)return loadWorktree(bytes,repo,file.path);
+    Handle<git_odb,git_odb_free> db;
+    git_object_t type{};
+    size_t size=0;
+    if(git_repository_odb(db.out(),repo) || git_odb_read_header(&size,&type,db,&file.id) ||
+       type!=GIT_OBJECT_BLOB || !size || size>maxBytes)return false;
+    Handle<git_blob,git_blob_free> blob;
+    if(git_blob_lookup(blob.out(),repo,&file.id) || git_blob_rawsize(blob)!=size)return false;
+    auto start=static_cast<const unsigned char*>(git_blob_rawcontent(blob));
+    bytes.assign(start,start+size);return true;
+}
+}
+bool readImageDiff(ImageDiff* output,git_repository* repo,const git_diff_delta* delta,bool worktree) {
+    if(!output || !delta || !candidate(delta->new_file.path))return false;
+    bool added=delta->status==GIT_DELTA_ADDED || delta->status==GIT_DELTA_UNTRACKED;
+    bool deleted=delta->status==GIT_DELTA_DELETED;
+    if(!added && !deleted && delta->status!=GIT_DELTA_MODIFIED)return false;
+    ImageDiff pair;
+    try {
+        if(!added && !load(pair.before,repo,delta->old_file,false))return false;
+        if(!deleted && !load(pair.after,repo,delta->new_file,worktree))return false;
+    } catch(const fs::filesystem_error&){return false;}
+    // Preserve text previews for LFS pointers and sources with an image suffix.
+    for(auto& bytes:{&pair.before,&pair.after}) {
+        if(bytes->empty())continue;
+        std::string_view data(reinterpret_cast<const char*>(bytes->data()),bytes->size());
+        if(!data.starts_with("\x89PNG\r\n\x1a\n") && !data.starts_with("\xff\xd8\xff") &&
+           !data.starts_with("GIF87a") && !data.starts_with("GIF89a") && !data.starts_with("BM") &&
+           !data.starts_with(std::string_view("\0\0\1\0",4)) &&
+           !data.starts_with(std::string_view("II*\0",4)) && !data.starts_with(std::string_view("MM\0*",4)))
+            return false;
+    }
+    *output=std::move(pair);
+    return true;
+}
+}

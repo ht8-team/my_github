@@ -6,6 +6,7 @@
 #include "merge.hpp"
 #include "history.hpp"
 #include "tags.hpp"
+#include "image_diff.hpp"
 #include <git2.h>
 #include <memory>
 #include <map>
@@ -44,7 +45,8 @@ const char* changeKind(git_delta_t status) {
         default:return "修改";
     }
 }
-std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata,LineEdit* edit=nullptr,bool reverse=false) {
+std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata,
+                  LineEdit* edit=nullptr,bool reverse=false,ImageDiff* images=nullptr) {
     git_diff_options options=GIT_DIFF_OPTIONS_INIT;
     options.max_size=2*1024*1024;
     const bool filtered=q.value("ignoreWhitespace",false);
@@ -104,6 +106,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         if(!count)return "此提交没有文件变更";
         auto i=q.at("fileIndex").get<size_t>();
         if(i>=count)throw std::runtime_error("文件不存在");
+        if(readImageDiff(images,repo,git_diff_get_delta(diff,i),false))return {};
         Handle<git_patch,git_patch_free> item;
         check(git_patch_from_diff(item.out(),diff,i));
         if(!item.ptr)return "二进制文件，无法预览";
@@ -112,6 +115,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         metadata["added"]=added;metadata["removed"]=removed;
         rc=git_patch_print(item,Patch::append,&result);
     } else if(!q.contains("sha") && git_diff_num_deltas(diff)==1) {
+        if(readImageDiff(images,repo,git_diff_get_delta(diff,0),!q.value("staged",false)))return {};
         Handle<git_patch,git_patch_free> item;
         check(git_patch_from_diff(item.out(),diff,0));
         if(!item.ptr) {
@@ -234,7 +238,7 @@ void readIdentity(git_repository* repo,Json& result) {
         result["email"]=signature.ptr->email;
     }
 }
-Json run(const std::string& folder,const Json& q) {
+Json run(const std::string& folder,const Json& q,ImageDiff* images) {
     ensureGit();
     Handle<git_repository,git_repository_free> repo;
     if(q.value("op","")=="init") {
@@ -269,11 +273,11 @@ Json run(const std::string& folder,const Json& q) {
     }
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
-    if(op=="stashPreview")return stashPreview(repo,branch,q);
+    if(op=="stashPreview")return stashPreview(repo,branch,q,images);
     if(op=="tagDetails")return tagDetails(repo,q);
     if(op=="diff") {
         Json result=Json::object();
-        result["text"]=patch(repo,base,index,q,result);
+        result["text"]=patch(repo,base,index,q,result,nullptr,false,images);
         return result;
     }
     bool tag=op=="createTag" || op=="deleteTag";
@@ -609,13 +613,15 @@ bool validBranchName(const std::string& name) {
     return !name.empty() && name.front()!='-' && name!="HEAD" && name.find('\0')==std::string::npos &&
         git_branch_name_is_valid(&valid,name.c_str())==0 && valid;
 }
-Json local(const std::string& folder,const Json& request) {
+Json local(const std::string& folder,const Json& request,ImageDiff* images) {
+    if(images)*images={};
     try {
-        auto result=run(folder,request);
+        auto result=run(folder,request,images);
         result["ok"]=!result.value("missing",false) && !result.value("chooseStrategy",false);
         if(result.value("missing",false))result["error"]="请选择包含 .git 的仓库根目录";
         return result;
     } catch(const std::exception& e) {
+        if(images)*images={};
         return {{"ok",false},{"error",e.what()}};
     }
 }

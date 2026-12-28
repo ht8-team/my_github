@@ -55,7 +55,21 @@ jobs:
         if: matrix.abi != ''
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          "$sdkmanager" "ndk;$ANDROID_NDK_VERSION" "platforms;android-35" "build-tools;35.0.0"
+          # A transient SDK archive error should not discard the Windows build.
+          for attempt in 1 2 3; do
+            if "$sdkmanager" "ndk;$ANDROID_NDK_VERSION" "platforms;android-35" "build-tools;35.0.0" &&
+               test -x "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" &&
+               test -s "$ANDROID_HOME/platforms/android-35/android.jar" &&
+               test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"; then
+              break
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Android SDK or NDK installation failed after $attempt attempts"
+              exit 1
+            fi
+            echo "::warning::Android SDK or NDK setup failed on attempt $attempt, retrying"
+            sleep "$((attempt * 10))"
+          done
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
       - name: Install native dependencies

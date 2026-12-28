@@ -152,6 +152,30 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
+    if(ok && screen.starts_with(L"menu-")) {
+        // PrintWindow on the dialog can paint overlapping siblings in control
+        // order. Check the actual hit target and print the topmost list last.
+        HWND list=menuPane.list;
+        RECT box{},row{};
+        GetWindowRect(list,&box);
+        MapWindowPoints(nullptr,window,reinterpret_cast<POINT*>(&box),2);
+        int n=menuPane.current();
+        ok=titleBar.openMenu && IsWindowVisible(list) && menuPane.selectable(n) &&
+           send(window,MENU_PANE,LB_GETITEMRECT,n,LPARAM(&row))!=LB_ERR;
+        POINT sample{row.left+4,row.top+4};
+        MapWindowPoints(list,window,&sample,1);
+        auto hit=ChildWindowFromPointEx(window,sample,CWP_SKIPINVISIBLE);
+        auto layer=CreateCompatibleDC(dc);
+        auto bitmap=CreateCompatibleBitmap(dc,box.right-box.left,box.bottom-box.top);
+        auto saved=SelectObject(layer,bitmap);
+        ok=ok && hit==list && PrintWindow(list,layer,0) &&
+           BitBlt(target,box.left,box.top,box.right-box.left,box.bottom-box.top,layer,0,0,SRCCOPY) &&
+           GetPixel(target,sample.x,sample.y)==blue;
+        SelectObject(layer,saved);DeleteObject(bitmap);DeleteDC(layer);
+        if(!ok)std::cerr<<"Menu overlay "<<titleBar.openMenu<<" row "<<n<<" hit "<<GetDlgCtrlID(hit)
+                        <<" bounds "<<box.left<<","<<box.top<<","<<box.right<<","<<box.bottom
+                        <<" pixel "<<GetPixel(target,sample.x,sample.y)<<std::endl;
+    }
     if(ok && screen==L"title-hover") {
         auto color=GetPixel(target,rect.right-px(window,8),px(window,12));
         if(color!=RGB(232,17,35)) {

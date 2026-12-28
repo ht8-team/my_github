@@ -1144,6 +1144,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     return result;
 }
 BOOL CALLBACK installKeys(HWND item,LPARAM) {
+    // The menu is a child of the workspace. Adjacent controls repainted
+    // during hover or timer updates must respect its position in the Z order.
+    auto style=GetWindowLongPtrW(item,GWL_STYLE);
+    SetWindowLongPtrW(item,GWL_STYLE,style|WS_CLIPSIBLINGS);
     SetWindowSubclass(item,keyProc,1,0);return TRUE;
 }
 bool overDivider(HWND h,const RECT& area=divider) {

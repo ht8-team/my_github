@@ -76,12 +76,17 @@ struct MenuPane {
             }
         }
         auto u=[&](int x){return px(h,x);};
-        int old=std::exchange(titleBar.openMenu,id);
-        if(old)InvalidateRect(GetDlgItem(h,old),nullptr,FALSE);
-        InvalidateRect(GetDlgItem(h,id),nullptr,FALSE);
+        // USER32 may cancel capture while resetting a list box. There is
+        // no live menu during this transition, and focus must not go back
+        // to the editor until the user actually dismisses the menu.
+        int old=std::exchange(titleBar.openMenu,0);
+        if(old) {
+            if(GetCapture()==list)ReleaseCapture();
+            ShowWindow(list,SW_HIDE);
+            InvalidateRect(GetDlgItem(h,old),nullptr,FALSE);
+        }
         pressed=-1;wheel=0;
         GetCursorPos(&pointer);
-        SendMessageW(list,WM_SETREDRAW,FALSE,0);
         SendMessageW(list,LB_RESETCONTENT,0,0);
         entries=menuEntries(h,id);
         auto dc=GetDC(list);
@@ -108,12 +113,13 @@ struct MenuPane {
         width=std::min<int>(width,client.right);
         SetWindowPos(list,HWND_TOP,std::min<int>(button.left,client.right-width),button.bottom,
                      width,std::min(height,limit),SWP_NOACTIVATE);
-        SendMessageW(list,WM_SETREDRAW,TRUE,0);
+        if(direction)step(direction,true);
+        else select(-1);
+        titleBar.openMenu=id;
+        InvalidateRect(GetDlgItem(h,id),nullptr,FALSE);
         ShowWindow(list,SW_SHOWNA);
         SetFocus(list);
         SetCapture(list);
-        if(direction)step(direction,true);
-        else select(-1);
         RedrawWindow(list,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_FRAME);
     }
     void key(HWND h,WPARAM w,LPARAM l) {

@@ -40,11 +40,11 @@ bool menuWindows(HWND h) {
     if(!shown(MENU_FILE) || !at(CREATE_REPO) ||
        !(send(h,MENU_PANE,WM_GETDLGCODE,VK_DOWN)&DLGC_WANTALLKEYS))return fail(__LINE__);
     key(VK_DOWN);
-    if(!at(GIT_CLONE) || !snapshot(h,L"menu-file"))return fail(__LINE__);
+    if(!at(GIT_CLONE) || !snapshot(h,L"menu-file") || !shown(MENU_FILE))return fail(__LINE__);
     key(VK_END);
-    if(!at(IDCANCEL))return fail(__LINE__);
+    if(!shown(MENU_FILE) || !at(IDCANCEL))return fail(__LINE__);
     key(VK_DOWN);
-    if(!at(CREATE_REPO))return fail(__LINE__);
+    if(!shown(MENU_FILE) || !at(CREATE_REPO))return fail(__LINE__);
     key(VK_LEFT);
     if(!shown(MENU_HELP) || !at(MENU_HELP))return fail(__LINE__);
     key(VK_RIGHT);

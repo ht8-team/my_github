@@ -135,13 +135,14 @@ int filterWindows(HWND h,bool night) {
     auto root=std::filesystem::absolute(wide(desktop.path)).lexically_normal();
     if(!batchCommands || !copied((root/L"src\\cache.cpp").native()+L"\r\n"+(root/L"src\\palette.hpp").native()))return fail(__LINE__);
     batch.perform(h,FILE_INCLUDE);
-    if(localView.selection!=3 || list.hidden!=1 || !snapshot(h,L"changes-multiple"))return fail(__LINE__);
+    if(localView.selection!=3 || list.hidden!=1 || text(h,STATUS)!=Desktop::markedHint ||
+       text(h,PICK_ALL).find(L"已勾选 3")==std::wstring::npos || !snapshot(h,L"changes-multiple"))return fail(__LINE__);
     batch.perform(h,FILE_EXCLUDE);
     if(localView.selection!=1 || list.hidden!=1 || !click(0,MK_CONTROL) || list.multiple() ||
        !settle() || !current("src/palette.hpp") || !visible(PATCH_VIEW))return fail(__LINE__);
     if(!click(0,MK_SHIFT) || list.marked.size()!=3 || !key(VK_DOWN,VK_SHIFT) ||
        list.marked!=std::set<int>{1,2} || !key(VK_ESCAPE) || list.multiple() ||
-       !settle() || !current("src/old.cpp") || !list.open)return fail(__LINE__);
+       !settle() || !current("src/old.cpp") || text(h,STATUS)==Desktop::markedHint || !list.open)return fail(__LINE__);
     if(!key('A',VK_CONTROL) || list.marked.size()!=3 || !click(1,0,13) || list.checked!=1 ||
        !list.multiple() || !click(1,0,13) || list.checked || !click(0,0) ||
        !settle() || list.multiple() || !current("src/cache.cpp"))return fail(__LINE__);
@@ -156,11 +157,18 @@ int filterWindows(HWND h,bool night) {
     if(localView.selection!=3 || list.checked || list.hidden!=3)return fail(__LINE__);
     command(CF_MODIFIED);
     if(!settle() || !current("src/cache.cpp") || patchView.checked!=2 || !list.all())return fail(__LINE__);
-    for(size_t i=0;i<patchView.lines.size();++i)if(patchView.lines[i].key==3) {
-        if(!patchView.changeRange(int(i),int(i),false))return fail(__LINE__);
-        desktop.linesChanged(h);break;
-    }
-    if(!list.partial || list.all() || patchView.checked!=1)return fail(__LINE__);
+    auto skipDebugLine=[&] {
+        for(size_t i=0;i<patchView.lines.size();++i)if(patchView.lines[i].key==3) {
+            if(!patchView.changeRange(int(i),int(i),false))return false;
+            desktop.linesChanged(h);
+            return list.partial && !list.all() && patchView.checked==1;
+        }
+        return false;
+    };
+    if(!skipDebugLine())return fail(__LINE__);
+    if(!key(VK_SPACE) || patchView.checked || list.partial || list.checked ||
+       !key(VK_RETURN) || patchView.checked!=2 || !list.all())return fail(__LINE__);
+    if(!skipDebugLine())return fail(__LINE__);
     command(CF_MODIFIED);
     set(h,LOCAL_SUMMARY,L"缓存仓库列表并添加配色");
     if(!settle() || list.indices.size()!=3 || !list.partial || !snapshot(h,L"filter-path"))return fail(__LINE__);

@@ -434,6 +434,12 @@ struct Desktop {
         start(h,{{"op",drop?"dropStash":"restoreStash"},{"version",version},{"stash",entry.at("sha")},{"confirmed",drop}});
     }
     bool revealStash=false;
+    static constexpr auto markedHint=L"只有勾选的内容会提交。右键批量勾选或复制路径，按 Esc 返回单文件差异。";
+    void updateMarkedHint(HWND h) const {
+        if(changeList.multiple())set(h,STATUS,markedHint);
+        else if(text(h,STATUS)==markedHint)
+            set(h,STATUS,L"已暂存 "+std::to_wstring(staged)+L" 项    ·    "+wide(path));
+    }
     void filterChanges(HWND h,bool initial=false) {
         auto& list=changeList;
         int prior=initial?cursor:list.source(int(send(h,ITEMS,LB_GETCURSEL)));
@@ -461,6 +467,7 @@ struct Desktop {
             }
             if(!initial)arrange(h);
         } else if(oldHidden!=list.hidden)arrange(h);
+        if(wasMultiple)updateMarkedHint(h);
         controls(h);
     }
     void filterCommand(HWND h,int id,int notification=0) {
@@ -502,7 +509,7 @@ struct Desktop {
             imageReview.replace(h);patchView.load(h,"");
             set(h,HEADING,L"");
         } else preview(h);
-        controls(h);arrange(h);
+        updateMarkedHint(h);controls(h);arrange(h);
         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
         InvalidateRect(h,nullptr,TRUE);
     }
@@ -529,7 +536,9 @@ struct Desktop {
             auto [item,inserted]=view.choices.try_emplace(name,staged==0 || row.value("staged",false));
             auto part=view.parts.find(name);
             if((toggle==-2 && changeList.visible(i)) || toggle==int(i)) {
-                item->second=toggle==-2?all:part!=view.parts.end() || !item->second;
+                // Space on a mixed checkbox clears the selected lines. It
+                // must never silently expand a partial commit to a full one.
+                item->second=toggle==-2?all:!item->second;
                 if(part!=view.parts.end()){view.parts.erase(part);part=view.parts.end();}
             }
             row.erase("pickedLines");row.erase("lineTotal");
@@ -1049,7 +1058,7 @@ struct Desktop {
                 }
                 if(id==ITEMS && localLog){localView.files=Json::array();send(h,LOG_FILES,LB_RESETCONTENT);}
                 preview(h);
-                if(wasMultiple)arrange(h);
+                if(wasMultiple){updateMarkedHint(h);arrange(h);}
             }
             return true;
         }
@@ -1324,7 +1333,7 @@ void mainMenu(HWND h,int id) {
                 add(LOG_UNDO,L"撤销最近提交…",localView.undo.is_object() && localView.amendSha.empty());
             }
             add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)));
-            add(LOCAL_COMMIT,localView.amendSha.empty()?L"提交所选文件…\tCtrl+Enter":L"修改最近提交…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
+            add(LOCAL_COMMIT,localView.amendSha.empty()?L"提交勾选的文件…\tCtrl+Enter":L"修改最近提交…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
         case MENU_BRANCH:
             add(NEW_BRANCH,L"新建分支…\tCtrl+Shift+N",!desktop.branches.empty());
             add(BRANCH_RENAME,L"重命名当前分支…\tCtrl+Shift+R",!desktop.branches.empty());

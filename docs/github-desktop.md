@@ -21,13 +21,25 @@
 
 | 范围 | 官方依据 | 原生实现及验证 |
 | --- | --- | --- |
-| 尺寸与绘制 | [窗口变量](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/_variables.scss) 和 [默认栏宽](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts) | 菜单行 28、工具栏 50、标签和文件行 29、提交行 50、默认侧栏 250，按 DPI 缩放。保留系统标题栏、中文标签和右上角账号菜单。 |
+| 尺寸与绘制 | [窗口变量](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/_variables.scss) 和 [默认栏宽](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts) | 标题和菜单共用 28 像素，工具栏 50、标签和文件行 29、提交行 50、默认侧栏 250，按 DPI 缩放。保留中文标签和右上角账号菜单。 |
 | 导航与选择 | [菜单快捷键](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts) 和 [历史列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx) | 可搜索仓库与分支、三栏历史、复制提交 ID、按文件查看增删行和比较本地分支。覆盖明暗主题和 840 × 560 窗口。 |
 | Git 写入语义 | [变更页](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes) | 勾选只改变本次提交范围。临时仓库验证排除已暂存文件、部分暂存、选中删除和新增文件，原生窗口验证勾选、切换和草稿隔离。 |
 
 [Windows Actions](../.github/workflows/native.yml) 用 MSVC dumpbin 检查 EXE 的直接 DLL 导入，要求 USER32、GDI32、GDI+，并排查 Electron、WebView2、Qt、CLR 和动态 VC 运行库。检查范围限于直接导入。构建工具和自动化测试脚本不随客户端分发。
 
 对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
+
+## 主窗口标题栏
+
+| 菜单访问键 | 最大化后的还原按钮 |
+| --- | --- |
+| ![浅色工作区中的菜单字母提示](screenshots/light-title-keys.png) | ![深色工作区最大化](screenshots/dark-title-maximized.png) |
+
+对照上游的[标题栏布局](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/window/_title-bar.scss)、[窗口按钮](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/window/window-controls.tsx)和[键盘导航](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app-menu/app-menu-bar.tsx)。[Win32 主窗口](../windows/title_bar.inc)保留系统窗口样式，通过 `WM_NCCALCSIZE` 把菜单移入原来的标题区域。窗口移动、最大化边界和还原位置由系统管理。非最大化时顶部留出 3 像素供调整大小。
+
+- [绘制代码](../windows/title_draw.inc)按 96 DPI 下每个按钮 45 × 28 像素布局，[关闭按钮悬停时变红](screenshots/dark-title-hover.png)。[欢迎页](screenshots/light-welcome.png)在原插画上绘制窗口按钮。在线工作台和克隆进度页上方保留可拖动的应用名区域。
+- 本地工作区按 Alt 或 F10 进入菜单栏。[深色菜单](screenshots/dark-title-keys.png)显示访问键。左右键在六个入口之间循环，Esc 返回进入菜单前的控件。弹出菜单仍由 Windows 绘制。普通对话框和以高对比度模式启动的主窗口保留系统标题栏。
+- [原生测试](../tests/windows_title.inc)同时读取客户区与窗口外框坐标，核对顶部缩放区、菜单和拖动区，检查最小化、最大化、双击还原和原始窗口位置。测试还检查菜单焦点、命令投递、草稿及逐行选择。[启动测试](../tests/windows-ui.ps1)通过实际应用的关闭按钮退出。[Actions 记录](https://github.com/ht8-team/my_github/actions/runs/52291061353)包含两种主题的实图。尚未在实体多显示器和不同缩放比例之间拖动验证。
 
 ## 克隆仓库
 

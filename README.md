@@ -33,6 +33,12 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 
 [历史操作](docs/screenshots/dark-history.png) · [撤销提交](docs/screenshots/light-undo.png) · [选择拣选目标](docs/screenshots/dark-pick-target.png)
 
+### 窗口和菜单
+
+在本地仓库中，菜单、账号和窗口按钮位于同一行。拖动菜单与账号之间的空白处可移动窗口，双击可[最大化或还原](docs/screenshots/dark-title-maximized.png)。按 `Alt+空格` 打开 Windows 系统菜单。应用启动时如果已开启高对比度，将保留系统标题栏。
+
+按 `Alt` 或 `F10` 将焦点移到[菜单栏](docs/screenshots/light-title-keys.png)，左右键切换菜单，回车或向下键打开。菜单栏获得焦点时，按 `Esc` 可以回到原来的编辑框或列表。也可以按 `Alt+F`、`Alt+E`、`Alt+V`、`Alt+R`、`Alt+B`、`Alt+H` 分别打开文件、编辑、视图、仓库、分支和帮助。
+
 ### 提交摘要和共同作者
 
 - 点击摘要旁的[头像](docs/screenshots/light-commit-identity.png)，查看这次提交使用的 Git 姓名、邮箱和配置来源。可直接进入「Git 选项…」修改。切换 GitHub 登录账号后，请核对这里的署名。没有设置账号专属身份时，多个账号可能使用同一份 Git 配置。
@@ -275,6 +281,7 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 | 操作 | 快捷键 |
 | --- | --- |
+| 进入本地工作区菜单栏 / 返回原控件 | `Alt` 或 `F10` / `Esc` |
 | 打开选项 | `Ctrl+,` |
 | 新建本地仓库 / 打开本地仓库 | `Ctrl+N` / `Ctrl+O` |
 | 克隆 GitHub 仓库 | `Ctrl+Shift+O` |

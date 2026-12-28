@@ -1,0 +1,53 @@
+// Exercise GDI text measurement at the active DPI. The view can elide a
+// directory or the middle of a filename without changing the underlying path.
+template<class Settle>
+void pathWindows(HWND h,Settle settle) {
+    auto check=[](bool ok,int line) {
+        if(!ok){std::cerr<<"Path layout failed at line "<<line<<std::endl;std::exit(243);}
+    };
+    auto dc=GetDC(h);
+    std::wstring name=L"windows/navigation/changes/controls/状态😀/选中行.cpp";
+    auto shortName=fitPath(dc,name,compactFont,labelWidth(dc,L"windows…\\选中行.cpp",compactFont));
+    check(shortName.text.starts_with(L"win") && shortName.text.ends_with(L"…\\选中行.cpp") &&
+          shortName.text.substr(shortName.directory)==L"选中行.cpp" && shortName.displayIndex(1)==1 &&
+          shortName.displayIndex(15)==-1 && shortName.displayIndex(int(name.size())-1)==int(shortName.text.size())-1,__LINE__);
+    auto full=fitPath(dc,L"src/file.cpp",compactFont,px(h,190));
+    check(full.text==L"src\\file.cpp" && full.directory==4,__LINE__);
+    std::wstring longFile=L"多语言😀界面😀选中多个文件后的快捷键说明与操作示例.md";
+    auto narrow=fitPath(dc,longFile,compactFont,px(h,110));
+    check(narrow.text.find(L'…')!=narrow.text.npos && narrow.text.ends_with(L".md") && narrow.directory==0,__LINE__);
+    for(int i=0;i<=260;++i) {
+        auto path=fitPath(dc,longFile,compactFont,i);
+        check(labelWidth(dc,path.text,compactFont)<=i && wide(toUtf8(path.text))==path.text,__LINE__);
+    }
+    ReleaseDC(h,dc);
+    desktop.open(h,"path-layout");
+    check(settle() && rows.size()==5 && localView.selection==1,__LINE__);
+    SetFocus(GetDlgItem(h,ITEMS));
+    check(snapshot(h,L"changes-paths"),__LINE__);
+    send(h,CF_TOGGLE_BAR,BM_CLICK);
+    set(h,CF_QUERY,L"cpp");
+    check(settle() && changeList.indices.size()==3,__LINE__);
+    auto& entry=rows.at(changeList.source(0));
+    auto original=wide(entry.value("path",""));
+    check(ListTips::describe(ITEMS,0).starts_with(original) && original.find(L"…")==original.npos,__LINE__);
+    auto sidebar=panes.side;
+    panes.resize(h,Pane::sidebar,220);
+    check(snapshot(h,L"changes-paths-compact"),__LINE__);
+    panes.resize(h,Pane::sidebar,sidebar);
+    selectVisibleChanges(h);
+    check(changeList.marked.size()==3 && FileBatch::current().targets.size()==2,__LINE__);
+    auto context=[&](int row) {
+        RECT bounds{};
+        check(send(h,ITEMS,LB_GETITEMRECT,row,(LPARAM)&bounds)!=LB_ERR,__LINE__);
+        POINT point{px(h,40),(bounds.top+bounds.bottom)/2},where{};
+        ClientToScreen(GetDlgItem(h,ITEMS),&point);
+        return contextRow(h,ITEMS,MAKELPARAM(point.x,point.y),where);
+    };
+    check(context(1)==1 && changeList.marked.size()==3,__LINE__);
+    desktop.markFiles(h,0,{0,2},0);
+    check(context(1)==1 && !changeList.multiple() && settle() && IsWindowVisible(GetDlgItem(h,PATCH_VIEW)),__LINE__);
+    selectVisibleChanges(h);
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    check(settle() && localLog && !changeList.multiple() && rows.size()==1,__LINE__);
+}

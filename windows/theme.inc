@@ -233,7 +233,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,r,hot?highlight:canvas);
         tickBox(h,dc,u(10),mid,changeList.all(),changeList.partial ||
             (changeList.checked && changeList.checked<changeList.eligible),false);
-        label(dc,{u(33),0,r.right-u(4),r.bottom},text(h,id),compactFont,ink);
+        label(dc,{u(30),0,r.right-u(4),r.bottom},text(h,id),compactFont,ink,changeList.open?DT_LEFT:DT_CENTER);
         fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
     } else if(localMode && ((id>=MENU_FILE && id<=MENU_HELP) || id==ACCOUNTS)) {
         fill(dc,r,hot || hit?RGB(62,68,76):RGB(30,34,39));

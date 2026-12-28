@@ -21,19 +21,47 @@ void avatar(HWND h,HDC dc,int x,int y,int w,const std::wstring& name) {
     if(name.empty())glyph(dc,ACCOUNTS,x+px(h,3),y+px(h,3),w-px(h,6),white);
     else label(dc,{x,y,x+w,y+w},std::wstring(1,wchar_t(towupper(name.front()))),smallFont,white,DT_CENTER);
 }
+void fileBox(Gdiplus::Graphics& g,Gdiplus::Pen& pen,Gdiplus::SolidBrush* brush=nullptr) {
+    Gdiplus::GraphicsPath path;
+    path.AddArc(1,1,4,4,180.f,90.f);path.AddArc(11,1,4,4,270.f,90.f);
+    path.AddArc(11,11,4,4,0.f,90.f);path.AddArc(1,11,4,4,90.f,90.f);
+    path.CloseFigure();
+    if(brush)g.FillPath(brush,&path);
+    g.DrawPath(&pen,&path);
+}
 void tickBox(HWND h,HDC dc,int x,int mid,bool on,bool mixed,bool active) {
-    int size=px(h,14),y=mid-size/2;
-    Gdiplus::Graphics g(dc);
-    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-    Gdiplus::SolidBrush bg(rgb(on || mixed?blue:surface));
-    Gdiplus::Pen outline(rgb(active?white:on || mixed?blue:muted),1.f);
-    g.FillRectangle(&bg,x,y,size,size);g.DrawRectangle(&outline,x,y,size,size);
-    Gdiplus::Pen mark(rgb(white),1.8f);
-    if(mixed)g.DrawLine(&mark,x+3,mid,x+size-3,mid);
-    else if(on){
-        g.DrawLine(&mark,x+size/5,mid,x+size*2/5,y+size*3/4);
-        g.DrawLine(&mark,x+size*2/5,y+size*3/4,x+size*4/5,y+size/4);
+    using namespace Gdiplus;
+    Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);
+    g.TranslateTransform(float(x),float(mid-px(h,7)));
+    g.ScaleTransform(px(h,14)/16.f,px(h,14)/16.f);
+    SolidBrush bg(rgb(on || mixed?blue:surface));
+    Pen outline(rgb(active?white:on || mixed?blue:muted),1.2f);
+    fileBox(g,outline,&bg);
+    Pen mark(rgb(white),2.f);mark.SetStartCap(LineCapRound);mark.SetEndCap(LineCapRound);
+    mark.SetLineJoin(LineJoinRound);
+    if(mixed)g.DrawLine(&mark,4,8,12,8);
+    else if(on){Point tick[]={{4,8},{7,11},{12,5}};g.DrawLines(&mark,tick,3);}
+}
+void fileStatus(HWND h,HDC dc,int x,int mid,const std::string& kind,bool selected) {
+    using namespace Gdiplus;
+    bool add=kind=="新增",del=kind=="删除",conflict=kind=="冲突";
+    auto color=selected?white:add?(dark?RGB(86,211,100):RGB(26,127,55)):
+        del || conflict?(dark?RGB(255,123,114):RGB(207,34,46)):dark?RGB(227,179,65):RGB(154,103,0);
+    Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);
+    g.TranslateTransform(float(x),float(mid-px(h,8)));
+    g.ScaleTransform(px(h,16)/16.f,px(h,16)/16.f);
+    Pen pen(rgb(color),1.45f);pen.SetLineJoin(LineJoinRound);
+    pen.SetStartCap(LineCapRound);pen.SetEndCap(LineCapRound);
+    SolidBrush dot(rgb(color));
+    if(conflict) {
+        Point diamond[]={{8,0},{16,8},{8,16},{0,8}};
+        g.DrawPolygon(&pen,diamond,4);g.DrawLine(&pen,8,4,8,8);g.FillEllipse(&dot,7,10,2,2);
+        return;
     }
+    fileBox(g,pen);
+    if(add || del)g.DrawLine(&pen,5,8,11,8);
+    if(add)g.DrawLine(&pen,8,5,8,11);
+    if(!add && !del)g.FillEllipse(&dot,5,5,6,6);
 }
 int tagWidth(HWND h,HDC dc,const std::wstring& value) {
     SIZE size{};
@@ -53,24 +81,6 @@ void tagBadge(HWND h,HDC dc,RECT r,const std::wstring& value,bool selected,bool 
     glyph(dc,LOG_TAGS,r.left+u(5),(r.top+r.bottom-u(13))/2,u(13),fg);
     label(dc,{r.left+u(22),r.top,r.right-u(5),r.bottom},value,compactFont,fg);
 }
-void highlightPath(HWND h,HDC dc,RECT box,const std::wstring& name,int index,bool selected) {
-    if(changeList.query.empty() || size_t(index)>=changeList.paths.size())return;
-    ChangeList::Spans hits;
-    if(!changeList.rank(changeList.paths[index],&hits))return;
-    auto previous=SelectObject(dc,compactFont);
-    SIZE size{};
-    std::vector<int> ends(name.size());
-    bool fits=GetTextExtentExPointW(dc,name.data(),int(name.size()),INT_MAX,nullptr,ends.data(),&size)
-        && size.cx<=box.right-box.left;
-    SelectObject(dc,previous);
-    // DrawText may replace path components with ellipses in narrow lists.
-    if(!fits)return;
-    auto bg=selected?RGB(8,70,145):dark?RGB(109,83,25):RGB(255,231,153);
-    for(auto [start,stop]:hits)if(stop<=int(ends.size())) {
-        int left=start?ends[start-1]:0;
-        fill(dc,{box.left+left,box.top+px(h,5),box.left+ends[stop-1],box.bottom-px(h,5)},bg);
-    }
-}
 int labelWidth(HDC dc,const std::wstring& text,HFONT font) {
     auto previous=SelectObject(dc,font);
     SIZE extent{};GetTextExtentPoint32W(dc,text.data(),int(text.size()),&extent);
@@ -78,25 +88,7 @@ int labelWidth(HDC dc,const std::wstring& text,HFONT font) {
     return extent.cx;
 }
 #include "clean_view.inc"
-// Git paths use forward slashes. Preserve the filename when a native
-// DT_PATH_ELLIPSIS would treat the whole string as a single component.
-void pathLabel(HDC dc,RECT box,const std::wstring& name,COLORREF fg,COLORREF secondary,HFONT font) {
-    auto split=name.find_last_of(L"/\\");
-    if(split==name.npos){label(dc,box,name,font,fg);return;}
-    auto dir=name.substr(0,split+1),file=name.substr(split+1);
-    int room=int(box.right-box.left)-labelWidth(dc,file,font);
-    int width=std::min(room,labelWidth(dc,dir,font));
-    if(width>0) {
-        if(width<labelWidth(dc,dir,font)) {
-            dir=L"…/";
-            width=labelWidth(dc,dir,font);
-            if(width>room)width=0;
-        }
-        if(width)label(dc,{box.left,box.top,box.left+width,box.bottom},dir,font,secondary);
-        box.left+=width;
-    }
-    label(dc,box,file,font,fg);
-}
+#include "path_label.inc"
 // Return the remaining right edge so the path and metadata never overlap
 // a large line count. Omit zero-only totals for binary and empty changes.
 int lineCounts(HWND h,HDC dc,RECT area,const Json& counts) {
@@ -145,32 +137,21 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
         else glyph(dc,LOCAL_CHANGES,u(9),mid-u(8),u(16),secondary);
     }
     std::wstring name=wide(row.value("title",""));
-    if(row.value("partial",false))name+=row.value("staged",false)?L"  (暂存)":L"  (工作区)";
-    RECT box{u(files?10:34),r.top,r.right-u(32),r.bottom};
+    RECT box{u(files?10:30),r.top,r.right-u(31),r.bottom};
+    if(row.value("partial",false)) {
+        auto layer=row.value("staged",false)?L"暂存":L"工作区";
+        int start=box.right-labelWidth(dc,layer,compactFont);
+        label(dc,{start,box.top,box.right,box.bottom},layer,compactFont,secondary);
+        box.right=start-u(6);
+    }
     if(files && !preview && localView.stash) {
         auto group=wide(row.value("group",""))+L"  ·  ";
         int width=labelWidth(dc,group,compactFont);
         label(dc,{box.left,box.top,box.left+width,box.bottom},group,compactFont,secondary);
         box.left+=width;
     }
-    if(!files && !changeList.query.empty() && labelWidth(dc,name,compactFont)<=box.right-box.left) {
-        highlightPath(h,dc,box,name,index,selected);
-        label(dc,box,name,compactFont,fg);
-    } else pathLabel(dc,box,name,fg,secondary,compactFont);
-    auto kind=row.value("kind","");
-    bool add=kind=="新增",del=kind=="删除";
-    int x=r.right-u(23),y=mid-u(6),size=u(12);
-    auto color=selected?white:add?(dark?RGB(86,211,100):RGB(26,127,55)):
-        del || kind=="冲突"?(dark?RGB(255,123,114):RGB(207,34,46)):dark?RGB(227,179,65):RGB(154,103,0);
-    Gdiplus::Graphics g(dc);Gdiplus::Pen pen(rgb(color),1.5f);
-    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-    g.DrawRectangle(&pen,x,y,size,size);
-    if(add || del)g.DrawLine(&pen,x+u(3),mid,x+size-u(3),mid);
-    if(add)g.DrawLine(&pen,x+size/2,y+u(3),x+size/2,y+size-u(3));
-    if(kind=="冲突") {
-        g.DrawLine(&pen,x+size/2,y+u(3),x+size/2,mid);
-        g.DrawLine(&pen,x+size/2,mid+u(2),x+size/2,mid+u(3));
-    } else if(!add && !del)g.DrawEllipse(&pen,x+u(4),y+u(4),u(4),u(4));
+    pathLabel(dc,box,name,fg,secondary,compactFont,files?nullptr:h,index,selected);
+    fileStatus(h,dc,r.right-u(26),mid,row.value("kind",""),selected);
 }
 void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
     auto u=[&](int n){return px(h,n);};

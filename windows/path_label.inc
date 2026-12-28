@@ -1,0 +1,64 @@
+// Only the display text is shortened. The two retained spans still refer to
+// offsets in the full Git path used by search, clipboard and file actions.
+struct PathLabel {
+    std::wstring text;
+    int prefix=0,suffix=0,directory=0;
+    int displayIndex(int source) const {
+        return source<prefix?source:source<suffix?-1:prefix+1+source-suffix;
+    }
+};
+PathLabel fitPath(HDC dc,std::wstring name,HFONT font,int room) {
+    std::replace(name.begin(),name.end(),L'/',L'\\');
+    int count=int(name.size()),base=int(name.rfind(L'\\')+1);
+    if(room<=0 || !count)return {};
+    if(labelWidth(dc,name,font)<=room)return {std::move(name),count,count,base};
+    if(labelWidth(dc,L"…",font)>room)return {};
+    // Prefer an intact basename and the beginning of its directory. If the
+    // basename is too wide, keep both ends so the extension stays visible.
+    bool directory=base && labelWidth(dc,L"…"+name.substr(base-1),font)<=room;
+    auto candidate=[&](int keep) {
+        int left=directory?keep:keep/2;
+        int right=directory?base-1:count-(keep-left);
+        if(left>0 && IS_HIGH_SURROGATE(name[left-1]))--left;
+        if(right<count && IS_LOW_SURROGATE(name[right]))++right;
+        int dir=directory?left+2:base>right?left+1+base-right:std::min(left,base);
+        return PathLabel{name.substr(0,left)+L"…"+name.substr(right),left,right,dir};
+    };
+    int lo=0,hi=directory?base-1:count-1;
+    while(lo<hi) {
+        int mid=(lo+hi+1)/2;
+        if(labelWidth(dc,candidate(mid).text,font)<=room)lo=mid;
+        else hi=mid-1;
+    }
+    return candidate(lo);
+}
+void pathLabel(HDC dc,RECT box,const std::wstring& name,COLORREF fg,COLORREF secondary,HFONT font,
+               HWND h=nullptr,int index=-1,bool selected=false) {
+    auto path=fitPath(dc,name,font,int(box.right-box.left));
+    if(path.text.empty())return;
+    if(h && !changeList.query.empty() && size_t(index)<changeList.paths.size()) {
+        ChangeList::Spans hits;
+        changeList.rank(changeList.paths[index],&hits);
+        auto bg=selected?RGB(8,70,145):dark?RGB(109,83,25):RGB(255,231,153);
+        std::vector<int> ends(path.text.size());
+        auto previous=SelectObject(dc,font);
+        SIZE size{};
+        bool measured=GetTextExtentExPointW(dc,path.text.data(),int(path.text.size()),INT_MAX,nullptr,ends.data(),&size);
+        SelectObject(dc,previous);
+        if(measured)for(auto [start,stop]:hits) {
+            for(int i=start;i<stop;++i) {
+                auto at=path.displayIndex(i);
+                if(size_t(at)>=ends.size())continue;
+                int left=at?ends[at-1]:0;
+                fill(dc,{box.left+left,box.top+px(h,5),box.left+ends[at],box.bottom-px(h,5)},bg);
+            }
+        }
+    }
+    if(path.directory) {
+        auto dir=path.text.substr(0,path.directory);
+        int width=labelWidth(dc,dir,font);
+        label(dc,{box.left,box.top,box.left+width,box.bottom},dir,font,secondary);
+        box.left+=width;
+    }
+    label(dc,box,path.text.substr(path.directory),font,fg);
+}

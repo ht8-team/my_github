@@ -152,6 +152,20 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
+    if(ok && (screen==L"changes-multiple" || screen==L"changes-multiple-lines")) {
+        auto list=GetDlgItem(window,ITEMS);
+        for(int i=0;i<3;++i) {
+            RECT row{};
+            if(send(window,ITEMS,LB_GETITEMRECT,i,(LPARAM)&row)==LB_ERR){ok=false;break;}
+            POINT sample{row.left+2,row.top+2};
+            MapWindowPoints(list,window,&sample,1);
+            auto color=GetPixel(target,sample.x,sample.y);
+            if((color==blue)!=(i!=1)) {
+                std::cerr<<"Unexpected highlight in Changes row "<<i<<" color "<<color<<std::endl;
+                ok=false;
+            }
+        }
+    }
     if(ok && screen==L"clone-progress") {
         int y=rect.bottom*2/5+px(window,2);
         ok=GetPixel(target,rect.right/2-px(window,100),y)==blue &&
@@ -227,6 +241,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_panes.inc"
 #include "windows_commit.inc"
 #include "windows_filter.inc"
+#include "windows_paths.inc"
 #include "windows_file_menu.inc"
 #include "windows_images.inc"
 int captureWindows(bool night) {
@@ -816,6 +831,7 @@ int captureWindows(bool night) {
        desktop.staged || patchView.total!=1 || patchView.preview.find("+    debugWorkspace();")==std::string::npos)return 146;
     commitWindows(h,night,settle);
     if(int failure=filterWindows(h,night))return failure;
+    pathWindows(h,settle);
     if(int failure=imageWindows(h,night))return failure;
     if(changeList.open || changeList.active() || !text(h,CF_QUERY).empty())return 251;
     desktop.open(h,"long-history");

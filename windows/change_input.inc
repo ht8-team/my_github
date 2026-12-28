@@ -13,6 +13,9 @@ bool changeInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     auto& list=changeList;
     if(list.indices.empty() || desktop.busy())return false;
     if(msg==WM_GETDLGCODE)return w==VK_ESCAPE && list.multiple();
+    // TranslateMessage can also send a character for a shortcut already
+    // processed below. It must not start the listbox's type-to-select.
+    if(msg==WM_CHAR)return w==' ' || w=='\r' || w==1 || w==3;
     if(msg!=WM_KEYDOWN && msg!=WM_LBUTTONDOWN)return false;
     int current=int(send(h,ITEMS,LB_GETCURSEL));
     if(current<0)return false;

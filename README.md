@@ -131,15 +131,33 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 拖动分隔线，或在对应的列表中按 `Ctrl+8` 缩窄、`Ctrl+9` 加宽。双击分隔线恢复默认宽度，也可使用「视图」菜单。侧栏、历史文件栏和搁置文件栏分别记住上次设置。窗口变窄时会临时收窄，放大后恢复。
 
+### 多选变更文件
+
+**高亮行用于批量操作，勾选框决定提交范围。** 例如[这张截图](docs/screenshots/light-changes-multiple.png)中有两行蓝色高亮，提交按钮显示三个文件。另一个已勾选的文件在筛选范围外，黄色提示可以带你查看它。
+
+| 在文件列表中操作 | 效果 |
+| --- | --- |
+| `Ctrl` + 单击文件名 | 逐项加入或移出多选范围 |
+| `Shift` + 单击、方向键或 Home / End | 从起点连续选择一段 |
+| `Ctrl+A` | 高亮全部可见行，保留原有勾选 |
+| 空格或回车 | 逐项切换可提交行的勾选状态。部分勾选的文件会先取消勾选 |
+| 右键已高亮的行 | 统一勾选或取消勾选，也可复制完整路径或相对路径 |
+| `Ctrl+C` | 按显示顺序复制相对路径，每行一条。同一路径的两个版本只复制一次 |
+| `Esc` 或单击文件名 | 回到单文件差异 |
+
+多选时点击某一行的复选框只切换该行。右键「勾选选中项」会包含对应文件的全部可提交更改，包括先前只勾选了部分行的文件。需要保留部分行时，请在提交前检查[带横线的复选框](docs/screenshots/dark-changes-multiple-lines.png)。
+
+[长路径和不同版本](docs/screenshots/light-changes-paths.png) · [窄栏下的匹配文字](docs/screenshots/dark-changes-paths-compact.png)
+
 ### 筛选变更文件
 
 在「变更」页按 `Ctrl+L`，或点文件计数右侧的筛选图标。输入路径的一部分即可查找，支持 `/` 和 `\`。也可以按顺序输入不连续的字符，例如 `cch` 能找到 `src/cache.cpp`。匹配不区分大小写，连续匹配优先。
 
-- 点「筛选」可按已选或未选、变更类型、暂存或工作区版本缩小范围。不同组的条件同时生效。同组内再点一次当前选项即可取消。
-- **筛选不会取消已勾选的文件。** 例如先选中 README，再筛选 `src/` 并勾选全部，README 也会提交。列表下方的黄色提示可以切换到全部待提交文件，确认窗口会给隐藏项加上「筛选外」标记。点「查看全部已选」会返回列表，保留提交草稿。
+- 点「筛选」可按已勾选或未勾选、变更类型、暂存或工作区版本缩小范围。不同组的条件同时生效。同组内再点一次当前选项即可取消。
+- **筛选不会取消已勾选的文件。** 例如先勾选 README，再筛选 `src/` 并勾选全部，README 也会提交。列表下方的黄色提示可以切换到全部待提交文件，确认窗口会给隐藏项加上「筛选外」标记。点「查看已勾选」会返回列表，保留提交草稿。
 - 在筛选框中按回车转到文件列表。按 `Esc` 清除条件，再按一次收起筛选栏。查看历史后返回变更页会保留筛选，打开其他仓库会清空条件。
 
-[路径筛选](docs/screenshots/light-filter-path.png) · [模糊匹配](docs/screenshots/dark-filter-fuzzy.png) · [紧凑窗口](docs/screenshots/dark-filter-compact.png) · [无匹配文件](docs/screenshots/light-filter-empty.png) · [提交确认](docs/screenshots/dark-filter-confirm.png) · [复核全部已选](docs/screenshots/light-filter-included.png)
+[路径筛选](docs/screenshots/light-filter-path.png) · [模糊匹配](docs/screenshots/dark-filter-fuzzy.png) · [紧凑窗口](docs/screenshots/dark-filter-compact.png) · [无匹配文件](docs/screenshots/light-filter-empty.png) · [提交确认](docs/screenshots/dark-filter-confirm.png) · [复核已勾选的文件](docs/screenshots/light-filter-included.png)
 
 ### 修改、撤销、还原与拣选
 

@@ -10,10 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.27 Windows 变更列表 · in progress
+### v0.27 Windows 变更列表 · implemented
 
 - windows/change_input.inc 将高亮行与勾选范围分开，支持 Ctrl、Shift、Ctrl+A 和 Esc。windows/file_menu.inc 按可见顺序复制选中路径，合并同一路径的暂存与工作区条目。
 - windows/desktop.inc 对选中行批量勾选或取消，保留筛选外的提交选择。tests/windows_filter.inc 覆盖键盘、鼠标、剪贴板、混合暂存状态及预览切换。
+- windows/path_label.inc 按实际字体宽度省略长路径，保留可见字符的匹配高亮。差异标题为行数预留空间，列表为暂存和工作区文字预留空间。tests/windows_paths.inc 验证 Unicode 显示、拖动分隔线后的宽度、重复路径与右键定位。
 
 ### v0.26 Windows 提交区 · implemented
 
@@ -232,6 +233,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-28 v0.27.0 Windows 支持多选变更文件、统一勾选和复制路径。窄栏保留路径两端与差异行数，部分勾选的文件再次切换时先取消勾选。
 - 2026-12-28 v0.26.0 Windows 提交区支持单文件建议摘要、实际勾选计数、长度提醒、查看 Git 身份和添加共同作者。
 - 2026-12-28 v0.25.0 Windows 重排无本地更改时的工作区，支持默认和单次编辑器、终端、返回后刷新及快捷键。
 

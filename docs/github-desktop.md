@@ -268,15 +268,31 @@
 
 [搁置文件栏](screenshots/dark-stash-widths.png) · [窄窗口查找](screenshots/light-stash-search.png)
 
+## 变更列表多选与路径
+
+| 选中两行，勾选三个文件 | 包含部分勾选的文件 |
+| --- | --- |
+| ![浅色多选界面](screenshots/light-changes-multiple.png) | ![深色多选界面](screenshots/dark-changes-multiple-lines.png) |
+| [深层目录和中文文件名](screenshots/light-changes-paths.png) | [窄栏筛选结果](screenshots/dark-changes-paths-compact.png) |
+
+对照 Desktop 的[行选择与空格键](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/sidebar.tsx)、[多选预览](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/multiple-selection.tsx)和[文件行](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/changed-file.tsx)，多选时用 GDI+ 绘制文件插图和选中数量。单文件差异、暂存和按块操作会暂时隐藏，后台返回的旧预览无法覆盖多选页。
+
+- [鼠标和键盘](../windows/change_input.inc)保留原生列表的焦点行，在当前可见列表中记录额外高亮。筛选结果重排、仓库刷新或切换到历史时清除多选。勾选文件和部分行的记录单独管理。
+- [多选菜单](../windows/file_menu.inc)只操作选中项。右击范围外的文件时先恢复单行。复制路径按显示顺序去重，保留 Windows 分隔符。当前没有接入上游的批量丢弃或写入忽略规则。
+- 对照[路径省略](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/lib/path-text.tsx)，[原生绘制](../windows/path_label.inc)用当前字体测宽，优先保留文件名和目录开头。文件名过长时保留两端。省略不改变提示、复制内容或 Git 操作使用的路径。
+- [Windows 用例](../tests/windows_paths.inc)检查中文和表情字符、不同宽度、右键选择与切换历史。[筛选用例](../tests/windows_filter.inc)验证剪贴板、键鼠选择、暂存和工作区并存、隐藏文件和部分行。[截图测试](../tests/windows_screens.inc)取样检查多选行与中间未选行的背景色。
+
+[本节截图来源](https://github.com/ht8-team/my_github/actions/runs/52273218125) · [加宽侧栏后保留差异标题和选中行数](screenshots/light-changes-paths-wide.png)
+
 ## 变更列表筛选
 
-对照[变更列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx)、[条件逻辑](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-logic.ts)和[路径匹配](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/fuzzy-find.ts)，[原生筛选](../windows/change_filter.inc)用列表行号映射回完整变更集，保留同一路径的不同版本。匹配优先考虑完整文件名、连续文字和间隔较小的有序字符。评分与上游可能不同。为避免命中底色错位，路径被省略时不绘制高亮。
+对照[变更列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx)、[条件逻辑](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-logic.ts)和[路径匹配](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/fuzzy-find.ts)，[原生筛选](../windows/change_filter.inc)用列表行号映射回完整变更集，保留同一路径的不同版本。匹配优先考虑完整文件名、连续文字和间隔较小的有序字符。评分与上游可能不同。路径被省略时，保留可见字符对应的命中底色。
 
-选中状态、文件类型和暂存状态可组合，各组选项数量根据路径与其余组的条件计算。顶部复选框只操作当前可见的可选行。[提交确认](../windows/desktop.inc)列出全部选择并标记隐藏项，允许回到变更页复核。已部分暂存文件的工作区行仅供暂存，直接提交仍以勾选的暂存版本为准。
+勾选状态、文件类型和暂存状态可组合，各组选项数量根据路径与其余组的条件计算。顶部复选框只操作当前可见的可选行。[提交确认](../windows/desktop.inc)列出全部选择并标记隐藏项，允许回到变更页复核。已部分暂存文件的工作区行仅供暂存，直接提交仍以勾选的暂存版本为准。
 
 [原生控件回归](../tests/windows_filter.inc)覆盖查询、排序、菜单条件、勾选、部分行和提交复核。快速切换筛选条件后打开菜单，程序会先加载最后选中的文件。没有匹配项时清空旧预览。[Actions](../.github/workflows/native.yml)使用 Git 独立检查临时仓库的提交、索引和工作区。
 
-[路径筛选](screenshots/light-filter-path.png) · [模糊匹配](screenshots/dark-filter-fuzzy.png) · [紧凑窗口](screenshots/dark-filter-compact.png) · [无匹配文件](screenshots/light-filter-empty.png) · [提交确认](screenshots/dark-filter-confirm.png) · [复核全部已选](screenshots/light-filter-included.png)
+[路径筛选](screenshots/light-filter-path.png) · [模糊匹配](screenshots/dark-filter-fuzzy.png) · [紧凑窗口](screenshots/dark-filter-compact.png) · [无匹配文件](screenshots/light-filter-empty.png) · [提交确认](screenshots/dark-filter-confirm.png) · [复核已勾选的文件](screenshots/light-filter-included.png)
 
 ## 文件右键菜单
 

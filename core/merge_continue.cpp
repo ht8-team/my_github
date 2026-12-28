@@ -1,6 +1,7 @@
 #include "merge.hpp"
 #include "worktree_win.hpp"
 #include <sstream>
+#include <array>
 
 namespace mygh::gitdetail {
 using namespace worktree;
@@ -20,11 +21,13 @@ std::string mergeHead(git_repository* repo,const Json& version) {
     require(!fs::exists(dir/"MERGE_AUTOSTASH") && !fs::exists(dir/"sequencer") &&
         !fs::exists(dir/"rebase-merge") && !fs::exists(dir/"rebase-apply"),
         "请在发起操作的工具中继续自动搁置、变基或批量操作");
+    for(auto name:{"BISECT_LOG","CHERRY_PICK_HEAD","REVERT_HEAD","MERGE_RR"})
+        require(!fs::exists(dir/name),"合并涉及其他 Git 操作或冲突复用，请在原工具中完成");
     Source src;
     check(git_repository_mergehead_foreach(repo,Source::read,&src),"无法读取合并来源");
     require(src.count==1,"多个来源的合并请在原工具中完成");
     git_oid before{};
-    require(!git_reference_name_to_id(&before,repo,"ORIG_HEAD") && oid(&before)==version.at("head") &&
+    require(!git_reference_name_to_id(&before,repo,"ORIG_HEAD") && oid(&before)==version.value("head","") &&
         !git_oid_equal(&before,&src.id) && git_graph_descendant_of(repo,&before,&src.id)==0,
         "原分支已变化或来源已合入，请在原工具中核对");
     Commit other;
@@ -85,10 +88,26 @@ Json finish(git_repository* repo,git_commit* tip,git_index* index,git_transactio
     auto ref="refs/heads/"+version.value("branch","");
     check(git_transaction_set_target(tx,ref.c_str(),&id,signature,"MyGitHub: finish merge"));
     verifyHead(repo,version);
-    require(mergeHead(repo,version)==head && mergeMessage(repo)==q.at("originalMessage"),"合并信息已变化，请刷新");
+    require(mergeHead(repo,version)==head && mergeMessage(repo)==q.value("originalMessage",""),"合并信息已变化，请刷新");
+    // Pin exactly the files we reviewed. The generic libgit2 cleanup also
+    // clears unrelated operations and does not remove Git's AUTO_MERGE tree.
+    std::array<File,4> state;
+    const char* names[]={"MERGE_HEAD","MERGE_MSG","MERGE_MODE","AUTO_MERGE"};
+    auto dir=fs::u8path(git_repository_path(repo));
+    for(size_t i=0;i<state.size();++i) {
+        bool found=state[i].open(dir/names[i],GENERIC_READ|DELETE);
+        require(found || i>=2,"合并状态已变化，请刷新");
+    }
+    auto bytes=state[0].read(64);
+    std::string sourceId(bytes.begin(),bytes.end());
+    require(sourceId==head || sourceId==head+"\n" || sourceId==head+"\r\n","合并来源已变化，请刷新");
     check(git_transaction_commit(tx),"无法更新当前分支，请刷新");
     Json result={{"commit",oid(&id)}};
-    if(git_repository_state_cleanup(repo)<0)
+    FILE_DISPOSITION_INFO remove{TRUE};
+    bool clean=true;
+    for(auto& file:state)if(file.h!=INVALID_HANDLE_VALUE &&
+        !SetFileInformationByHandle(file.h,FileDispositionInfo,&remove,sizeof remove))clean=false;
+    if(!clean)
         result["warning"]="提交已创建，清理合并状态失败。请在原工具中核对，切勿重复提交。";
     return result;
 }

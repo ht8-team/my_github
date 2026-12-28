@@ -73,6 +73,10 @@ bool continueWindows(HWND h,bool night,const auto& settle) {
     if(!reject(bad,"逐个解决"))return fail(__LINE__);
     bad=q;bad["op"]="stage";
     if(!reject(bad,"仅支持查看"))return fail(__LINE__);
+    auto autoStash=folder+"/.git/MERGE_AUTOSTASH";
+    std::ofstream(autoStash)<<original.value("head","")<<"\n";
+    if(!reject(q,"自动搁置") || !call({{"op","changes"}}).at("mergeState").contains("blocked") ||
+       !std::filesystem::remove(autoStash))return fail(__LINE__);
     auto lock=folder+"/.git/index.lock";
     std::ofstream(lock)<<"busy";
     if(!reject(q,"正被使用") || !std::filesystem::remove(lock))return fail(__LINE__);
@@ -95,6 +99,8 @@ bool continueWindows(HWND h,bool night,const auto& settle) {
     if(!settle() || !localView.canContinue() || localView.remaining()!=0 || desktop.staged!=3 ||
        text(h,LOCAL_COMMIT)!=L"继续合并…" || !snapshot(h,L"merge-continue-ready"))return fail(__LINE__);
     auto ready=desktop.version;
+    Json finish={{"op","finishMerge"},{"version",ready},{"mergeHead",head},{"confirmed",true},{"originalMessage","stale"}};
+    if(!reject(finish,"原合并说明"))return fail(__LINE__);
     if(!run(true,true) || desktop.version!=ready || !run(true,false) || desktop.version.at("head")==original.at("head") ||
        localView.merging() || rows.size()!=2 || desktop.staged || !IsWindowVisible(GetDlgItem(h,LOCAL_SUMMARY)))
         return fail(__LINE__);

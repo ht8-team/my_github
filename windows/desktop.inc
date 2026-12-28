@@ -186,6 +186,7 @@ struct Desktop {
     Json origin=Json::object();
     std::wstring notice;
     int syncAction() const {
+        if(localView.merging())return RELOAD;
         if(origin.value("canPublish",false))return PUBLISH_REPO;
         if(!origin.contains("repo"))return RELOAD;
         if(origin.value("behind",0) && origin.value("ahead",0))return MERGE_ORIGIN;
@@ -240,6 +241,7 @@ struct Desktop {
         if(action==PUBLISH_REPO){localView.syncTitle=L"GitHub.com";value=L"发布仓库";}
         if(action==MERGE_ORIGIN){value=L"预览合并 origin";localView.syncIcon=BRANCH_MERGE;}
         if(action==GIT_PUSH && origin.value("publish",false))value=L"发布分支";
+        if(localView.merging())ahead=behind=0;
         if(behind)value+=L"  ↓ "+std::to_wstring(behind);
         if(ahead)value+=L"  ↑ "+std::to_wstring(ahead);
         set(h,RELOAD,value);

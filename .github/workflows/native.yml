@@ -659,7 +659,11 @@ jobs:
               test "$(git show HEAD:notes.txt)" = original
               test "$(cat notes.txt)" = 'user edits'
               test "$(cat draft.md)" = draft
-              test ! -e legacy.txt && test ! -e .git/MERGE_HEAD && test ! -e .git/index.lock
+              test ! -e legacy.txt
+              for state in MERGE_HEAD MERGE_MODE MERGE_MSG AUTO_MERGE index.lock; do
+                test ! -e ".git/$state"
+              done
+              test "$(git rev-parse ORIG_HEAD)" = "$(git rev-parse before-merge)"
               test -z "$(git ls-files --unmerged)"
               test "$(git status --porcelain)" = "$(printf ' M notes.txt\n?? draft.md')"
             )

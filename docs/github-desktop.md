@@ -43,6 +43,28 @@
 - 每份最近仓库列表至多保存 10 条路径和对应的 GitHub 所有者。旧版记录可直接读取，重新打开该仓库后更新分组。超过 7 个仓库时，按原版取最近 3 个非当前仓库置于顶部，各组按名称排序。搜索时同一路径只出现一次。仓库列表不自动同步线上所有仓库。
 - [窗口用例](../tests/windows_picker.inc)核对分组与筛选后选中的原始条目、表头和行外鼠标操作，并在新建窗口取消后复查工作区。合并来源仍需异步预检和二次确认。
 
+## 没有本地更改时的操作
+
+| 本地仓库 | 已同步的 GitHub 分支 |
+| --- | --- |
+| ![没有本地更改](screenshots/light-clean.png) | ![预览拉取请求入口](screenshots/light-clean-pull.png) |
+
+对照 [Desktop 工作区建议](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/no-changes.tsx)。[工作区](../windows/desktop.inc)优先显示当前分支的搁置记录，其次按分叉、领先、落后和发布状态提供操作。已同步的非默认分支可进入本地 PR 预览。按钮复用原有命令，推送仍有确认步骤。暂未接入外部编辑器选择与新建远程仓库。
+
+## 创建 PR 前的本地预览
+
+![选择远程目标分支并查看完整差异](screenshots/light-preview-pull.png)
+
+[深色工作区](screenshots/dark-clean-pull.png) · [手动选择目标](screenshots/light-preview-pull-choose.png) · [左右分栏](screenshots/dark-preview-pull-split.png) · [窄窗口](screenshots/light-preview-pull-small.png) · [没有独有提交](screenshots/dark-preview-pull-empty.png)
+
+对照 [Desktop 创建 PR 对话框](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/open-pull-request/open-pull-request-dialog.tsx)和[目标分支选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/open-pull-request/open-pull-request-header.tsx)。
+
+- [本地比较](../core/pull_preview.cpp)只接受当前 GitHub HTTPS 仓库的 origin 跟踪分支。独有提交数来自提交图，文件列表和差异比较共同祖先与 HEAD。目标分支自己的改动不会被误列为本次删除。已分叉时在该请求的专用对象库上添加内存后端，避免合并预检留下临时对象。
+- [Win32 对话框](../windows/pull_preview.inc)复用原生文件列表、补丁和图片绘制。窗口独立保存目标、分栏和空白选项。连续选择时只继续处理最新请求。取消后由主窗口回收在途任务。文件切换和打开网页前都核对当前提交、目标提交及 origin。
+- 本地预检不检查 GitHub 权限、分支保护、必需检查和已存在的 PR。仅支持同一仓库的分支。未配置 origin/HEAD 时可以手动选择目标。当前分支未发布或未同步时可先查看差异。打开浏览器需要当前分支与本地同名远程跟踪分支一致，最终由 GitHub 处理创建或查看已有 PR。
+- [核心回归](../tests/pull_preview.cpp)覆盖分叉、冲突、过期引用、工作区隔离与磁盘对象数量。[窗口回归](../tests/windows_preview.inc)使用临时仓库，核对快捷键、快速切换文件、筛选目标分支、缩放窗口和取消操作。
+- 两节截图均来自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52232307183)。测试从 `main` 切换比较目标到 `release/next` 和 `release/current`，独有提交数依次为 2、1、0。退出后用 Git 复核当前分支、HEAD 和工作区，没有创建线上 PR。
+
 ## 拉取请求与检出
 
 | 按更新时间排列的 PR | 按标题筛选 |

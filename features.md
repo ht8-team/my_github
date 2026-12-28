@@ -10,9 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.19 Windows 创建 PR 前预览 · in progress
+### v0.19 Windows 创建 PR 前预览 · implemented
 
-- core/pull_preview.cpp 按已抓取的 origin 分支和当前 HEAD 计算共同祖先、提交数与本地合并状态。core/local.cpp 复用文件差异与统计。下一步接入原生对话框和干净工作区。
+- core/pull_preview.cpp 按已抓取的 origin 分支和当前 HEAD 计算共同祖先、提交数与本地合并状态。core/local.cpp 复用文件差异与统计，tests/pull_preview.cpp 核对分叉、过期引用、脏工作区及内存合并。
+- windows/pull_preview.inc 通过 Ctrl+Alt+P 打开可调整大小的窗口，搜索远程目标、浏览文件、切换分栏及空白选项。切换文件或目标分支时合并排队请求，创建前重新核对来源、提交及跟踪分支。暂不计算跨 fork 的比较结果。
+- windows/desktop.inc、layout.inc 和 local_draw.inc 在工作区没有本地更改时按搁置、同步、预览或新建分支提供建议。tests/windows_preview.inc 使用临时分支验证原生控件和取消路径。
 
 ### v0.18 Windows PR 检查和快速预览 · implemented
 
@@ -178,6 +180,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-28 v0.19.0 Windows 增加创建 PR 前的本地差异与冲突预览，并按仓库状态调整干净工作区的操作。
 
 - 2026-12-28 v0.18.0 Windows PR 面板新增检查状态、快速预览、空列表操作与浏览器比较快捷键。
 

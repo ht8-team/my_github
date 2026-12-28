@@ -41,6 +41,15 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 - 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选，用上下键选择，按 Enter 确认，Esc 关闭。[没有匹配项](docs/screenshots/light-branches-empty.png)时按 Enter 会把输入内容带入[新建分支窗口](docs/screenshots/light-branch-proposed.png)，取消不会创建分支。
 - 需要合并时，在列表底部选「选择分支合并到…」，核对目标分支和冲突预览。
 
+### 创建拉取请求前先看差异
+
+1. 在本地仓库中按 `Ctrl+Alt+P`，或选择「分支 → 预览拉取请求」。[工作区没有本地更改](docs/screenshots/light-clean-pull.png)时，应用会根据搁置、同步和分支状态推荐下一步操作。
+2. [预览窗口](docs/screenshots/light-preview-pull.png)优先选中 origin 的默认分支。若默认分支未知，点击[选择目标分支](docs/screenshots/light-preview-pull-choose.png)并搜索名称。箭头从当前分支指向目标分支。差异从两者的共同祖先算起，只包含当前分支已提交的更改。
+3. 点击文件查看差异，可切换[左右分栏](docs/screenshots/dark-preview-pull-split.png)或隐藏空白。顶部显示提交数量，较大的变更可能省略增删统计。底部显示本地合并预检结果、目标提交短 ID 和分支名。即使存在冲突，也可以先在 GitHub 发起讨论。
+4. 「在 GitHub 创建」会复核分支后打开浏览器，在官网核对账号和分支并提交。若按钮不可用，请检查当前分支是否有独有提交、是否已推送并与 origin 同步。
+
+预览从本地读取，不会自动联网、切换分支或上传文件。若列表缺少远程分支或数据过旧，关闭预览，按 `Ctrl+Shift+F` 抓取 origin 后再打开。窗口内的「刷新」只重新读取本地记录。最终合并状态和分支保护规则以 GitHub 为准。
+
 ### 在本地查看拉取请求
 
 1. 打开带 GitHub HTTPS `origin` 的仓库，按 `Ctrl+B`，选择[拉取请求](docs/screenshots/light-pulls.png)。只有打开这个标签时才联网。未登录时可匿名读取公开仓库，已登录时使用当前 OAuth 或 Token 账号及其代理。
@@ -167,6 +176,7 @@ MyGitHub 是面向 Windows、Android 手机和平板的第三方 GitHub 客户�
 | 搜索最近仓库或分支 | `Ctrl+T` / `Ctrl+B` |
 | 在分支面板切换分支与拉取请求 / 刷新拉取请求 | `Ctrl+Tab` / `F5` |
 | 快速预览拉取请求 / 关闭预览 | `F1` / `Esc` |
+| 创建拉取请求前，在本地比较分支和检查冲突 | `Ctrl+Alt+P` |
 | 在 GitHub 比较当前分支并准备创建拉取请求 | `Ctrl+R` |
 | 新建本地分支 | `Ctrl+Shift+N` |
 | 重命名当前分支 / 删除已合并的其他分支 | `Ctrl+Shift+R` / `Ctrl+Shift+D` |

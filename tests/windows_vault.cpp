@@ -10,6 +10,17 @@ int main() {
     } cleanup{dir};
     Json alice={{"id","10"},{"login","alice"},{"token","fixture"}};
     Json bob={{"id","20"},{"login","bob"},{"token","demo"}};
+    auto selection=dir/"session";
+    if(initialAccount({alice,bob},selection)!=-1 || initialAccount({alice},selection)!=0)return 6;
+    rememberSelection("20",selection);
+    if(initialAccount({bob,alice},selection)!=0 || initialAccount({alice,bob},selection)!=1 ||
+       initialAccount({alice},selection)!=-1)return 7;
+    auto state=load(selection);
+    if(state.size()!=1 || state[0]!=Json{{"id","0"},{"active","20"}})return 8;
+    rememberSelection("",selection);
+    if(initialAccount({alice},selection)!=-1)return 9;
+    std::ofstream(selection/"0.dpapi",std::ios::binary|std::ios::trunc)<<"invalid";
+    if(initialAccount({bob},selection)!=-1)return 10;
     save(alice,dir);
     save(bob,dir);
     std::ofstream(file(bob,dir),std::ios::binary|std::ios::trunc)<<"damaged";

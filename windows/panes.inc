@@ -12,7 +12,8 @@ struct PaneWidths {
         return pane==Pane::sidebar?L"Sidebar":pane==Pane::history?L"HistoryFiles":L"StashedFiles";
     }
     static int minimum(Pane pane){return pane==Pane::sidebar?220:145;}
-    static int reserve(Pane pane){return pane==Pane::sidebar?518:320;}
+    // Leave room for both fixed gutters and a full search hit in split mode.
+    static int reserve(Pane pane){return pane==Pane::sidebar?518:376;}
     static constexpr int limit=16384;
 #ifdef MYGH_SCREEN_FIXTURE
     std::wstring key;

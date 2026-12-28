@@ -579,9 +579,16 @@ void saveRecent(HWND h) {
     } catch(...){set(h,STATUS,L"无法保存最近打开的仓库");}
 #endif
 }
-void selectAccount(HWND h,int i) {
+void selectAccount(HWND h,int i,bool persist=true) {
     imageReview.replace(h);
     localMode=false;selected=i;
+#ifndef MYGH_SCREEN_FIXTURE
+    if(persist)try {
+        vault::rememberSelection(i<0?"":accounts.at(i).at("id").get<std::string>(),vault::root().parent_path()/L"session");
+    } catch(...) {
+        MessageBoxW(h,L"已切换账号，但无法记住本次选择。请检查本机存储。",L"MyGitHub",MB_ICONWARNING);
+    }
+#endif
     loadRecent();
     send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
     enabled(h,RELOAD,true);
@@ -909,13 +916,14 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,DIFF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"在差异中查找");
         send(h,FIND_TERM,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入文字或行号");
         EnumChildWindows(h,installKeys,0);
+        int initial=-1;
 #ifndef MYGH_SCREEN_FIXTURE
         try {loadPlaces();}catch(...){set(h,STATUS,L"无法加载本机仓库记录");}
-        try { accounts=vault::load(); }
+        try { accounts=vault::load();initial=vault::initialAccount(accounts,vault::root().parent_path()/L"session"); }
         catch(...){MessageBoxW(h,L"无法解锁账号记录，请检查本机凭据",L"MyGitHub",MB_ICONWARNING);}
 #endif
 
-        selectAccount(h,accounts.empty()?-1:0);
+        selectAccount(h,initial,false);
         if(!vault::unavailable.empty())MessageBoxW(h,
             (std::to_wstring(vault::unavailable.size())+L" 个档案无法读取，其他账号仍可使用。请重新登录或恢复备份。原加密记录会保留。").c_str(),
             L"部分档案不可用",MB_ICONWARNING);
@@ -1142,7 +1150,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             } else if(result==DELETE_ACCOUNT) {
                 workspaces.erase(accounts.at(e.index).at("id").get<std::string>());
                 accounts.erase(accounts.begin()+e.index);
-                selectAccount(h,accounts.empty()?-1:selected==e.index?0:selected>e.index?selected-1:selected);
+                selectAccount(h,accounts.empty() || selected==e.index?-1:selected>e.index?selected-1:selected);
             }
         } else if(id>=NAV && id<NAV+5) {
             remember(h);

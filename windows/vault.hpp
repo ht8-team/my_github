@@ -81,4 +81,20 @@ inline std::vector<Json> load(const fs::path& dir=root(),std::vector<fs::path>& 
     }
     return result;
 }
+
+// The selection is a reference. Never duplicate account or proxy credentials.
+inline void rememberSelection(const std::string& id,const fs::path& dir) {
+    save({{"id","0"},{"active",id}},dir);
+}
+inline int initialAccount(const std::vector<Json>& profiles,const fs::path& dir) {
+    if(profiles.empty())return -1;
+    std::vector<fs::path> failed;
+    auto saved=load(dir,failed);
+    if(!failed.empty())return -1;
+    if(saved.empty())return profiles.size()==1?0:-1;
+    if(saved.size()!=1 || !saved.front().contains("active") || !saved.front().at("active").is_string())return -1;
+    for(size_t i=0;i<profiles.size();++i)
+        if(profiles[i].at("id")==saved.front().at("active"))return static_cast<int>(i);
+    return -1;
+}
 }

@@ -39,7 +39,7 @@ struct WorktreeDriver {
             require(!picker->repoTips.visible,__LINE__);
             SendMessageW(dlg,WM_COMMAND,TREE_COPY_PATH,0);return;
         }
-        set(dlg,QUERY,self->action==Linked?L"feature/sidebar":self->action==Detached?L"review-":L"atlas-");
+        set(dlg,QUERY,self->action==Linked?L"feature/sidebar":self->action==Detached?L"inspect-copy-":L"atlas-");
         require(send(dlg,PICKER_LIST,LB_GETCOUNT)==1 && picker->selectedRow(dlg)>=0,__LINE__);
         if(self->action==Linked) {
             require(snapshot(dlg,L"worktrees-filter"),__LINE__);
@@ -70,6 +70,12 @@ bool worktreeWindows(HWND h,bool night,const auto& settle) {
     auto folder=std::filesystem::absolute(night?"atlas-dark":"atlas-light");
     auto linked=std::filesystem::absolute(night?L"侧栏预览-dark":L"侧栏预览-light");
     if(IsWindowVisible(GetDlgItem(h,WORKTREE_PICK)))return fail(__LINE__);
+    RECT previous{};GetWindowRect(h,&previous);
+    MONITORINFO monitor{sizeof monitor};
+    if(!GetMonitorInfoW(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),&monitor))return fail(__LINE__);
+    auto area=monitor.rcWork;
+    SetWindowPos(h,nullptr,area.left,area.top,std::min<int>(960,area.right-area.left),
+                 std::min<int>(680,area.bottom-area.top),SWP_NOZORDER);
     desktop.open(h,utfPath(folder));
     if(!settle() || localView.worktrees.size()!=4 || !IsWindowVisible(GetDlgItem(h,WORKTREE_PICK)) ||
        text(h,WORKTREE_PICK)!=folder.filename().wstring() || desktop.staged || rows.size()!=1)return fail(__LINE__);
@@ -97,7 +103,7 @@ bool worktreeWindows(HWND h,bool night,const auto& settle) {
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"worktrees-compact") || !run(Driver::Detached) || !localView.detached ||
        desktop.version.at("head")!=before.at("head") || !rows.empty())return fail(__LINE__);
-    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    SetWindowPos(h,nullptr,previous.left,previous.top,previous.right-previous.left,previous.bottom-previous.top,SWP_NOZORDER);
     if(!run(Driver::Main) || desktop.version!=before || text(h,LOCAL_SUMMARY)!=L"主工作树的草稿" ||
        !run(Driver::Linked) || text(h,LOCAL_SUMMARY)!=L"仅留在侧栏分支" || !run(Driver::Main))return fail(__LINE__);
     std::cout<<"PASS worktree picker, detached HEAD, missing folder and independent drafts"<<std::endl;

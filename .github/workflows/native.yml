@@ -293,8 +293,8 @@ jobs:
               git add layout.txt
               git commit -m '初始化布局'
               git worktree add -b feature/sidebar "../侧栏预览-$theme"
-              git worktree add --detach "../review-$theme" HEAD
-              git worktree lock --reason "review in progress" "../review-$theme"
+              git worktree add --detach "../inspect-copy-$theme" HEAD
+              git worktree lock --reason "review in progress" "../inspect-copy-$theme"
               git worktree add -b archive "../offline-$theme"
               mv "../offline-$theme" "../away-$theme"
               echo main-edit > layout.txt
@@ -928,6 +928,8 @@ jobs:
               cd "atlas-$theme"
               git worktree list --porcelain > "../trees-$theme.after"
               cmp "../trees-$theme.before" "../trees-$theme.after"
+              test "$(git -C "../inspect-copy-$theme" rev-parse HEAD)" = "$(git rev-parse HEAD)"
+              test -z "$(git -C "../inspect-copy-$theme" branch --show-current)"
               test "$(git branch --show-current)" = main
               test "$(cat layout.txt)" = main-edit
               test "$(git show :layout.txt)" = base

@@ -83,6 +83,9 @@ int main() {
     auto changed=preview(work);
     if(changed.at("before")!=first || changed.at("after")!=second || changed.at("modified") ||
        !changed.at("untracked") || state(root).at("rows").at(0).value("moduleOnly",true))return 3;
+    auto current=state(root).at("version");
+    call(root,{{"op","stage"},{"version",current},{"path",name},{"moduleHead",first}},false);
+    if(state(root).at("version")!=current)return 10;
     action(root,"applyHunk",name,false);
     action(root,"stage",name);
     auto cached=preview(staged);

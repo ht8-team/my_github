@@ -280,8 +280,10 @@ bool selectionTree(git_oid& id,git_repository* repo,git_tree* base,git_index* in
             continue;
         }
         if(!staged) {
+            if(file.contains("moduleHead") && (!gitlink(delta) || delta->status==GIT_DELTA_DELETED))
+                throw std::runtime_error("子模块已移除或替换，请刷新后再提交");
             if(delta->status==GIT_DELTA_DELETED)check(git_index_remove_bypath(index,path.c_str()));
-            else if(gitlink(delta))stageModule(repo,index,delta);
+            else if(gitlink(delta))stageModule(repo,index,delta,file);
             else check(git_index_add_bypath(index,path.c_str()),"无法读取选中的文件");
             update=true;
         }
@@ -938,8 +940,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             if(!delta)continue;
             std::string path=delta->new_file.path;
             if((op=="stage" || op=="unstage") && cached==(op=="unstage") && q.at("path")==path) {
+                if(!cached && q.contains("moduleHead") && (!gitlink(delta) || delta->status==GIT_DELTA_DELETED))
+                    throw std::runtime_error("子模块已移除或替换，请刷新后再暂存");
                 if(!cached && delta->status!=GIT_DELTA_DELETED) {
-                    if(gitlink(delta))stageModule(repo,index,delta);
+                    if(gitlink(delta))stageModule(repo,index,delta,q);
                     else check(git_index_add_bypath(index,path.c_str()),"无法暂存该文件");
                 } else if(cached && !unborn && delta->status!=GIT_DELTA_ADDED) {
                     Handle<git_tree_entry,git_tree_entry_free> original;
@@ -963,6 +967,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
                 row["gitlink"]=true;
                 if(!cached && delta->status!=GIT_DELTA_DELETED) {
                     auto info=moduleDiff(repo,delta,true);
+                    row["moduleHead"]=info.at("after");
                     row["moduleOnly"]=info.at("after")=="" || info.at("before")==info.at("after");
                 }
             }

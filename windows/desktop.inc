@@ -1640,7 +1640,9 @@ struct Desktop {
         } else if(id==LOCAL_STAGE && !localView.stash && !localLog && size_t(cursor)<rows.size()) {
             auto row=rows.at(cursor);
             if(row.value("moduleOnly",false))return true;
-            start(h,{{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}});
+            Json request={{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}};
+            if(row.contains("moduleHead"))request["moduleHead"]=row.at("moduleHead");
+            start(h,std::move(request));
         } else if(id==LOCAL_COMMIT && !localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT))) {
             auto message=toUtf8(summary(h));
             auto body=text(h,LOCAL_BODY);
@@ -1661,6 +1663,7 @@ struct Desktop {
             q["message"]=appendCredits(std::move(message),people);
             for(const auto& row:rows)if(localView.chosen(row)) {
                 Json item={{"path",row.at("path")},{"staged",row.at("staged")}};
+                if(row.contains("moduleHead"))item["moduleHead"]=row.at("moduleHead");
                 if(auto part=localView.parts.find(row.value("path",""));part!=localView.parts.end()) {
                     item["lines"]=part->second.keys;item["preview"]=part->second.preview;
                 }

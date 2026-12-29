@@ -461,6 +461,28 @@ fs::path moduleDirectory(fs::path root,const std::string& path) {
     }
     return root;
 }
+using Submodule=Handle<git_submodule,git_submodule_free>;
+bool configuredModule(Submodule& result,git_repository* repo,const std::string& path) {
+    auto matches=[&](git_submodule* item) {
+        unsigned where=0;
+        return git_submodule_path(item) && path==git_submodule_path(item) && git_submodule_name(item) &&
+            !git_submodule_location(&where,item) && (where&GIT_SUBMODULE_STATUS_IN_CONFIG);
+    };
+    Submodule direct;
+    if(!git_submodule_lookup(direct.out(),repo,path.c_str()) && matches(direct)) {
+        std::swap(result.ptr,direct.ptr);
+        return true;
+    }
+    // A path lookup can return a gitlink from HEAD without its differently
+    // named .gitmodules entry. Resolve that registration by exact path.
+    struct Search {const std::string& path;Submodule& result;} search{path,result};
+    auto find=[](git_submodule* sm,const char*,void* opaque) {
+        auto& query=*static_cast<Search*>(opaque);
+        if(query.result.ptr || !git_submodule_path(sm) || query.path!=git_submodule_path(sm))return 0;
+        return git_submodule_dup(query.result.out(),sm);
+    };
+    return !git_submodule_foreach(repo,find,&search) && result.ptr && matches(result);
+}
 bool moduleIdentity(git_repository* parent,git_submodule* sm,Json& out) {
     auto root=moduleDirectory(fs::u8path(git_repository_workdir(parent)),git_submodule_path(sm));
     auto admin=root/".git";
@@ -501,9 +523,8 @@ Json moduleDiff(git_repository* repo,const git_diff_delta* d,bool working) {
     // Only a live working-copy comparison may substitute the checkout HEAD.
     if(working)data["after"]="";
     try {
-        Handle<git_submodule,git_submodule_free> sm;
-        if(git_submodule_lookup(sm.out(),repo,path.c_str())<0 || !git_submodule_path(sm) ||
-           path!=git_submodule_path(sm) || !git_submodule_name(sm))return data;
+        Submodule sm;
+        if(!configuredModule(sm,repo,path))return data;
         if(auto url=git_submodule_url(sm);url && std::string_view(url).starts_with("https://github.com/")) {
             try {data["repo"]=githubRepository(url);}catch(const std::runtime_error&) {}
         }
@@ -527,10 +548,12 @@ std::string moduleText(const Json& m) {
     if(m.value("untracked",false))text+="\n子仓库内有未跟踪的文件";
     return text;
 }
-void stageModule(git_repository* repo,git_index* index,const git_diff_delta* d) {
+void stageModule(git_repository* repo,git_index* index,const git_diff_delta* d,const Json& selection) {
     auto m=moduleDiff(repo,d,true);
     auto head=m.value("after","");
-    if(head.empty() || head==m.at("before"))
+    if(selection.contains("moduleHead") && selection.value("moduleHead","")!=head)
+        throw std::runtime_error("子模块提交已变化，请刷新并核对提交号");
+    if(head.empty() || head==m.value("before",""))
         throw std::runtime_error("子模块没有可暂存的新提交，请先在子仓库内提交更改");
     git_index_entry entry{};
     entry.mode=GIT_FILEMODE_COMMIT;

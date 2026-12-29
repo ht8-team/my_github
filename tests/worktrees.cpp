@@ -132,6 +132,18 @@ int main() {
         check(git_branch_lookup(tracking.out(),repo,"review",GIT_BRANCH_LOCAL));
         check(git_branch_upstream(upstream.out(),tracking));
         if(std::string(git_reference_name(upstream))!="refs/remotes/origin/review")return fail(__LINE__);
+        auto summary=[&]{return call(root/"origin",{{"op","repositorySummary"}});};
+        auto state=summary();
+        if(state.at("upstream")!="origin/review" || state.at("changed")!=0 || state.at("ahead")!=0 ||
+           state.at("behind")!=0 || state.contains("inferred"))return fail(__LINE__);
+        check(git_branch_set_upstream(tracking,nullptr));
+        if(!summary().value("inferred",false))return fail(__LINE__);
+        Handle<git_config,git_config_free> config;
+        check(git_repository_config(config.out(),repo));
+        check(git_config_set_string(config,"branch.review.remote","origin"));
+        check(git_config_set_string(config,"branch.review.merge","refs/heads/gone"));
+        if(summary().contains("upstream"))return fail(__LINE__);
+        check(git_branch_set_upstream(tracking,"origin/review"));
     }
     Json rename={{"op","renameWorktree"},{"version",version},{"tree",added.at("identity")},{"name","renamed copy"}};
     auto blocked=rename;

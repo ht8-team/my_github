@@ -10,7 +10,9 @@ int main(int argc,char** argv) {
     if(argc==2 && std::string(argv[1])=="--public-clone")return publicClone();
     if(argc==2) {
         std::string mode=argv[1];
-        return captureWindows(mode.ends_with("dark"),mode.starts_with("--pause-")?1:mode.starts_with("--stale-")?2:0);
+        auto result=captureWindows(mode.ends_with("dark"),mode.starts_with("--pause-")?1:mode.starts_with("--stale-")?2:0);
+        if(repositoryReader.task.valid())repositoryReader.task.wait();
+        return result;
     }
     auto failure=[](int n) {
         std::cerr<<"Windows reader check "<<n<<" failed (Win32 error "<<GetLastError()<<")\n";

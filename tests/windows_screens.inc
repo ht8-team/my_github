@@ -433,6 +433,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_new_repository.inc"
 #include "windows_repository_account.inc"
 #include "windows_account_worktree.inc"
+#include "windows_repository_status.inc"
 #include "windows_clone.inc"
 #include "windows_signin.inc"
 #include "windows_preferences.inc"
@@ -1289,6 +1290,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!repositoryAccountWindows(h,settle))return 403;
     if(auto error=publishWindows(h))return error;
     accountWorktreeWindows(h,night,settle);
+    repositoryStatusWindows(h,night);
     std::filesystem::remove_all(fixtureSettings);
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);

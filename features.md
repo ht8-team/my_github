@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.92 Windows 仓库列表显示各工作区状态 · implemented
+
+- core/local.cpp 提供轻量状态摘要，按路径统计文件并计算本地跟踪分支差距。windows/repository_status.inc 在后台优先读取选中仓库和其他可见行，按档案和本次面板请求匹配结果。windows/picker_list.inc 显示变更圆点、提交数量和不可用状态，支持 F1 详情和 F5 刷新。
+- tests/local.cpp、tests/large_files.cpp、tests/worktrees.cpp 和 tests/windows_repository_status.inc 覆盖部分暂存、LFS、跟踪引用丢失、异名上游、旧面板与刷新。只自动检查固定磁盘，不自动更新远端引用。
+
 ### v0.91 Windows 切换账号时选择工作树 · implemented
 
 - windows/repository_account_picker.inc 支持共用当前目录、新建工作树或返回目标档案已登记的关联目录。windows/new_worktree.inc 预填分支和同级路径，显示目标账号与代理类型。创建和打开均复核档案，目标工作树通过检查且仓库列表保存成功后才切换。
@@ -563,6 +568,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.92.0 Windows 仓库列表按可见行显示各自的未提交改动和分支差距，支持 F5 刷新。
 - 2026-12-30 v0.91.0 Windows 切换仓库账号时可新建工作树，或返回该档案已登记的关联目录。
 - 2026-12-29 v0.90.0 Windows 可在当前仓库切换账号并核对代理、Git 署名和签名，可选创建后切换档案。
 - 2026-12-29 v0.89.0 Windows 新建仓库支持选择本次 Git 档案、保留各自草稿及使用专用 SSH 密钥完成首次提交。

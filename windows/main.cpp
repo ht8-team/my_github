@@ -1804,6 +1804,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     transfer.cancel=true;
     if(transfer.task.valid())transfer.task.wait();
     jobs.clear();
+    if(repositoryReader.task.valid())repositoryReader.task.wait();
     if(desktop.task.valid())desktop.task.wait();
     if(desktop.older.valid())desktop.older.wait();
     if(compareSearch.worker.valid())compareSearch.worker.wait();

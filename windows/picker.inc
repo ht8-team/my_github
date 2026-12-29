@@ -13,6 +13,7 @@ std::string pullCompareUrl() {
         mygh::encode(desktop.defaultBranch)+"..."+mygh::encode(branch)+"?expand=1";
 }
 #include "toolbar_foldout.inc"
+#include "repository_status.inc"
 struct Picker {
     int anchor;
     std::vector<std::wstring> entries;
@@ -184,7 +185,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     }
     if(state->repository() && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
         bool ctrl=GetKeyState(VK_CONTROL)<0;
-        int action=ctrl && w=='N'?CREATE_REPO:ctrl && w=='O'?(GetKeyState(VK_SHIFT)<0?GIT_CLONE:LOCAL_OPEN):
+        int action=w==VK_F5?RELOAD:ctrl && w=='N'?CREATE_REPO:ctrl && w=='O'?(GetKeyState(VK_SHIFT)<0?GIT_CLONE:LOCAL_OPEN):
             w==VK_RETURN && GetDlgCtrlID(item)!=PICKER_ADD?IDOK:0;
         if(action || w==VK_F1 || (state->repoTips.visible && w==VK_ESCAPE)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
@@ -376,6 +377,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         EndDialog(h,swap?int(w):IDCANCEL);return TRUE;
     }
     if(msg==WM_DESTROY) {
+        if(state->repository())state->status.stop(h);
         state->foldout.close();
         state->repoTips.clear();
         if(state->repoTips.window)DestroyWindow(state->repoTips.window);
@@ -385,6 +387,13 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg==WM_APP+72 && state->pullTab && w==size_t(state->quick.index) && w<state->pulls.size()) {
         state->choice=int(w);EndDialog(h,PULL_WEB);return TRUE;
+    }
+    if(msg==WM_TIMER && w==RepositoryStatus::timer && state->repository()) {
+        int updated=state->status.poll(h,state->entries);
+        auto& tip=state->repoTips;
+        if(updated>=0 && tip.visible && tip.index>=0 && send(h,PICKER_LIST,LB_GETITEMDATA,tip.index)==updated)
+            state->describeRepository(h,tip.index);
+        return TRUE;
     }
     if(msg==WM_TIMER && w==4){state->quick.expire();return TRUE;}
     if(msg==WM_TIMER && w==3){state->pollChecks(h);return TRUE;}
@@ -473,6 +482,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
     }
     if(state->repository()) {
+        if(id==RELOAD){state->repoTips.clear();state->status.refresh(h);return TRUE;}
         if(id==PICKER_ADD) {
             auto menu=CreatePopupMenu();
             AppendMenuW(menu,MF_STRING,GIT_CLONE,L"克隆仓库…\tCtrl+Shift+O");

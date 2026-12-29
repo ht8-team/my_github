@@ -16,6 +16,7 @@ int hot=-1,pressed=-1;
 std::string proposed;
 ChangeList search;
 ListTips repoTips;
+RepositoryStatus status;
 const BranchPullIndex::Badge* pullBadge(size_t index) const {
     if(!branchPanel() || branchPulls.entries.empty() || index>=entries.size())return nullptr;
     auto name=toUtf8(entries[index]);
@@ -50,9 +51,9 @@ void describeRepository(HWND h,int row) {
     if(trees()) {
         auto& tree=localView.worktrees.at(index);
         if(tree.contains("identity"))tip+=L"\r\n"+wide(tree.at("identity").value("head",""));
-    } else if(index==current)tip+=L"\r\n"+wide(desktop.version.value("branch",""))+L"    ·    "+
-        displayCount(desktop.changeCount)+L" 项变更";
+    } else if(repository())tip+=L"\r\n"+RepositoryStatus::describe(status.values.at(index));
     repoTips.clear();
+    repoTips.list=GetDlgItem(h,PICKER_LIST);repoTips.index=row;
     repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
 }
 ToolbarFoldout foldout;
@@ -79,6 +80,7 @@ void prepare() {
         auto name=tree.contains("identity")?tree.at("identity").value("branch",""):tree.value("reservedBranch","");
         if(!name.empty())occupied.emplace(name,&tree);
     }
+    if(repository()){status.owner=recentOwner();status.values.resize(entries.size());}
     items.resize(entries.size());
     for(int i=0;i<int(entries.size());++i) {
         auto& item=items[i];
@@ -407,11 +409,15 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     r.left=u(31);r.right-=u(10);
     const auto& value=directories()?item.title:entries[d.itemData];
     if(repository()) {
-        if(checked) {
+        auto& summary=status.values.at(d.itemData);
+        if(summary.is_null())status.wake(h);
+        bool fallback=checked && summary.is_null();
+        if(fallback || (summary.is_object() && summary.value("ok",false))) {
+            auto& comparison=fallback?desktop.origin:summary;
             std::wstring sync;
-            for(auto key:{"behind","ahead"})if(auto count=desktop.origin.value(key,0);count>0)
+            for(auto key:{"behind","ahead"})if(auto count=comparison.value(key,size_t{});count>0)
                 sync+=(key[0]=='b'?L" ↓":L" ↑")+displayCount(count);
-            if(desktop.changeCount) {
+            if(fallback?desktop.changeCount:summary.value("changed",size_t{})) {
                 Gdiplus::Graphics g(dc);
                 g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
                 Gdiplus::SolidBrush dot(rgb(active?white:accent));
@@ -425,6 +431,10 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
                 label(dc,box,sync,compactFont,fg,DT_CENTER);
                 r.right-=width+u(6);
             }
+        } else if(summary.is_object() && !summary.value("skipped",false)) {
+            auto color=active?white:dark?RGB(255,183,86):RGB(146,84,0);
+            label(dc,{r.right-u(52),r.top,r.right,r.bottom},L"不可用",smallFont,color,DT_RIGHT);
+            r.right-=u(54);
         }
         if(!item.context.empty() && (!search.query.empty() || d.itemID<lastUsed.size() || item.context.back()==L'\\')) {
             auto width=std::min<int>(labelWidth(dc,item.context,compactFont),(r.right-r.left)/2);

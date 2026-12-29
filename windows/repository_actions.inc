@@ -10,6 +10,8 @@ std::string repositoryWebUrl(const std::string& path,int command) {
 }
 HMENU repositoryMenu(const std::string& path) {
     auto menu=CreatePopupMenu();
+    AppendMenuW(menu,MF_STRING,RELOAD,L"刷新仓库状态\tF5");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     bool alias=repoLibrary.aliases.contains(path);
     AppendMenuW(menu,MF_STRING,LIB_ALIAS,alias?L"更改仓库别名…":L"创建仓库别名…");
     if(alias)AppendMenuW(menu,MF_STRING,LIB_RESET,L"移除别名");

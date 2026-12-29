@@ -844,6 +844,29 @@ jobs:
               echo working > notes.txt
               echo private > scratch.txt
             )
+            (
+              git init -b local "projects-$theme/orbit"
+              cd "projects-$theme/orbit"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config commit.gpgsign false
+              git remote add origin https://github.com/octo-lab/orbit.git
+              echo base > notes.txt
+              git add notes.txt
+              git commit -m Base
+              git switch -c incoming
+              git commit --allow-empty -m Remote
+              git update-ref refs/remotes/origin/trunk HEAD
+              git switch local
+              git commit --allow-empty -m Local
+              git commit --allow-empty -m Second
+              git update-ref refs/remotes/origin/local HEAD
+              git branch --set-upstream-to=origin/trunk
+              echo staged > notes.txt
+              git add notes.txt
+              echo unstaged > notes.txt
+              git write-tree > .git/prior-tree
+            )
             build/Release/windows_reader_tests.exe "--pause-$theme"
             (
               cd "rebase-$theme"
@@ -965,6 +988,13 @@ jobs:
               test "$(cat existing/marker)" = keep
               test ! -e existing/.git
               test ! -e temporary
+              test "$(git -C orbit branch --show-current)" = local
+              test "$(git -C orbit rev-list --left-right --count HEAD...@{upstream})" = $'2\t1'
+              test "$(git -C orbit write-tree)" = "$(cat orbit/.git/prior-tree)"
+              test "$(git -C orbit status --porcelain)" = 'MM notes.txt'
+              test "$(cat orbit/notes.txt)" = unstaged
+              test ! -e offline && test ! -e orbit/.git/FETCH_HEAD
+              echo "PASS Git verified repository picker status ($theme)"
               test "$(git -C atlas worktree list --porcelain | grep -c '^worktree ')" = 2
               test "$(git -C atlas branch --show-current)" = main
               test "$(git -C atlas status --porcelain)" = $'MM notes.txt\n?? scratch.txt'

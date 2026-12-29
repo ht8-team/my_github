@@ -431,6 +431,37 @@ void readIdentity(git_repository* repo,Json& result) {
         result["email"]=signature.ptr->email;
     }
 }
+// Count paths, not index/worktree rows. This projection never returns
+// filenames, identities or remote URLs to the repository switcher.
+Json repositorySummary(git_repository* repo,git_reference* head,const Json& version,size_t count,bool conflicts) {
+    auto branch=version.value("branch","");
+    auto sha=version.value("head","");
+    Json result={{"branch",branch},{"changed",count},{"conflicts",conflicts}};
+    if(sha.empty()){result["unborn"]=true;return result;}
+    if(version.value("detached",false)){result["detached"]=true;return result;}
+    Ref upstream;
+    if(!git_branch_upstream(upstream.out(),head)) {
+        auto target=git_reference_target(upstream);
+        size_t ahead=0,behind=0;
+        if(target && !git_graph_ahead_behind(&ahead,&behind,repo,git_reference_target(head),target)) {
+            result["upstream"]=git_reference_shorthand(upstream);
+            result["ahead"]=ahead;result["behind"]=behind;
+        }
+        return result;
+    }
+    // Never substitute origin/<local> for a configured but missing upstream.
+    Handle<git_config,git_config_free> config;
+    if(git_repository_config_snapshot(config.out(),repo))return result;
+    const char* value=nullptr;
+    for(auto key:{"remote","merge"})
+        if(git_config_get_string(&value,config,("branch."+branch+"."+key).c_str())!=GIT_ENOTFOUND)return result;
+    auto origin=originState(repo,branch,sha);
+    if(origin.contains("ahead")) {
+        result["upstream"]="origin/"+branch;result["inferred"]=true;
+        result["ahead"]=origin.at("ahead");result["behind"]=origin.at("behind");
+    }
+    return result;
+}
 // Read only the repository metadata while the path field is being edited.
 // A subdirectory, a bare repo or a missing linked checkout must never be
 // mistaken for an empty directory that can safely be initialized.
@@ -484,6 +515,12 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     if(opened==GIT_ENOTFOUND)return {{"missing",true}};
     check(opened,"无法读取本地仓库，请检查目录和权限");
     if(git_repository_is_bare(repo))throw std::runtime_error("裸仓库没有工作区");
+    if(q.value("op","")=="repositorySummary") {
+        auto root=git_repository_workdir(repo);
+        std::error_code ec;
+        if(!root || !std::filesystem::equivalent(std::filesystem::u8path(folder),std::filesystem::u8path(root),ec))
+            throw std::runtime_error("请检查本地仓库根目录");
+    }
     if(q.contains("worktreeTarget"))checkWorktree(repo,q.at("worktreeTarget"));
     if(q.value("op","")=="worktrees")return {{"worktrees",worktreeList(repo)}};
     if(q.value("op","")=="repositoryOrigin" || q.value("op","")=="saveRepositoryOrigin")
@@ -788,6 +825,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             }
         }
     }
+    if(op=="repositorySummary")return repositorySummary(repo,head,version,count,git_index_has_conflicts(index)!=0);
 #ifdef _WIN32
     if(op=="previewFiles" || op=="changeFiles")return changeFiles(repo,index,base,list,folder,q);
     if(op=="appendIgnore")return appendIgnore(repo,index,base,list,folder,q);

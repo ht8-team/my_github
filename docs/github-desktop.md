@@ -280,7 +280,8 @@
 
 - [本地核心](../core/local.cpp)从 HEAD 日志的最近 2500 条记录中寻找至多 5 个仍存在的非默认分支，按提交 ID 去重读取至多 256 个分支尖端的作者时间。日志缺失时仍可选分支。没有 origin/HEAD 时，main 或 master 仅用作界面展示的默认分支。
 - [本地仓库列表](../windows/repositories.hpp)按账号分别保存全部已添加仓库和最近 10 条记录。可直接读取 v0.23 的最近列表，旧版未保存的路径需要重新添加。超过 7 个仓库时，顶部另列最近的 3 个非当前仓库，各组按显示名称排序。清空最近记录会保留仓库和别名。
-- [仓库单行列表](screenshots/dark-repositories-alias.png)使用 29 个逻辑像素的行高。斜体表示别名，圆点表示当前工作区有改动，箭头和数字表示相对本机跟踪分支的提交差距。其他仓库不做后台扫描。鼠标悬停或按 F1 查看完整路径。
+- [仓库单行列表](screenshots/dark-repositories-alias.png)使用 29 个逻辑像素的行高。斜体表示别名。对照 [Desktop 仓库状态提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repositories-list/repository-list-item.tsx)，[后台读取器](../windows/repository_status.inc)按当前可见行逐个读取本机固定磁盘上的仓库。圆点表示有未提交的改动，箭头和数字表示相对本地跟踪引用的提交差距。悬停或按 F1 查看完整路径、分支和改动文件数。
+- 先读选中行。最近使用和分组中的同一仓库共享结果。刷新、重新打开或切换档案时丢弃旧请求。按 F5 或右键刷新不改变筛选、选择和提交草稿。[窗口回归](../tests/windows_repository_status.inc)同时覆盖本地分支跟踪异名上游、重新筛选、未完成的旧读取、失效目录和实际文件变化。
 - 输入名称、别名、路径或远程名称可[筛选仓库](screenshots/light-repositories-filter.png)。搜索时同一路径只出现一次。右键或 Shift+F10 打开[仓库菜单](../windows/repository_actions.inc)。别名只影响本机当前账号的显示，不修改目录或远程名称。
 - [窗口用例](../tests/windows_picker.inc)核对分组与筛选后选中的原始条目、表头和行外鼠标操作，并在新建窗口取消后复查工作区。合并来源仍需异步预检和二次确认。
 

@@ -73,8 +73,10 @@ int main() {
     auto tip=action("commit","").at("commit");
     write(a);
     if(!state().at("rows").empty())throw std::runtime_error("hydrated file was reported as changed: "+state().dump());
+    if(call({{"op","repositorySummary"}}).at("changed")!=0)return 61;
     auto edited=a;edited.back()='!';
     write(edited);
+    if(call({{"op","repositorySummary"}}).at("changed")!=1)return 62;
     if(!state().at("rows").at(0).value("lfsRaw",false))return 13;
     action("stash","",false);
     write(second.pointer);

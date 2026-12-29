@@ -45,6 +45,11 @@ int main() {
     auto changes=[&]{return call({{"op","changes"}});};
     auto write=[&](std::string op){return call({{"op",op},{"path","a[1].txt"},{"message","Initial change"},{"version",changes().at("version")}});};
     std::ofstream(folder/"a[1].txt")<<"v1\n";
+    auto summary=[&]{return call({{"op","repositorySummary"}});};
+    auto initial=summary();
+    if(!initial.value("unborn",false) || initial.at("changed")!=1 || initial.contains("rows") ||
+       initial.contains("author") || initial.contains("origin") || initial.contains("ahead") ||
+       local((folder/".git").string(),{{"op","repositorySummary"}}).value("ok",false))return 100;
     auto start=changes();
     if(start.at("rows").size()!=1)return 3;
     if(call({{"op","diff"},{"path","a[1].txt"}}).at("text").get<std::string>().find("+v1")==std::string::npos)return 4;
@@ -82,6 +87,8 @@ int main() {
     write("stage");
     std::ofstream(folder/"a[1].txt")<<"v3\n";
     if(changes().at("rows").size()!=2)return 10;
+    auto mixed=changes().at("version");
+    if(summary().at("changed")!=1 || summary().at("branch")!="main" || changes().at("version")!=mixed)return 101;
     if(local(path,{{"op","checkout"},{"target","topic"},{"version",changes().at("version")}}).at("ok"))return 11;
     write("unstage");
     if(changes().at("staged")!=0)return 12;

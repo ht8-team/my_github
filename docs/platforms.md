@@ -13,6 +13,8 @@
 
 Windows 历史页显式请求署名。core/attribution.cpp 使用已有 libgit2 的 `git_message_trailers` 读取末尾的 [Co-authored-by](https://docs.github.com/en/pull-requests/committing-changes-to-your-project/creating-and-editing-commits/creating-a-commit-with-multiple-authors)，不调用外部命令、不远程查询身份，不改变 Linux 默认历史输出。单人姓名或邮箱上限各为 512 字节，过长时提示名单不完整。多条提交按姓名、邮箱原文合并并累计参与次数。GitHub.com 仓库的 GitHub 网页提交者单独标注。
 
+Windows 仓库列表用现有 libgit2 异步读取本地状态。只对固定磁盘上的可见行发起查询，一次读取一个仓库，不请求远端。C++ 核心按路径统计工作区和索引改动，复用 LFS 原件判断，只返回分支、计数和状态标志。优先使用实际跟踪的引用。若明确配置的上游已不存在，则不显示提交差距。未配置时可与本机同名 GitHub origin 分支对比。结果只用于列表展示，不改变同步操作的远程目标。未增加依赖。
+
 Windows 切换仓库账号复用本机 DPAPI 仓库列表和上次选择记录。档案之间各自登记目录、别名和贡献目标。同一路径下的档案共用文件和索引。切换时可新建独立工作树或回到所选档案已登记的工作树。新建时 C++ 核心在预览和确认两次检查目标父目录，禁止嵌入同一仓库的其他工作树。工作树共用对象库、引用及大部分仓库配置，不提供文件访问权限隔离。切换过程不调用 GitHub，后续网络操作使用目标账号的代理。发布窗口允许另选一个仅用于发布的账号。
 
 Windows 新建仓库向导按选中的 Git 档案绑定首次提交的签名操作。预览不调用签名器，确认后在同级临时目录写入签名对象，重新打开仓库核对签名要求和初始分支，再以不覆盖已有目录的方式移动到目标路径。检测到 `includeIf.gitdir` 或 `includeIf.gitdir/i` 时，向导保留未提交文件，以便在最终路径解析 Git 配置。未增加依赖。

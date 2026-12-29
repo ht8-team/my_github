@@ -288,7 +288,14 @@ int main(int argc, char** argv) {
     const auto url = authorizationUrl("https://github.com/login/oauth/authorize?client_id=exampleABC&state=a%2Bb&login=old&prompt=none", "alice");
     require(url=="https://github.com/login/oauth/authorize?client_id=exampleABC&state=a%2Bb&prompt=select_account&login=alice","preserve state and suggest account");
     require(authorizationUrl("", "bob")=="https://github.com/login/device", "manual device authorization");
+    auto handoff=execute({{"login","alice"}},{{"op","authorize"},{"link",
+        "https://github.com/login/oauth/authorize?state=a%2Bb&client_id=exampleABC&redirect_uri=https%3A%2F%2Fexample.test%2Fcallback"}});
+    require(handoff.at("clientId")=="exampleABC" && handoff.at("url")==
+        "https://github.com/login/oauth/authorize?state=a%2Bb&client_id=exampleABC&redirect_uri=https%3A%2F%2Fexample.test%2Fcallback&prompt=select_account&login=alice",
+        "preview the public identifier from the same parse as the outgoing URL");
+    require(execute({{"login","bob"}},{{"op","authorize"},{"link",""}}).at("clientId")=="","device page has no application identity");
     for(const auto& bad:{"https://github.com.example.org/login/oauth/authorize?client_id=exampleABC",
+                         "https://github.com/login/oauth/authorize?client_id=bad",
                          "https://github.com/login/oauth/authorize?client_id=exampleABC&access_token=x",
                          "https://github.com/login/oauth/authorize?client_id=exampleABC&client_id=otherABC"}) {
         require(!execute({{"login","bob"}},{{"op","authorize"},{"link",bad}}).value("ok",true),"reject invalid handoff");

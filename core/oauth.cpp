@@ -4,23 +4,26 @@
 #include <algorithm>
 
 namespace mygh {
+static bool validClientId(const std::string& id) {
+    return id.size()>=8 && id.size()<=64 && id.find_first_not_of(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") == std::string::npos;
+}
 void checkClient(const std::string& id) {
-    if (id.size()<8 || id.size()>64 || id.find_first_not_of(
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") != std::string::npos)
+    if (!validClientId(id))
         throw std::runtime_error("请填写已启用 Device Flow 的 OAuth App Client ID");
 }
 
 // A third-party flow remains entirely in the system browser. Preserve opaque
 // state, PKCE and callback parameters byte for byte. Never add a local token.
-std::string authorizationUrl(const std::string& link, const std::string& login) {
+AuthorizationTarget authorizationTarget(const std::string& link, const std::string& login) {
     constexpr std::string_view prefix="https://github.com/login/oauth/authorize?";
     if (login.empty()) throw std::runtime_error("请先选择账号");
-    if (link.empty()) return "https://github.com/login/device";
+    if (link.empty()) return {"https://github.com/login/device",{}};
     if (!link.starts_with(prefix) || link.size()>8192 ||
         link.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~!$&'()*+,;=:@/?%-")!=std::string::npos)
         throw std::runtime_error("仅接受 GitHub 官方 OAuth 授权链接");
     std::string result(prefix);
-    bool client=false;
+    std::string client;
     for (size_t pos=prefix.size();pos<link.size();) {
         const size_t end=link.find('&',pos);
         const auto entry=link.substr(pos,end-pos);
@@ -31,16 +34,16 @@ std::string authorizationUrl(const std::string& link, const std::string& login) 
             key=="client_secret" || key=="access_token" || key=="device_code" || key=="user_code")
             throw std::runtime_error("授权链接参数无效");
         if(key=="client_id") {
-            if(client) throw std::runtime_error("授权链接包含多个 Client ID");
-            checkClient(entry.substr(sep+1));
-            client=true;
+            if(!client.empty()) throw std::runtime_error("授权链接包含多个 Client ID");
+            client=entry.substr(sep+1);
+            if(!validClientId(client)) throw std::runtime_error("授权链接中的 Client ID 格式无效");
         }
         if(key!="login" && key!="prompt") result+=entry+"&";
         if(end==std::string::npos)break;
         pos=end+1;
     }
-    if(!client) throw std::runtime_error("授权链接缺少 Client ID");
-    return result+"prompt=select_account&login="+encode(login);
+    if(client.empty()) throw std::runtime_error("授权链接缺少 Client ID");
+    return {result+"prompt=select_account&login="+encode(login),client};
 }
 
 Json deviceResult(const Json& data, bool start, int interval) {

@@ -96,7 +96,12 @@ void signInWindows(HWND owner) {
     Directory choices;
     auto auth=CreateDialogParamW(app,MAKEINTRESOURCEW(AUTHORIZE_DIALOG),owner,authorizeProc,(LPARAM)&choices);
     require(auth && choices.visible.size()==2 && authorizationChoice(auth,choices)==0 &&
-        snapshot(auth,L"authorize-device"),__LINE__);
+        IsDlgButtonChecked(auth,HANDOFF_LINK)==BST_CHECKED && !IsWindowEnabled(GetDlgItem(auth,IDOK)) &&
+        !IsWindowEnabled(GetDlgItem(auth,LOGIN_LINK)) && snapshot(auth,L"authorize-empty"),__LINE__);
+    send(auth,HANDOFF_DEVICE,BM_CLICK);
+    require(!IsWindowVisible(GetDlgItem(auth,OAUTH_FIELD)) && IsWindowVisible(GetDlgItem(auth,HANDOFF_ADDRESS)) &&
+        text(auth,HANDOFF_ADDRESS)==L"https://github.com/login/device" &&
+        IsWindowEnabled(GetDlgItem(auth,IDOK)) && snapshot(auth,L"authorize-device"),__LINE__);
     set(auth,QUERY,L"ssh-only");
     require(choices.visible.empty() && !IsWindowEnabled(GetDlgItem(auth,LOGIN_LINK)) &&
         !IsWindowEnabled(GetDlgItem(auth,IDOK)),__LINE__);
@@ -104,18 +109,33 @@ void signInWindows(HWND owner) {
     require(authorizationChoice(auth,choices)==1 && text(auth,INFO).find(L"@second")!=std::wstring::npos,__LINE__);
     send(auth,LOGIN_LINK,BM_CLICK);
     checkLoginClipboard(auth,L"https://github.com/login/device");
+    send(auth,HANDOFF_LINK,BM_CLICK);
+    require(IsWindowVisible(GetDlgItem(auth,OAUTH_FIELD)) && !IsWindowVisible(GetDlgItem(auth,HANDOFF_ADDRESS)) &&
+        !IsWindowEnabled(GetDlgItem(auth,IDOK)),__LINE__);
     set(auth,OAUTH_FIELD,L"https://example.invalid/login/oauth/authorize?client_id=localfixture");
-    send(auth,LOGIN_LINK,BM_CLICK);
-    require(text(auth,INFO).find(L"仅接受")!=std::wstring::npos,__LINE__);
+    require(text(auth,INFO).find(L"仅接受")!=std::wstring::npos && !IsWindowEnabled(GetDlgItem(auth,LOGIN_LINK)) &&
+        !IsWindowEnabled(GetDlgItem(auth,IDOK)),__LINE__);
     set(auth,QUERY,L"");
+    require(authorizationChoice(auth,choices)==1,__LINE__);
     send(auth,ITEMS,LB_SETCURSEL,1);
     SendMessageW(auth,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
     std::wstring example=L"https://github.com/login/oauth/authorize?client_id=localfixture&state=a%2Bb&code_challenge=fixture";
     set(auth,OAUTH_FIELD,example+L"&login=old&prompt=none");
-    require(text(auth,INFO).find(L"@second")!=std::wstring::npos && snapshot(auth,L"authorize-account"),__LINE__);
+    require(text(auth,INFO).find(L"@second")!=std::wstring::npos && text(auth,AUTH_TARGET).ends_with(L"localfixture") &&
+        IsWindowEnabled(GetDlgItem(auth,IDOK)) && snapshot(auth,L"authorize-account"),__LINE__);
+    send(auth,HANDOFF_DEVICE,BM_CLICK);
+    require(text(auth,AUTH_TARGET).find(L"localfixture")==std::wstring::npos,__LINE__);
+    send(auth,LOGIN_LINK,BM_CLICK);
+    checkLoginClipboard(auth,L"https://github.com/login/device");
+    send(auth,HANDOFF_LINK,BM_CLICK);
     send(auth,LOGIN_LINK,BM_CLICK);
     checkLoginClipboard(auth,example+L"&prompt=select_account&login=second");
-    require(selected==0 && accounts.at(1).at("token")=="fixture-only",__LINE__);
+    set(auth,OAUTH_FIELD,example+L"&client_id=duplicate");
+    require(!IsWindowEnabled(GetDlgItem(auth,LOGIN_LINK)) && text(auth,AUTH_TARGET).find(L"localfixture")==std::wstring::npos,__LINE__);
+    set(auth,OAUTH_FIELD,L"");
+    SendMessageW(auth,WM_COMMAND,LOGIN_LINK,0);
+    require(!IsWindowEnabled(GetDlgItem(auth,IDOK)) && !IsWindowEnabled(GetDlgItem(auth,LOGIN_LINK)) &&
+        !IsClipboardFormatAvailable(CF_UNICODETEXT) && selected==0 && accounts.at(1).at("token")=="fixture-only",__LINE__);
     DestroyWindow(auth);selected=-1;accounts.pop_back();
     Editor existing;existing.index=0;existing.data=accounts.front();existing.save=true;
     h=CreateDialogParamW(app,MAKEINTRESOURCEW(ACCOUNT),owner,editProc,(LPARAM)&existing);

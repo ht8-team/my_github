@@ -306,7 +306,8 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             return {{"ok",true},{"token",token}};
         }
         if (op == "authorize") {
-            return {{"ok",true},{"url",authorizationUrl(q.value("link",""),p.value("login",""))}};
+            auto target=authorizationTarget(q.value("link",""),p.value("login",""));
+            return {{"ok",true},{"url",target.url},{"clientId",target.clientId}};
         }
         if (op == "deviceStart" || op == "devicePoll") {
             auto client=q.value("client","");

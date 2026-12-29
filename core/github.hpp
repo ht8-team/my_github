@@ -21,7 +21,11 @@ std::string encode(const std::string& text);
 Json reviewLines(const Json& request,const Json& files);
 Json render(const Json& request, const Json& response);
 void checkClient(const std::string& id);
-std::string authorizationUrl(const std::string& link, const std::string& login);
+struct AuthorizationTarget { std::string url, clientId; };
+AuthorizationTarget authorizationTarget(const std::string& link, const std::string& login);
+inline std::string authorizationUrl(const std::string& link, const std::string& login) {
+    return authorizationTarget(link,login).url;
+}
 Json deviceResult(const Json& data, bool start, int interval);
 struct WriteRequest { std::string method, path; Json body; };
 WriteRequest mutation(const Json& request);

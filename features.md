@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.101 Windows 区分授权链接和设备码 · implemented
+
+- windows/authorize.inc 将两种 GitHub 网页入口分开。用户可核对链接中的 Client ID，清空筛选时保留仍可见的账号。设备码页忽略暂存的授权链接。
+- core/oauth.cpp 一次解析生成目标网址和公开标识。tests/core.cpp 与 tests/windows_signin.inc 覆盖无效输入、账号选择、切换方式与剪贴板。尚未接入跨应用身份服务。
+
 ### v0.100 Windows 识别文件重命名和复制 · implemented
 
 - core/preview_files.cpp 用 libgit2 配对树差异中的变动路径，统一历史、合计范围、PR、同步和搁置分层预览。按 Git 对象 ID 判断内容是否相同。工作区暂存和提交仍使用各自的原始条目。
@@ -607,6 +612,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-30 v0.101.0 Windows 明确选择网页授权方式，避免空链接误开设备验证页。
 
 - 2026-12-30 v0.100.0 Windows 文件预览合并重命名和复制记录，支持按新旧路径定位。
 - 2026-12-30 v0.99.0 Windows 新增历史比较范围详情与悬停高亮。

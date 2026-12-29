@@ -496,6 +496,8 @@ MyGitHub 另在历史、搁置、PR 和同步预览中提供[快速定位](../wi
 
 Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复制公开验证网址。配置自动回调时可以打开系统默认浏览器，或将当次授权链接粘贴到本机指定浏览器配置中。仅在主动点击时写入剪贴板，设置 Windows 剪贴板历史和云同步排除标记。其他本机程序仍可能访问当前剪贴板。浏览器由用户选择，客户端不枚举浏览器配置或读取 Cookie。
 
+「授权其他应用」是 MyGitHub 的多账号扩展。在[授权窗口](../windows/authorize.inc)中，「授权链接」只接受 GitHub 授权网址并显示链接中的 Client ID，「设备码」只打开 GitHub 验证页。两者都需在浏览器里确认实际账号，不会切换工作区或把已保存的令牌交给发起方。切换入口会保留本次窗口内填写的链接，关闭窗口后不持久化。
+
 登录窗口可先选择账号专用的连接方式。匿名探测只接收网络参数，测试成功不会保存账号。账号验证成功后，[凭据库](../windows/vault.hpp)以 DPAPI 加密保存档案，另存上次选择的账号 ID。启动时根据 ID 匹配，已选档案缺失或选择记录损坏时停留在欢迎页。首次升级且有多个账号时，请手动选择一次。
 
 [紧凑欢迎页](screenshots/dark-welcome-small.png) · [登录与代理](screenshots/dark-account-proxy.png) · [切换账号](screenshots/light-account-switch.png) · [提交输入框](screenshots/dark-commit-focus.png)

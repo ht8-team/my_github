@@ -18,7 +18,7 @@ struct CodeDriver {
         SIZE size{};
         if(offset)check(GetTextExtentPoint32W(dc,view.lines[i].value.data(),offset,&size)!=FALSE,__LINE__);
         SelectObject(dc,old);ReleaseDC(h,dc);
-        return MAKELPARAM((right?view.width(h)/2:0)+view.gutter(h)+view.codePadding(h)+size.cx,
+        return MAKELPARAM((right?view.width(h)/2:0)+view.gutter(h,right)+view.codePadding(h)+size.cx,
             (r.top+r.bottom)/2);
     }
     void drag(LPARAM a,LPARAM b) const {

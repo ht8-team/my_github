@@ -1256,6 +1256,7 @@ struct Desktop {
                 }
                 patchView.restore(forCommit && localView.chosen(row),part==saved.end()?nullptr:&part->second);
             }
+            whitespaceHint.restore(h);
             showLineCount(h);
             if(patchView.warningHeight(h) || IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) ||
                hasCheckoutNotice() || IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT)) ||

@@ -712,6 +712,17 @@ jobs:
               sed -i '/updateView/i\    loadPinned();\n    loadRecent();\n    debugWorkspace();' workspace.cpp
             )
             (
+              git init -b main "groups-$theme"
+              cd "groups-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              printf '%s\n' 'void refresh() {' '    prepare();' '    first();' '    second();' '    layout();' '    draw();' '    focus();' '    obsolete();' '    finish();' '}' > panel.cpp
+              git add panel.cpp
+              git commit -m "初始化界面"
+              printf '%s\n' 'void refresh() {' '    prepare();' '    updated();' '    layout();' '    extraA();' '    extraB();' '    draw();' '    focus();' '    finish();' '}' > panel.cpp
+            )
+            (
               git init -b main "context-$theme"
               cd "context-$theme"
               git config user.name "Lin Chen"
@@ -1251,6 +1262,13 @@ jobs:
             test "$(git -C "pictures-$theme" rev-parse HEAD:assets/lake.png)" != "$(git -C "pictures-$theme" rev-parse HEAD^:assets/lake.png)"
             test "$(git -C "pictures-$theme" diff --name-status HEAD 'stash@{0}')" = $'D\tassets/lake.png'
             test -z "$(git -C "pictures-$theme" status --porcelain)"
+            (
+              cd "groups-$theme"
+              git show :panel.cpp | cmp - <(printf '%s\n' 'void refresh() {' '    prepare();' '    updated();' '    layout();' '    draw();' '    focus();' '    obsolete();' '    finish();' '}')
+              printf '%s\n' 'void refresh() {' '    prepare();' '    updated();' '    layout();' '    extraA();' '    extraB();' '    draw();' '    focus();' '    finish();' '}' | cmp - panel.cpp
+              test "$(git rev-list --count HEAD)" = 1
+              echo "PASS Git verified isolated staging of one of three edit groups ($theme)"
+            )
             (
               cd "context-$theme"
               git show HEAD:workspace.cpp > ../original.cpp

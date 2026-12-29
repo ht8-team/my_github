@@ -1017,11 +1017,13 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "layout.inc"
 #include "list_tips.inc"
 bool canDiscardLines();
+void togglePatchGroup(HWND,int);
 void discardPatchLines(HWND,const std::vector<int>&);
 bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
 #include "theme.inc"
 #include "module_preview.inc"
 #include "diff_panel.inc"
+#include "whitespace_hint.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
 #include "sync_panel.inc"
@@ -1122,7 +1124,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(id==PIC_VIEW && imageInput(h,item,msg,w,l))return 0;
     if(id==PATCH_VIEW && patchView.contextInput(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
-    if(id==PATCH_VIEW && lineInput(h,item,msg,w,l))return 0;
+    if(id==PATCH_VIEW && lineInput(h,item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):msg==WM_SETCURSOR?TRUE:0;
     if(msg==WM_SETFOCUS && (id==LOCAL_SUMMARY || id==LOCAL_BODY))localView.lastEdit=item;
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
     if(id==ITEMS && localMode && localLog && historyInput(h,item,msg,w,l))
@@ -1347,6 +1350,9 @@ bool overDivider(HWND h,const RECT& area=divider) {
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     diffPanel.outside(h,msg,w,l);
+    if(whitespaceHint.open() && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE ||
+       msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE) ||
+       whitespaceHint.stamp!=patchView.revision))whitespaceHint.close();
     syncPanel.outside(h,msg,w,l);
     if(completion.field && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE || msg==WM_DROPFILES ||
        msg==WM_LBUTTONDOWN || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))completion.close(h);

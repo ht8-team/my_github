@@ -1,0 +1,89 @@
+// A single Git hunk with a 2 -> 1 replacement, two insertions and a deletion.
+// The workflow reads the index with Git after the last native button click.
+void groupWindows(HWND h,bool night,auto& settle) {
+    auto& view=patchView;
+    auto check=[&](bool ok,int line) {
+        if(ok)return;
+        std::cerr<<"Group check failed at "<<line<<" groups="<<view.groups.size()
+                 <<" checked="<<view.checked<<" total="<<view.total<<" split="<<view.split()<<std::endl;
+        std::exit(433);
+    };
+    auto action=[&](int id){SendMessageW(h,WM_COMMAND,id,0);};
+    bool split=view.split();
+    desktop.open(h,night?"groups-dark":"groups-light");
+    check(settle() && rows.size()==1 && !localLog,__LINE__);
+    bool hidden=localView.ignoreWhitespace();
+    if(hidden){action(DIFF_SPACE);check(settle(),__LINE__);}
+    action(DIFF_UNIFIED);
+    auto version=desktop.version;
+    auto patch=view.preview;
+    std::vector<int> replacement{-3,-4,3},added{5,6},removed{-8};
+    check(view.headers.size()==1 && view.groups.size()==3 && view.total==6 && view.checked==6 &&
+          view.groupKeys(0)==replacement && view.groupKeys(1)==added && view.groupKeys(2)==removed,__LINE__);
+    auto rowFor=[&](int key) {
+        for(size_t i=0;i<view.lines.size();++i)if(view.lines[i].key==key)return view.rowOf.at(i);
+        check(false,__LINE__);return -1;
+    };
+    auto click=[&](int key,bool group=true) {
+        RECT r{};
+        int row=rowFor(key);
+        check(send(h,PATCH_VIEW,LB_GETITEMRECT,row,LPARAM(&r))!=LB_ERR,__LINE__);
+        bool right=view.split() && (group || key>0);
+        int x=(right?view.width(h)/2:0)+px(h,11)+(group?0:view.groupWidth(h,right));
+        auto pt=MAKELPARAM(x,(r.top+r.bottom)/2);
+        send(h,PATCH_VIEW,WM_MOUSEMOVE,0,pt);
+        if(group)check(view.hotGroup==view.groupAt(row),__LINE__);
+        send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,pt);
+        send(h,PATCH_VIEW,WM_LBUTTONUP,0,pt);
+        check(!desktop.task.valid() && view.dragStart<0 && desktop.version==version && patch==view.preview,__LINE__);
+    };
+    click(-4,false);
+    check(view.groups[0].selected==2 && view.groups[1].full() && view.groups[2].full() &&
+          snapshot(h,L"groups-mixed"),__LINE__);
+    click(3);
+    check(view.checked==6 && view.groups[0].full(),__LINE__);
+    click(5);click(-8);
+    check(view.picked()==replacement && localView.mixed && snapshot(h,L"groups-unified"),__LINE__);
+    action(DIFF_SPLIT);
+    check(view.logical(rowFor(-4),true)<0 && view.groupAt(rowFor(-4))==0,__LINE__);
+    click(-4);
+    check(!view.checked && !view.groups[0].selected,__LINE__);
+    check((send(h,PATCH_VIEW,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE)!=0,__LINE__);
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_RETURN);
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_RETURN,1L<<30);
+    check(view.picked()==replacement && view.groups[0].full(),__LINE__);
+    click(-8);click(6);
+    check(view.checked==6,__LINE__);
+    click(-8);click(5);
+    check(view.picked()==replacement && snapshot(h,L"groups-split"),__LINE__);
+    auto menu=view.patchMenu({},-1,1,true);
+    check(menu && GetMenuItemCount(menu)==2 && GetMenuItemID(menu,0)==PatchView::ToggleGroup &&
+          GetMenuItemID(menu,1)==PatchView::DiscardGroup,__LINE__);
+    DestroyMenu(menu);
+    auto target=view.discardTarget(rowFor(3),true,false);
+    check(target.block.size()==6 && target.checked==replacement && view.groupKeys(1)==added,__LINE__);
+    action(DIFF_SPACE);
+    check(settle() && view.groups.empty() && !view.total && view.hotGroup==-1,__LINE__);
+    int filtered=CodeDriver{h,view}.find(L"extraB",L'+');
+    int row=view.rowOf.at(filtered);
+    RECT rect{};
+    check(send(h,PATCH_VIEW,LB_GETITEMRECT,row,LPARAM(&rect))!=LB_ERR,__LINE__);
+    auto point=MAKELPARAM(view.width(h)/2+px(h,9),(rect.top+rect.bottom)/2);
+    send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,point);
+    send(h,PATCH_VIEW,WM_LBUTTONUP,0,point);
+    check(whitespaceHint.open() && snapshot(h,L"groups-filtered"),__LINE__);
+    send(whitespaceHint.panel,IDOK,WM_KEYDOWN,VK_ESCAPE);
+    check(!whitespaceHint.open() && localView.ignoreWhitespace() && !desktop.task.valid(),__LINE__);
+    view.side(true);send(h,PATCH_VIEW,LB_SETCURSEL,row);
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_SPACE);
+    check(whitespaceHint.open(),__LINE__);
+    send(whitespaceHint.panel,IDOK,BM_CLICK);
+    check(settle() && view.groups.size()==3 && view.groups[0].full() && !view.groups[1].selected &&
+          !view.groups[2].selected && view.picked()==replacement && text(h,LOCAL_HUNK)==L"暂存 3 行",__LINE__);
+    check(!whitespaceHint.open() && view.rightSide && send(h,PATCH_VIEW,LB_GETCURSEL)==rowFor(6),__LINE__);
+    send(h,LOCAL_HUNK,BM_CLICK);
+    check(settle() && desktop.staged==1 && rows.size()==2,__LINE__);
+    if(!split)action(DIFF_UNIFIED);
+    if(hidden){action(DIFF_SPACE);check(settle(),__LINE__);}
+    std::cout<<"PASS contiguous edits, split empty cells, mixed state, keyboard and partial staging"<<std::endl;
+}

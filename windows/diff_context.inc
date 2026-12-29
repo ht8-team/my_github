@@ -101,6 +101,14 @@ bool contextInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     if(textInput(h,item,msg,w,l))return true;
     if(dragStart>=0 || !IsWindowVisible(item))return false;
     if(msg==WM_CONTEXTMENU)return showPatchMenu(h,item,l);
+    if(!independent && total && (msg==WM_KEYDOWN || msg==WM_GETDLGCODE) && w==VK_RETURN &&
+       GetKeyState(VK_CONTROL)>=0 && GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0) {
+        int id=groupAt(int(send(h,PATCH_VIEW,LB_GETCURSEL)));
+        if(id>=0) {
+            if(msg==WM_KEYDOWN && !(l&(1L<<30)))togglePatchGroup(h,id);
+            return true;
+        }
+    }
     if((msg==WM_KEYDOWN || msg==WM_GETDLGCODE) && w==VK_DELETE && GetKeyState(VK_CONTROL)>=0 &&
        GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0) {
         auto target=discardTarget(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true);

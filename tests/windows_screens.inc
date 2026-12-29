@@ -461,6 +461,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_menu.inc"
 #include "windows_diff_options.inc"
 #include "windows_context.inc"
+#include "windows_diff_groups.inc"
 int captureWindows(bool night,int rebasePhase=0) {
     app=GetModuleHandleW(nullptr);
     // Never let PrintWindow receive a frozen replacement window on a slow VM.
@@ -1106,7 +1107,7 @@ int captureWindows(bool night,int rebasePhase=0) {
             for(size_t i=0;i<patchView.lines.size();++i)if(patchView.lines[i].key==key) {
                 RECT rect{};
                 if(send(h,PATCH_VIEW,LB_GETITEMRECT,patchView.rowOf[i],(LPARAM)&rect)==LB_ERR)std::exit(133);
-                return MAKELPARAM(px(h,13)+(localView.splitDiff && key>0?patchView.width(h)/2:0),(rect.top+rect.bottom)/2);
+                return MAKELPARAM(px(h,13)+patchView.groupWidth(h,key>0)+(localView.splitDiff && key>0?patchView.width(h)/2:0),(rect.top+rect.bottom)/2);
             }
             std::exit(134);
         };
@@ -1114,6 +1115,7 @@ int captureWindows(bool night,int rebasePhase=0) {
         send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,point(last));
         send(h,PATCH_VIEW,WM_LBUTTONUP,0,point(last));
     };
+    groupWindows(h,night,waitForGit);
     contextWindows(h,night,waitForGit);
     desktop.open(h,night?"review-dark":"review-light");
     if(!waitForGit() || patchView.total!=5 || patchView.checked!=5)return 147;

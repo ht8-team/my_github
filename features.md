@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.104 Windows 按连续修改分组勾选 · implemented
+
+- core/patch_text.hpp 对核验过的增删行分组。windows/diff_groups.inc 和 windows/line_input.inc 支持单栏、分栏及键盘三态选择。右键可对一组未暂存修改发起丢弃确认。windows/whitespace_hint.inc 提供恢复空白变更的提示，恢复后不代选。
+- tests/patch_text.cpp、tests/windows_diff_groups.inc 与 Actions 的独立 Git 检查覆盖同块多组、两边行数不同、切换布局、过滤和部分暂存。没有普通文本行键的预览不显示分组操作。
+
 ### v0.103 Windows 检出换行预测 · implemented
 
 - core/checkout_endings.cpp 使用 libgit2 在内存中模拟清理和检出，校验当前差异的对象 ID 与换行以外的字节。windows/checkout_notice.inc 提供提示和只读详情，按阶段展示换行数量、属性与配置。
@@ -623,6 +628,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.104.0 Windows 支持按连续增删行勾选、按组丢弃和就近恢复空白显示。
 - 2026-12-30 v0.103.0 Windows 工作区差异新增下次检出换行转换提示和只读详情。
 
 - 2026-12-30 v0.102.0 Windows 差异视图增加行尾标记和双向控制字符提示，修复缺少末尾换行时替换行分离的问题。

@@ -1,3 +1,12 @@
+void togglePatchGroup(HWND h,int id) {
+    auto& view=patchView;
+    if(!desktop.canPickLines() || desktop.previewQueued || view.dragStart>=0 || view.textDrag ||
+       view.hasTextSelection() || !view.toggleGroup(id))return;
+    auto group=view.groups[id];
+    desktop.linesChanged(h);
+    set(h,STATUS,std::wstring(group.full()?L"已勾选":L"已取消勾选")+L"这组 "+displayCount(group.size())+
+        L" 行变更    ·    回车切换整组，空格切换单行");
+}
 // The native listbox keeps caret, focus and scrolling. Only its gutter
 // owns the drag gesture. The preview never writes to the Git index.
 bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
@@ -14,7 +23,55 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         InvalidateRect(item,nullptr,FALSE);
         return true;
     }
-    if(!desktop.canPickLines())return false;
+    if(msg==WM_MOUSELEAVE || msg==WM_VSCROLL || msg==WM_MOUSEWHEEL || msg==WM_KILLFOCUS) {
+        if(view.hotGroup>=0){view.hotGroup=-1;InvalidateRect(item,nullptr,FALSE);}
+    }
+    if(!desktop.canPickLines()) {
+        bool keyboard=(msg==WM_KEYDOWN || msg==WM_GETDLGCODE) && (w==VK_RETURN || w==VK_SPACE) &&
+            GetKeyState(VK_CONTROL)>=0 && GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0;
+        if((!keyboard && msg!=WM_LBUTTONDOWN) || !localMode || localLog || localView.stash ||
+           localView.merging() || localView.detached || !localView.ignoreWhitespace() ||
+           desktop.task.valid() || desktop.previewQueued || view.hasTextSelection() ||
+           !IsWindowVisible(GetDlgItem(h,DIFF_REVEAL)))return false;
+        int row=int(send(h,PATCH_VIEW,LB_GETCURSEL));
+        bool right=view.rightSide;
+        if(!keyboard) {
+            POINT p{short(LOWORD(l)),short(HIWORD(l))};
+            RECT client{};GetClientRect(item,&client);
+            right=view.split() && p.x>=client.right/2;
+            if(!PtInRect(&client,p) || p.x-(right?client.right/2:0)>=view.gutter(h,right))return false;
+            row=int(send(h,PATCH_VIEW,LB_GETTOPINDEX))+p.y/std::max(1,int(send(h,PATCH_VIEW,LB_GETITEMHEIGHT)));
+        }
+        int index=view.logical(row,right,keyboard);
+        if(index<0 || (view.lines[index].kind!=L'+' && view.lines[index].kind!=L'-'))return false;
+        if(msg!=WM_GETDLGCODE && (!keyboard || !(l&(1L<<30))))whitespaceHint.show(h,row,index,right);
+        return true;
+    }
+    if(view.dragStart<0 && (msg==WM_MOUSEMOVE || msg==WM_SETCURSOR || msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK)) {
+        POINT p{short(LOWORD(l)),short(HIWORD(l))};
+        if(msg==WM_SETCURSOR){GetCursorPos(&p);ScreenToClient(item,&p);}
+        RECT client{};GetClientRect(item,&client);
+        int height=std::max(1,int(send(h,PATCH_VIEW,LB_GETITEMHEIGHT)));
+        int row=int(send(h,PATCH_VIEW,LB_GETTOPINDEX))+p.y/height;
+        int group=PtInRect(&client,p)?view.groupHit(h,row,p.x):-1;
+        if(msg==WM_MOUSEMOVE && group!=view.hotGroup) {
+            view.hotGroup=group;
+            if(group>=0) {
+                TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,item,0};
+                TrackMouseEvent(&track);
+            }
+            InvalidateRect(item,nullptr,FALSE);
+        }
+        if(group>=0) {
+            if(msg==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,IDC_HAND));return true;}
+            if(msg==WM_LBUTTONDOWN) {
+                SetFocus(item);send(h,PATCH_VIEW,LB_SETCURSEL,row);
+                view.side(view.split() && view.logical(row,true)>=0);
+                togglePatchGroup(h,group);
+            }
+            return true;
+        }
+    }
     if(msg==WM_KEYDOWN && w==VK_SPACE && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_SHIFT)<0) {
         if(view.changeRange(0,int(view.lines.size())-1,false))desktop.linesChanged(h);
         return true;
@@ -39,7 +96,7 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         if(index<0)return true;
         const auto& line=view.lines[index];
         view.side(right);
-        if((right && line.kind==L'@') || x-(right?mid:0)>=view.gutter(h) ||
+        if((right && line.kind==L'@') || x-(right?mid:0)>=view.gutter(h,right) ||
            (!line.key && line.kind!=L'@'))return false;
         SetFocus(item);
         send(h,PATCH_VIEW,LB_SETCURSEL,row);

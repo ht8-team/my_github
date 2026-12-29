@@ -1,7 +1,22 @@
 #pragma once
 #include <string_view>
+#include <vector>
 
 namespace mygh::patch_text {
+// The sign of a Git line key identifies the side, not a boundary. Unchanged
+// context, gap markers and hunk headers all have key zero and separate edits.
+struct ChangeGroup {
+    int first,last;
+    int selected=0;
+    int size() const {return last-first+1;}
+    bool full() const {return selected==size();}
+};
+inline int appendChange(std::vector<ChangeGroup>& groups,int index,int key) {
+    if(!key)return -1;
+    if(groups.empty() || groups.back().last+1!=index)groups.push_back({index,index});
+    else groups.back().last=index;
+    return int(groups.size())-1;
+}
 enum class Ending { Unknown, LF, CRLF, Missing };
 struct Record {
     std::wstring_view text;

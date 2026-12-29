@@ -59,9 +59,12 @@ void alignRows() {
     }
 }
 bool compactColumns(HWND h) const {return split() && width(h)<px(h,480);}
-int gutter(HWND h) const {
+int groupWidth(HWND h,bool right) const {
+    return total && (!split() || right)?px(h,22):0;
+}
+int gutter(HWND h,bool right=false) const {
     int base=!split()?91:compactColumns(h) && maxNumber<=9999?37:47;
-    return px(h,base+(total?20:0));
+    return px(h,base+(total?20:0))+groupWidth(h,right);
 }
 int codePadding(HWND h) const {return px(h,compactColumns(h)?17:25);}
 int width(HWND h) const {
@@ -71,7 +74,7 @@ int width(HWND h) const {
 int longest=0,maxNumber=0;
 void extent(HWND h) const {
     int extra=split()?width(h)/2:0;
-    send(h,PATCH_VIEW,LB_SETHORIZONTALEXTENT,lines.empty()?0:extra+gutter(h)+codePadding(h)+px(h,4)+longest);
+    send(h,PATCH_VIEW,LB_SETHORIZONTALEXTENT,lines.empty()?0:extra+gutter(h,true)+codePadding(h)+px(h,4)+longest);
 }
 struct Hit {int line,offset;};
 std::vector<Hit> hits;
@@ -97,7 +100,7 @@ void locate(HWND h,int step=0) {
         GetTextExtentPoint32W(dc,value,hit.offset,&left);
         GetTextExtentPoint32W(dc,value,hit.offset+matchSize,&end);
         SelectObject(dc,old);ReleaseDC(list,dc);
-        int visible=std::max(1,width(h)/(split()?2:1)-gutter(h)-codePadding(h)-px(h,2));
+        int visible=std::max(1,width(h)/(split()?2:1)-gutter(h,rightSide)-codePadding(h)-px(h,2));
         int scroll=GetScrollPos(list,SB_HORZ);
         if(left.cx<scroll || end.cx>scroll+visible) {
             // Leave a margin only if it will not push the match off the right edge.
@@ -163,7 +166,7 @@ void arrangeRows(HWND h,bool preserve) {
     auto caret=preserve?logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true):-1;
     auto top=preserve?logical(int(send(h,PATCH_VIEW,LB_GETTOPINDEX)),false,true):-1;
     auto hit=preserve && currentHit>=0?hits[currentHit]:Hit{-1,-1};
-    alignRows();measure(h);
+    hotGroup=-1;alignRows();measure(h);
     rightSide=caret>=0 && display[rowOf[caret]].left!=caret;
     anchor=dragStart=dragEnd=-1;
     send(h,PATCH_VIEW,LB_SETCOUNT,display.size());

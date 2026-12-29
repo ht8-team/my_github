@@ -136,7 +136,7 @@ void extendCode(HWND h,HWND item,WPARAM key) {
         p={row,key==VK_LEFT?int(next.size()):key==VK_RIGHT?0:boundary(next,p.column,dir)};
     }
     send(h,PATCH_VIEW,LB_SETCURSEL,p.row);
-    int visible=std::max(1,width(h)/(split()?2:1)-gutter(h)-codePadding(h)-px(h,4));
+    int visible=std::max(1,width(h)/(split()?2:1)-gutter(h,textRight)-codePadding(h)-px(h,4));
     auto dc=GetDC(item);auto old=SelectObject(dc,mono);
     SIZE extent{};
     if(p.column)GetTextExtentPoint32W(dc,lines[codeLine(p.row,textRight)].value.data(),p.column,&extent);
@@ -198,7 +198,7 @@ bool textInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     int height=std::max(1,int(send(h,PATCH_VIEW,LB_GETITEMHEIGHT)));
     int row=int(send(h,PATCH_VIEW,LB_GETTOPINDEX))+pt.y/height;
     int index=codeLine(row,right);
-    int x=pt.x-(right?client.right/2:0)-gutter(h)-codePadding(h);
+    int x=pt.x-(right?client.right/2:0)-gutter(h,right)-codePadding(h);
     if(msg==WM_SETCURSOR) {
         if(!textDrag && (x<0 || index<0))return false;
         SetCursor(LoadCursorW(nullptr,IDC_IBEAM));return true;

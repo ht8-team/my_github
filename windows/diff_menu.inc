@@ -22,12 +22,23 @@ DiscardTarget discardTarget(int row,bool right,bool keyboard) const {
     if(partial() && line.included)result.checked=picked();
     return result;
 }
-enum PatchMenu {OpenAll=1,CloseAll,DiscardOne,DiscardBlock,DiscardChecked,CopyText,SelectText,CopyLine};
-HMENU patchMenu(const DiscardTarget& target,int code=-1) const {
+enum PatchMenu {OpenAll=1,CloseAll,DiscardOne,DiscardBlock,DiscardChecked,CopyText,SelectText,CopyLine,ToggleGroup,DiscardGroup};
+HMENU patchMenu(const DiscardTarget& target,int code=-1,int group=-1,bool handle=false) const {
+    bool grouped=size_t(group)<groups.size();
     bool reading=code>=0 || hasTextSelection();
-    if(gaps.empty() && target.empty() && !reading)return nullptr;
+    if(gaps.empty() && target.empty() && !reading && !grouped)return nullptr;
     auto menu=CreatePopupMenu();
     if(!menu)return nullptr;
+    if(grouped) {
+        const auto& edit=groups[group];
+        auto count=std::to_wstring(edit.size())+L" 行";
+        auto title=std::wstring(edit.full()?L"取消勾选这组修改（":L"勾选这组修改（")+count+L"）\tEnter";
+        AppendMenuW(menu,MF_STRING,ToggleGroup,title.c_str());
+        if(canDiscardLines() && (handle || (edit.size()>1 && size_t(edit.size())!=target.block.size())))
+            AppendMenuW(menu,MF_STRING,DiscardGroup,(L"丢弃这组修改（"+count+L"）…").c_str());
+        if(handle)return menu;
+        if(reading || !gaps.empty() || !target.empty())AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    }
     if(reading) {
         if(hasTextSelection())AppendMenuW(menu,MF_STRING,CopyText,L"复制所选代码\tCtrl+C");
         else AppendMenuW(menu,MF_STRING,CopyLine,L"复制此行");
@@ -52,7 +63,7 @@ HMENU patchMenu(const DiscardTarget& target,int code=-1) const {
 }
 bool showPatchMenu(HWND h,HWND item,LPARAM l) {
     int row=int(send(h,PATCH_VIEW,LB_GETCURSEL));
-    bool right=rightSide;
+    bool right=rightSide,handle=false;
     POINT p{short(LOWORD(l)),short(HIWORD(l))};
     if(l==-1) {
         RECT rect{};
@@ -66,16 +77,22 @@ bool showPatchMenu(HWND h,HWND item,LPARAM l) {
         int height=std::max(1,int(send(h,PATCH_VIEW,LB_GETITEMHEIGHT)));
         row=int(send(h,PATCH_VIEW,LB_GETTOPINDEX))+point.y/height;
         right=split() && point.x>=area.right/2;
+        handle=groupHit(h,row,point.x)>=0;
     }
     int code=codeLine(row,right);
     auto target=hasTextSelection()?DiscardTarget{}:discardTarget(row,right,l==-1);
-    auto menu=patchMenu(target,code);
+    int group=!independent && !hasTextSelection() && (handle || code>=0 || l==-1)?groupAt(row):-1;
+    auto menu=patchMenu(target,code,group,handle);
     if(!menu)return false;
     auto stamp=revision;
     auto cmd=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_NONOTIFY,p.x,p.y,0,h,nullptr);
     DestroyMenu(menu);
     if(!cmd || revision!=stamp || !IsWindowVisible(item))return true;
-    if(cmd==CopyText)copyCode(h);
+    if(cmd==ToggleGroup) {
+        SetFocus(item);send(h,PATCH_VIEW,LB_SETCURSEL,row);
+        side(right && logical(row,true)>=0);togglePatchGroup(h,group);
+    } else if(cmd==DiscardGroup)discardPatchLines(h,groupKeys(group));
+    else if(cmd==CopyText)copyCode(h);
     else if(cmd==SelectText){SetFocus(item);selectCode(item,hasTextSelection()?textRight:right);}
     else if(cmd==CopyLine && code>=0) {
         SetFocus(item);resetText(item);side(right);textRight=right;

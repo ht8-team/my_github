@@ -22,5 +22,15 @@ int main() {
        !hasBidiControl(L"\u2066a\u2069") || hasBidiControl(L"\u2029\u202f\u2065\u206a"))return 6;
     patch=L"+edge\n… 差异预览已截断";
     if(take(patch,true).ending!=Ending::Unknown)return 7;
+    std::vector<ChangeGroup> groups;
+    const int keys[]={0,-12,-13,12,13,14,0,16,0,0,-17,0,-18,19};
+    const int expected[]={-1,0,0,0,0,0,-1,1,-1,-1,2,-1,3,3};
+    for(int i=0;i<14;++i)if(appendChange(groups,i,keys[i])!=expected[i])return 8;
+    if(groups.size()!=4 || groups[0].first!=1 || groups[0].last!=5 ||
+       groups[1].size()!=1 || groups[2].size()!=1 || groups[3].size()!=2)return 9;
+    groups[0].selected=4;
+    if(groups[0].full())return 10;
+    ++groups[0].selected;
+    if(!groups[0].full())return 11;
     return 0;
 }

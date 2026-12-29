@@ -156,6 +156,7 @@ class Proxy(socketserver.BaseRequestHandler):
                 length=next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
                 query=json.loads(exact(tls,length))
                 if "query PullChecks" in query["query"]:
+                    self.server.pull_checks += 1
                     assert query["variables"]==dict(owner="studio",name="parent",number=42)
                     assert "steps(first:100)" in query["query"] and "mutation" not in query["query"]
                     steps=[dict(name="Checkout",number=1,status="COMPLETED",conclusion="SUCCESS",secondsToCompletion=63),
@@ -267,13 +268,14 @@ with tempfile.TemporaryDirectory() as tmp:
     context.load_cert_chain(crt, key)
     servers = [socketserver.TCPServer(("127.0.0.1", 0), Proxy) for _ in range(2)]
     for i, server in enumerate(servers, 1):
-        server.account, server.count, server.exchanges = i, 0, 0
+        server.account, server.count, server.exchanges, server.pull_checks = i, 0, 0, 0
         threading.Thread(target=server.serve_forever, daemon=True).start()
     subprocess.run([sys.argv[1], *(str(s.server_address[1]) for s in servers), crt],
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.git_count = 0
-        assert server.count == 51 + server.exchanges
+        assert server.pull_checks == 1, (server.account, server.pull_checks)
+        assert server.count == 51 + server.exchanges + server.pull_checks, (server.account, server.count)
         if os.environ.get("MYGH_EXCHANGE_ORIGIN"): assert server.exchanges == (1 if server.account==1 else 0)
 
     def git(*args, cwd=tmp):

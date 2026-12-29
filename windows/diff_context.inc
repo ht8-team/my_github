@@ -96,8 +96,21 @@ void changeContext(HWND h,Expansion action,int gapId=-1) {
     InvalidateRect(item,nullptr,FALSE);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(PATCH_VIEW,LBN_SELCHANGE),LPARAM(item));
 }
+#include "diff_menu.inc"
 bool contextInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
-    if(gaps.empty() || dragStart>=0 || !IsWindowVisible(item))return false;
+    if(dragStart>=0 || !IsWindowVisible(item))return false;
+    if(msg==WM_CONTEXTMENU)return showPatchMenu(h,item,l);
+    if((msg==WM_KEYDOWN || msg==WM_GETDLGCODE) && w==VK_DELETE && GetKeyState(VK_CONTROL)>=0 &&
+       GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0) {
+        auto target=discardTarget(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true);
+        if(target.empty())return false;
+        if(msg==WM_KEYDOWN && !(l&(1L<<30))) {
+            if(target.line)discardPatchLines(h,{target.line});
+            else discardPatchLines(h,target.block);
+        }
+        return true;
+    }
+    if(gaps.empty())return false;
     if(msg==WM_KEYDOWN || msg==WM_GETDLGCODE) {
         if(GetKeyState(VK_CONTROL)<0 || GetKeyState(VK_MENU)<0)return false;
         if(w!=VK_RETURN && w!=VK_ADD && w!=VK_SUBTRACT)return false;
@@ -107,25 +120,6 @@ bool contextInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
             if(w==VK_RETURN)changeContext(h,GetKeyState(VK_SHIFT)<0?Expansion::Up:Expansion::Down,gap);
             else changeContext(h,w==VK_ADD?Expansion::All:Expansion::Collapse);
         }
-        return true;
-    }
-    if(msg==WM_CONTEXTMENU) {
-        auto menu=CreatePopupMenu();
-        if(!menu)return false;
-        bool more=false,expanded=false;
-        for(const auto& gap:gaps){more|=gap.hidden()>0;expanded|=gap.hidden()!=gap.count;}
-        AppendMenuW(menu,MF_STRING|(more?0:MF_GRAYED),1,L"展开整个文件\tNum +");
-        AppendMenuW(menu,MF_STRING|(expanded?0:MF_GRAYED),2,L"收起已展开的行\tNum −");
-        POINT p{short(LOWORD(l)),short(HIWORD(l))};
-        if(l==-1) {
-            RECT rect{};
-            send(h,PATCH_VIEW,LB_GETITEMRECT,send(h,PATCH_VIEW,LB_GETCURSEL),LPARAM(&rect));
-            p={px(h,12),std::max(0L,rect.bottom)};ClientToScreen(item,&p);
-        }
-        auto stamp=revision;
-        int cmd=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_NONOTIFY,p.x,p.y,0,h,nullptr);
-        DestroyMenu(menu);
-        if(cmd && revision==stamp && IsWindowVisible(item))changeContext(h,cmd==1?Expansion::All:Expansion::Collapse);
         return true;
     }
     if(msg!=WM_SETCURSOR && msg!=WM_LBUTTONDOWN && msg!=WM_LBUTTONDBLCLK)return false;

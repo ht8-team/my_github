@@ -1346,8 +1346,20 @@ struct Desktop {
             if(operation=="dropStash")notice=L"已丢弃所选搁置记录";
             if(operation=="changeFiles") {
                 bool restored=result.value("restore",false);
+                int lineCount=result.value("lineCount",0);
                 for(const auto& item:result.at("paths")) {
                     auto name=item.get<std::string>();
+                    if(lineCount) {
+                        localView.toStage.erase(name);
+                        bool staged=std::any_of(rows.begin(),rows.end(),[&](const Json& row){
+                            return row.value("staged",false) && row.value("path","")==name;
+                        });
+                        if(!staged) {
+                            localView.parts.erase(name);
+                            localView.choices[name]=false;
+                        }
+                        continue;
+                    }
                     localView.choices.erase(name);
                     localView.parts.erase(name);
                     localView.toStage.erase(name);
@@ -1357,6 +1369,8 @@ struct Desktop {
                 auto count=std::to_wstring(result.at("paths").size());
                 notice=restored?L"已恢复 "+count+L" 个文件    ·    请重新核对提交勾选":
                     L"已丢弃 "+count+L" 个文件的变更    ·    可从「仓库 → 恢复上次丢弃」找回";
+                if(lineCount)notice=(restored?L"已恢复 ":L"已丢弃 ")+std::to_wstring(lineCount)+L" 行工作区变更    ·    暂存区保持不变"+
+                    (restored?L"":L"    ·    可从「仓库 → 恢复上次丢弃」找回");
                 if(result.contains("warning"))notice=wide(result.value("warning",""));
             }
             if(operation=="appendIgnore") {

@@ -55,6 +55,38 @@ std::pair<Json,fs::path> recoveryScope(git_repository* repo,const fs::path& root
     require(dir.is_absolute(),"无法定位本机恢复目录");
     return {std::move(scope),std::move(dir)};
 }
+// Never write a temporary Git blob during review. Reconstruct the entire
+// working version first. Only allow a reversible checkout EOL conversion.
+Json lineTarget(git_repository* repo,git_index* index,const std::string& name,const Json& work,const Json& q) {
+    auto edit=reviewLines(repo,index,name,q);
+    require(edit.missing==work.is_null(),"文件已发生变化，请刷新后重试");
+    auto binary=[](const std::string& s){return Json::binary(Bytes(s.begin(),s.end()));};
+    auto matches=[&](const std::string& s){
+        if(work.is_null())return s.empty();
+        const auto& raw=work.get_binary();
+        return raw.size()==s.size() && (s.empty() || memcmp(s.data(),raw.data(),s.size())==0);
+    };
+    if(!matches(edit.before) || edit.before.find('\n')==std::string::npos) {
+        Handle<git_filter_list,git_filter_list_free> filters;
+        check(git_filter_list_load(filters.out(),repo,nullptr,name.c_str(),GIT_FILTER_TO_WORKTREE,GIT_FILTER_DEFAULT),
+            "无法核对换行规则");
+        if(filters.ptr) {
+            auto convert=[&](std::string& text) {
+                struct Buffer {git_buf data=GIT_BUF_INIT;~Buffer(){git_buf_dispose(&data);}} buf;
+                check(git_filter_list_apply_to_buffer(&buf.data,filters,text.data(),text.size()),"无法核对检出内容");
+                std::string result(buf.data.ptr?buf.data.ptr:"",buf.data.size);
+                if(result==text)return;
+                std::string crlf;
+                for(auto c:text){if(c=='\n')crlf+='\r';crlf+=c;}
+                require(result==crlf,"检出规则会改变其他内容，已停止按行丢弃");
+                text=std::move(result);
+            };
+            convert(edit.before);convert(edit.after);
+        }
+    }
+    require(matches(edit.before),"文件内容或换行已变化，请刷新后重新选择");
+    return edit.removed?Json(nullptr):binary(edit.after);
+}
 void publishFiles(const fs::path& root,const Json& files,const std::vector<Json>& clean,
                   bool restore,const fs::path& record,IndexLock& lock) {
     size_t done=0;
@@ -87,6 +119,10 @@ void publishFiles(const fs::path& root,const Json& files,const std::vector<Json>
 Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status_list* list,
                  const std::string& folder,const Json& q) {
     bool restore=q.value("restore",false),apply=q.at("op")=="changeFiles";
+    bool partial=q.contains("lines");
+    if(partial)require(!restore && !q.value("all",false) && !q.value("staged",false) &&
+        !q.value("ignoreWhitespace",false) && q.at("paths").is_array() && q.at("paths").size()==1 &&
+        q.at("lines").is_array() && !q.at("lines").empty(),"按行丢弃仅适用于单个未过滤的工作区文件");
     auto version=q.at("version");
     auto root=fs::u8path(git_repository_workdir(repo));
     require(fs::equivalent(root,fs::u8path(folder)),"请打开工作区根目录");
@@ -104,6 +140,7 @@ Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status
     }
     fs::path record;
     Json snapshot={{"scope",scope},{"files",Json::array()}};
+    if(partial)snapshot["lines"]=q.at("lines");
     auto paths=Json::array(),summary=Json::array();
     size_t remaining=limit,checkoutBudget=limit;
     std::vector<Json> clean;
@@ -131,9 +168,9 @@ Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status
             auto name=path.get<std::string>();
             require(candidates.contains(name) && seen.insert(name).second,"文件列表已变化，请重新选择");
             auto work=disk(checkedPath(root,name),remaining);
-            auto stage=indexed(index,name),head=committed(base,name);
+            auto stage=indexed(index,name),head=partial?stage:committed(base,name);
             auto stagedBytes=stage==head?Json(nullptr):contents(repo,stage,nullptr,remaining);
-            auto replacement=contents(repo,head,name.c_str(),checkoutBudget);
+            auto replacement=partial?lineTarget(repo,index,name,work,q):contents(repo,head,name.c_str(),checkoutBudget);
             require(stage!=head || work!=replacement,"文件已还原或仅有属性变更，请刷新后重试");
             snapshot.at("files").push_back({{"path",name},{"work",std::move(work)},{"index",stage},
                 {"stagedBytes",std::move(stagedBytes)},{"cleanWork",digest(replacement)},{"cleanIndex",head}});
@@ -157,12 +194,13 @@ Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status
     }
     auto encoded=Json::to_cbor(snapshot);
     auto token=fingerprint(encoded);
-    if(!apply)return {{"files",summary},{"review",token}};
+    auto count=snapshot.contains("lines")?snapshot.at("lines").size():0;
+    if(!apply)return {{"files",summary},{"review",token},{"lineCount",count}};
     require(q.value("review","")==token,"文件在确认期间发生变化，请刷新后重新核对");
     lock.prepare(index,files,restore);
     if(!restore)record=save(dir,encoded);
     publishFiles(root,files,clean,restore,record,lock);
-    Json result={{"paths",paths},{"restore",restore}};
+    Json result={{"paths",paths},{"restore",restore},{"lineCount",count}};
     if(lock.dirty)result["index"]=oid(git_index_checksum(lock.copy));
     if(restore && !DeleteFileW(record.c_str()))result["warning"]="文件已恢复，无法移除本机记录";
     return result;

@@ -31,7 +31,7 @@ bool selectableLines(git_patch* patch,const std::string& path) {
     }
 }
 
-LineEdit selectedLines(git_repository* repo,git_patch* patch,const Json& keys,bool reverse) {
+std::string selectedLineBytes(git_repository* repo,git_patch* patch,const Json& keys,bool reverse) {
     if(!keys.is_array() || keys.empty())throw std::runtime_error("请选择要处理的变更行");
     std::set<int> wanted;
     for(const auto& key:keys) {
@@ -67,7 +67,6 @@ LineEdit selectedLines(git_repository* repo,git_patch* patch,const Json& keys,bo
         before.clear();after.clear();
     };
     int sourceLine=1;
-    size_t changes=0;
     // Keys refer to the displayed forward patch. To unstage, rebuild HEAD
     // with the complement, never a reversed diff with a different alignment.
     for(size_t h=0;h<git_patch_num_hunks(patch);++h) {
@@ -97,7 +96,6 @@ LineEdit selectedLines(git_repository* repo,git_patch* patch,const Json& keys,bo
                 original.remove_prefix(bytes.size());++sourceLine;
             }
             if(kind==' ') {flush();append(bytes);continue;}
-            ++changes;
             int key=kind=='+'?line->new_lineno:-line->old_lineno;
             bool include=(wanted.erase(key)!=0)!=reverse;
             auto& group=kind=='+'?after:before;
@@ -107,6 +105,15 @@ LineEdit selectedLines(git_repository* repo,git_patch* patch,const Json& keys,bo
     }
     if(!wanted.empty())throw std::runtime_error("选中了没有变更的行，请刷新并重选");
     append(original);
+    return out;
+}
+LineEdit selectedLines(git_repository* repo,git_patch* patch,const Json& keys,bool reverse) {
+    auto out=selectedLineBytes(repo,patch,keys,reverse);
+    const auto& delta=*git_patch_get_delta(patch);
+    bool added=delta.status==GIT_DELTA_ADDED || delta.status==GIT_DELTA_UNTRACKED;
+    size_t insertions=0,deletions=0;
+    check(git_patch_line_stats(nullptr,&insertions,&deletions,patch));
+    auto changes=insertions+deletions;
     LineEdit result;
     if(keys.size()==changes && ((reverse && added) || (!reverse && delta.status==GIT_DELTA_DELETED)))
         return result;

@@ -979,6 +979,8 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "clone_progress.inc"
 #include "layout.inc"
 #include "list_tips.inc"
+bool canDiscardLines();
+void discardPatchLines(HWND,const std::vector<int>&);
 #include "theme.inc"
 #include "diff_panel.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);

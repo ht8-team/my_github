@@ -450,9 +450,10 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 对照 Desktop 的[文件与空白区菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx#L556-L616)、[确认窗口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/discard-changes/discard-changes-dialog.tsx)和[回收站与索引处理](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/git-store.ts#L1691-L1795)。上游优先使用系统回收站。MyGitHub 保留每次确认，使用本机加密记录分别找回工作区和暂存区的内容。
 
+- 对照[上游差异行和块菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff.tsx#L1440-L1606)，[原生差异菜单](../windows/diff_menu.inc)按点击的一侧选择增删行，可单独操作整个原始 Git 块或勾选的多行。已展开的只读行不作为目标。每次都显示确认窗口，保留已暂存的版本。[窗口用例](../tests/windows_context.inc)在统一和分栏视图核对菜单、取消、执行和恢复。
 - [原生窗口](../windows/discard_menu.inc)在后台读取预览。单选和多选按照高亮路径处理，全部丢弃重新检查整个变更集合。确认时显示路径、执行动作、是否含暂存变更以及是否在筛选范围外。同一路径的两个版本只列一次。
 - [工作区核心](../core/discard.cpp)锁定 HEAD、当前分支和索引，在写入前核对预览。恢复记录使用 DPAPI，按账号、仓库、工作区、分支和 HEAD 区分。备份通过解密回读后才开始修改文件。工作区写入完成后才发布索引。中途失败会尝试回滚，遇到无法回滚的路径时保留记录并提示检查。
-- 恢复只还原普通文件的内容和 Git 暂存版本。不会还原原文件时间戳或自定义访问权限。每批原内容和检出内容分别限制为 64 MiB。暂不支持逐行丢弃、子模块、符号链接、硬链接、稀疏索引条目或跨提交恢复。
+- 恢复只还原普通文件的内容和 Git 暂存版本。不会还原原文件时间戳或自定义访问权限。每批原内容和检出内容分别限制为 64 MiB。暂不支持子模块、符号链接、硬链接、稀疏索引条目或跨提交恢复。
 - [核心用例](../tests/windows_discard.cpp)覆盖空仓库、二进制数据、暂存后继续编辑、取消、文件占用、过期预览、同名冲突与连续恢复。[窗口测试](../tests/windows_discard.inc)核对 Delete、右键命令、筛选范围和提交草稿。[Actions](https://github.com/ht8-team/my_github/actions/runs/52284062365) 使用 Git 读取暂存区、工作区、提交数和搁置列表。
 
 [深色单文件](screenshots/dark-discard-single.png) · [深色多选](screenshots/dark-discard-selected.png) · [浅色全部丢弃](screenshots/light-discard-all.png) · [浅色恢复](screenshots/light-discard-restore.png)

@@ -1,3 +1,4 @@
+#include "windows_line_discard.inc"
 // Drive real listbox rows. The workflow independently compares HEAD, index
 // and worktree after applying the second hunk in the expanded file.
 void contextWindows(HWND h,bool night,auto& waitForGit) {
@@ -43,6 +44,17 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     action(DIFF_SPLIT);
     click(1,true);
     check(view.gaps[1].up==20 && view.gaps[1].hidden()==13 && snapshot(h,L"context-partial"),__LINE__);
+    int row=view.rowOf[removed];
+    auto left=view.discardTarget(row,false,false),right=view.discardTarget(row,true,false);
+    check(left.line==-30 && right.line==30 && right.block==std::vector<int>{-30,30} &&
+          right.checked==partial && left.checked.empty(),__LINE__);
+    auto menu=view.patchMenu(right);
+    for(int id:{PatchView::DiscardOne,PatchView::DiscardBlock,PatchView::DiscardChecked,PatchView::OpenAll})
+        check(menu && GetMenuState(menu,id,MF_BYCOMMAND)==MF_ENABLED,__LINE__);
+    DestroyMenu(menu);
+    focus(removed);key(VK_RIGHT);
+    LineDiscardDriver{true,false,true,L"discard-added-line"}.run(h);
+    check(view.picked()==partial && !desktop.task.valid() && view.preview==patch,__LINE__);
     action(DIFF_FIND);set(h,DIFF_QUERY,L"updateRow(060)");
     check(view.hits.empty(),__LINE__);
     focus(view.gaps[1].marker);key(VK_RETURN);
@@ -58,8 +70,22 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     focus(view.gaps[1].marker+1);
     key(VK_SPACE);
     check(view.selected(h)==-1 && view.picked()==keys && !IsWindowEnabled(GetDlgItem(h,LOCAL_HUNK)),__LINE__);
+    check(view.discardTarget(view.rowOf[view.gaps[1].marker+1],false,false).empty(),__LINE__);
+    focus(headers[0]);
+    LineDiscardDriver{false,false,false,L"discard-hunk"}.run(h);
+    check(waitForGit() && desktop.version==version && view.total==2 && !view.checked &&
+          view.preview.find("refreshRow(030)")==patch.npos && view.preview.find("refreshRow(090)")!=patch.npos,__LINE__);
+    LineDiscardDriver{false,true,false,L"restore-hunk"}.run(h);
+    check(waitForGit() && view.preview==patch && desktop.version==version && view.headers==headers && !view.checked,__LINE__);
+    send(h,PICK_ALL,BM_CLICK);
+    check(view.picked()==keys,__LINE__);
+    key(VK_ADD);
     focus(headers[1]);
     check(view.selected(h)==1 && IsWindowEnabled(GetDlgItem(h,LOCAL_HUNK)),__LINE__);
     send(h,LOCAL_HUNK,BM_CLICK);
     check(waitForGit() && desktop.staged==1 && rows.size()==2,__LINE__);
+    int staged=rows[0].at("staged")==true?0:1;
+    send(h,ITEMS,LB_SETCURSEL,staged);
+    SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+    check(waitForGit() && desktop.cursor==staged && !canDiscardLines(),__LINE__);
 }

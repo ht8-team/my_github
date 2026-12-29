@@ -6,6 +6,7 @@ struct DiscardForm {
     std::set<std::string> visible;
     std::future<Json> preview;
     bool restore=false,all=false,aborting=false;
+    std::wstring lineReview;
 
     void ready(HWND h,const Json& result) {
         if(!result.value("ok",false)) {
@@ -19,6 +20,8 @@ struct DiscardForm {
         auto title=restore?L"恢复 "+count+L" 个文件的变更？":
             all?L"丢弃全部 "+count+L" 个文件的变更？":L"丢弃所选 "+count+L" 个文件的变更？";
         if(!restore && files.size()==1)title=L"丢弃这个文件的全部变更？";
+        auto lines=result.value("lineCount",0);
+        if(lines)title=(restore?L"恢复上次丢弃的 ":L"丢弃工作区的 ")+std::to_wstring(lines)+L" 行变更？";
         if(aborting)title=L"中止合并并还原 "+count+L" 个文件？";
         set(h,HEADING,title);
         std::wstring body;
@@ -31,6 +34,7 @@ struct DiscardForm {
             if(aborting)body+=file.value("conflict",false)?L"   ·   冲突":L"   ·   暂存";
             if(!aborting && !restore && !visible.contains(name)){++outside;body+=L"   [筛选外]";}
         }
+        if(!lineReview.empty())body+=lineReview;
         if(aborting && files.empty())body=L"文件与合并前一致，仅清理合并状态。";
         set(h,DISCARD_LIST,body);
         send(h,DISCARD_LIST,EM_SETSEL,0,0);send(h,DISCARD_LIST,EM_SCROLLCARET);
@@ -40,6 +44,8 @@ struct DiscardForm {
         }
         auto info=restore?std::wstring(L"工作区和暂存区将回到丢弃前的状态。遇到新编辑会停止。\r\n恢复成功后，会删除这条本机加密记录。"):
             std::wstring(L"按整份文件处理，包括未勾选和已暂存的变更。\r\n在同一分支和提交下，选「仓库 → 恢复上次丢弃」可找回。");
+        if(lines)info=restore?L"工作区将回到丢弃前的状态，暂存区保持不变。\r\n遇到新编辑会停止。":
+            L"仅撤回列出的增删行，暂存区保持不变。\r\n可从「仓库 → 恢复上次丢弃」找回。";
         if(outside)info=L"含 "+std::to_wstring(outside)+L" 个筛选外文件。"+info;
         if(aborting)info=files.empty()?L"当前分支不移动，不创建提交。":
             L"将放弃以上文件的合并结果，其他文件保留。\r\n可用「仓库 → 恢复上次丢弃」找回文件和暂存内容，\r\n但不会重新启动合并。";
@@ -60,6 +66,11 @@ struct DiscardForm {
             set(h,HEADING,form->restore?L"正在读取本机恢复记录…":L"正在核对选中文件…");
             set(h,DISCARD_SCOPE,repositoryTitle(form->root)+L"   /   "+wide(desktop.version.value("branch","")));
             set(h,IDOK,form->restore?L"恢复变更":form->all?L"丢弃全部变更":L"丢弃变更");
+            if(!form->lineReview.empty()) {
+                SetWindowTextW(h,L"确认按行丢弃");
+                set(h,HEADING,L"正在核对工作区差异…");
+                set(h,IDOK,L"丢弃所列行");
+            }
             enabled(h,IDOK,false);
             if(form->aborting) {
                 SetWindowTextW(h,L"确认中止合并");
@@ -93,14 +104,30 @@ std::string recoveryFolder() {
     return utfPath(vault::root().parent_path()/L"recovery");
 #endif
 }
-void discardCommand(HWND h,int id) {
+bool canDiscardLines() {
+    return desktop.canPickLines() && !localView.detached && !localView.ignoreWhitespace() && !changeList.multiple() &&
+        !desktop.previewQueued && !rows.at(desktop.cursor).value("staged",false) && !patchView.preview.empty();
+}
+void discardCommand(HWND h,int id,const std::vector<int>& keys={}) {
     if(localView.merging() || localView.detached || !fileList(ITEMS) || desktop.busy())return;
     DiscardForm form;
     form.restore=id==DISCARD_RESTORE;form.all=id==DISCARD_ALL;
     std::vector<std::string> paths;
     std::set<std::string> seen;
     for(int i:changeList.indices)form.visible.insert(rows.at(i).value("path",""));
-    if(form.all) {
+    if(!keys.empty()) {
+        if(!canDiscardLines())return;
+        paths.push_back(rows.at(desktop.cursor).at("path").get<std::string>());
+        size_t next=0;
+        for(const auto& line:patchView.lines) {
+            if(next==keys.size())break;
+            if(!line.key || line.key!=keys[next])continue;
+            ++next;
+            form.lineReview+=line.key>0?L"\r\n移除  +":L"\r\n恢复  -";
+            form.lineReview+=std::to_wstring(std::abs(line.key))+L"    "+line.value;
+        }
+        if(next!=keys.size())return;
+    } else if(form.all) {
         for(const auto& row:rows) {
             auto name=row.value("path","");
             if(seen.insert(name).second)paths.push_back(name);
@@ -119,13 +146,18 @@ void discardCommand(HWND h,int id) {
     if(!form.restore && paths.empty())return;
     form.query={{"op","previewFiles"},{"version",desktop.version},{"paths",paths},{"owner",form.owner},
         {"recovery",recoveryFolder()},{"restore",form.restore},{"all",form.all}};
+    if(!keys.empty()){form.query["lines"]=keys;form.query["preview"]=patchView.preview;}
     if(DialogBoxParamW(app,MAKEINTRESOURCEW(DISCARD_DIALOG),h,DiscardForm::proc,(LPARAM)&form)!=IDOK)return;
     if(!fileList(ITEMS) || desktop.task.valid() || form.root!=desktop.path || form.owner!=recentOwner() ||
-       form.query.at("version")!=desktop.version) {
+       form.query.at("version")!=desktop.version || (!keys.empty() && (!canDiscardLines() ||
+       rows.at(desktop.cursor).at("path")!=paths.front() || form.query.at("preview")!=patchView.preview))) {
         set(h,STATUS,L"工作区正在变化，请重新核对文件");return;
     }
     form.query["op"]="changeFiles";form.query["confirmed"]=true;
     desktop.start(h,std::move(form.query));
+}
+void discardPatchLines(HWND h,const std::vector<int>& keys) {
+    if(!keys.empty())discardCommand(h,DISCARD_SELECTED,keys);
 }
 HMENU backgroundFileMenu() {
     auto menu=CreatePopupMenu();

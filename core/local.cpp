@@ -86,6 +86,16 @@ void commitTotals(git_repository* repo,git_tree* previous,git_tree* tree,git_dif
     if(git_diff_get_stats(stats.out(),diff)<0)return;
     metadata["totals"]={{"added",git_diff_stats_insertions(stats)},{"removed",git_diff_stats_deletions(stats)}};
 }
+void pathDiff(git_diff** diff,git_repository* repo,git_tree* base,git_index* index,
+              git_diff_options options,const std::string& path,bool staged) {
+    if(path.empty() || path.find('\0')!=path.npos)throw std::runtime_error("文件路径无效");
+    auto file=const_cast<char*>(path.c_str());
+    options.flags|=GIT_DIFF_DISABLE_PATHSPEC_MATCH | GIT_DIFF_INCLUDE_UNTRACKED |
+        GIT_DIFF_RECURSE_UNTRACKED_DIRS | GIT_DIFF_SHOW_UNTRACKED_CONTENT;
+    options.pathspec={&file,1};
+    if(staged)check(git_diff_tree_to_index(diff,repo,base,index,&options));
+    else check(git_diff_index_to_workdir(diff,repo,index,&options));
+}
 std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata,
                   LineEdit* edit=nullptr,bool reverse=false,ImageDiff* images=nullptr,const std::string& ancestor={},DiffContext* context=nullptr) {
     git_diff_options options=GIT_DIFF_OPTIONS_INIT;
@@ -101,7 +111,6 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
     auto path=q.value("path","");
     if(edit && (q.contains("sha") || path.find('\0')!=std::string::npos))
         throw std::runtime_error("仅支持工作区或暂存区中的文件");
-    char* file=path.data();
     if(q.contains("sha")) {
         git_oid id{};
         check(git_oid_fromstr(&id,q.at("sha").get_ref<const std::string&>().c_str()));
@@ -137,12 +146,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         check(git_commit_tree(tree.out(),commit));
         check(git_diff_tree_to_tree(diff.out(),repo,previous,tree,&options));
     } else {
-        if(path.empty())throw std::runtime_error("未选择文件");
-        options.flags|=GIT_DIFF_DISABLE_PATHSPEC_MATCH | GIT_DIFF_INCLUDE_UNTRACKED |
-            GIT_DIFF_RECURSE_UNTRACKED_DIRS | GIT_DIFF_SHOW_UNTRACKED_CONTENT;
-        options.pathspec={&file,1};
-        if(q.value("staged",false))check(git_diff_tree_to_index(diff.out(),repo,base,index,&options));
-        else check(git_diff_index_to_workdir(diff.out(),repo,index,&options));
+        pathDiff(diff.out(),repo,base,index,options,path,q.value("staged",false));
     }
     Patch result;
     int rc=0;
@@ -199,7 +203,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         Handle<git_diff,git_diff_free> frozen;
         if(q.value("staged",false)) {
             options.flags|=GIT_DIFF_REVERSE;
-            check(git_diff_tree_to_index(frozen.out(),repo,base,index,&options));
+            pathDiff(frozen.out(),repo,base,index,options,path,true);
         } else {
             // Freeze the validated preview so edits during application cannot change the selected hunk.
             check(git_diff_from_buffer(frozen.out(),result.text.data(),result.text.size()),"无法解析差异，请使用整文件暂存");
@@ -908,6 +912,25 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     return result;
 }
 }
+#ifdef _WIN32
+gitdetail::WorktreeEdit gitdetail::reviewLines(git_repository* repo,git_index* index,const std::string& path,const Json& q) {
+    git_diff_options options=GIT_DIFF_OPTIONS_INIT;
+    options.max_size=2*1024*1024;
+    Handle<git_diff,git_diff_free> diff;
+    pathDiff(diff.out(),repo,nullptr,index,options,path,false);
+    Handle<git_patch,git_patch_free> item;
+    Patch rendered;
+    if(git_diff_num_deltas(diff)!=1 || git_patch_from_diff(item.out(),diff,0)<0 || !item.ptr ||
+       !selectableLines(item,path) || git_patch_print(item,Patch::append,&rendered)!=0 ||
+       rendered.keys.empty() || rendered.text!=q.at("preview").get_ref<const std::string&>())
+        throw std::runtime_error("工作区差异已变化，请刷新后重新选择要丢弃的行");
+    auto& keys=q.at("lines");
+    auto status=git_patch_get_delta(item)->status;
+    bool added=status==GIT_DELTA_UNTRACKED || status==GIT_DELTA_ADDED;
+    return {selectedLineBytes(repo,item,rendered.keys,false),selectedLineBytes(repo,item,keys,true),
+        added && keys.size()==rendered.keys.size(),status==GIT_DELTA_DELETED};
+}
+#endif
 bool validTagName(const std::string& name) {
     ensureGit();
     int valid=0;

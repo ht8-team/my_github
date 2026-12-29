@@ -117,5 +117,66 @@ int main() {
     write("empty.txt","");
     if(status().at("rows")!=beforeAll.at("rows") || fs::exists(folder/"gone") ||
        read("other")!="new stage" || read("中文.bin")!=binary)return 21;
+    // An index version different from HEAD must survive both line discard
+    // and recovery. Review never writes a temporary blob to the repository.
+    auto linePlan=[&](const std::string& name,Json keys) {
+        auto request=plan({name});
+        request["lines"]=keys;
+        request["preview"]=ok({{"op","diff"},{"path",name},{"staged",false}}).at("text");
+        return request;
+    };
+    auto objects=[&]{
+        size_t n=0;
+        for(const auto& item:fs::recursive_directory_iterator(folder/".git"/"objects"))if(item.is_regular_file())++n;
+        return n;
+    };
+    auto name="a[1].txt";
+    write(".gitattributes","*.txt text eol=crlf\n");
+    write(name,"one\r\nold\r\nthree\r\nfour\r\n");stage(name);
+    const std::string work="one\r\nnew\r\nthree\r\nadded\r\nfour\r\n";
+    write(name,work);
+    auto version=status().at("version");
+    auto objectCount=objects();
+    auto lines=linePlan(name,{-2,2});
+    auto discard=confirm(lines);
+    if(read(name)!=work || objects()!=objectCount || status().at("version")!=version)return 22;
+    for(auto bad:{Json::array(),Json{2,2},Json{0},Json{1},Json{-200}}) {
+        auto invalid=lines;invalid["lines"]=bad;
+        if(call(invalid).at("ok"))return 23;
+    }
+    for(auto field:{"all","restore","staged","ignoreWhitespace"}) {
+        auto invalid=lines;invalid[field]=true;
+        if(call(invalid).at("ok"))return 24;
+    }
+    auto mixed=lines;mixed["paths"]={name,"other"};
+    if(call(mixed).at("ok"))return 25;
+    auto swapped=discard;swapped["lines"]={4};
+    if(call(swapped).at("ok") || read(name)!=work)return 26;
+    write(name,work+"later\r\n");
+    if(call(discard).at("ok") || read(name)!=work+"later\r\n")return 27;
+    write(name,work);
+    if(ok(discard).at("lineCount")!=2 || read(name)!="one\r\nold\r\nthree\r\nadded\r\nfour\r\n" ||
+       status().at("version")!=version || objects()!=objectCount)return 28;
+    auto recover=confirm(plan(nullptr,true));
+    write(name,"later");
+    if(call(recover).at("ok") || read(name)!="later")return 29;
+    write(name,"one\r\nold\r\nthree\r\nadded\r\nfour\r\n");
+    ok(recover);
+    if(read(name)!=work || status().at("version")!=version || objects()!=objectCount)return 30;
+    ok(confirm(linePlan(name,{4})));
+    if(read(name)!="one\r\nnew\r\nthree\r\nfour\r\n")return 31;
+    ok(confirm(plan(nullptr,true)));
+    fs::remove(folder/name);
+    ok(confirm(linePlan(name,{-2})));
+    if(read(name)!="old\r\n")return 32;
+    ok(confirm(plan(nullptr,true)));
+    if(fs::exists(folder/name))return 33;
+    write("new.cpp","first\nsecond\nlast");
+    ok(confirm(linePlan("new.cpp",{2})));
+    if(read("new.cpp")!="first\nlast")return 34;
+    ok(confirm(linePlan("new.cpp",{1,2})));
+    if(fs::exists(folder/"new.cpp"))return 35;
+    ok(confirm(plan(nullptr,true)));ok(confirm(plan(nullptr,true)));
+    if(read("new.cpp")!="first\nsecond\nlast" || objects()!=objectCount || status().at("version")!=version)return 36;
     std::cout<<"Discard, rollback, guarded recovery and staged versions passed\n";
 }

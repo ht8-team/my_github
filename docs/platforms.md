@@ -55,6 +55,8 @@ Windows 和 Android 发行包通过构建变量 MYGH_CLIENT_ID 预置公开应�
 
 平台 SDK、编译器、系统组件和 GitHub 服务不属于随程序交付的第三方库。Windows 依赖微软系统 API，无法将整个 Windows 环境静态并入 EXE。Android 需要系统加载器和 ART。独立 EXE 和 ELF **超过 20 MiB** 时，工作流按 SHA-256 核对上游 [UPX 5.3.1](https://github.com/upx/upx/releases/tag/v5.3.1)，压缩后执行完整性检查和启动测试。APK 和 JNI 动态库不使用 UPX。Android 在签名前用固定 NDK 的 llvm-strip 去除调试符号，再通过 APK 标准 ZIP 压缩打包原生库。系统安装时解压，需额外的安装空间。
 
+Windows 按行丢弃使用 libgit2 重读索引与工作区差异，并与当前预览逐字节核对。通过 core/lines.cpp 在内存中重建完整原文和去除所选变更后的内容，不创建临时 Git 对象。工作区字节与原文不同的情况下，仅接受能完整匹配的 LF 到 CRLF 检出转换。按行丢弃及其恢复均锁定索引但不改写索引。Windows 用户的 DPAPI 保护本机恢复记录。无新增依赖。
+
 Windows 的外部合并接续使用 libgit2 和 Win32 文件句柄。core/worktree_win.hpp 提供普通文件检查、索引锁和条件写回，供丢弃恢复与逐文件解决冲突共用。中止合并复用 core/discard.cpp 的 DPAPI 恢复记录和批量回滚，普通暂存文件与未解决冲突分别保存。core/merge_continue.cpp 只编入 Windows 静态库，无需安装 Git。其他平台尚未开放这条写入路径。
 
 ## 随包开源依赖

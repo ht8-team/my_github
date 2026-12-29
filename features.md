@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.63 Windows 工作区按行丢弃 · implemented
+
+- 差异区右键可撤回单个增删行、整个 Git 变更块或部分勾选的多行，Delete 打开当前行或块的复核窗口。统一和分栏视图都可用。暂存区、冲突处理、空白过滤和只读预览不提供此命令。
+- core/lines.cpp 在内存中重建内容，core/discard.cpp 核对磁盘原文、保存 DPAPI 记录并条件写回。windows/diff_menu.inc 和 windows/discard_menu.inc 分离点击目标和提交勾选。tests/windows_discard.cpp 与 tests/windows_context.inc 覆盖版本保护、增删文件、换行转换、取消和恢复。无法核对的检出转换会阻止操作。
+
 ### v0.62 Windows 展开差异上下文 · implemented
 
 - 变更、历史、搁置和 PR 预览可以从折叠区两端逐次显示 20 行，也可展开或收起整个文件。统一和分栏视图共用展开状态，查找范围随之更新。补出的行没有暂存标识，文件刷新时清除展开状态。
@@ -418,6 +423,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.63.0 Windows 支持按行、变更块或勾选范围撤回工作区改动，可从本机加密记录恢复。
 - 2026-12-29 v0.62.0 Windows 可展开差异中省略的行，搜索已展开内容，保留逐块暂存边界。
 - 2026-12-29 v0.61.0 Windows PR 预览支持查找，四类预览共用紧凑查找栏和多段行内高亮。
 - 2026-12-29 v0.60.0 Windows 变更、历史、搁置和 PR 预览共用差异选项面板，分别记住空白过滤。

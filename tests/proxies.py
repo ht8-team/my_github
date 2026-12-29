@@ -188,6 +188,12 @@ class Proxy(socketserver.BaseRequestHandler):
                     parent=dict(id=202,full_name="studio/parent",default_branch="main"))).encode()
             elif request[0].startswith(b"GET /repos/studio/parent/pulls/42 "):
                 body=json.dumps(parent_fixture).encode()
+            elif request[0].startswith(b"GET /repos/studio/parent/pulls?") and b"&head=" in request[0]:
+                assert request[0].split()[1]==b"/repos/studio/parent/pulls?state=open&sort=updated&direction=desc&head=example%3Atopic%2Fnav%26%23&per_page=30&page=2"
+                def source(number, full_name, ref):
+                    return dict(parent_fixture,number=number,head=dict(parent_fixture["head"],ref=ref,repo=dict(full_name=full_name)))
+                body=json.dumps([parent_fixture,source(61,"example/another","topic/nav&#"),
+                                 source(62,"Example/Testing","topic/Nav&#"),source(63,"Example/Testing","topic/nav&#")]).encode()
             elif request[0].startswith(b"GET /repos/studio/parent/pulls?"):
                 body=json.dumps([parent_fixture]).encode()
             elif request[0].startswith(b"GET /repos/example/testing/pulls?"):

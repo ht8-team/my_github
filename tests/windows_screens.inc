@@ -420,6 +420,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_branch_actions.inc"
 #include "windows_merge_abort.inc"
 #include "windows_picker.inc"
+#include "windows_branch_pulls.inc"
 #include "windows_pull_worktree.inc"
 #include "windows_drop.inc"
 #include "windows_repository_settings.inc"
@@ -925,6 +926,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!archiveTreeWindows(h,settle))return 420;
     if(!branchTreeWindows(h,settle))return 421;
     if(!branchActionsWindows(h,night,settle))return 422;
+    if(!branchPullWindows(h))return 423;
     if(!createTreeWindows(h,night,settle))return 417;
     if(!pullTreeWindows(h,night,settle))return 418;
     if(!continueWindows(h,night,settle))return 357;

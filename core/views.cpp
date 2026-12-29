@@ -78,6 +78,20 @@ std::string repoPath(const std::string& repo) {
         throw std::runtime_error("仓库名称无效");
     return "/repos"+path(repo);
 }
+// GitHub filters by owner:ref. Verify the complete repository as well,
+// since more than one fork from an owner can share the same branch name.
+std::string pullHead(const Json& q) {
+    if(!q.contains("headRepo") && !q.contains("headRef"))return {};
+    auto repo=field(q,"headRepo"),ref=field(q,"headRef");
+    if(githubRepository(repo)!=repo || ref.empty() || ref.size()>1024 || ref.find(':')!=ref.npos ||
+       std::any_of(ref.begin(),ref.end(),[](unsigned char c){return c<=32 || c==127;}))
+        throw std::runtime_error("拉取请求来源仓库或分支无效");
+    return repo.substr(0,repo.find('/'))+":"+ref;
+}
+bool sameRepo(const std::string& a,const std::string& b) {
+    auto lower=[](char c){return c>='A' && c<='Z'?c+'a'-'A':int(c);};
+    return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),[&](char x,char y){return lower(x)==lower(y);});
+}
 std::string author(const Json& obj) {
     return "@"+field(obj.value("user",Json{}),"login","ghost");
 }
@@ -207,7 +221,10 @@ std::string endpoint(const Json& q) {
     if(op=="asset")return base+"/releases/assets/"+number(q);
     if(op=="workflows")return base+"/actions/workflows?"+pages;
     if(op=="inlineComments")return base+"/pulls/"+number(q)+"/comments?"+pages;
-    if(op=="reviewPulls")return base+"/pulls?state=open&sort=updated&direction=desc&"+pages;
+    if(op=="reviewPulls") {
+        auto head=pullHead(q);
+        return base+"/pulls?state=open&sort=updated&direction=desc&"+(head.empty()?"":"head="+encode(head)+"&")+pages;
+    }
     if(op=="reviewPull")return base+"/pulls/"+number(q);
     if(op=="branches")return base+"/branches?"+pages;
     if(op=="readme" || op=="files")return base+(op=="readme"?"/readme":"/contents"+path(field(q,"path")))+
@@ -253,7 +270,9 @@ Json render(const Json& q, const Json& response) {
             auto id=std::to_string(pr.at("number").get<uint64_t>());
             if(id=="0" || sha.size()!=40 || sha.find_first_not_of("0123456789abcdef")!=sha.npos ||
                (op=="reviewPull" && id!=number(q)))throw std::runtime_error("拉取请求编号或提交 ID 无效");
+            auto source=head.find("repo");
             return Json{{"number",id},{"sha",sha},{"title",field(pr,"title")},{"author",author(pr)},
+                {"headRepo",source==head.end()?"":field(*source,"full_name")},{"headRef",field(head,"ref")},
                 {"draft",pr.value("draft",false)},{"date",field(pr,"created_at").substr(0,10)},
                 {"head",field(head,"label",field(head,"ref"))},{"base",field(pr.at("base"),"ref")},
                 {"body",field(pr,"body")}};
@@ -261,7 +280,12 @@ Json render(const Json& q, const Json& response) {
         if(op=="reviewPull")return {{"pull",parse(response)}};
         if(!response.is_array())throw std::runtime_error("拉取请求列表格式无效");
         Json pulls=Json::array();
-        for(const auto& pr:response)pulls.push_back(parse(pr));
+        bool scoped=!pullHead(q).empty();
+        for(const auto& pr:response) {
+            auto row=parse(pr);
+            if(scoped && (!sameRepo(row.value("headRepo",""),field(q,"headRepo")) || row.at("headRef")!=q.at("headRef")))continue;
+            pulls.push_back(std::move(row));
+        }
         return {{"pulls",std::move(pulls)},{"more",response.size()==30}};
     }
     Json rows = Json::array();

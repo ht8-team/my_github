@@ -7,7 +7,18 @@ struct PullRow {
 bool pullTab=false,more=false,settingQuery=false;
 int loadedPage=0,requestedPage=0,branchSelection=-1;
 std::wstring branchQuery,pullQuery,pullError;
-std::string pullSelection,repo,accountId;
+std::string pullSelection,repo,accountId,pullFolder,pullOrigin,initialRef,scopeRef;
+bool samePullTarget() const {
+    return localMode && pullFolder==desktop.path && pullOrigin==desktop.origin.value("repo","") &&
+        repo==desktop.contributionRepo() && (selected<0?accountId.empty():
+        (!accounts.at(selected).contains("sshRepo") && accounts.at(selected).value("id","")==accountId));
+}
+Json pageRequest(int page) const {
+    Json q={{"op","reviewPulls"},{"repo",repo},{"page",page}};
+    if(!scopeRef.empty()){q["headRepo"]=pullOrigin;q["headRef"]=scopeRef;}
+    return q;
+}
+int scopeHeight(HWND h) const {return pullTab && !scopeRef.empty()?px(h,38):0;}
 std::vector<PullRow> pulls;
 PullQuick quick;
 PullChecks checks;
@@ -19,13 +30,16 @@ void showQuick(HWND h,int row,bool keys) {
     quick.show(h,row,i,pr,checks.get(pr),keys);
 }
 void startChecks(HWND h) {
-    if(!pullTab || accountId.empty())return;
+    if(!pullTab || accountId.empty() || !samePullTarget())return;
     checks.queue(pulls,repo,accountId);
     if(checks.task.valid())SetTimer(h,3,100,nullptr);
 }
 void pollChecks(HWND h) {
     if(!checks.poll())return;
     KillTimer(h,3);
+    if(!samePullTarget())return;
+    branchPulls.updateChecks(GetParent(h),checks.values);
+    if(foldout.branch)InvalidateRect(foldout.branch,nullptr,FALSE);
     if(pullTab) {
         InvalidateRect(GetDlgItem(h,PICKER_LIST),nullptr,FALSE);
         if(quick.index>=0)quick.update(checks.get(quick.pr));
@@ -40,7 +54,7 @@ bool tabs() const {return !repo.empty();}
 int tabHeight(HWND h) const {return tabs()?px(h,32):0;}
 void bindRepo() {
     if(anchor!=BRANCH_PICK || merge || deleting || !desktop.origin.contains("repo"))return;
-    repo=desktop.contributionRepo();
+    repo=desktop.contributionRepo();pullFolder=desktop.path;pullOrigin=desktop.origin.value("repo","");
     if(selected>=0)accountId=accounts.at(selected).value("id","");
 }
 void rememberPull(HWND h) {
@@ -53,10 +67,11 @@ void pullCaption(HWND h) const {
     set(h,PICKER_PULLS,label);
     InvalidateRect(GetDlgItem(h,PICKER_PULLS),nullptr,FALSE);
 }
-enum class Empty { none,clear,branch,compare,web };
+enum class Empty { none,clear,branch,compare,web,all };
 Empty emptyAction() const {
     if(!headings.empty() || pullTask.valid() || !pullError.empty() || !loadedPage)return Empty::none;
     if(!search.query.empty())return Empty::clear;
+    if(!scopeRef.empty())return Empty::all;
     if(desktop.forkParent().is_object() && !pullCompareUrl().empty())return Empty::compare;
     if(canCreate() && desktop.version.value("branch","")==desktop.displayDefault)return Empty::branch;
     return pullCompareUrl().empty()?Empty::web:Empty::compare;
@@ -70,6 +85,8 @@ void pullActions(HWND h) const {
     std::wstring hint;
     switch(action) {
         case Empty::none:hint=pullError.empty()?L"正在加载拉取请求…":pullError;break;
+        case Empty::all:
+            caption=L"查看全部拉取请求";hint=more?L"还可以继续加载下一页。":L"可切换到全部请求，或按 F5 刷新。";break;
         case Empty::clear:
             caption=L"清除筛选";hint=more?L"可继续加载更多，或换个关键词试试。":L"试试其他编号、作者或分支名。";break;
         case Empty::branch:
@@ -80,7 +97,7 @@ void pullActions(HWND h) const {
         case Empty::web:hint=L"请先确认本地分支已与 origin 同步。";break;
     }
     auto extra=GetDlgItem(h,PICKER_EXTRA);
-    int mid=(r.bottom+tabHeight(h))/2;
+    int mid=(r.bottom+tabHeight(h)+scopeHeight(h))/2;
     int y=any?r.bottom-u(39):mid+u(32);
     MoveWindow(extra,any?u(10):(r.right-u(152))/2,y,u(any?116:152),u(28),TRUE);
     MoveWindow(GetDlgItem(h,INFO),u(12),mid+u(3),r.right-u(24),u(29),TRUE);
@@ -93,9 +110,9 @@ void pullActions(HWND h) const {
 }
 void drawEmptyPulls(HWND h,HDC dc,const RECT& r) const {
     auto u=[&](int n){return px(h,n);};
-    int mid=(r.bottom+tabHeight(h))/2,cx=r.right/2;
+    int mid=(r.bottom+tabHeight(h)+scopeHeight(h))/2,cx=r.right/2;
     auto action=emptyAction();
-    if(r.bottom>u(320)) {
+    if(r.bottom>u(320)+scopeHeight(h)) {
         int cy=mid-u(83);
         {
             Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
@@ -107,7 +124,7 @@ void drawEmptyPulls(HWND h,HDC dc,const RECT& r) const {
         glyph(dc,action==Empty::clear?QUERY:PICKER_PULLS,cx-u(16),cy-u(16),u(32),accent);
     }
     const wchar_t* title=!pullError.empty()?L"无法加载拉取请求":pullTask.valid()?L"正在连接 GitHub":
-        action==Empty::clear?L"没有匹配的拉取请求":L"暂无开放的拉取请求";
+        action==Empty::clear?L"没有匹配的拉取请求":action==Empty::all?L"此分支暂无开放的拉取请求":L"暂无开放的拉取请求";
     label(dc,{u(12),mid-u(47),r.right-u(12),mid-u(21)},title,heading,ink,DT_CENTER);
     label(dc,{u(12),mid-u(21),r.right-u(12),mid},wide(repo),compactBold,accent,DT_CENTER);
 }
@@ -159,17 +176,20 @@ void loadPulls(HWND h,int page) {
     if(!pullTab || pullTask.valid())return;
     pullError.clear();
     rememberPull(h);
-    Json profile=selected<0?Json::object():accounts.at(selected);
-    if(profile.contains("sshRepo") || profile.value("id","")!=accountId || desktop.contributionRepo()!=repo) {
+    if(!samePullTarget()) {
         pullError=L"请使用当前仓库的 OAuth 或 Token 账号";filterPulls(h);return;
     }
     if(!SetTimer(h,2,80,nullptr)){pullError=L"无法启动拉取请求加载";filterPulls(h);return;}
     requestedPage=page;
-    if(page==1){KillTimer(h,3);checks.reset();pulls.clear();loadedPage=0;more=false;pullCaption(h);}
+    if(page==1) {
+        KillTimer(h,3);checks.reset();pulls.clear();loadedPage=0;more=false;pullCaption(h);
+        branchPulls.refresh(GetParent(h),scopeRef);
+        if(foldout.branch)InvalidateRect(foldout.branch,nullptr,FALSE);
+    }
 #ifdef MYGH_SCREEN_FIXTURE
     simulated=std::promise<Json>{};pullTask=simulated.get_future();
 #else
-    pullTask=::request(std::move(profile),{{"op","reviewPulls"},{"repo",repo},{"page",page}});
+    pullTask=::request(selected<0?Json::object():accounts.at(selected),pageRequest(page));
 #endif
     filterPulls(h);
 }
@@ -177,6 +197,7 @@ void pollPulls(HWND h) {
     if(!pullTask.valid() || pullTask.wait_for(0s)!=std::future_status::ready)return;
     KillTimer(h,2);
     auto result=pullTask.get();
+    if(!samePullTarget()){EndDialog(h,IDCANCEL);return;}
     if(pullTab)rememberPull(h);
     if(!result.value("ok",false)) {
         pullError=wide(result.value("error","无法加载拉取请求"));
@@ -189,15 +210,31 @@ void pollPulls(HWND h) {
             auto title=wide(pr.value("title",""));
             auto detail=L"#"+wide(id)+L"  ·  "+wide(pr.value("author",""))+L"  ·  "+wide(pr.value("date",""));
             if(pr.value("draft",false))detail+=L"  ·  草稿";
+            if(!scopeRef.empty())detail+=L"  →  "+wide(pr.value("base",""));
             auto branch=wide(pr.value("head",""))+L" "+wide(pr.value("base",""));
             auto author=ChangeList::fold(wide(pr.value("author","")));
             pulls.push_back({std::move(pr),title,detail,ChangeList::fold(title),ChangeList::fold(branch),author});
         }
         loadedPage=requestedPage;
         more=result.value("more",false);
+        branchPulls.record(GetParent(h),scopeRef,pulls,checks.values);
+        if(foldout.branch)InvalidateRect(foldout.branch,nullptr,FALSE);
+        if(!pullTab)InvalidateRect(GetDlgItem(h,PICKER_LIST),nullptr,FALSE);
         pullCaption(h);
     }
     if(pullTab){filterPulls(h);startChecks(h);}
+}
+void scopePulls(HWND h,std::string ref) {
+    if(!tabs() || !samePullTarget())return;
+    // Retire the old future before installing a new branch filter. Late
+    // replies are drained by the main window and cannot populate this tab.
+    KillTimer(h,2);KillTimer(h,3);
+    if(pullTask.valid())jobs.push_back({0,std::move(pullTask)});
+    checks.reset();quick.hide();scopeRef=std::move(ref);
+    pullQuery.clear();pullSelection.clear();pulls.clear();loadedPage=0;more=false;
+    if(!pullTab){switchTab(h,true);return;}
+    settingQuery=true;set(h,QUERY,L"");settingQuery=false;search.query.clear();
+    layout(h);loadPulls(h,1);SetFocus(GetDlgItem(h,QUERY));
 }
 void switchTab(HWND h,bool showPulls) {
     if(!tabs() || pullTab==showPulls)return;

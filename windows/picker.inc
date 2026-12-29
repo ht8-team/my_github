@@ -1,4 +1,3 @@
-#include "pull_checks.inc"
 #include "pull_quick.inc"
 #include "pull_dialog.inc"
 // A local branch name alone is not evidence that GitHub can compare its tip.
@@ -338,7 +337,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                     CheckRadioButton(h,PICKER_BRANCHES,PICKER_PULLS,PICKER_BRANCHES);
                     state->pullCaption(h);
                 }
-                for(int id:{PICKER_BRANCHES,PICKER_PULLS,PICKER_ADD,PICKER_EXTRA,IDOK,PULL_MORE})
+                for(int id:{PICKER_BRANCHES,PICKER_PULLS,PICKER_ADD,PICKER_EXTRA,IDOK,PULL_MORE,PULL_SCOPE_CLEAR})
                     SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
             }
             if(state->directories() || state->branchPanel()) {
@@ -363,6 +362,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         for(int id:{QUERY,PICKER_LIST})SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
         state->filter(h);
+        if(!state->initialRef.empty())state->scopePulls(h,state->initialRef);
         SetFocus(GetDlgItem(h,QUERY));return FALSE;
     }
     if(!state)return FALSE;
@@ -408,9 +408,11 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(id==QUERY && HIWORD(w)==EN_CHANGE){if(!state->settingQuery)state->filter(h);return TRUE;}
     if(id==PICKER_BRANCHES || id==PICKER_PULLS){state->switchTab(h,id==PICKER_PULLS);return TRUE;}
     if(state->pullTab) {
+        if(id==PULL_SCOPE_CLEAR){state->scopePulls(h,{});return TRUE;}
         if(id==PICKER_EXTRA && state->headings.empty()) {
             if(!IsWindowEnabled(GetDlgItem(h,id)) || !IsWindowVisible(GetDlgItem(h,id)))return TRUE;
             switch(state->emptyAction()) {
+                case Picker::Empty::all:state->scopePulls(h,{});break;
                 case Picker::Empty::clear:set(h,QUERY,L"");SetFocus(GetDlgItem(h,QUERY));break;
                 case Picker::Empty::branch:EndDialog(h,PICKER_ADD);break;
                 case Picker::Empty::compare:EndDialog(h,PULL_COMPARE);break;
@@ -434,11 +436,11 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE){state->selectSource(h);return TRUE;}
     if(id==IDCANCEL || (id==PICKER_ADD && (state->deleting || state->anchor==PR_BASE))){EndDialog(h,IDCANCEL);return TRUE;}
-    if(state->branchPanel() && (id==BRANCH_COPY_NAME || id==BRANCH_RENAME || id==BRANCH_DELETE ||
-       id==BRANCH_WEB || id==BRANCH_COPY_WEB)) {
+    if(state->branchPanel() && branchAction(id)) {
         auto index=state->selectedRow(h);
         if(size_t(index)<state->entries.size() && state->branchTarget(index).allows(id)) {
-            state->choice=index;EndDialog(h,id);
+            if(id==BRANCH_PULLS)state->scopePulls(h,state->branchTarget(index).upstream());
+            else {state->choice=index;EndDialog(h,id);}
         }
         return TRUE;
     }
@@ -531,8 +533,8 @@ void chooseBranchToDelete(HWND h) {
        picker.choice<0 || size_t(picker.choice)>=names.size())return;
     BranchTarget{names.at(picker.choice)}.run(h,BRANCH_DELETE);
 }
-void pickLocal(HWND h,int id) {
-    Picker picker{id};
+void pickLocal(HWND h,int id,std::string ref) {
+    Picker picker{id};picker.initialRef=std::move(ref);
     if(id==WORKTREE_PICK) {
         localView.showTrees=true;arrange(h);
         for(auto& tree:localView.worktrees) {
@@ -561,7 +563,7 @@ void pickLocal(HWND h,int id) {
         PostMessageW(h,WM_COMMAND,answer,0);return;
     }
     if(picker.branchPanel() && size_t(picker.choice)<picker.entries.size() &&
-       (answer==BRANCH_COPY_NAME || answer==BRANCH_RENAME || answer==BRANCH_DELETE || answer==BRANCH_WEB || answer==BRANCH_COPY_WEB)) {
+       branchAction(int(answer))) {
         picker.branchTarget(picker.choice).run(h,int(answer));
         return;
     }
@@ -594,7 +596,7 @@ void pickLocal(HWND h,int id) {
         if(size_t(picker.choice)>=picker.pulls.size())return;
         GitJob identity;
         if(selected>=0)identity.account=accounts.at(selected);
-        if(identity.account.value("id","")!=picker.accountId || desktop.contributionRepo()!=picker.repo)return;
+        if(!picker.samePullTarget())return;
         PullReview form{picker.pulls.at(picker.choice).data,picker.repo,{},picker.accountId,identity.route(),&picker.checks};
         form.worktree=answer==PULL_TREE;
         if(answer==PULL_WEB)browser(h,form.url());

@@ -348,13 +348,19 @@
 - [核心查询](../core/checks.cpp)使用 GraphQL 的 `statusCheckRollup`，包括 Check Run 与旧式提交状态。每批最多 30 个不同提交，按返回的完整 ID 复核。总结果取自 GitHub，遇到权限错误或 ID 错位时显示不可用。[检查明细](screenshots/dark-pull-checks.png)展示前 12 项。
 - [结果缓存](../windows/pull_checks.inc)跟随本次选择器和详情窗口。快速翻页后打开详情会补查对应提交。未登录时只加载公开 PR。已登录时沿用当前账号和代理，不自动轮询远程变化，按 F5 刷新。
 
+### 从分支查看 PR
+
+对照 [Desktop 分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branch-list-item-context-menu.tsx)、[当前分支工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L500)与 [PR 编号和 CI 状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-badge.tsx)。[Win32 实现](../windows/branch_pulls.inc)使用用户主动查询得到的开放请求，在工具栏和分支行显示关联。点击编号打开按分支筛选的原生列表，按 F1 查看请求预览，检查详情沿用原生对话框。上游的独立检查浮窗及后台轮询暂未接入。
+
+[窗口回归](../tests/windows_branch_pulls.inc)覆盖异名跟踪、同名 Fork、多个目标分支、搜索恢复、检查状态、快捷键、链接复制和过期结果。Ctrl+R 已知一个关联时查看该请求，多个时打开筛选列表，未加载到关联时保留创建入口。Ctrl+Alt+B 打开远程分支网页。
+
 ### 没有开放的 PR 时
 
 | 默认分支 | 已和 origin 同步的其他分支 |
 | --- | --- |
 | ![新建分支](screenshots/light-pulls-empty.png) | ![在浏览器比较](screenshots/dark-pulls-compare.png) |
 
-对照 [Desktop 空列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/no-pull-requests.tsx)。[筛选无结果](screenshots/light-pulls-missing.png)时可以清除条件。加载错误时可以重试。默认分支上的新建入口会打开对话框。Ctrl+R 需要本地已有 origin/HEAD，且非默认分支与同名远程跟踪分支既不领先也不落后。浏览器打开带有两个分支名的比较页，实际账号、远程状态及创建操作均由用户在 GitHub 核对。
+对照 [Desktop 空列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/no-pull-requests.tsx)。[筛选无结果](screenshots/light-pulls-missing.png)时可以清除条件。加载错误时可以重试。默认分支上的新建入口会打开对话框。通过 Ctrl+R 创建 PR 时需要本地已有 origin/HEAD，且非默认分支与同名远程跟踪分支既不领先也不落后。浏览器打开带有两个分支名的比较页，实际账号、远程状态及创建操作均由用户在 GitHub 核对。
 
 以上 PR 窗口来自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52227383726)，使用虚构账号和请求。另有[真实 API 用例](../tests/core.cpp)使用 Actions 只读令牌查询本仓库当前构建提交，以及[代理用例](../tests/proxies.py)验证 HTTP 和 SOCKS5 下的批量响应。
 

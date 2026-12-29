@@ -1,3 +1,8 @@
+void pickLocal(HWND h,int id,std::string ref={});
+bool branchAction(int id) {
+    return id==BRANCH_COPY_NAME || id==BRANCH_RENAME || id==BRANCH_DELETE || id==BRANCH_WEB ||
+        id==BRANCH_COPY_WEB || id==BRANCH_PULLS || id==BRANCH_PULL_WEB || id==BRANCH_PULL_COPY;
+}
 // A local name may start with "origin/". Only the source group determines
 // whether the selected row is a local branch or a remote-tracking ref.
 struct BranchTarget {
@@ -26,16 +31,26 @@ struct BranchTarget {
         auto it=desktop.messages.find({desktop.draftKey.first,name});
         return it!=desktop.messages.end() && !it->second.empty();
     }
-    std::string web() const {
+    std::string upstream() const {
         auto repo=desktop.origin.value("repo","");
         if(repo.empty() || (tracking && !name.starts_with("origin/")))return {};
         try {if(mygh::githubRepository(repo)!=repo)return {};}
         catch(const std::runtime_error&) {return {};}
         auto target=tracking?name.substr(7):desktop.originBranches.value(name,"");
         if(!mygh::validBranchName(target) || !desktop.trackingTips.contains("origin/"+target))return {};
-        return "https://github.com/"+repo+"/tree/"+mygh::encode(target);
+        return target;
+    }
+    std::string web() const {
+        auto ref=upstream();
+        return ref.empty()?"":"https://github.com/"+desktop.origin.value("repo","")+"/tree/"+mygh::encode(ref);
+    }
+    std::string pullUrl() const {
+        auto badge=branchPulls.find(upstream());
+        return badge && badge->count==1?"https://github.com/"+desktop.contributionRepo()+"/pull/"+badge->number:"";
     }
     bool allows(int id) const {
+        if(id==BRANCH_PULLS)return (selected<0 || !accounts.at(selected).contains("sshRepo")) && !upstream().empty();
+        if(id==BRANCH_PULL_WEB || id==BRANCH_PULL_COPY)return !pullUrl().empty();
         if(id==BRANCH_COPY_NAME)return !name.empty();
         if(id==BRANCH_RENAME)return editable();
         if(id==BRANCH_DELETE)return removable();
@@ -54,6 +69,14 @@ struct BranchTarget {
         if(!web().empty()) {
             add(BRANCH_WEB,L"在 GitHub 上查看分支",true);
             add(BRANCH_COPY_WEB,L"复制 GitHub 分支链接",true);
+            if(allows(BRANCH_PULLS)) {
+                auto badge=branchPulls.find(upstream());
+                if(badge && badge->count==1) {
+                    add(BRANCH_PULL_WEB,(L"在 GitHub 查看拉取请求 "+badge->caption()).c_str(),true);
+                    add(BRANCH_PULL_COPY,L"复制拉取请求链接",true);
+                }
+                add(BRANCH_PULLS,L"查看此分支的拉取请求…",true);
+            }
         }
         if(!toolbar)add(TREE_NEW,L"在新工作树中检出…",canAddWorktree() && !bound && !current());
         AppendMenuW(out,MF_SEPARATOR,0,nullptr);
@@ -65,14 +88,19 @@ struct BranchTarget {
     }
     void run(HWND h,int id) const {
         if(!matches() || !allows(id))return;
+        if(id==BRANCH_PULLS){pickLocal(h,BRANCH_PICK,upstream());return;}
+        if(id==BRANCH_PULL_COPY) {
+            set(h,STATUS,Reader::copyUnicode(h,wide(pullUrl()))?L"已复制拉取请求链接":L"无法写入剪贴板，请重试");
+            return;
+        }
         if(id==BRANCH_COPY_NAME || id==BRANCH_COPY_WEB) {
             auto value=id==BRANCH_COPY_NAME?wide(name):wide(web());
             set(h,STATUS,Reader::copyUnicode(h,value)?(id==BRANCH_COPY_NAME?L"已复制分支名  "+value:L"已复制 GitHub 分支链接"):
                 L"无法写入剪贴板，请重试");
             return;
         }
-        if(id==BRANCH_WEB) {
-            if(!browser(h,web()))set(h,STATUS,L"无法打开默认浏览器，请复制分支链接");
+        if(id==BRANCH_WEB || id==BRANCH_PULL_WEB) {
+            if(!browser(h,id==BRANCH_WEB?web():pullUrl()))set(h,STATUS,L"无法打开默认浏览器，请复制分支链接");
             return;
         }
         if(desktop.task.valid()){set(h,STATUS,L"请等待仓库刷新后再试");return;}

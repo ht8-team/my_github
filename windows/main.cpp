@@ -765,7 +765,9 @@ void home(HWND h,int id,Json query) {
     history={std::move(query)};refresh(h);
 }
 #include "library.inc"
+void clearBranchPulls();
 void selectAccount(HWND h,int i,bool persist=true) {
+    clearBranchPulls();
     imageReview.replace(h);
     localMode=false;selected=i;
 #ifndef MYGH_SCREEN_FIXTURE
@@ -993,6 +995,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "list_tips.inc"
 bool canDiscardLines();
 void discardPatchLines(HWND,const std::vector<int>&);
+bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
 #include "theme.inc"
 #include "diff_panel.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
@@ -1026,6 +1029,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
        msg==WM_NCHITTEST && TitleBar::topGrip(h,TitleBar::point(h,l)))return HTTRANSPARENT;
     if(msg==WM_NCHITTEST && localMode && (id==BRANCH_PICK || id==RELOAD || id==WORKTREE_PICK) &&
        panes.toolbarGrip(TitleBar::point(h,l)))return HTTRANSPARENT;
+    if(id==BRANCH_PICK && localMode && branchPulls.input(item,msg,l))return 0;
     if(TitleBar::control(id)) {
         if(msg==WM_LBUTTONDOWN)titleBar.priorFocus=GetFocus();
         if(msg==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,IDC_ARROW));return TRUE;}
@@ -1185,8 +1189,13 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,PR_PREVIEW,0);
                 return 0;
             }
+            if(ctrl && !shift && w=='B' && GetKeyState(VK_MENU)<0) {
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,BRANCH_WEB,0);
+                return 0;
+            }
             if(ctrl && !shift && w=='R' && GetKeyState(VK_MENU)>=0){
-                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,PULL_COMPARE,0);
+                auto badge=branchPulls.current();
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,!badge?PULL_COMPARE:badge->count==1?BRANCH_PULL_WEB:BRANCH_PULLS,0);
                 return 0;
             }
             if(ctrl && shift && (w=='R' || w=='D')){
@@ -1432,6 +1441,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     case WM_TIMER:
         desktop.poll(h);
+        branchPulls.expire(h);
         compareSearch.poll(h);
         completion.poll(h);
         if(externalTools.returning && IsWindowEnabled(h) && !desktop.task.valid()) {
@@ -1530,6 +1540,13 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && id==EMPTY_WEB) {
             if(!desktop.busy() && desktop.origin.contains("repo"))
                 browser(h,"https://github.com/"+desktop.contributionRepo());
+            return TRUE;
+        }
+        if(localMode && (id==BRANCH_WEB || id==BRANCH_PULLS || id==BRANCH_PULL_WEB)) {
+            BranchTarget target{desktop.version.value("branch","")};
+            if(desktop.busy())set(h,STATUS,L"请等待仓库操作完成后重试");
+            else if(localView.detached || !target.allows(id))set(h,STATUS,L"请先核对 origin 上游分支及拉取请求");
+            else target.run(h,id);
             return TRUE;
         }
         if(localMode && id==PR_PREVIEW) {

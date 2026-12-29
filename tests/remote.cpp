@@ -141,6 +141,14 @@ int main(int argc,char** argv) {
         auto parent=execute(p,{{"op","forkInfo"},{"repo","example/testing"}},argv[3]).at("parent");
         auto other=execute(p,{{"op","reviewPulls"},{"repo",parent.at("repo")}},argv[3]).at("pulls").at(0);
         if(other.at("number")!="42" || other.at("sha")==pr.at("sha"))return 44;
+        Json scope={{"op","reviewPulls"},{"repo",parent.at("repo")},{"headRepo","example/testing"},{"headRef","topic/nav&#"},{"page",2}};
+        auto scoped=execute(p,scope,argv[3]);
+        if(!scoped.value("ok",false) || scoped.at("pulls").size()!=1 || scoped.at("pulls")[0].at("number")!="63" ||
+           scoped.at("pulls")[0].at("headRepo")!="Example/Testing" || scoped.at("pulls")[0].at("headRef")!="topic/nav&#")return 56;
+        for(auto key:{"headRepo","headRef"}) {
+            auto incomplete=scope;incomplete.erase(key);
+            if(execute(p,incomplete,argv[3]).value("ok",false))return 57;
+        }
         auto upstream=review;upstream["parent"]=parent;upstream["sha"]=other.at("sha");
         for(auto key:{"id","originId","branch","repo"}) {
             auto stale=upstream;stale["parent"][key]=std::string(key)=="repo"?"other/repo":"333";

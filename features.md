@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.77 Windows 分支关联拉取请求 · implemented
+
+- core/views.cpp 支持按来源仓库和真实上游分支筛选。windows/branch_pulls.inc、pull_list.inc 和 picker.inc 提供工具栏 PR 编号、CI 状态、分支右键查询、链接复制、Ctrl+R 和 Ctrl+Alt+B。沿用现有网络与原生窗口，支持 Fork 贡献目标。
+- tests/proxies.py、tests/remote.cpp 和 tests/windows_branch_pulls.inc 覆盖编码、跨仓库同名分支、多个目标、延迟响应及主题。标记依赖主动加载的页面，最长五分钟。独立检查浮窗仍待补。
+
 ### v0.76 Windows 分支右键操作 · implemented
 
 - windows/branch_actions.inc 为分支列表与工具栏提供原生菜单，支持 F2 重命名、复制和查看上游链接、Del 删除预览。非当前分支可改名并迁移当前账号的提交草稿。core/local.cpp 和 core/worktrees.cpp 核对提交、工作树占用、搁置与合入关系。
@@ -488,6 +493,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.77.0 Windows 可从分支查看相关拉取请求，工具栏显示 PR 编号和检查状态。
 - 2026-12-29 v0.76.0 Windows 可从分支列表重命名、复制上游链接，并在删除前核对未合入提交。
 - 2026-12-29 v0.75.0 Windows 分支选择器可直接切换至已有工作树，支持确认移除缺失登记后继续切换。
 - 2026-12-29 v0.74.0 Windows 支持移除和恢复工作树，按账号保存本机记录，未提交内容需另行确认。

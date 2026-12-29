@@ -1853,6 +1853,8 @@ void branchFromHistory(HWND h,const Json& row) {
 #include "new_worktree.inc"
 #include "rename_worktree.inc"
 #include "remove_worktree.inc"
+#include "pull_checks.inc"
+#include "branch_pulls.inc"
 #include "branch_actions.inc"
 #include "picker.inc"
 #include "pick_destination.inc"
@@ -1998,7 +2000,16 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
             add(LOG_COMPARE,L"选择比较分支…\tCtrl+Shift+B",localView.canCompare);
             add(PR_PREVIEW,desktop.forkParent().is_object()?L"预览 origin 分支差异…\tCtrl+Alt+P":L"预览拉取请求…\tCtrl+Alt+P",canPreviewPull());
-            add(PULL_COMPARE,desktop.forkParent().is_object()?L"向上游创建拉取请求…\tCtrl+R":L"在 GitHub 比较并创建拉取请求…\tCtrl+R",!pullCompareUrl().empty());
+            {
+                BranchTarget current{desktop.version.value("branch","")};
+                auto badge=branchPulls.current();
+                add(BRANCH_WEB,L"在 GitHub 上查看分支\tCtrl+Alt+B",current.allows(BRANCH_WEB));
+                if(badge && badge->count==1)add(BRANCH_PULL_WEB,L"在 GitHub 查看拉取请求 "+badge->caption()+L"\tCtrl+R");
+                add(BRANCH_PULLS,badge && badge->count>1?L"查看此分支的拉取请求…\tCtrl+R":L"查看此分支的拉取请求…",
+                    current.allows(BRANCH_PULLS));
+                std::wstring create=desktop.forkParent().is_object()?L"向上游创建拉取请求…":L"在 GitHub 比较并创建拉取请求…";
+                add(PULL_COMPARE,create+(badge?L"":L"\tCtrl+R"),!pullCompareUrl().empty());
+            }
             separator();
             add(BRANCH_MERGE,L"合并到当前分支…\tCtrl+Shift+M",!localView.detached && !desktop.branches.empty());
             add(BRANCH_SQUASH,L"压缩合并到当前分支…\tCtrl+Shift+H",!localView.detached && !desktop.branches.empty());

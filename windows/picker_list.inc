@@ -16,6 +16,12 @@ int hot=-1,pressed=-1;
 std::string proposed;
 ChangeList search;
 ListTips repoTips;
+const BranchPullIndex::Badge* pullBadge(size_t index) const {
+    if(!branchPanel() || branchPulls.entries.empty() || index>=entries.size())return nullptr;
+    auto name=toUtf8(entries[index]);
+    auto ref=hasRemote && index>=localCount && name.starts_with("origin/")?name.substr(7):desktop.originBranches.value(name,"");
+    return branchPulls.find(ref);
+}
 void describeRepository(HWND h,int row) {
     auto index=send(h,PICKER_LIST,LB_GETITEMDATA,row);
     RECT r{};
@@ -26,6 +32,10 @@ void describeRepository(HWND h,int row) {
         const auto& tips=hasRemote && size_t(index)>=localCount?desktop.trackingTips:desktop.branchTips;
         auto sha=tips.value(toUtf8(entries[index]),"");
         if(desktop.tipDates.contains(sha))tip+=L"\r\n最后提交    "+commitTime(Json{{"time",desktop.tipDates.at(sha)}});
+        if(auto pr=pullBadge(index)) {
+            tip+=L"\r\n拉取请求    "+pr->caption();
+            if(!pr->state.empty())tip+=L"    ·    "+checkLabel(pr->state);
+        }
         if(!item.worktreePath.empty()) {
             tip+=item.unavailable?L"\r\n目录不可用    ":L"\r\n切换到工作树    ";
             tip+=item.worktreePath;
@@ -220,7 +230,10 @@ void layout(HWND h) const {
     place(QUERY,u(36),top+u(16),edge-u(51),u(18));
     place(PICKER_ADD,edge,top+u(10),add,u(29));
     int bottom=r.bottom-(directories() || (branchPanel() && !canCreate())?0:u(49));
-    place(PICKER_LIST,0,top+u(49),r.right,bottom-top-u(49));
+    int offset=scopeHeight(h);
+    ShowWindow(GetDlgItem(h,PULL_SCOPE_CLEAR),offset?SW_SHOWNA:SW_HIDE);
+    if(offset)place(PULL_SCOPE_CLEAR,r.right-u(90),top+u(56),u(80),u(24));
+    place(PICKER_LIST,0,top+u(49)+offset,r.right,bottom-top-u(49)-offset);
     place(INFO,u(12),(r.bottom+top-u(36))/2,r.right-u(24),u(50));
     if(directories()) {
         for(int id:{CREATE_REPO,PICKER_EXTRA,IDOK,INFO})ShowWindow(GetDlgItem(h,id),SW_HIDE);
@@ -268,6 +281,13 @@ void background(HWND h,HDC dc) const {
             label(dc,{0,center+u(30),r.right,center+u(52)},L"克隆仓库   Ctrl+Shift+O",compactFont,muted,DT_CENTER);
         }
         return;
+    }
+    if(scopeHeight(h)) {
+        int y=top+u(49);
+        fill(dc,{0,y,r.right,y+u(38)},canvas);
+        glyph(dc,BRANCH_PICK,u(12),y+u(11),u(16),accent);
+        label(dc,{u(35),y,r.right-u(97),y+u(38)},L"origin/"+wide(scopeRef),compactBold,ink);
+        fill(dc,{0,y+u(38)-1,r.right,y+u(38)},border());
     }
     if(pullTab && headings.empty())drawEmptyPulls(h,dc,r);
     if(branchPanel() && headings.empty()) {
@@ -320,6 +340,7 @@ void filter(HWND h) {
     std::wstring group;
     auto insert=[&](int i,const std::wstring& section) {
         auto accessible=trees()?items[i].title+L"    "+items[i].description+L"    "+entries[i]:entries[i];
+        if(auto pr=pullBadge(i))accessible+=L"    拉取请求 "+pr->caption();
         if(!items[i].worktreePath.empty())accessible+=L"    "+items[i].description+L"    "+items[i].worktreePath;
         auto pos=send(h,PICKER_LIST,LB_ADDSTRING,0,(LPARAM)accessible.c_str());
         if(pos<0)return;
@@ -409,6 +430,14 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
             auto width=std::min<int>(labelWidth(dc,item.context,compactFont),(r.right-r.left)/2);
             label(dc,{r.left,r.top,r.left+width,r.bottom},item.context,compactFont,secondary);
             r.left+=width;
+        }
+    }
+    if(auto pr=pullBadge(d.itemData)) {
+        auto badge=pr->caption();
+        auto width=labelWidth(dc,badge,compactBold)+u(9);
+        if(r.right-r.left>width+u(135)) {
+            label(dc,{r.right-width,r.top,r.right,r.bottom},badge,compactBold,active?white:accent,DT_RIGHT);
+            r.right-=width+u(4);
         }
     }
     if(!item.description.empty()) {

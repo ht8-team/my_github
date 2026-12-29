@@ -73,11 +73,12 @@ std::wstring checkSummary(const Json& checks) {
     int n=checks.value("total",0);
     return (n?std::to_wstring(n)+L" 项检查  ·  ":std::wstring())+checkLabel(checks.value("state",""));
 }
-void checkIcon(HDC dc,int x,int y,int size,const std::string& state,bool selectedRow=false) {
+void checkIcon(HDC dc,int x,int y,int size,const std::string& state,bool selectedRow=false,bool onToolbar=false) {
     if(state=="none" || state=="anonymous" || state=="loading")return;
-    auto color=selectedRow?white:state=="success"?(dark?RGB(63,185,80):RGB(26,127,55)):
-        state=="failure"?(dark?RGB(248,81,73):RGB(207,34,46)):
-        (state=="pending" || state=="attention")?(dark?RGB(227,179,65):RGB(174,115,0)):muted;
+    bool dim=dark || onToolbar;
+    auto color=selectedRow?white:state=="success"?(dim?RGB(63,185,80):RGB(26,127,55)):
+        state=="failure"?(dim?RGB(248,81,73):RGB(207,34,46)):
+        (state=="pending" || state=="attention")?(dim?RGB(227,179,65):RGB(174,115,0)):onToolbar?RGB(204,216,229):muted;
     Gdiplus::Graphics g(dc);
     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
     g.TranslateTransform(float(x),float(y));g.ScaleTransform(size/16.f,size/16.f);

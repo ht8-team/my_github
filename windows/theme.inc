@@ -398,12 +398,13 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,r,open?surface:hit?RGB(20,24,29):hot && !disabled?RGB(52,60,70):toolbar);
         if(!open)fill(dc,{0,0,1,r.bottom},RGB(67,74,83));
         if(localMode && id==RELOAD)fill(dc,{r.right-1,0,r.right,r.bottom},RGB(67,74,83));
-        glyph(dc,id==RELOAD && localMode?localView.syncIcon:id,u(10),mid-u(8),u(16),fg);
+        RECT caption{u(36),mid-u(2),r.right-u(id==RELOAD?10:24),r.bottom-u(5)};
+        bool hasPull=localMode && id==BRANCH_PICK && paintBranchBadge(h,dc,caption,mid,open);
+        glyph(dc,hasPull?PICKER_PULLS:id==RELOAD && localMode?localView.syncIcon:id,u(10),mid-u(8),u(16),fg);
         auto title=id==REPOSITORY?L"当前仓库":id==WORKTREE_PICK?L"当前工作树":id==BRANCH_PICK?(localView.externalRebase()?L"正在变基":localMode && localView.detached?L"分离 HEAD":localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
             id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";
         auto value=text(h,id);
-        label(dc,{u(36),u(5),r.right-u(14),mid},id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,open?muted:RGB(183,193,205));
-        RECT caption{u(36),mid-u(2),r.right-u(id==RELOAD?10:24),r.bottom-u(5)};
+        label(dc,{u(36),u(5),hasPull?caption.right:r.right-u(14),mid},id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,open?muted:RGB(183,193,205));
         if(localMode && id==RELOAD) {
             auto at=value.find(L"  ↓");
             if(at==value.npos)at=value.find(L"  ↑");

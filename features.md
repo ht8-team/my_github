@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.65 Windows 日期、时间和数字格式 · implemented
+
+- windows/preferences.inc 在外观页预览 16 种日期、8 种时间和 6 种数字格式，保存后立即刷新历史、变更和搁置。core/formatting.hpp 提供固定格式，windows/formatting.inc 处理本地时区、相对时间和未来提交。
+- tests/formatting.cpp 覆盖全部预览、序数、跨午夜、数字舍入和千分位。tests/windows_preferences.inc、tests/windows_screens.inc 和 tests/windows_vault.cpp 覆盖菜单、撤销、保存、旧配置、历史提示与两种主题。当前仅 Windows 提供这些选项。
+
 ### v0.64 Windows 差异文字选择与复制 · implemented
 
 - windows/diff_text.inc 为主窗和 PR 预览各自维护文字选区，支持双击、跨行拖选、键盘扩展、单行复制和全选代码。windows/diff_menu.inc 与 windows/desktop.inc 连接菜单，复用 windows/reader.inc 的 Unicode 剪贴板。分栏固定选择一侧，选择文字不改变增删行勾选。
@@ -428,6 +433,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.65.0 Windows 外观页新增日期、时间和数字示例，历史列表与提示使用相同格式。
 - 2026-12-29 v0.64.0 Windows 统一与分栏差异可跨行选择正文并复制，主窗口和 PR 预览独立保存选区。
 - 2026-12-29 v0.63.0 Windows 支持按行、变更块或勾选范围撤回工作区改动，可从本机加密记录恢复。
 - 2026-12-29 v0.62.0 Windows 可展开差异中省略的行，搜索已展开内容，保留逐块暂存边界。

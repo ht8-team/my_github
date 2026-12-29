@@ -34,23 +34,19 @@ PixelPlane fitPicture(Picture& picture,int w,int h,double scale) {
     return {pixels,width,height,(w-width)/2,(h-height)/2};
 }
 std::wstring pictureSize(int bytes) {
-    if(bytes<1024)return std::to_wstring(bytes)+L" B";
-    wchar_t amount[40]{};
-    if(bytes<1024*1024)swprintf_s(amount,L"%.2f KiB",bytes/1024.);
-    else swprintf_s(amount,L"%.2f MiB",bytes/1048576.);
-    return amount;
+    if(bytes<1024)return displayCount(bytes)+L" B";
+    if(bytes<1024*1024)return displayDecimal(bytes/1024.)+L" KiB";
+    return displayDecimal(bytes/1048576.)+L" MiB";
 }
 std::wstring sizeChange(int before,int after) {
     int delta=after-before;
     if(!delta)return L"文件大小未变";
     double percent=100.*std::abs(delta)/before;
-    wchar_t value[40]{};
-    swprintf_s(value,L"%.2f%%",percent);
-    return std::wstring(delta>0?L"增加 ":L"减少 ")+pictureSize(std::abs(delta))+
-        L"   ("+(percent<0.01?L"<0.01%":value)+L")";
+    auto value=percent<0.01?L"<"+displayDecimal(0.01):displayDecimal(percent);
+    return std::wstring(delta>0?L"增加 ":L"减少 ")+pictureSize(std::abs(delta))+L"   ("+value+L"%)";
 }
 std::wstring pictureInfo(const Picture& p) {
-    return std::to_wstring(p.width)+L" × "+std::to_wstring(p.height)+L" px   ·   "+pictureSize(p.bytes);
+    return displayCount(p.width)+L" × "+displayCount(p.height)+L" px   ·   "+pictureSize(p.bytes);
 }
 int compositeChannel(const BYTE* p,int c,int bg) {
     return p?p[c]+((255-p[3])*bg+127)/255:bg;
@@ -135,7 +131,7 @@ void paintPictures(HWND h,const DRAWITEMSTRUCT& d,ImageReview& review=imageRevie
                        compactBold,current?green:red);
                 imageArea(h,dc,{x+u(12),top,x+width-u(12),bottom},p,empty,PIC_TWO,current?green:red);
                 auto info=pictureInfo(p);
-                if(width<u(162))info=std::to_wstring(p.width)+L" × "+std::to_wstring(p.height);
+                if(width<u(162))info=displayCount(p.width)+L" × "+displayCount(p.height);
                 center(x,bottom+u(6),width,info,compactFont,muted);
             };
             if(pair.paired()) {
@@ -147,7 +143,7 @@ void paintPictures(HWND h,const DRAWITEMSTRUCT& d,ImageReview& review=imageRevie
                 pane(0,w,pair.before,false);pane(0,w,pair.after,true);
             }
         } else {
-            auto value=std::to_wstring((review.position+5)/10)+L"%";
+            auto value=displayCount((review.position+5)/10)+L"%";
             auto hint=review.mode==PIC_SWIPE?L"旧版    ←    "+value+L"    →    新版":
                       review.mode==PIC_BLEND?L"新版不透明度    "+value:L"相同像素显示为黑色";
             imageArea(h,dc,{u(18),u(35),w-u(18),ht-u(40)},pair.before,pair.after,review.mode,border());

@@ -106,7 +106,7 @@ void drawSelectedFiles(HWND h,HDC dc,RECT area) {
             g.DrawLine(&edge,p.X-4,p.Y,p.X+4,p.Y);g.DrawLine(&edge,p.X,p.Y-4,p.X,p.Y+4);
         }
     }
-    label(dc,{area.left,y+u(44),area.right,y+u(72)},L"已选中 "+std::to_wstring(changeList.marked.size())+
+    label(dc,{area.left,y+u(44),area.right,y+u(72)},L"已选中 "+displayCount(changeList.marked.size())+
         L" 项变更",heading,ink,DT_CENTER);
     label(dc,{area.left,y+u(76),area.right,y+u(97)},L"空格切换勾选    ·    Ctrl+C 复制路径",compactFont,muted,DT_CENTER);
 }

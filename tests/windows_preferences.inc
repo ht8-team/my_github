@@ -24,7 +24,26 @@ struct OptionsDriver {
         auto menu=OptionsForm::accountMenu(0);
         require((GetMenuState(menu,OPT_SWITCH,MF_BYCOMMAND)&MF_GRAYED)!=0,__LINE__);
         DestroyMenu(menu);
+        auto checkFormat=[&](int id,int count,int command,const wchar_t* example) {
+            auto field=form->format(id);
+            auto list=field.menu();
+            require(IsWindowVisible(GetDlgItem(h,id)) && GetMenuItemCount(list)==count,__LINE__);
+            int checked=0;
+            for(int k=1;k<=count;++k)if(GetMenuState(list,k,MF_BYCOMMAND)&MF_CHECKED)++checked;
+            wchar_t label[80]{};
+            require(checked==1 && GetMenuStringW(list,command,label,80,MF_BYCOMMAND)>0 && std::wstring(label)==example,__LINE__);
+            DestroyMenu(list);
+            field.display(h,command);
+            field.display(h,0);
+            require(text(h,id)==example,__LINE__);
+            list=field.menu();
+            require((GetMenuState(list,command,MF_BYCOMMAND)&MF_CHECKED)!=0,__LINE__);
+            DestroyMenu(list);
+        };
         if(self->pass==2) {
+            select(OPT_NAV,2);
+            require(text(h,OPT_DATE)==L"October 19th, 2017" && text(h,OPT_TIME)==L"2:30:45 pm" &&
+                    text(h,OPT_NUMBER)==L"1.234.567,89",__LINE__);
             select(OPT_NAV,1);
             require(text(h,AUTHOR_NAME)==L"Lin Chen" && text(h,NEW_BRANCH)==L"team/develop",__LINE__);
             select(OPT_NAV,0);select(ITEMS,1);
@@ -47,7 +66,11 @@ struct OptionsDriver {
             form->choose(h,1);
             require(text(h,ROUTE_TITLE)==L"直连" && text(h,NETWORK_HINT).empty() && selected==0,__LINE__);
             select(OPT_NAV,2);
-            require(snapshot(h,L"options-appearance") && OptionsForm::count==15,__LINE__);
+            require(snapshot(h,L"options-appearance") && OptionsForm::count==15 &&
+                    text(h,OPT_DATE)==L"2017-10-19" && text(h,OPT_TIME)==L"14:30" && text(h,OPT_NUMBER)==L"1234567.89",__LINE__);
+            checkFormat(OPT_DATE,16,6,L"19.10.2017");
+            checkFormat(OPT_TIME,8,8,L"2.30 pm");
+            checkFormat(OPT_NUMBER,6,6,L"1 234 567,89");
             for(int i=0;i<OptionsForm::count;++i) {
                 require(IsWindowVisible(GetDlgItem(h,STYLE_FIRST+i))!=FALSE,__LINE__);
                 send(h,STYLE_FIRST+i,BM_CLICK);
@@ -72,6 +95,10 @@ struct OptionsDriver {
         select(OPT_NAV,2);
         form->draft.tabs=8;form->width(h,false);
         send(h,OPT_SPLIT,BM_CLICK);send(h,OPT_ABSOLUTE,BM_CLICK);
+        checkFormat(OPT_DATE,16,2,L"October 19th, 2017");
+        checkFormat(OPT_TIME,8,5,L"2:30:45 pm");
+        checkFormat(OPT_NUMBER,6,4,L"1.234.567,89");
+        require(snapshot(h,L"options-formatting"),__LINE__);
         send(h,dark?OPT_DARK:OPT_LIGHT,BM_CLICK);
         send(h,IDOK,BM_CLICK);
     }
@@ -79,6 +106,11 @@ struct OptionsDriver {
 void preferencesWindows(HWND h) {
     OptionsDriver driver;
     auto require=OptionsDriver::require;
+    const Json record={{"time",1700000000}};
+    require(relativeTime(record,1700000000)==L"刚刚" && relativeTime(record,1700000060)==L"1 分钟前" &&
+        relativeTime(record,1700604799)==L"6 天前" && relativeTime(record,1700604800)==commitTime(record,false) &&
+        relativeTime(record,1699999939)==commitTime(record) && commitTime(record).size()==16 &&
+        relativeTime(Json{{"time",-1}})==L"时间未知",__LINE__);
     fixtureSettings=std::filesystem::absolute(dark?L"options-dark":L"options-light");
     require(std::filesystem::create_directory(fixtureSettings),__LINE__);
     require(SetPropW(h,L"OptionsDriver",&driver)!=FALSE,__LINE__);
@@ -100,7 +132,9 @@ void preferencesWindows(HWND h) {
                 preferences.commandPrompt && preferences.editor==utfPath(externalTools.editors.at(1).program) &&
                 preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
                 gitSettings().branch=="team/develop" && desktop.author=="Lin Chen" &&
-                relativeTime(Json{{"time",1700000000}}).size()==16,__LINE__);
+                preferences.formats==fmt::Formats{"MMMM do, yyyy","h:mm:ss aaa","#.##0,0"} &&
+                relativeTime(record)==commitTime(record) && displayCount(12345)==L"12.345" &&
+                pictureSize(1536)==L"1,50 KiB" && sizeChange(100000,100001).find(L"<0,01%")!=std::wstring::npos,__LINE__);
             std::string patch="@@ -1 +1 @@\n-\told\n+\tnew\n";
             patchView.load(h,patch,1,Json::array({-1,1}),"example.cpp");patchView.changeRange(2,2,true);
             require(patchView.lines.at(2).value==L"        new" && patchView.spans.size()==1 &&

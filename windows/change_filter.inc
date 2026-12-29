@@ -98,7 +98,7 @@ struct ChangeList {
         auto result=CreatePopupMenu();
         for(int id=CF_INCLUDED;id<=CF_WORKTREE;++id) {
             if(id==CF_NEW || id==CF_STAGED)AppendMenuW(result,MF_SEPARATOR,0,nullptr);
-            auto label=std::wstring(title(id))+L"\t"+std::to_wstring(counts[id-CF_INCLUDED]);
+            auto label=std::wstring(title(id))+L"\t"+displayCount(counts[id-CF_INCLUDED]);
             bool on=id==inclusion || id==kind || id==layer;
             AppendMenuW(result,MF_STRING|(on?MF_CHECKED:0),id,label.c_str());
         }
@@ -157,13 +157,13 @@ struct ChangeList {
             for(int index:indices)send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(rows.at(index).value("title","")).c_str());
             send(h,ITEMS,WM_SETREDRAW,TRUE);
         }
-        auto count=std::to_wstring(rows.size());
-        if(indices.size()!=rows.size())count=L"显示 "+std::to_wstring(indices.size())+L" / "+count;
+        auto count=displayCount(rows.size());
+        if(indices.size()!=rows.size())count=L"显示 "+displayCount(indices.size())+L" / "+count;
         else count+=L" 项变更";
-        set(h,PICK_ALL,localView.merging()?count+L"   ·   "+std::to_wstring(localView.remaining())+L" 个冲突":count+L"   ·   已勾选 "+std::to_wstring(localView.selection));
+        set(h,PICK_ALL,localView.merging()?count+L"   ·   "+displayCount(localView.remaining())+L" 个冲突":count+L"   ·   已勾选 "+displayCount(localView.selection));
         auto categories=caption();
         set(h,CF_OPTIONS,(categories.empty()?std::wstring(L"筛选"):categories)+L" ▾");
-        set(h,CF_REVIEW,L"另有 "+std::to_wstring(hidden)+L" 项将提交    查看已勾选 ›");
+        set(h,CF_REVIEW,L"另有 "+displayCount(hidden)+L" 项将提交    查看已勾选 ›");
         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
         InvalidateRect(GetDlgItem(h,PICK_ALL),nullptr,FALSE);
         return changed;

@@ -23,7 +23,7 @@ void describeRepository(HWND h,int row) {
     if(!item.remote.empty())tip+=L"    ·    "+item.remote;
     tip+=L"\r\n"+entries[index];
     if(index==current)tip+=L"\r\n"+wide(desktop.version.value("branch",""))+L"    ·    "+
-        std::to_wstring(desktop.changeCount)+L" 项变更";
+        displayCount(desktop.changeCount)+L" 项变更";
     repoTips.clear();
     repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
 }
@@ -266,7 +266,7 @@ void filter(HWND h) {
         if(i==current && search.query.empty())selection=int(pos);
     };
     if(search.query.empty())for(int i:lastUsed)insert(i,L"最近使用");
-    auto results=L"搜索结果  ·  "+std::to_wstring(matches.size());
+    auto results=L"搜索结果  ·  "+displayCount(matches.size());
     for(auto [score,i]:matches)insert(i,search.query.empty()?items[i].group:results);
     int count=int(send(h,PICKER_LIST,LB_GETCOUNT));
     if(count)send(h,PICKER_LIST,LB_SETCURSEL,selection);
@@ -324,7 +324,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
         if(checked) {
             std::wstring sync;
             for(auto key:{"behind","ahead"})if(auto count=desktop.origin.value(key,0);count>0)
-                sync+=(key[0]=='b'?L" ↓":L" ↑")+std::to_wstring(count);
+                sync+=(key[0]=='b'?L" ↓":L" ↑")+displayCount(count);
             if(desktop.changeCount) {
                 Gdiplus::Graphics g(dc);
                 g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);

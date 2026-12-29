@@ -73,7 +73,7 @@ struct PullPreview {
         glyph(dc,PICKER_PULLS,u(17),u(15),u(19),accent);
         label(dc,{u(45),u(7),w-u(85),u(41)},(upstream?L"比较 origin 分支    ·    ":L"预览拉取请求    ·    ")+wide(repo),heading,ink);
         bool ready=summary.contains("commits");
-        auto count=std::to_wstring(summary.value("commits",0));
+        auto count=displayCount(summary.value("commits",0));
         label(dc,{u(17),u(43),u(97),u(76)},ready?count+L" 个提交":L"目标分支",compactFont,muted);
         int left=u(110)+std::min(u(225),w/3);
         int right=lineCounts(h,dc,{left+u(95),u(43),w-u(19),u(76)},summary.value("totals",Json(nullptr)));
@@ -82,7 +82,7 @@ struct PullPreview {
             fill(dc,{u(11),u(86),w-u(11),end+1},border());
             fill(dc,{u(12),u(87),w-u(12),u(123)},canvas);
             fill(dc,{edge,u(87),edge+1,end},border());
-            label(dc,{u(15),u(87),edge-u(4),u(123)},std::to_wstring(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
+            label(dc,{u(15),u(87),edge-u(4),u(123)},displayCount(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
             if(IsWindowVisible(GetDlgItem(h,DIFF_QUERY))) {
                 fill(dc,{edge+1,u(124),w-u(12),u(124)+u(33)},surface);
                 drawDiffSearch(h,dc);

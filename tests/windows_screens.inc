@@ -704,6 +704,18 @@ int captureWindows(bool night) {
        listTips.content.find(wide(localView.summary.sha))==std::wstring::npos)return 205;
     send(h,ITEMS,WM_KEYDOWN,VK_ESCAPE);
     if(listTips.visible || !IsWindow(h))return 209;
+    {
+        auto original=preferences;
+        preferences.absolute=true;
+        preferences.formats={"dd.MM.yyyy","h:mm:ss aaa","#,##0.0"};
+        refreshDisplayFormats(h);
+        const auto& when=localView.summary.when;
+        if(when!=commitTime(rows.at(0)) || when.size()<21 || when[2]!=L'.' || when[5]!=L'.' ||
+           (!when.ends_with(L" am") && !when.ends_with(L" pm")) ||
+           ListTips::describe(ITEMS,0).find(when)==std::wstring::npos ||
+           !snapshot(h,L"history-formatting"))return 405;
+        preferences=original;refreshDisplayFormats(h);
+    }
     send(h,LOG_COPY,BM_CLICK);
     if(text(h,STATUS)!=L"已复制提交 ID")return 201;
     // Queue a second selection before polling the first worker. The title

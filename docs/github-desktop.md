@@ -175,7 +175,9 @@
 
 - 参照[上游账号页](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/accounts.tsx)，[未登录](screenshots/light-options-empty.png)时右上角可添加账号。登录后可通过行末菜单编辑或切换，保留本机头像缩写和连接类型。切换账号会退出选项窗口。网络页选择测试账号只改变测试对象。「编辑代理」打开该账号的设置，代理库中的模板不会自动覆盖已有账号。测试只访问 GitHub API，不校验令牌或 SSH 仓库权限。
 - [本机选项](../windows/preferences.hpp)与凭据分开加密存放。提交身份和初始分支按账号 ID 保存，未登录时使用独立档案。外观由同一 Windows 用户共享。保存时检查其他进程是否修改了选项，写入失败时保留原记录。
-- 外观页在保存前预览主题。制表符重排沿用原始补丁和 Git 行号，保留逐行选择。完整日期按本地时区显示到分钟。尚未实现上游的自选日期格式和 Git 钩子设置。
+- 外观页在保存前预览主题。制表符重排沿用原始补丁和 Git 行号，保留逐行选择。Git 钩子设置尚未实现。
+- 对照 [Desktop 格式选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/models/formatting-preferences.ts)和[相对时间](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/relative-time.tsx)，提供 16 种日期、8 种时间及 6 种数字格式。日期、时间按本机时区显示，新旧安装均默认使用 `yyyy-MM-dd HH:mm`、点号小数且不分组。过去一周内按分钟、小时或天数显示相对时间，满七天显示日期，超过当前时间一分钟则显示完整时间。勾选完整日期可始终显示两者，窄列表中可按 F1 查看。
+- [格式化核心](../core/formatting.hpp)使用固定选项。[窗口适配](../windows/formatting.inc)将选项用于提交列表、摘要、分支、搁置和历史提示。数字分隔符用于文件和提交计数、增删行统计、图片大小与尺寸。差异行号、端口、提交 ID 与剪贴板正文保持原样。
 - [窗口测试](../tests/windows_preferences.inc)在 [GitHub Actions](https://github.com/ht8-team/my_github/actions/runs/52244951285) 的两个主题下打开真实选项窗口，使用临时 DPAPI 目录、虚构账号和模拟网络响应。[连接结果](screenshots/dark-options-connected.png)中的耗时来自模拟响应。[存储测试](../tests/windows_vault.cpp)验证并发修改及损坏记录保护。
 
 ## 新建本地仓库

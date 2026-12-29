@@ -36,13 +36,13 @@ void copyCommits(HWND h) const {
         if(!copy.original.empty())copy.original+="\r\n";
         copy.original+=rows.at(index).value("sha","");
     }
-    copy.copy(h,(L"已复制 "+std::to_wstring(selection.rows.size())+L" 个提交 ID").c_str());
+    copy.copy(h,(L"已复制 "+displayCount(selection.rows.size())+L" 个提交 ID").c_str());
 }
 void rangeSummary(HWND h) const {
     const auto& selected=localView.commits;
     auto& summary=localView.summary;
     const auto& info=summary.rangeInfo;
-    auto count=std::to_wstring(selected.rows.size());
+    auto count=displayCount(selected.rows.size());
     auto first=wide(rows.at(*selected.rows.rbegin()).value("sha","").substr(0,8));
     auto last=wide(summary.sha.substr(0,8));
     auto title=L"已选 "+count+L" 个提交";
@@ -53,8 +53,8 @@ void rangeSummary(HWND h) const {
         auto extra=info.value("extra",size_t{});
         auto base=info.value("base","");
         detail=L"比较基准    "+(base.empty()?std::wstring(L"空树"):wide(base.substr(0,8)))+L"  →  "+last+L"\r\n";
-        if(!excluded.empty())title+=L"    ·    "+std::to_wstring(excluded.size())+L" 个不在范围内";
-        if(extra)title+=L"    ·    另含 "+std::to_wstring(extra)+L" 个提交";
+        if(!excluded.empty())title+=L"    ·    "+displayCount(excluded.size())+L" 个不在范围内";
+        if(extra)title+=L"    ·    另含 "+displayCount(extra)+L" 个提交";
     } else if(!selected.contiguous())title+=L"    ·    选择不连续";
     set(h,HEADING,title);
     summary.author=first+L"  →  "+last;

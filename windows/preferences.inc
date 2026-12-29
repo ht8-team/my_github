@@ -200,7 +200,8 @@ struct OptionsForm {
         for(int i=0;i<count;++i)ShowWindow(GetDlgItem(h,STYLE_FIRST+i),page==2?SW_SHOWNA:SW_HIDE);
         group(0,{OPT_ADD,STORAGE_INFO});
         group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT});
-        group(2,{OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE});
+        group(2,{OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE,
+                 OPT_DATE_LABEL,OPT_DATE,OPT_TIME_LABEL,OPT_TIME,OPT_NUMBER_LABEL,OPT_NUMBER});
         group(4,{TOOL_LABEL,TOOL_CHOICE,TOOL_PATH,TOOL_BROWSE,OPT_EDITOR_NOTE,OPT_SHELL_LABEL,OPT_SHELL,OPT_SHELL_NOTE});
         if(page==4) {
             externalTools.scan();
@@ -217,6 +218,35 @@ struct OptionsForm {
             L"选择配色即时预览，取消后恢复。   Ctrl+Shift+U",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。"};
         set(h,OPT_ABOUT,help[page]);
         InvalidateRect(h,nullptr,TRUE);
+    }
+    struct FormatChoice {
+        int id;
+        std::string& current;
+        std::span<const fmt::Key> choices;
+        std::wstring example(fmt::Key key) const {
+            std::tm sample{};
+            sample.tm_year=117;sample.tm_mon=9;sample.tm_mday=19;
+            sample.tm_hour=14;sample.tm_min=30;sample.tm_sec=45;
+            if(id==OPT_DATE)return wide(fmt::date(sample,key));
+            if(id==OPT_TIME)return wide(fmt::timeOfDay(sample,key));
+            return wide(fmt::hundredths(1234567.89,key));
+        }
+        HMENU menu() const {
+            auto list=CreatePopupMenu();
+            for(size_t i=0;i<choices.size();++i)
+                AppendMenuW(list,MF_STRING|(choices[i]==current?MF_CHECKED:0),i+1,example(choices[i]).c_str());
+            return list;
+        }
+        void display(HWND h,int command=0) const {
+            if(command>0 && size_t(command)<=choices.size())current=choices[command-1];
+            set(h,id,example(current));
+        }
+    };
+    FormatChoice format(int id) {
+        auto& values=draft.formats;
+        if(id==OPT_DATE)return {id,values.date,fmt::dates};
+        if(id==OPT_TIME)return {id,values.time,fmt::times};
+        return {id,values.number,fmt::numbers};
     }
     void width(HWND h,bool edit) {
         if(edit) {
@@ -280,6 +310,10 @@ struct OptionsForm {
         CheckDlgButton(h,OPT_CUSTOM,git.custom()?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_SPLIT,draft.split?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_ABSOLUTE,draft.absolute?BST_CHECKED:BST_UNCHECKED);
+        for(int id:{OPT_DATE,OPT_TIME,OPT_NUMBER}) {
+            send(h,id,WM_SETFONT,(WPARAM)smallFont);
+            format(id).display(h);
+        }
         width(h,false);choose(h,choice);showPage(h,page);validate(h);
     }
 };
@@ -353,6 +387,9 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         form->draft.theme=prefs::Theme(id-OPT_LIGHT);
         updateTheme(GetParent(h),h,form->draft.theme,form->draft.style);
         for(int k=OPT_LIGHT;k<=OPT_SYSTEM;++k)InvalidateRect(GetDlgItem(h,k),nullptr,TRUE);
+    } else if(id>=OPT_DATE && id<=OPT_NUMBER) {
+        auto field=form->format(id);
+        field.display(h,popup(h,id,field.menu()));
     } else if(id==OPT_WIDTH)form->width(h,true);
     else if(id==OPT_CUSTOM || id==OPT_SPLIT || id==OPT_ABSOLUTE ||
             ((id==AUTHOR_NAME || id==AUTHOR_EMAIL || id==NEW_BRANCH) && HIWORD(w)==EN_CHANGE))form->validate(h);
@@ -377,9 +414,27 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return TRUE;
 }
 
+void refreshDisplayFormats(HWND h) {
+    listTips.clear();
+    desktop.syncLabel(h);
+    set(h,LOCAL_CHANGES,L"变更  "+displayCount(desktop.changeCount));
+    set(h,STASH_VIEW,L"已搁置的更改    "+displayCount(localView.stashes.size()));
+    if(localView.stash)desktop.stashLabels(h);
+    else if(localLog) {
+        if(localView.comparing()){desktop.comparisonLabels(h);desktop.compareStatus(h);}
+        if(localView.commits.multiple())desktop.rangeSummary(h);
+        else if(size_t(desktop.cursor)<rows.size())localView.summary.when=relativeTime(rows.at(desktop.cursor));
+    } else {
+        desktop.commitLabels(h);
+        changeList.rebuild(h,false);
+        refreshChangeHeading(h);
+    }
+}
 int openPreferences(HWND h,int& account,int page) {
     OptionsForm form;
     form.page=page;
+    auto originalFormats=preferences.formats;
+    bool absolute=preferences.absolute;
     int width=preferences.tabs;
     bool split=localView.splitDiff;
     int action=int(DialogBoxParamW(app,MAKEINTRESOURCEW(OPTIONS_DIALOG),h,optionsProc,(LPARAM)&form));
@@ -387,9 +442,9 @@ int openPreferences(HWND h,int& account,int page) {
     account=form.choice;
     if(action==IDOK) {
         desktop.applyIdentity();
-        if(localMode)desktop.suggest(h);
+        if(localMode && (originalFormats!=preferences.formats || absolute!=preferences.absolute))refreshDisplayFormats(h);
+        else if(localMode)desktop.suggest(h);
         if(localMode && (width!=preferences.tabs || split!=localView.splitDiff))patchView.retab(h);
-        if(localMode && localLog && !localView.commits.multiple() && size_t(desktop.cursor)<rows.size())localView.summary.when=relativeTime(rows.at(desktop.cursor));
         arrange(h);
         RedrawWindow(h,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_ALLCHILDREN);
     }

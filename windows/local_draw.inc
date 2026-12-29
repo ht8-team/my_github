@@ -1,17 +1,3 @@
-std::wstring relativeTime(const Json& row) {
-    if(preferences.absolute) {
-        std::time_t stamp=row.value("time",0LL);
-        std::tm local{};
-        wchar_t buffer[32]{};
-        if(stamp>0 && localtime_s(&local,&stamp)==0 && std::wcsftime(buffer,32,L"%Y-%m-%d %H:%M",&local))return buffer;
-    }
-    auto seconds=std::chrono::duration_cast<std::chrono::seconds>(
-        std::chrono::system_clock::now().time_since_epoch()).count()-row.value("time",0LL);
-    if(seconds<60)return L"刚刚";
-    if(seconds<3600)return std::to_wstring(seconds/60)+L" 分钟前";
-    if(seconds<86400)return std::to_wstring(seconds/3600)+L" 小时前";
-    return std::to_wstring(seconds/86400)+L" 天前";
-}
 void avatar(HWND h,HDC dc,int x,int y,int w,const std::wstring& name) {
     Gdiplus::SolidBrush bg(rgb(RGB(58,113,186)));
     {
@@ -126,7 +112,7 @@ int lineCounts(HWND h,HDC dc,RECT area,const Json& counts) {
     if(!counts.is_object())return area.right;
     auto add=counts.value("added",0ULL),remove=counts.value("removed",0ULL);
     if(!add && !remove)return area.right;
-    auto added=L"+"+std::to_wstring(add),removed=L"−"+std::to_wstring(remove);
+    auto added=L"+"+displayCount(add),removed=L"−"+displayCount(remove);
     int w=labelWidth(dc,removed,compactBold),gap=px(h,8);
     int middle=area.right-w-gap,left=middle-labelWidth(dc,added,compactBold);
     if(left<area.left)return area.right;
@@ -166,7 +152,16 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
         }
         label(dc,{u(10),r.top+u(4),right,mid},wide(row.value("title","")),compactBold,fg);
         avatar(h,dc,u(10),mid+u(2),u(16),author);
-        label(dc,{u(31),mid,right,r.bottom-u(4)},author+L" · "+relativeTime(row),smallFont,secondary);
+        auto when=relativeTime(row);
+        int room=right-u(31);
+        auto stamp=L" · "+when;
+        if(labelWidth(dc,stamp,smallFont)>room-u(42))stamp=L" · "+commitTime(row,false);
+        int split=right-labelWidth(dc,stamp,smallFont);
+        if(split>=u(58)) {
+            split=std::min(split,u(31)+labelWidth(dc,author,smallFont));
+            label(dc,{u(31),mid,split,r.bottom-u(4)},author,smallFont,secondary);
+            label(dc,{split,mid,right,r.bottom-u(4)},stamp,smallFont,secondary);
+        } else label(dc,{u(31),mid,right,r.bottom-u(4)},author,smallFont,secondary);
         if(moving && (historyDrag.slot==index || historyDrag.slot==index+1)) {
             bool top=historyDrag.slot==index;
             int y=top?r.top:r.bottom-u(2);
@@ -273,7 +268,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,{split+u(2),bottom+u(29)-1,r.right,bottom+u(29)},border());
         fill(dc,{fileDivider.left,bottom,fileDivider.left+1,bottom+u(29)},border());
         if(!summary.sha.empty())label(dc,{split+u(2),bottom,fileDivider.left,bottom+u(29)},
-            std::to_wstring(localView.files.size())+L" 个变更文件",compactFont,ink,DT_CENTER);
+            displayCount(localView.files.size())+L" 个变更文件",compactFont,ink,DT_CENTER);
         auto i=send(h,LOG_FILES,LB_GETCURSEL);
         if(i>=0 && size_t(i)<localView.files.size()) {
             int edge=lineCounts(h,dc,{x+u(140),bottom,r.right-u(16+diffButtonWidth(localView.ignoreWhitespace())),bottom+u(29)},summary.file);
@@ -312,7 +307,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             fill(dc,fileDivider,canvas);
             fill(dc,{edge,bar+u(43),edge+1,ft},border());
             label(dc,{split+u(12),bar+u(43),edge-u(6),bar+u(73)},
-                std::to_wstring(localView.files.size())+L" 项更改",compactBold,ink);
+                displayCount(localView.files.size())+L" 项更改",compactBold,ink);
             label(dc,{edge+u(10),bar+u(43),r.right-u(16+diffButtonWidth(localView.ignoreWhitespace())),bar+u(73)},localView.meta,compactFont,ink);
         } else if(changeList.multiple()) {
             drawSelectedFiles(h,dc,{split+u(2),bar,r.right,ft});

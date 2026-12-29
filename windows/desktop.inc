@@ -18,7 +18,7 @@ void refreshChangeHeading(HWND h) {
     std::wstring suffix;
     if(localView.merging())suffix=row.value("conflict",false)?L"    ·    冲突":row.value("staged",false)?L"    ·    已暂存":L"    ·    未暂存";
     else if(patchView.total) {
-        suffix=L"    ·    "+std::to_wstring(patchView.checked)+L"/"+std::to_wstring(patchView.total)+
+        suffix=L"    ·    "+displayCount(patchView.checked)+L"/"+displayCount(patchView.total)+
             (localView.selectable(row)?L" 行将提交":L" 行待暂存");
     }
     auto field=GetDlgItem(h,HEADING);
@@ -35,7 +35,7 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         styleDialog(h);
         SetWindowLongPtrW(h,DWLP_USER,l);
         const auto& q=*reinterpret_cast<Json*>(l);
-        set(h,HEADING,wide(q.at("version").value("branch",""))+L"    ·    "+std::to_wstring(q.value("count",0))+L" 项待提交");
+        set(h,HEADING,wide(q.at("version").value("branch",""))+L"    ·    "+displayCount(q.value("count",0))+L" 项待提交");
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,INFO,WM_SETFONT,(WPARAM)smallFont,TRUE);
         send(h,BODY_INPUT,WM_SETFONT,(WPARAM)bodyFont,TRUE);
@@ -51,15 +51,15 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
             note+=L"当前预览隐藏了空白变更。整文件提交包含空白，部分提交沿用原先选中的行。\r\n\r\n";
         if(changeList.hidden) {
             ShowWindow(GetDlgItem(h,CF_REVIEW),SW_SHOWNA);
-            note=L"本次提交包含 "+std::to_wstring(changeList.hidden)+L" 项筛选外的文件，已在下方标明。\r\n\r\n"+note;
+            note=L"本次提交包含 "+displayCount(changeList.hidden)+L" 项筛选外的文件，已在下方标明。\r\n\r\n"+note;
         }
         for(size_t i=0;i<rows.size();++i) {
             const auto& row=rows.at(i);
             if(!localView.chosen(row))continue;
             if(changeList.hidden && !changeList.visible(i))note+=L"[筛选外]  ";
             note+=wide(row.value("path",""))+(row.value("staged",false)?L"  ·  暂存版本":L"  ·  工作区版本");
-            if(row.contains("pickedLines"))note+=L"  ·  仅选 "+std::to_wstring(row.value("pickedLines",0))+
-                L" / "+std::to_wstring(row.value("lineTotal",0))+L" 行";
+            if(row.contains("pickedLines"))note+=L"  ·  仅选 "+displayCount(row.value("pickedLines",0))+
+                L" / "+displayCount(row.value("lineTotal",0))+L" 行";
             note+=L"\r\n";
         }
         if(note.ends_with(L"\r\n"))note.resize(note.size()-2);
@@ -138,7 +138,7 @@ struct Desktop {
     CommitDraft draft(HWND h) const {return {text(h,LOCAL_SUMMARY),text(h,LOCAL_BODY),people};}
     void showCredits(HWND h) const {
         std::wstring caption=people.empty()?L"添加共同作者":people.front().name;
-        if(people.size()>1)caption+=L"  +"+std::to_wstring(people.size()-1);
+        if(people.size()>1)caption+=L"  +"+displayCount(people.size()-1);
         set(h,CREDIT_EDIT,caption);
     }
     void restoreDraft(HWND h,const CommitDraft& value) {
@@ -164,12 +164,12 @@ struct Desktop {
         if(localView.merging()) {
             auto n=localView.remaining();
             set(h,LOCAL_COMMIT,!localView.canContinue()?L"请在原工具中继续":
-                n?L"解决冲突（"+std::to_wstring(n)+L"）…":L"继续合并…");
+                n?L"解决冲突（"+displayCount(n)+L"）…":L"继续合并…");
             return;
         }
         bool amend=!localView.amendSha.empty();
         set(h,LOG_AMEND,amend?L"取消修改":L"修改");
-        auto count=localView.selection?L" "+std::to_wstring(localView.selection)+L" 个文件":L"";
+        auto count=localView.selection?L" "+displayCount(localView.selection)+L" 个文件":L"";
         auto branch=wide(version.value("branch",""));
         set(h,LOCAL_COMMIT,localView.detached?L"从此提交新建分支…":amend?L"修改提交 "+wide(localView.amendSha.substr(0,8)):
             L"提交"+count+(branch.empty()?L"":L"到 "+branch));
@@ -218,9 +218,9 @@ struct Desktop {
             suggest(PUBLISH_REPO,PUBLISH_REPO,L"将仓库发布到 GitHub",L"仓库  ›  发布仓库    Ctrl+P",L"发布仓库…");
         else if(onBranch && syncAction()==GIT_PUSH)
             suggest(GIT_PUSH,GIT_PUSH,origin.value("publish",false)?L"将当前分支发布到 GitHub":
-                L"推送 "+std::to_wstring(origin.value("ahead",0))+L" 个本地提交",L"仓库  ›  推送当前分支    Ctrl+P",L"推送到 origin…");
+                L"推送 "+displayCount(origin.value("ahead",0))+L" 个本地提交",L"仓库  ›  推送当前分支    Ctrl+P",L"推送到 origin…");
         else if(onBranch && syncAction()==GIT_PULL)
-            suggest(GIT_PULL,GIT_PULL,L"从 origin 拉取 "+std::to_wstring(origin.value("behind",0))+L" 个新提交",
+            suggest(GIT_PULL,GIT_PULL,L"从 origin 拉取 "+displayCount(origin.value("behind",0))+L" 个新提交",
                 L"仓库  ›  快进拉取    Ctrl+Shift+P",L"拉取 origin");
         else if(github && onBranch && forkParent().is_object() && origin.value("ahead",-1)==0 && origin.value("behind",-1)==0)
             suggest(PULL_COMPARE,PICKER_PULLS,L"向上游发起拉取请求",wide(contributionRepo())+L"    ·    Ctrl+R",L"在 GitHub 比较");
@@ -248,8 +248,8 @@ struct Desktop {
         if(action==MERGE_ORIGIN){value=L"预览合并 origin";localView.syncIcon=BRANCH_MERGE;}
         if(action==GIT_PUSH && origin.value("publish",false))value=L"发布分支";
         if(localView.merging())ahead=behind=0;
-        if(behind)value+=L"  ↓ "+std::to_wstring(behind);
-        if(ahead)value+=L"  ↑ "+std::to_wstring(ahead);
+        if(behind)value+=L"  ↓ "+displayCount(behind);
+        if(ahead)value+=L"  ↑ "+displayCount(ahead);
         set(h,RELOAD,value);
         InvalidateRect(GetDlgItem(h,RELOAD),nullptr,FALSE);
     }
@@ -547,15 +547,21 @@ struct Desktop {
         stashPosition=pos;fileIndex=file;
         start(h,{{"op","stashPreview"},{"ignoreWhitespace",localView.filters[prefs::stashDiff]},{"stash",localView.stashes.at(pos).at("sha")},{"fileIndex",file}});
     }
+    long long stashTime=-1;
+    void stashLabels(HWND h) const {
+        if(stashPosition>=localView.stashes.size())return;
+        auto& entry=localView.stashes.at(stashPosition);
+        auto count=displayCount(localView.stashes.size());
+        set(h,HEADING,L"已搁置的更改    "+displayCount(stashPosition+1)+L" / "+count);
+        set(h,STATUS,wide(version.value("branch",""))+L"    ·    "+relativeTime(Json{{"time",stashTime}})+L"    ·    "+
+            wide(entry.value("sha","").substr(0,8))+L"    ·    Ctrl+H 返回变更");
+    }
     void displayStash(HWND h,const Json& result,const mygh::DiffContext& context) {
         localView.stash=true;
         changeList.resetMarks();
         send(h,ITEMS,LB_SETCURSEL,-1);
-        auto& entry=localView.stashes.at(stashPosition);
-        auto count=std::to_wstring(localView.stashes.size());
-        set(h,HEADING,L"已搁置的更改    "+std::to_wstring(stashPosition+1)+L" / "+count);
-        set(h,STATUS,wide(version.value("branch",""))+L"    ·    "+relativeTime(result)+L"    ·    "+
-            wide(entry.value("sha","").substr(0,8))+L"    ·    Ctrl+H 返回变更");
+        stashTime=result.value("time",-1LL);
+        stashLabels(h);
         localView.files=result.at("files");
         send(h,LOG_FILES,LB_RESETCONTENT);
         for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)wide(file.value("title","")).c_str());
@@ -606,7 +612,7 @@ struct Desktop {
     void updateMarkedHint(HWND h) const {
         if(changeList.multiple())set(h,STATUS,markedHint);
         else if(text(h,STATUS)==markedHint)
-            set(h,STATUS,L"已暂存 "+std::to_wstring(staged)+L" 项    ·    "+wide(path));
+            set(h,STATUS,L"已暂存 "+displayCount(staged)+L" 项    ·    "+wide(path));
     }
     void filterChanges(HWND h,bool initial=false) {
         auto& list=changeList;
@@ -788,9 +794,13 @@ struct Desktop {
         });
         set(h,LOG_MORE,L"正在加载…");enabled(h,LOG_MORE,false);
     }
+    void comparisonLabels(HWND h) const {
+        set(h,COMPARE_BEHIND,L"落后 ("+displayCount(localView.behind)+L")");
+        set(h,COMPARE_AHEAD,L"领先 ("+displayCount(localView.ahead)+L")");
+    }
     void compareStatus(HWND h) const {
         auto total=localView.incoming?localView.behind:localView.ahead;
-        auto count=localView.more?std::to_wstring(rows.size())+L" / "+std::to_wstring(total):std::to_wstring(total);
+        auto count=localView.more?displayCount(rows.size())+L" / "+displayCount(total):displayCount(total);
         set(h,STATUS,wide(localView.incoming?localView.compare:version.value("branch",""))+L" 独有的提交    ·    "+count);
     }
     void pollOlder(HWND h) {
@@ -814,7 +824,7 @@ struct Desktop {
         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,TRUE);
         nextPage=std::move(result.at("page"));
         localView.more=nextPage.is_object();
-        if(localView.compare.empty())set(h,STATUS,L"已加载 "+std::to_wstring(rows.size())+L" 次提交    ·    "+wide(path));
+        if(localView.compare.empty())set(h,STATUS,L"已加载 "+displayCount(rows.size())+L" 次提交    ·    "+wide(path));
         else compareStatus(h);
         if(!localView.more)arrange(h);
     }
@@ -843,9 +853,9 @@ struct Desktop {
         if(!localLog && size_t(cursor)<rows.size()) {
             auto action=rows.at(cursor).value("staged",false)?L"取消暂存块":L"暂存此块";
             if(some)set(h,LOCAL_HUNK,(rows.at(cursor).value("staged",false)?L"取消暂存 ":L"暂存 ")+
-                std::to_wstring(patchView.checked)+L" 行");
-            else set(h,LOCAL_HUNK,canApply?std::wstring(action)+L"  "+std::to_wstring(patchView.selected(h)+1)+L"/"+
-                std::to_wstring(patchView.headers.size()):action);
+                displayCount(patchView.checked)+L" 行");
+            else set(h,LOCAL_HUNK,canApply?std::wstring(action)+L"  "+displayCount(patchView.selected(h)+1)+L"/"+
+                displayCount(patchView.headers.size()):action);
         }
         enabled(h,LOCAL_STAGE,(!localView.merging() || (localView.canContinue() && size_t(cursor)<rows.size() &&
             rows.at(cursor).value("conflict",false))) && !localView.detached && ready && !localView.stash && !changeList.multiple() && size_t(cursor)<rows.size() && !localLog && !task.valid());
@@ -881,7 +891,7 @@ struct Desktop {
             pendingReplay=request;set(h,STATUS,L"正在检查变基范围并预览重放结果…");
         } else if(operation=="rebase" || operation=="undoRebase")set(h,STATUS,L"正在更新当前分支和工作区…");
         else if(request.contains("picks"))set(h,STATUS,(operation=="replay"?L"正在拣选 ":L"正在预览 ")+
-            std::to_wstring(request.at("picks").size())+L" 个提交…");
+            displayCount(request.at("picks").size())+L" 个提交…");
         else if(operation=="squashPreview")set(h,STATUS,L"正在核对提交范围并预览压缩…");
         else if(operation=="reorderPreview")set(h,STATUS,L"正在核对提交并预览新顺序…");
         else if(operation=="squash" || operation=="undoSquash" || operation=="reorder" || operation=="undoReorder")
@@ -995,7 +1005,7 @@ struct Desktop {
         send(h,HEADING,WM_SETFONT,(WPARAM)compactBold,TRUE);
         if(!log) {
             localView.stashes=localView.merging()?Json::array():result.at("stashes");
-            set(h,STASH_VIEW,L"已搁置的更改    "+std::to_wstring(localView.stashes.size()));
+            set(h,STASH_VIEW,L"已搁置的更改    "+displayCount(localView.stashes.size()));
             staged=result.value("staged",0);
         }
         if(result.contains("branches")) {
@@ -1017,7 +1027,7 @@ struct Desktop {
         origin=result.value("origin",Json::object());
         syncLabel(h);
         set(h,ACCOUNTS,selected<0?L"登录与设置":wide(display(accounts.at(selected))));
-        set(h,LOCAL_CHANGES,L"变更  "+std::to_wstring(log?changeCount:rows.size()));
+        set(h,LOCAL_CHANGES,L"变更  "+displayCount(log?changeCount:rows.size()));
         if(!log)changeCount=rows.size();
         commitLabels(h);
         localView.canCompare=!version.value("head","").empty() && (!trackingNames.empty() ||
@@ -1025,11 +1035,10 @@ struct Desktop {
         send(h,COMPARE_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(localView.canCompare?L"选择要比较的分支…":L"没有可比较的分支"));
         set(h,COMPARE_QUERY,log?wide(localView.compare):L"");
         if(localView.comparing()) {
-            set(h,COMPARE_BEHIND,L"落后 ("+std::to_wstring(localView.behind)+L")");
-            set(h,COMPARE_AHEAD,L"领先 ("+std::to_wstring(localView.ahead)+L")");
+            comparisonLabels(h);
             set(h,COMPARE_MERGE,L"合并到 "+wide(version.value("branch",""))+L"…");
         }
-        set(h,STATUS,(log?L"最近 "+std::to_wstring(rows.size())+L" 次提交":L"已暂存 "+std::to_wstring(staged)+L" 项")+L"    ·    "+folder);
+        set(h,STATUS,(log?L"最近 "+displayCount(rows.size())+L" 次提交":L"已暂存 "+displayCount(staged)+L" 项")+L"    ·    "+folder);
         if(localView.merging())set(h,STATUS,wide(localView.mergeState.value("blocked",
             "合并到 "+version.value("branch","")+"    ·    已暂存 "+std::to_string(staged)+" 项    ·    未暂存的修改将保留")));
         if(localView.comparing())compareStatus(h);
@@ -1212,7 +1221,7 @@ struct Desktop {
             } else {
                 rewriteReceipt=result;rewriteReceipt["path"]=path;rewriteReceipt["branch"]=version.at("branch");
                 int count=result.value("count",0);
-                notice=count?L"已变基并重放 "+std::to_wstring(count)+L" 个提交":L"已快进到 "+wide(result.value("base","").substr(0,8));
+                notice=count?L"已变基并重放 "+displayCount(count)+L" 个提交":L"已快进到 "+wide(result.value("base","").substr(0,8));
                 notice+=L"    ·    可在「分支」菜单中撤销";
             }
             start(h,{{"op","history"}});return;
@@ -1256,7 +1265,7 @@ struct Desktop {
             localView.clearCompare();cursor=0;
             if(operation=="squash" || operation=="reorder") {
                 rewriteReceipt=result;rewriteReceipt["path"]=path;rewriteReceipt["branch"]=version.at("branch");
-                notice=operation=="reorder"?L"已重排 "+std::to_wstring(result.value("count",0))+L" 个提交    ·    右击最新提交可撤销重排":
+                notice=operation=="reorder"?L"已重排 "+displayCount(result.value("count",0))+L" 个提交    ·    右击最新提交可撤销重排":
                     L"已压缩为 "+wide(result.value("squashed","").substr(0,8))+L"    ·    右击最新提交可撤销压缩";
             } else {
                 rewriteReceipt=nullptr;notice=L"已恢复原有提交    ·    文件和暂存区保持不变";
@@ -1320,7 +1329,7 @@ struct Desktop {
                 } else {
                     notice=(result.value("createdBranch",false)?L"已新建并拣选到 ":result.at("action")=="pick"?L"已拣选到 ":L"已还原更改到 ")+wide(result.value("target",""))+
                         L"    ·    "+wide(result.value("commit","").substr(0,8));
-                    if(result.contains("picked"))notice+=L"    ·    共 "+std::to_wstring(result.value("picked",0))+L" 个提交";
+                    if(result.contains("picked"))notice+=L"    ·    共 "+displayCount(result.value("picked",0))+L" 个提交";
                 }
                 if(result.contains("warning")) {
                     notice=wide(result.value("warning",""));
@@ -1366,16 +1375,16 @@ struct Desktop {
                     if(restored)localView.choices[name]=false;
                 }
                 if(result.contains("index"))version["index"]=result.at("index");
-                auto count=std::to_wstring(result.at("paths").size());
+                auto count=displayCount(result.at("paths").size());
                 notice=restored?L"已恢复 "+count+L" 个文件    ·    请重新核对提交勾选":
                     L"已丢弃 "+count+L" 个文件的变更    ·    可从「仓库 → 恢复上次丢弃」找回";
-                if(lineCount)notice=(restored?L"已恢复 ":L"已丢弃 ")+std::to_wstring(lineCount)+L" 行工作区变更    ·    暂存区保持不变"+
+                if(lineCount)notice=(restored?L"已恢复 ":L"已丢弃 ")+displayCount(lineCount)+L" 行工作区变更    ·    暂存区保持不变"+
                     (restored?L"":L"    ·    可从「仓库 → 恢复上次丢弃」找回");
                 if(result.contains("warning"))notice=wide(result.value("warning",""));
             }
             if(operation=="appendIgnore") {
                 auto count=result.value("added",0);
-                notice=count?L"已向 .gitignore 添加 "+std::to_wstring(count)+L" 条规则    ·    已跟踪的文件仍会显示变更":
+                notice=count?L"已向 .gitignore 添加 "+displayCount(count)+L" 条规则    ·    已跟踪的文件仍会显示变更":
                     L".gitignore 已有这些规则，文件保持不变";
                 if(count) {
                     ignoreEdited(std::any_of(rows.begin(),rows.end(),[](const auto& row) {
@@ -1571,17 +1580,17 @@ HMENU commitMenu(size_t row) {
         AppendMenuW(menu,MF_STRING|(enabled?MF_ENABLED:MF_GRAYED),id,caption);
     };
     if(localView.commits.contains(int(row))) {
-        auto pick=L"拣选 "+std::to_wstring(localView.commits.rows.size())+L" 个提交…";
+        auto pick=L"拣选 "+displayCount(localView.commits.rows.size())+L" 个提交…";
         bool hasBase=desktop.branches.size()>1 || rows.at(*localView.commits.rows.rbegin()).value("parents",0)>0;
         add(LOG_PICK,pick.c_str(),!localView.detached && localView.amendSha.empty() &&
             (localView.incoming?localView.comparing():hasBase));
-        auto squash=L"压缩 "+std::to_wstring(localView.commits.rows.size())+L" 个提交…";
+        auto squash=L"压缩 "+displayCount(localView.commits.rows.size())+L" 个提交…";
         add(LOG_SQUASH,squash.c_str(),!localView.detached && !localView.comparing() &&
             localView.amendSha.empty() && localView.undo.is_object());
-        auto reorder=L"重排 "+std::to_wstring(localView.commits.rows.size())+L" 个提交…";
+        auto reorder=L"重排 "+displayCount(localView.commits.rows.size())+L" 个提交…";
         add(LOG_REORDER,reorder.c_str(),historyDrag.allowed() && localView.commits.rows.size()<rows.size());
         AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-        auto label=L"复制 "+std::to_wstring(localView.commits.rows.size())+L" 个提交 ID\tCtrl+C";
+        auto label=L"复制 "+displayCount(localView.commits.rows.size())+L" 个提交 ID\tCtrl+C";
         add(LOG_COPY,label.c_str());
         if(!localView.commits.contiguous())add(LOG_FILL,L"补齐中间提交");
         add(LOG_ONLY,L"仅选择此提交");return menu;

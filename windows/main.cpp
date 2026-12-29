@@ -25,6 +25,7 @@
 #include <cwchar>
 #include <ctime>
 #include <string_view>
+#include <span>
 #include "local.hpp"
 #include "completion.hpp"
 #include "inline_diff.hpp"
@@ -973,6 +974,7 @@ struct LocalView {
     }
     bool chosen(const Json& row) const {return row.value("included",false);}
 } localView;
+#include "formatting.inc"
 #include "history_drag.inc"
 #include "change_filter.inc"
 int tagWidth(HWND h,HDC dc,const std::wstring& value);

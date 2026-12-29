@@ -1,6 +1,7 @@
 #pragma once
 #include "vault.hpp"
 #include "appearance.hpp"
+#include "formatting.hpp"
 #include "integrations.hpp"
 #include "new_repository.hpp"
 #include <algorithm>
@@ -33,6 +34,7 @@ struct Settings {
     int style=0;
     int tabs=4;
     bool split=false,absolute=false;
+    mygh::formatting::Formats formats;
     Filters hideSpace{};
     std::string editor; // An empty path selects the first detected editor.
     bool commandPrompt=false;
@@ -58,6 +60,7 @@ struct Settings {
         return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"split",split},
                 {"hideChanges",hideSpace[changesDiff]},{"hideHistory",hideSpace[historyDiff]},
                 {"hideStash",hideSpace[stashDiff]},{"hidePull",hideSpace[pullDiff]},
+                {"dateFormat",formats.date},{"timeFormat",formats.time},{"numberFormat",formats.number},
                 {"absolute",absolute},{"editor",editor},{"commandPrompt",commandPrompt},{"identities",profiles}};
     }
     static Settings read(const vault::fs::path& folder) {
@@ -79,6 +82,15 @@ struct Settings {
         result.hideSpace={data.value("hideChanges",false),data.value("hideHistory",false),
                           data.value("hideStash",false),data.value("hidePull",false)};
         result.absolute=data.at("absolute").get<bool>();
+        auto loadFormat=[&](const char* key,const auto& choices,std::string& dest) {
+            auto it=data.find(key);
+            if(it==data.end() || !it->is_string())return;
+            const auto& value=it->get_ref<const std::string&>();
+            if(std::find(choices.begin(),choices.end(),std::string_view(value))!=choices.end())dest=value;
+        };
+        loadFormat("dateFormat",mygh::formatting::dates,result.formats.date);
+        loadFormat("timeFormat",mygh::formatting::times,result.formats.time);
+        loadFormat("numberFormat",mygh::formatting::numbers,result.formats.number);
         result.editor=data.value("editor","");
         result.commandPrompt=data.value("commandPrompt",false);
         if(!result.editor.empty() && !integrations::localProgram(vault::fs::u8path(result.editor)))

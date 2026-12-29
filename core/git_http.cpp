@@ -126,12 +126,15 @@ struct Stream : git_smart_subtransport_stream {
         long status=0;char* type=nullptr;
         curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&status);
         curl_easy_getinfo(c,CURLINFO_CONTENT_TYPE,&type);
-        if(rc==CURLE_PEER_FAILED_VERIFICATION)http.failure="GitHub TLS 证书验证失败";
-        else if(rc==CURLE_WRITE_ERROR)http.failure="写入 Git 临时文件失败，请检查磁盘空间";
-        else if(rc!=CURLE_OK)http.failure="Git 传输失败，请检查网络和当前账号代理，再抓取确认远程状态";
-        else if(status==401 || status==403 || status==404)http.failure="找不到仓库或账号权限不足，请检查令牌与组织授权";
-        else if(status!=200 || !type || mime!=type)http.failure="GitHub 响应异常或仓库已迁移，请核对 HTTPS 地址";
-        else if(fflush(response.get()) || fseek(response.get(),0,SEEK_SET))http.failure="无法读取 Git 临时文件";
+        auto fail=[&](const char* issue,const char* message){http.issue=issue;http.failure=message;};
+        if(rc==CURLE_PEER_FAILED_VERIFICATION)fail("tls","GitHub TLS 证书验证失败，请核对系统时间和受信任的证书");
+        else if(rc==CURLE_WRITE_ERROR)fail("storage","写入 Git 临时文件失败，请检查磁盘空间");
+        else if(rc!=CURLE_OK)fail("network","Git 传输失败，请检查网络和当前账号代理，再抓取确认远程状态");
+        else if(status==401 || status==403 || status==404)fail("access","找不到仓库或账号权限不足，请检查令牌与组织授权");
+        else if(status==429)fail("rate","GitHub 暂时限制了请求频率，请稍后再试");
+        else if(status>=500 && status<600)fail("service","远程服务暂时不可用，请稍后再试");
+        else if(status!=200 || !type || mime!=type)fail("origin","GitHub 响应异常或仓库已迁移，请核对 HTTPS 地址");
+        else if(fflush(response.get()) || fseek(response.get(),0,SEEK_SET))fail("storage","无法读取 Git 临时文件");
     }
 };
 struct Tunnel : git_smart_subtransport {

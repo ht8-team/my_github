@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.96 Windows 抓取结果与恢复操作 · implemented
+
+- windows/fetch_notice.inc 在工具栏下显示可关闭的原生提示。抓取失败可重试、核对本地状态、进入仓库设置或处理账号问题。发现跟踪分支有更新且存在待拉取提交时可直接查看历史比较。切换账号、路径或目标会清除过期操作。
+- core/git_http.cpp 和 core/remote.cpp 返回固定的错误分类。tests/proxies.py 与 tests/remote.cpp 通过 HTTP、SOCKS5 测试六类 HTTP 状态码及错误信息隔离。tests/windows_fetch_progress.inc 覆盖键盘、账号和仓库窗口、重试及异名跟踪目标。操作由用户主动发起，不自动重复网络请求。
+
 ### v0.95 Windows 在工具栏显示抓取进度 · implemented
 
 - windows/fetch_progress_view.inc 让用户能在手动抓取期间看差异、浏览历史、编辑草稿和取消下载。切换目录或账号后丢弃旧界面结果。同步写操作和仓库设置等到抓取结束。
@@ -583,6 +588,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.96.0 Windows 添加抓取失败恢复入口与待拉取提交提示。
 - 2026-12-30 v0.95.0 Windows 手动抓取移入工具栏，支持取消和继续浏览，下载后复核 origin。
 - 2026-12-30 v0.94.0 Windows 同步菜单新增独立抓取、双向提交历史和本地刷新，按工作树显示抓取时间。
 

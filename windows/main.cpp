@@ -1016,6 +1016,7 @@ bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
 #include "sync_panel.inc"
+#include "fetch_notice.inc"
 #include "fetch_progress_view.inc"
 #include "compare_search.inc"
 #include "completion.inc"
@@ -1076,6 +1077,13 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         }
         if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN || msg==WM_GETDLGCODE || msg==WM_SETFOCUS)
             return DefSubclassProc(item,msg,w,l);
+    }
+    if(fetchNotice.visible() && FetchNotice::button(id) && (w==VK_RETURN || w==VK_ESCAPE)) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(msg==WM_KEYDOWN) {
+            if(!(l&(1L<<30)))fetchNotice.invoke(h,w==VK_ESCAPE?FETCH_DISMISS:id);
+            return 0;
+        }
     }
     if(completion.input(h,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
@@ -1514,6 +1522,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(FetchNotice::button(id) && HIWORD(w)==BN_CLICKED){fetchNotice.invoke(h,id);return TRUE;}
         if(id==SYNC_MORE && HIWORD(w)==BN_CLICKED) {
             if(fetching.visible())fetching.stop(h);else syncPanel.toggle(h);
             return TRUE;

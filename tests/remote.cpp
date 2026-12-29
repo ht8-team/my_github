@@ -111,7 +111,7 @@ int main(int argc,char** argv) {
     if(!local(linked,{{"op","saveRepositoryOrigin"},{"review",review},{"url","example/testing"},{"confirmed",true}}).at("ok"))return 42;
     std::ofstream(std::string(argv[4])+"/switch-origin")<<"switch";
     auto switched=run(linked,"fetch",false);
-    if(switched.value("error","").find("origin")==std::string::npos ||
+    if(switched.value("fetchIssue","")!="configuration" || switched.value("error","").find("origin")==std::string::npos ||
        fs::exists(fs::path(linked)/".git"/"FETCH_HEAD") || !status(linked).at("trackingNames").empty())return 96;
     review=local(linked,{{"op","repositoryOrigin"}}).at("review");
     if(!local(linked,{{"op","saveRepositoryOrigin"},{"review",review},{"url","example/testing"},{"confirmed",true}}).at("ok"))return 97;
@@ -123,7 +123,19 @@ int main(int argc,char** argv) {
         if(sync.at(field)!=fetched.at(field))return 98;
     if(status(linked).at("trackingNames")!=Json::array({"origin/main"}))return 43;
     run(a,"clone");run(b,"clone");run(a,"clone",false);
-    run(a,"fetch",false,{{"repo","other/project"}});
+    if(run(a,"fetch",false,{{"repo","other/project"}}).value("fetchIssue","")!="configuration")return 99;
+    for(const auto& path:{a,b}) {
+        auto prior=status(path).at("version");
+        for(int code:{401,403,404,429,503,302}) {
+            std::ofstream(std::string(argv[4])+"/fetch-error")<<code;
+            auto error=run(path,"fetch",false);
+            auto issue=code==302?"origin":code==503?"service":code==429?"rate":"access";
+            if(error.value("fetchIssue","")!=issue || error.dump().find("private-fixture-body")!=std::string::npos ||
+                error.dump().find("127.0.0.1")!=std::string::npos || error.dump().find(path==a?"test1":"test2")!=std::string::npos)
+                throw std::runtime_error("unexpected fetch error category or sensitive diagnostic");
+        }
+        if(status(path).at("version")!=prior)return 100;
+    }
     run(a,"push",false,{{"confirmedId","2"}});
     for(const auto& path:{a,b}) {
         auto p=profile(path==a?1:2);

@@ -224,11 +224,14 @@ Json originState(git_repository* repo,const std::string& branch,const std::strin
 }
 Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& progress,const std::string& caFile) {
     std::string stage,target;
+    const char* fetchIssue=nullptr;
     auto failure=[&](std::string message)->Json {
         if(stage=="creating")message+="。未确认创建结果，请先在 GitHub 核对 "+target+"，未推送。";
         if(stage=="created")message+="。已创建 "+target+"，请检查本地 origin，未推送。";
         if(stage=="linked")message+="。已创建 "+target+" 并设置 origin，请抓取后核对分支。";
-        return {{"ok",false},{"error",message},{"stage",stage}};
+        Json result={{"ok",false},{"error",message},{"stage",stage}};
+        if(fetchIssue)result["fetchIssue"]=fetchIssue;
+        return result;
     };
     try {
         initializeNetwork();
@@ -251,9 +254,12 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
         if(!clone) {
             check(git_repository_open_ext(repo.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
             if(publish && !noOrigin(repo))throw std::runtime_error("已有 origin 配置或跟踪引用，无法发布新仓库");
+            if(op=="fetch")fetchIssue="configuration";
             if(!publish && originName(repo,push)!=name)throw std::runtime_error("origin 已变化，请刷新并核对仓库");
+            if(op=="fetch")fetchIssue="workspace";
             auto& version=q.at("version");
             verify(folder,version,pull);
+            fetchIssue=nullptr;
 #ifdef _WIN32
             if(lfs)return fetchLfs(repo,http,q);
 #endif
@@ -407,13 +413,16 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 }
                 auto rc=git_remote_download(server,nullptr,&fetch);
                 git_remote_disconnect(server);
+                fetchIssue=http.issue;
                 http.check(rc,"无法完成抓取，请检查远程仓库");
+                fetchIssue="configuration";
                 // A manual fetch leaves the workspace interactive. Re-open
                 // config after the network wait, before changing local refs.
                 Handle<git_repository,git_repository_free> fresh;
                 check(git_repository_open_ext(fresh.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
                 if(std::string_view(git_repository_path(repo))!=git_repository_path(fresh) || originName(fresh,false)!=name)
                     throw std::runtime_error("抓取期间 origin 或工作树已变化，未更新跟踪分支");
+                fetchIssue="references";
                 auto phase=Transfer::FetchPhase::Download;
                 if(progress.cancel || !progress.fetchPhase.compare_exchange_strong(phase,Transfer::FetchPhase::Updating))
                     throw std::runtime_error("抓取已取消");

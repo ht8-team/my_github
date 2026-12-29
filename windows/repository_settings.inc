@@ -334,6 +334,7 @@ void openRepositorySettings(HWND h,RepositorySettings::Page initial=RepositorySe
         desktop.notice=form.identitySaved?L"已保存仓库提交身份和 .gitignore":L"已保存 .gitignore    ·    暂存区保持不变";
     }
     if(form.originAttempted) {
+        fetchNotice.dismiss(h);
         localView.clearCompare();
         desktop.trackingNames=Json::array();desktop.trackingTips=Json::object();
         desktop.origin=Json::object();

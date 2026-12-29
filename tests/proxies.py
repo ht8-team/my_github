@@ -124,6 +124,16 @@ class Proxy(socketserver.BaseRequestHandler):
             elif target == b"github.com" and b".git/" in request[0]:
                 auth = base64.b64encode(f"x-access-token:test{i}".encode())
                 assert b"Authorization: Basic " + auth in request
+                # Fail one read from a disposable checkout, before serving
+                # any pack. The remote UI must never display the server body.
+                marker = tmp + "/fetch-error"
+                if os.path.exists(marker) and request[0].startswith(b"GET /example/testing.git/info/refs?service=git-upload-pack "):
+                    with open(marker) as fixture:
+                        code = fixture.read().strip().encode()
+                    os.unlink(marker)
+                    assert code in (b"401", b"403", b"404", b"429", b"503", b"302")
+                    tls.sendall(b"HTTP/1.1 "+code+b" Fixture\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nprivate-fixture-body")
+                    return
                 method, url, _ = request[0].decode().split()
                 path, _, query = url.partition("?")
                 fields = dict(line.decode().split(": ", 1) for line in request[1:] if b": " in line)

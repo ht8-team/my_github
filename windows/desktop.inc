@@ -337,6 +337,7 @@ struct Desktop {
             }
         }
         if(id==GIT_FETCH){fetching.begin(h,job);return;}
+        fetchNotice.dismiss(h);
         auto rc=DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job);
         if(rc!=IDOK){set(h,STATUS,L"无法打开同步窗口");return;}
         if(!job.result.value("ok",false)) {
@@ -895,6 +896,7 @@ struct Desktop {
         for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,SYNC_MORE,LOCAL_OPEN,CREATE_REPO})
             enabled(h,id,ready);
         if(fetching.visible())fetching.controls(h);
+        if(fetchNotice.visible())for(int id:{FETCH_ACTION,FETCH_HELP})enabled(h,id,!task.valid());
         enabled(h,BRANCH_PICK,ready);enabled(h,WORKTREE_PICK,ready);
         if(localView.detached)for(int id:{LOCAL_SUMMARY,LOCAL_BODY})enabled(h,id,false);
         for(int id:{EMPTY_ACTION,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
@@ -1044,6 +1046,7 @@ struct Desktop {
         }
         origin=result.value("origin",Json::object());
         if(fetching.visible() && !fetching.current())retireFetch(h);
+        if(fetchNotice.visible() && !fetchNotice.current())fetchNotice.clear(h);
         localView.lastFetched=result.value("lastFetched",0LL);
         localView.undo=result.at("undo");
         if(!localView.undo.contains("message") || localView.undo.value("sha","")!=localView.amendSha)stopAmend(h);

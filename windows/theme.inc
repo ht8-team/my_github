@@ -69,6 +69,8 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     } else if(id==CREDIT_EDIT) {
         g.DrawEllipse(&p,4,3,8,8);g.DrawArc(&p,1,13,14,14,180,180);
         g.DrawArc(&p,10,3,8,8,-76,154);g.DrawArc(&p,9,13,13,14,-78,78);
+    } else if(id==FETCH_NOTICE) {
+        g.DrawEllipse(&p,2,2,20,20);line(12,7,12,13);line(12,17,12,17);
     } else if(id==SUMMARY_HINT) {
         g.DrawArc(&p,5,2,14,14,145,250);line(6,13,9,17);line(18,13,15,17);
         line(9,17,15,17);line(10,20,14,20);line(11,22,13,22);
@@ -218,6 +220,12 @@ void paintFrame(HWND h,HDC dc) {
     if(welcome()){welcomeFrame(h,dc,r);return;}
     fill(dc,{0,0,r.right,bar},toolbar);
     titleBar.draw(h,dc,r);
+    if(fetchNotice.visible()) {
+        int end=bar+noticeHeight(h);
+        fill(dc,{0,bar,r.right,end-1},fetchNotice.background());
+        fill(dc,{0,end-1,r.right,end},border());
+        bar=end;
+    }
     fill(dc,{0,ft,r.right,r.bottom},canvas);
     fill(dc,{0,ft,r.right,ft+1},border());
     fill(dc,{0,contentTop(h),r.right,contentTop(h)+1},border());
@@ -284,7 +292,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
     if(id==PIC_VIEW){paintPictures(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}
-    if(localMode && (id==ITEMS || id==LOG_FILES))localRow(h,d);
+    if(id==FETCH_NOTICE || FetchNotice::button(id))fetchNotice.draw(h,d,hot,hit,disabled);
+    else if(localMode && (id==ITEMS || id==LOG_FILES))localRow(h,d);
     else if(id>=PIC_TWO && id<=PIC_DIFF) {
         bool active=id==imageReview.mode;
         fill(dc,r,active?blue:hot || hit?highlight:surface);

@@ -6,7 +6,8 @@ constexpr int diffButtonWidth(bool filtered){return filtered?86:42;}
 bool welcome(){return !localMode && selected<0;}
 #include "title_bar.inc"
 int toolbarHeight(HWND h){return px(h,localMode || titleBar.enabled?78:50);}
-int contentTop(HWND h){return toolbarHeight(h)+px(h,localMode?29:44);}
+int noticeHeight(HWND h){return fetchNotice.visible()?px(h,46):0;}
+int contentTop(HWND h){return toolbarHeight(h)+noticeHeight(h)+px(h,localMode?29:44);}
 int footerTop(HWND h){RECT r{};GetClientRect(h,&r);return r.bottom-px(h,localMode?22:30);}
 struct WelcomeLayout {int split,left,top,width;};
 WelcomeLayout welcomeLayout(HWND h,RECT r) {
@@ -37,7 +38,7 @@ SuggestionLayout emptyPanel(HWND h,int split,int width,int bar,int bottom) {
 int composerHeight(HWND h) {
     if(localView.merging())return px(h,96);
     // Keep at least one visible change with the filter, undo and stash rows.
-    return std::clamp(footerTop(h)-px(h,325),px(h,144),px(h,192));
+    return std::clamp(footerTop(h)-noticeHeight(h)-px(h,325),px(h,144),px(h,192));
 }
 bool workspaceInput(int id) {
     return id==LOCAL_SUMMARY || id==LOCAL_BODY || id==CF_QUERY || id==DIFF_QUERY;
@@ -187,6 +188,16 @@ void arrange(HWND h) {
             place(ACCOUNTS,last,y,width-last,bar-y);
         } else for(int id:{REPOSITORY,BRANCH_PICK,RELOAD,ACCOUNTS})hide(id);
     }
+    if(fetchNotice.visible()) {
+        int notice=noticeHeight(h),y=bar+(notice-u(27))/2;
+        int left=width-u(136);
+        place(FETCH_DISMISS,width-u(37),y,u(29),u(27));
+        place(FETCH_ACTION,left,y,u(92),u(27));
+        if(fetchNotice.help){left-=u(122);place(FETCH_HELP,left,y,u(114),u(27));}
+        else hide(FETCH_HELP);
+        place(FETCH_NOTICE,0,bar,left-u(6),notice-1);
+        bar+=notice;
+    } else for(int id:{FETCH_NOTICE,FETCH_HELP,FETCH_ACTION,FETCH_DISMISS})hide(id);
     int rowHeight=u(!localMode?56:localLog?50:29);
     if(send(h,ITEMS,LB_GETITEMHEIGHT)!=rowHeight)send(h,ITEMS,LB_SETITEMHEIGHT,0,rowHeight);
     if(online) {

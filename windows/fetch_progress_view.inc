@@ -9,7 +9,10 @@ void FetchProgress::controls(HWND h) const {
 void FetchProgress::begin(HWND h,const GitJob& source) {
     if(job)return;
     syncPanel.close(false);
+    fetchNotice.dismiss(h);
     owner=recentOwner();retired=false;
+    previousTarget=desktop.syncBranch();
+    previousTip=desktop.trackingTips.value("origin/"+previousTarget,"");
     job=std::make_unique<GitJob>();
     job->path=source.path;job->account=source.account;job->query=source.query;
     try {
@@ -37,6 +40,7 @@ void FetchProgress::stop(HWND h) {
     update(h);
 }
 void retireFetch(HWND h) {
+    fetchNotice.dismiss(h);
     if(!fetching.visible())return;
     fetching.retired=true;
     fetching.job->progress.stopFetch();
@@ -109,11 +113,16 @@ void FetchProgress::poll(HWND h) {
         // Recalculate history markers and comparisons if origin moved. On
         // the Changes tab keep the patch, selections and draft untouched.
         if(!status.contains("version") || status.at("version")!=desktop.version ||
-           status.at("origin").value("repo","")!=desktop.origin.value("repo","") ||
-           (localLog && status.at("trackingTips")!=desktop.trackingTips))refresh=true;
-        else desktop.updateSyncStatus(h,status);
-    }
+           status.at("origin").value("repo","")!=desktop.origin.value("repo",""))refresh=true;
+        else {
+            refresh=localLog && status.at("trackingTips")!=desktop.trackingTips;
+            desktop.updateSyncStatus(h,status);
+            auto tip=desktop.trackingTips.value("origin/"+previousTarget,"");
+            fetchNotice.show(h,result,previousTarget==desktop.syncBranch() && !tip.empty() && previousTip!=tip);
+        }
+    } else if(!stopped)fetchNotice.show(h,result,false);
     desktop.syncLabel(h);desktop.controls(h);arrange(h);
+    if(fetchNotice.visible())NotifyWinEvent(EVENT_OBJECT_NAMECHANGE,GetDlgItem(h,FETCH_NOTICE),OBJID_CLIENT,CHILDID_SELF);
     if(refresh) {
         desktop.notice=message;
         desktop.start(h,localLog?localView.historyRequest():Json{{"op","changes"}});

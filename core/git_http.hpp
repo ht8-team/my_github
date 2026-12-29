@@ -10,6 +10,7 @@ struct GitHttp {
     Transfer& progress;
     std::string url,ref,head;
     const char* failure=nullptr;
+    const char* issue=nullptr; // Stable category only. Never return response bodies or proxy addresses.
     bool accepted=false,firstPush=false;
     std::function<void(const git_oid&)> beforePush;
     std::exception_ptr rejected;

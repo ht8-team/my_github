@@ -86,6 +86,7 @@ const Json* unchangedMove(HWND h,const Json& files) {
     const auto& row=files.at(i);
     return row.contains("oldPath") && !row.value("contentChanged",true)?&row:nullptr;
 }
+int mainDiffNoticeHeight(HWND h);
 void arrange(HWND h) {
     panes.treeGrip=panes.branchGrip=panes.syncGrip={};panes.treeWidth=0;
     bool trees=localMode && (preferences.alwaysTrees || localView.showTrees || localView.worktrees.size()>1);
@@ -403,6 +404,8 @@ void arrange(HWND h) {
     } else for(int id:{LOCAL_STAGE,COMMIT_IDENTITY,LOCAL_SUMMARY,SUMMARY_HINT,LOCAL_BODY,CREDIT_EDIT,LOCAL_COMMIT})hide(id);
     divider={};
     if(!diff)hide(PATCH_VIEW);
+    int notice=diff && !visual?mainDiffNoticeHeight(h):0;
+    if(!notice)hide(DIFF_NOTICE);
     if(start){hide(ITEMS);hide(DETAIL);hide(GUTTER);}
     else {
         if(!reading) {
@@ -447,6 +450,10 @@ void arrange(HWND h) {
             int gear=u(diffButtonWidth(localView.ignoreWhitespace()));
             place(DIFF_OPTIONS,width-u(8)-gear,patchTop-u(27),gear,u(25));
             if(localView.findDiff)patchTop=placeDiffSearch(h,patchLeft,patchTop,width);
+            if(notice) {
+                place(DIFF_NOTICE,patchLeft,patchTop,width-patchLeft,notice);
+                patchTop+=notice;
+            }
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
         } else if(multiple || emptyComparison || disjoint || (localView.merging() && rows.empty())) {
             hide(DETAIL);

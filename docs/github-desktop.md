@@ -462,6 +462,14 @@ MyGitHub 另在历史、搁置、PR 和同步预览中提供[快速定位](../wi
 
 ## 差异视图和查找
 
+### 行尾和双向控制字符
+
+参照 Desktop 的[末行提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff-row.tsx#L456)和[内容警告](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-contents-warning.tsx)，[补丁解析](../core/patch_text.hpp)将无换行标记附在旧行、新行或共同上下文。统一视图和分栏共用[行尾标记与提示条](../windows/diff_notice.inc)，查找、复制、字内高亮和按行选择都跳过标记。加载的正文或折叠上下文含双向控制字符时提示核对，普通中文、阿拉伯文和希伯来文本身不触发提示。
+
+上游还能根据 Git 命令的警告提示下次检出时的换行转换。这里用 libgit2 比较本次补丁中配对行的实际行尾，仅统计可以确定且不同的行尾。隐藏空白后被过滤掉的变化不参与统计。[窗口测试](../tests/windows_patch_text.inc)在同一文件中保留未暂存的 CRLF 修改、暂存无换行末行的替换，再由 Actions 用 Git 逐字节检查。
+
+### 显示和查找
+
 [Win32 子窗口](../windows/diff_panel.inc)对照 [Desktop 的 250 像素面板](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_diff-options.scss)与[分页面设置](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L9467-L9510)。齿轮下方显示空白过滤和两种布局。仅在可编辑的工作区说明行操作限制。主窗口和 PR 预览都提供查找入口。搁置也有独立的过滤偏好。主窗口与外观选项共享布局，PR 内切换布局只在当前预览生效。[窗口测试](../tests/windows_diff_options.inc)覆盖焦点、查找、按键、选中行和跨进程选项冲突。
 
 参照[差异选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-options.tsx)与[查找交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-search-input.tsx)，原生列表在[行映射](../windows/diff_rows.inc)中把连续删除和新增依次配对。缺失的一侧留空。[行内比较](../core/inline_diff.hpp)在共同前后缀之间寻找相同的连续片段，分别标记左右修改区间。多处改动可单独着色，原版的[首尾比较](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/changed-range.ts)在计算超限时仍作为回退行为。切换显示方式只更新行映射，不重建 Git 补丁。

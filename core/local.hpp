@@ -17,6 +17,7 @@ struct DiffGap {
     size_t beforeHunk;
     int oldStart,newStart;
     std::vector<std::string> lines;
+    bool missingFinalLF=false;
 };
 using DiffContext=std::vector<DiffGap>;
 Json local(const std::string& folder,const Json& request,ImageDiff* images=nullptr,DiffContext* context=nullptr,

@@ -135,7 +135,7 @@ int main() {
     auto inspect=[&](bool staged){return withContext({{"op","diff"},{"path",file},{"staged",staged}});};
     inspect(false);
     if(context.size()!=1 || context[0].beforeHunk!=1 || context[0].oldStart!=5 || context[0].newStart!=6 ||
-       context[0].lines.size()!=24 || context[0].lines.front()!="3" || context[0].lines.back()!="26")return fail(30);
+       context[0].lines.size()!=24 || context[0].lines.front()!="3" || context[0].lines.back()!="26" || context[0].missingFinalLF)return fail(30);
     call(lines(false,{-1,2,-32,33}));
     if(contents(true)!="B\n"+middle+"C\n" || read()!="A\nB\n"+middle+"C\nD\n")return fail(19);
     call(lines(true,{-1,1,-32,32}));
@@ -177,7 +177,7 @@ int main() {
     auto saved=call({{"op","stashPreview"},{"stash",stash},{"fileIndex",0},{"ignoreWhitespace",true}});
     if(saved.at("files").size()!=1 || saved.at("text").get<std::string>().find("@@")!=std::string::npos)return fail(29);
     withContext({{"op","stashPreview"},{"stash",stash},{"fileIndex",0}});
-    if(context.size()!=1 || context[0].beforeHunk!=1 || context[0].lines.back()!="new ending")return fail(33);
+    if(context.size()!=1 || context[0].beforeHunk!=1 || context[0].lines.back()!="new ending" || context[0].missingFinalLF)return fail(33);
     std::string body="标题\t1\r\n\r\n";
     for(int i=0;i<48;++i)body+="entry "+std::to_string(i)+"\r\n";
     body+="last without newline";
@@ -185,7 +185,7 @@ int main() {
     body.replace(body.find("entry 25"),8,"new here");
     write(body);inspect(false);
     if(context.size()!=2 || context[0].lines.at(0)!="标题\t1" || !context[0].lines.at(1).empty() ||
-       context[1].lines.back()!="last without newline" || context[1].oldStart!=32)return fail(34);
+       context[1].lines.back()!="last without newline" || context[1].oldStart!=32 || context[0].missingFinalLF || !context[1].missingFinalLF)return fail(34);
     auto large=std::string(12500,'\n');
     write("start\n"+large+"last\n");commit(whole(false));
     write("first\n"+large+"last\n");

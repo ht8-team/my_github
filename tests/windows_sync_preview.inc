@@ -65,6 +65,8 @@ struct SyncPreviewDriver {
         }
         require(step==3 && view->index==2 && view->files.at(2).at("title")=="tests/workspace.cpp" &&
             view->syncCommand()==(incoming?GIT_PULL:GIT_PUSH),__LINE__);
+        require(view->patch.bidi && IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) &&
+            view->patch.lines.back().ending==PatchView::Ending::Missing,__LINE__);
         ++step;send(h,IDOK,BM_CLICK);
     }
 };

@@ -74,6 +74,9 @@ struct PullPreview {
         int codeTop=top;
         if(code && patch.finding())codeTop=placeDiffSearch(h,middle+1,top,width-u(12));
         else hideDiffSearch(h);
+        int notice=code?patch.warningHeight(h):0;
+        place(DIFF_NOTICE,middle+1,codeTop,width-middle-u(13),notice,notice!=0);
+        codeTop+=notice;
         place(PATCH_VIEW,middle+1,codeTop,width-middle-u(13),bottom-codeTop,code);
         pictures.module.layout(h,middle+1,top,content?width-middle-u(13):0,bottom-top,false);
         place(PIC_VIEW,middle+1,top,width-middle-u(13),bottom-top,content && picture);
@@ -343,6 +346,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         else if(w==DIFF_OPTIONS)diffButton(h,item,view->ignore,canvas);
         else if(w==LOG_FILES)localRow(h,item,&view->files);
         else if(w==PATCH_VIEW)view->patch.draw(h,item);
+        else if(w==DIFF_NOTICE)view->patch.drawNotice(h,item);
         else if(w==MODULE_VIEW)view->pictures.module.draw(h,item);
         else if(w==MOVE_VIEW)drawMove(h,item,view->files);
         else if(w==PIC_VIEW)paintPictures(h,item,view->pictures);

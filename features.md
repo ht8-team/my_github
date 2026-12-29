@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.102 Windows 核对行尾与隐藏字符 · implemented
+
+- core/patch_text.hpp 按 Git 补丁行读取末尾换行注记，core/diff_context.cpp 保留可展开末行的换行状态。windows/diff_rows.inc 对齐旧版与新版，windows/diff_notice.inc 标明换行差异并提醒检查双向控制字符。
+- tests/patch_text.cpp、tests/windows_patch_text.inc 和独立 Git 回读覆盖末行配对、查找与复制、部分暂存。PR 与同步预览复用同一套绘制。只显示已读取的差异，不推断检出策略。
+
 ### v0.101 Windows 区分授权链接和设备码 · implemented
 
 - windows/authorize.inc 将两种 GitHub 网页入口分开。用户可核对链接中的 Client ID，清空筛选时保留仍可见的账号。设备码页忽略暂存的授权链接。
@@ -612,6 +617,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-30 v0.102.0 Windows 差异视图增加行尾标记和双向控制字符提示，修复缺少末尾换行时替换行分离的问题。
 
 - 2026-12-30 v0.101.0 Windows 明确选择网页授权方式，避免空链接误开设备验证页。
 

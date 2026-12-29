@@ -5,11 +5,16 @@ struct PatchView {
     bool independent=false,sideBySide=false,previewFind=false;
     bool& finding(){return independent?previewFind:localView.findDiff;}
     bool split() const {return independent?sideBySide:localView.splitDiff;}
+    using Ending=mygh::patch_text::Ending;
+    int changedEndings=0;
+    bool bidi=false;
     struct Line {int oldLine,newLine;wchar_t kind;std::wstring value;
         int key=0;
         bool included=false;
         int firstHit=0,hitCount=0,firstMark=0,markCount=0;
         int firstSpan=0,spanCount=0,gap=-1;
+        Ending ending=Ending::Unknown;
+        bool endingChanged=false;
     };
     std::vector<Line> lines;
     #include "diff_context.inc"
@@ -49,7 +54,7 @@ struct PatchView {
     }
     void retab(HWND h) {
         for(auto& [i,raw]:tabbed)lines.at(i).value=expandTabs(raw);
-        styleLines();measure(h);arrangeRows(h,true);
+        styleLines();arrangeRows(h,true);
     }
     std::string preview;
     std::vector<int> headers;
@@ -133,11 +138,19 @@ struct PatchView {
         lines.clear();tabbed.clear();display.clear();rowOf.clear();hits.clear();currentHit=-1;
         int before=0,after=0;maxNumber=0;
         bool inHunk=false;
-        auto content=normalize(raw);
-        for(size_t pos=0;pos<content.size();) {
-            auto end=content.find(L'\r',pos);
-            auto value=content.substr(pos,end-pos);
-            pos=end==std::wstring::npos?content.size():end+1;
+        auto content=plain?normalize(raw):wide(raw);
+        std::wstring_view rest(content);
+        while(!rest.empty()) {
+            std::wstring value;
+            auto ending=Ending::Unknown;
+            if(plain) {
+                auto end=rest.find(L'\r');
+                value=rest.substr(0,end);
+                rest.remove_prefix(end==rest.npos?rest.size():end+1);
+            } else {
+                auto record=mygh::patch_text::take(rest,inHunk);
+                value=record.text;ending=record.ending;
+            }
             int a=0,b=0;
             wchar_t kind=0;
             if(plain) {
@@ -172,8 +185,13 @@ struct PatchView {
             }
             maxNumber=std::max({maxNumber,a,b});
             lines.push_back({a,b,kind,std::move(value)});
+            lines.back().ending=ending;
         }
         appendGap(context,headers.size(),true);
+        bidi=std::any_of(lines.begin(),lines.end(),[plain](const Line& line) {
+            return (plain || line.kind==L' ' || line.kind==L'+' || line.kind==L'-') &&
+                   mygh::patch_text::hasBidiControl(line.value);
+        });
         if(!keys.empty()) {
             std::vector<int> observed;
             for(auto& line:lines) {
@@ -181,33 +199,41 @@ struct PatchView {
                 if(line.kind==L'-')line.key=-line.oldLine;
                 if(line.key)observed.push_back(line.key);
             }
-            // Rich Edit normalization must never move a selectable line.
+            // Display metadata must never move a selectable line.
             if(keys==Json(observed)) {total=int(observed.size());preview=raw;}
             else for(auto& line:lines)line.key=0;
         }
         if(hunks>0 && int(headers.size())==hunks)preview=raw;
         else headers.clear();
         language=syntax::language(path);
-        styleLines();measure(h);
-        arrangeRows(h,false);
+        styleLines();arrangeRows(h,false);
+        set(h,DIFF_NOTICE,noticeText());
     }
+    #include "diff_notice.inc"
     void measure(HWND h) {
         auto dc=GetDC(h);
         auto old=SelectObject(dc,mono);
         longest=0;
+        int padding=px(h,22);
+        int lfWidth=padding+labelWidth(dc,L"LF",smallFont);
+        int crlfWidth=padding+labelWidth(dc,L"CRLF",smallFont);
+        int missingWidth=padding+labelWidth(dc,L"末尾无换行",smallFont);
         for(const auto& line:lines) {
             if(line.gap>=0 && !shown(line))continue;
             SIZE sz{};
             GetTextExtentPoint32W(dc,line.value.c_str(),int(line.value.size()),&sz);
+            if(line.ending==Ending::Missing)sz.cx+=missingWidth;
+            else if(line.endingChanged)sz.cx+=line.ending==Ending::CRLF?crlfWidth:lfWidth;
             longest=std::max(longest,int(sz.cx));
         }
         SelectObject(dc,old);ReleaseDC(h,dc);
     }
-    void code(HDC dc,const Line& line,RECT area,int scroll,bool right) const {
+    void code(HWND h,HDC dc,const Line& line,RECT area,int scroll,bool right) const {
         int saved=SaveDC(dc);
         IntersectClipRect(dc,area.left,area.top,area.right,area.bottom);
         SelectObject(dc,mono);SetBkMode(dc,TRANSPARENT);
         int x=int(area.left)-scroll;
+        drawEnding(h,dc,line,area,x);
         std::vector<int> advances;
         int row=rowOf[&line-lines.data()];
         bool selected=selectedTextRow(row,right);
@@ -299,7 +325,7 @@ struct PatchView {
         if(split())number(right?line.newLine:line.oldLine,5);
         else {number(line.oldLine,51);number(line.newLine,6);}
         fill(dc,{edge,r.top,edge+1,r.bottom},border());
-        code(dc,line,{edge+(hunk?px(h,9):codePadding(h)),r.top,r.right,r.bottom},hunk || !line.kind?0:scroll,right);
+        code(h,dc,line,{edge+(hunk?px(h,9):codePadding(h)),r.top,r.right,r.bottom},hunk || !line.kind?0:scroll,right);
     }
     void draw(HWND h,const DRAWITEMSTRUCT& item) const {
         if(item.itemID>=display.size())return;
@@ -329,3 +355,4 @@ struct PatchView {
         if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
     }
 } patchView;
+int mainDiffNoticeHeight(HWND h){return patchView.warningHeight(h);}

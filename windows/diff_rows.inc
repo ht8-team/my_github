@@ -13,6 +13,7 @@ int logical(int row,bool right,bool fallback=false) const {
 std::vector<mygh::inline_diff::Range> marks;
 void alignRows() {
     display.clear();rowOf.resize(lines.size());marks.clear();
+    changedEndings=0;
     mygh::inline_diff::Matcher matcher;
     auto record=[&](Line& line,const auto& ranges) {
         line.firstMark=int(marks.size());line.markCount=int(ranges.size());
@@ -44,6 +45,8 @@ void alignRows() {
         for(int j=0;j<std::min(updated-old,i-updated);++j) {
             auto& before=lines[old+j];
             auto& after=lines[updated+j];
+            before.endingChanged=after.endingChanged=mygh::patch_text::changed(before.ending,after.ending);
+            if(before.endingChanged)++changedEndings;
             matcher.compare(before.value,after.value);
             record(before,matcher.removed);record(after,matcher.added);
         }
@@ -160,7 +163,7 @@ void arrangeRows(HWND h,bool preserve) {
     auto caret=preserve?logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true):-1;
     auto top=preserve?logical(int(send(h,PATCH_VIEW,LB_GETTOPINDEX)),false,true):-1;
     auto hit=preserve && currentHit>=0?hits[currentHit]:Hit{-1,-1};
-    alignRows();
+    alignRows();measure(h);
     rightSide=caret>=0 && display[rowOf[caret]].left!=caret;
     anchor=dragStart=dragEnd=-1;
     send(h,PATCH_VIEW,LB_SETCOUNT,display.size());

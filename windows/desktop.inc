@@ -989,6 +989,7 @@ struct Desktop {
         auto q=rows.at(i);
         if(imageReview.pair.ready() || imageReview.module.ready()){imageReview.replace(h);arrange(h);}
         patchView.load(h,"");
+        if(IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)))arrange(h);
         if(localLog) {
             if(localView.commits.multiple()) {
                 q=rows.at(*localView.commits.rows.begin());
@@ -1256,7 +1257,8 @@ struct Desktop {
                 patchView.restore(forCommit && localView.chosen(row),part==saved.end()?nullptr:&part->second);
             }
             showLineCount(h);
-            if(imageReview.pair.ready() || imageReview.module.ready() || IsWindowVisible(GetDlgItem(h,MOVE_VIEW)) ||
+            if(patchView.warningHeight(h) || IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) ||
+               imageReview.pair.ready() || imageReview.module.ready() || IsWindowVisible(GetDlgItem(h,MOVE_VIEW)) ||
                (localLog && unchangedMove(h,localView.files)))arrange(h);
             controls(h);return;
         }

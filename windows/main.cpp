@@ -30,6 +30,7 @@
 #include "local.hpp"
 #include "completion.hpp"
 #include "inline_diff.hpp"
+#include "patch_text.hpp"
 #include "ignore.hpp"
 #include "new_repository.hpp"
 #include "remote.hpp"

@@ -30,6 +30,7 @@ void appendGap(const mygh::DiffContext& context,size_t ordinal,bool tail) {
         lines.push_back({a,b,L' ',std::move(value)});
         lines.back().gap=int(id);
         ++offset;
+        if(source.missingFinalLF && offset==int(source.lines.size()))lines.back().ending=Ending::Missing;
     }
 }
 bool shown(const Line& line) const {
@@ -80,8 +81,7 @@ void changeContext(HWND h,Expansion action,int gapId=-1) {
         if(gap.first || (!gap.last && action==Expansion::Up))gap.up+=step;else gap.down+=step;
         send(h,PATCH_VIEW,LB_SETCURSEL,rowOf[gap.marker]);
     }
-    styleLines();measure(h);
-    arrangeRows(h,true);
+    styleLines();arrangeRows(h,true);
     if(gapId>=0) {
         auto& gap=gaps[gapId];
         int row=rowOf[gap.marker];

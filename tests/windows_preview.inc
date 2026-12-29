@@ -105,6 +105,8 @@ struct PreviewDriver {
             auto footnote=text(h,PR_FOOTNOTE);
             require(footnote.ends_with(L"origin/release/next") && text(h,INFO)==L"本地预检未发现冲突" &&
                     footnote.find(wide(state->summary.value("baseTip","").substr(0,8)))!=footnote.npos,__LINE__);
+            require(state->patch.bidi && IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) &&
+                state->patch.lines.back().ending==PatchView::Ending::Missing,__LINE__);
             require(state->patch.finding() && text(h,DIFF_COUNT)==L"无匹配" &&
                     !IsWindowEnabled(GetDlgItem(h,DIFF_NEXT)) && snapshot(h,L"preview-search-empty"),__LINE__);
             send(h,DIFF_CLEAR,BM_CLICK);
@@ -116,6 +118,7 @@ struct PreviewDriver {
             require(!state->patch.finding() && snapshot(h,L"preview-pull-small"),__LINE__);
             ++step;send(h,PR_BASE,BM_CLICK);
         } else if(step==5) {
+            require(!IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) && !state->patch.bidi,__LINE__);
             require(state->base=="release/current" && !ready && state->files.empty() &&
                     state->summary.at("commits")==0 && snapshot(h,L"preview-pull-empty"),__LINE__);
             ++step;send(h,IDCANCEL,BM_CLICK);

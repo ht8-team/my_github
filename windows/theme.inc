@@ -303,6 +303,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     if(id==DIFF_OPTIONS){diffButton(h,d,localView.ignoreWhitespace(),localLog || localView.stash?canvas:surface);return;}
     if(id==FILE_JUMP){fileJumpButton(h,d);return;}
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
+    if(id==DIFF_NOTICE){patchView.drawNotice(h,d);return;}
     if(id==MOVE_VIEW){drawMove(h,d,localView.files);return;}
     if(id==PIC_VIEW){paintPictures(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}

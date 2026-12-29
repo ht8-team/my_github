@@ -245,7 +245,7 @@ jobs:
             echo 'void loadPinned();' >> src/workspace.hpp
             git commit -am "优先加载置顶仓库"
             mkdir -p tests
-            echo 'void testPinnedOrder();' > tests/workspace.cpp
+            printf 'void testPinnedOrder(); // \342\201\246ABC\342\201\251' > tests/workspace.cpp
             git add tests
             git commit -m "核对置顶顺序"
             git update-ref refs/remotes/origin/feature/navigation HEAD
@@ -353,6 +353,25 @@ jobs:
             rm legacy.txt
           )
           for theme in light dark; do
+            (
+              git init -b main "endings-$theme"
+              cd "endings-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              printf 'theme = dark\neditor = code\nlayout = narrow' > settings.ini
+              printf 'keep\nend' > added.txt
+              printf 'keep\nend\r\n' > removed.txt
+              printf 'previous\n\\ No newline at end of file\n最后一行' > 说明.txt
+              printf 'item\nlabel\n' > controls.txt
+              git add .
+              git commit -m '保留原始行尾'
+              printf 'theme = dark\r\neditor = code\nlayout = expanded' > settings.ini
+              printf 'keep\nend\n' > added.txt
+              printf 'keep\nend' > removed.txt
+              printf 'updated\n\\ No newline at end of file\n最后一行' > 说明.txt
+              printf 'item\r\nlabel \342\201\246ABC\342\201\251\n' > controls.txt
+            )
             (
               mkdir "pr-tree-$theme"
               cd "pr-tree-$theme"
@@ -1074,6 +1093,15 @@ jobs:
               git show :.gitignore | cmp - <(printf '# staged\r\n')
               test "$(git config --local user.name)" = 'Lin Chen'
               test ! -e .git/config.lock && test ! -e .git/index.lock
+            )
+            (
+              cd "endings-$theme"
+              test "$(git diff --cached --name-only)" = settings.ini
+              git show HEAD:settings.ini | cmp - <(printf 'theme = dark\neditor = code\nlayout = narrow')
+              git show :settings.ini | cmp - <(printf 'theme = dark\neditor = code\nlayout = expanded')
+              printf 'theme = dark\r\neditor = code\nlayout = expanded' | cmp - settings.ini
+              test ! -e .git/index.lock
+              echo "PASS Git verified exact LF, CRLF and missing final newline after partial stage ($theme)"
             )
             (
               cd moves-desktop

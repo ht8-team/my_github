@@ -432,6 +432,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
 #include "windows_diff_text.inc"
+#include "windows_patch_text.inc"
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
 #include "windows_repository_account.inc"
@@ -1299,6 +1300,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(auto error=publishWindows(h))return error;
     accountWorktreeWindows(h,night,settle);
     repositoryStatusWindows(h,night);
+    patchTextWindows(h,night,settle);
     movePreviewWindows(h,settle);
     rangeDetailsWindows(h,settle);
     largeFileJumpWindows(h,settle);

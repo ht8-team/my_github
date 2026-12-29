@@ -24,6 +24,7 @@ void readDiffContext(DiffContext& output,git_repository* repo,git_patch* patch,b
     if(git_blob_lookup(blob.out(),repo,&id)<0 || git_blob_is_binary(blob) || git_blob_rawsize(blob)!=bytes)return;
     std::string_view source(static_cast<const char*>(git_blob_rawcontent(blob)),bytes);
     if(source.find('\0')!=source.npos)return;
+    bool missingFinalLF=!source.ends_with('\n');
     std::vector<std::string_view> rows;
     while(!source.empty()) {
         if(rows.size()>=32768)return;
@@ -54,6 +55,7 @@ void readDiffContext(DiffContext& output,git_repository* repo,git_patch* patch,b
         if(length<0 || size_t(length)>available || start<1 || start-1+length>int(rows.size()))return;
         if(length) {
             DiffGap gap{i,oldLine,newLine,{}};
+            gap.missingFinalLF=i==count && missingFinalLF;
             gap.lines.reserve(length);
             for(auto line:std::span(rows).subspan(start-1,length)) {
                 if(line.size()>budget || line.size()>16384)return;

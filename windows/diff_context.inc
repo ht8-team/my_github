@@ -98,6 +98,7 @@ void changeContext(HWND h,Expansion action,int gapId=-1) {
 }
 #include "diff_menu.inc"
 bool contextInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
+    if(textInput(h,item,msg,w,l))return true;
     if(dragStart>=0 || !IsWindowVisible(item))return false;
     if(msg==WM_CONTEXTMENU)return showPatchMenu(h,item,l);
     if((msg==WM_KEYDOWN || msg==WM_GETDLGCODE) && w==VK_DELETE && GetKeyState(VK_CONTROL)>=0 &&

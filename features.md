@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.64 Windows 差异文字选择与复制 · implemented
+
+- windows/diff_text.inc 为主窗和 PR 预览各自维护文字选区，支持双击、跨行拖选、键盘扩展、单行复制和全选代码。windows/diff_menu.inc 与 windows/desktop.inc 连接菜单，复用 windows/reader.inc 的 Unicode 剪贴板。分栏固定选择一侧，选择文字不改变增删行勾选。
+- tests/windows_diff_text.inc 操作真实窗口并读取剪贴板。另在 tests/windows_context.inc 和 tests/windows_preferences.inc 验证折叠区和制表符。切换展示布局或刷新时清除选区，尚未按组合字形分段。
+
 ### v0.63 Windows 工作区按行丢弃 · implemented
 
 - 差异区右键可撤回单个增删行、整个 Git 变更块或部分勾选的多行，Delete 打开当前行或块的复核窗口。统一和分栏视图都可用。暂存区、冲突处理、空白过滤和只读预览不提供此命令。
@@ -423,6 +428,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.64.0 Windows 统一与分栏差异可跨行选择正文并复制，主窗口和 PR 预览独立保存选区。
 - 2026-12-29 v0.63.0 Windows 支持按行、变更块或勾选范围撤回工作区改动，可从本机加密记录恢复。
 - 2026-12-29 v0.62.0 Windows 可展开差异中省略的行，搜索已展开内容，保留逐块暂存边界。
 - 2026-12-29 v0.61.0 Windows PR 预览支持查找，四类预览共用紧凑查找栏和多段行内高亮。

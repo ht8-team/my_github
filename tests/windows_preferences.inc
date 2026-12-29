@@ -105,7 +105,13 @@ void preferencesWindows(HWND h) {
             patchView.load(h,patch,1,Json::array({-1,1}),"example.cpp");patchView.changeRange(2,2,true);
             require(patchView.lines.at(2).value==L"        new" && patchView.spans.size()==1 &&
                 patchView.spans.front().start==8,__LINE__);
+            patchView.selectCode(GetDlgItem(h,PATCH_VIEW),true);
+            require(patchView.selectedCode()==L"\tnew",__LINE__);
+            patchView.textStart.column=3;
+            require(patchView.selectedCode()==L"     new" && PatchView::boundary(L"😀x",1,-1)==0 &&
+                PatchView::boundary(L"😀x",1,1)==2,__LINE__);
             preferences.tabs=2;patchView.retab(h);
+            require(!patchView.hasTextSelection(),__LINE__);
             require(patchView.lines.at(2).value==L"  new" && patchView.preview==patch &&
                 patchView.picked()==std::vector<int>{1} && patchView.spans.at(0).start==2,__LINE__);
             preferences.tabs=8;patchView.load(h,"");

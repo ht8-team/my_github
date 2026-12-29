@@ -20,6 +20,7 @@
 #include <dwmapi.h>
 #include <algorithm>
 #include <chrono>
+#include <compare>
 #include <cwctype>
 #include <cwchar>
 #include <ctime>

@@ -56,6 +56,7 @@ struct PatchView {
     int total=0,checked=0,anchor=-1,dragStart=-1,dragEnd=-1;
     bool adding=false;
     #include "diff_rows.inc"
+    #include "diff_text.inc"
     bool partial() const {return checked>0 && checked<total;}
     bool inDrag(int index) const {
         int row=rowOf[index];
@@ -198,13 +199,15 @@ struct PatchView {
         }
         SelectObject(dc,old);ReleaseDC(h,dc);
     }
-    void code(HDC dc,const Line& line,RECT area,int scroll) const {
+    void code(HDC dc,const Line& line,RECT area,int scroll,bool right) const {
         int saved=SaveDC(dc);
         IntersectClipRect(dc,area.left,area.top,area.right,area.bottom);
         SelectObject(dc,mono);SetBkMode(dc,TRANSPARENT);
         int x=int(area.left)-scroll;
         std::vector<int> advances;
-        if(line.spanCount || line.markCount || (matchSize && line.hitCount)) {
+        int row=rowOf[&line-lines.data()];
+        bool selected=selectedTextRow(row,right);
+        if(selected || line.spanCount || line.markCount || (matchSize && line.hitCount)) {
             advances.resize(line.value.size());
             SIZE sz{};
             if(!GetTextExtentExPointW(dc,line.value.data(),int(line.value.size()),INT_MAX,nullptr,advances.data(),&sz))
@@ -249,6 +252,17 @@ struct PatchView {
             }
         }
         drawRun(int(line.value.size()),line.kind==L'@'?accent:ink);
+        if(selected && (!advances.empty() || line.value.empty())) {
+            auto [from,to]=textRange(row,int(line.value.size()));
+            int left=x+(from?advances[from-1]:0),end=x+(to?advances[to-1]:0);
+            if(row<std::max(textStart.row,textEnd.row))end+=4;
+            if(left<end) {
+                fill(dc,{left,area.top,end,area.bottom},RGB(9,105,218));
+                IntersectClipRect(dc,left,area.top,end,area.bottom);
+                SetTextColor(dc,white);area.left=x;
+                DrawTextW(dc,line.value.data(),int(line.value.size()),&area,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
+            }
+        }
         RestoreDC(dc,saved);
     }
     void cell(HWND h,HDC dc,int index,RECT r,bool right,int scroll) const {
@@ -281,7 +295,7 @@ struct PatchView {
         if(split())number(right?line.newLine:line.oldLine,5);
         else {number(line.oldLine,51);number(line.newLine,6);}
         fill(dc,{edge,r.top,edge+1,r.bottom},border());
-        code(dc,line,{edge+(hunk?px(h,9):codePadding(h)),r.top,r.right,r.bottom},hunk || !line.kind?0:scroll);
+        code(dc,line,{edge+(hunk?px(h,9):codePadding(h)),r.top,r.right,r.bottom},hunk || !line.kind?0:scroll,right);
     }
     void draw(HWND h,const DRAWITEMSTRUCT& item) const {
         if(item.itemID>=display.size())return;

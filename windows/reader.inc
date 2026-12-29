@@ -111,7 +111,10 @@ struct Reader {
         set(h,STATUS,source?L"第 "+std::to_wstring(std::upper_bound(starts.begin(),starts.end(),start)-starts.begin())+L" 行":L"已定位");
     }
     void copy(HWND h,const wchar_t* success=L"已复制原文",int statusId=STATUS,bool localOnly=false) const {
-        auto w=wide(original);
+        bool done=copyUnicode(h,wide(original),localOnly);
+        set(h,statusId,done?success:L"无法写入剪贴板");
+    }
+    static bool copyUnicode(HWND h,const std::wstring& w,bool localOnly=false) {
         auto size=(w.size()+1)*sizeof(wchar_t);
         auto mem=GlobalAlloc(GMEM_MOVEABLE,size);
         bool done=false;
@@ -135,7 +138,7 @@ struct Reader {
             }
             if(!done)GlobalFree(mem);
         }
-        set(h,statusId,done?success:L"无法写入剪贴板");
+        return done;
     }
     void gutter(HWND h,const DRAWITEMSTRUCT& d) const {
         FillRect(d.hDC,&d.rcItem,rail);

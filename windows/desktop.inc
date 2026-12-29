@@ -1797,7 +1797,10 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
     };
     auto separator=[&]{entries.push_back({});};
     auto edit=localView.lastEdit;
-    bool input=!localLog && edit && IsWindowVisible(edit);
+    auto focus=GetFocus();
+    if(TitleBar::menuFocused(h) || focus==GetDlgItem(h,MENU_PANE))focus=titleBar.beforeMenu;
+    bool diff=focus==GetDlgItem(h,PATCH_VIEW) && IsWindowVisible(focus);
+    bool input=!diff && !localLog && edit && IsWindowVisible(edit);
     switch(id) {
         case MENU_FILE:
             add(CREATE_REPO,L"新建仓库…\tCtrl+N");separator();
@@ -1808,8 +1811,11 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…\tCtrl+,");add(APP_APPEARANCE,L"外观…\tCtrl+Shift+U");separator();add(IDCANCEL,L"退出");break;
         case MENU_EDIT:
             add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
-            add(WM_COPY,L"复制\tCtrl+C",input);add(WM_PASTE,L"粘贴\tCtrl+V",input);
-            add(FILE_SELECT_ALL,L"选中全部可见行\tCtrl+A",!localView.merging() && fileList(ITEMS) && !changeList.indices.empty());
+            add(diff?DIFF_COPY_TEXT:WM_COPY,L"复制\tCtrl+C",diff?patchView.hasTextSelection():input);
+            add(WM_PASTE,L"粘贴\tCtrl+V",input);
+            if(diff)add(DIFF_SELECT_TEXT,patchView.split()?L"全选此栏代码":L"全选差异代码",
+                patchView.nextCodeRow(0,1,patchView.rightSide)>=0);
+            else add(FILE_SELECT_ALL,L"选中全部可见行\tCtrl+A",!localView.merging() && fileList(ITEMS) && !changeList.indices.empty());
             add(LOCAL_TOGGLE,L"切换选中项的勾选状态\tSpace",!localLog && !localView.stash && !localView.merging() && !changeList.indices.empty());
             add(PICK_ALL,L"切换全部可见文件",IsWindowEnabled(GetDlgItem(h,PICK_ALL)));break;
         case MENU_VIEW:
@@ -1890,6 +1896,13 @@ void menuCommand(HWND h,int choice) {
     else if(choice>=PANE_SHRINK && choice<=PANE_RESET)
         panes.step(h,panes.active(panes.lastControl),choice==PANE_RESET?0:choice==PANE_EXPAND?5:-5);
     else if(choice==NEW_BRANCH)createBranch(h);
+    else if(choice==DIFF_COPY_TEXT || choice==DIFF_SELECT_TEXT) {
+        auto list=GetDlgItem(h,PATCH_VIEW);
+        if(!IsWindowVisible(list))return;
+        SetFocus(list);
+        if(choice==DIFF_COPY_TEXT)patchView.copyCode(h);
+        else patchView.selectCode(list,patchView.rightSide);
+    }
     else if(choice==WM_UNDO || choice==WM_CUT || choice==WM_COPY || choice==WM_PASTE) {
         SetFocus(edit);SendMessageW(edit,choice,0,0);
     }

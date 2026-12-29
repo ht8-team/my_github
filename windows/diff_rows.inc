@@ -75,6 +75,7 @@ std::vector<Hit> hits;
 int currentHit=-1,matchSize=0;
 void locate(HWND h,int step=0) {
     if(!hits.empty()) {
+        resetText(GetDlgItem(h,PATCH_VIEW));
         int n=int(hits.size());
         currentHit=(currentHit+step+n)%n;
         auto hit=hits[currentHit];
@@ -155,6 +156,7 @@ bool searchCommand(HWND h,int id,int notification,Layout layout) {
     return true;
 }
 void arrangeRows(HWND h,bool preserve) {
+    resetText(GetDlgItem(h,PATCH_VIEW));
     auto caret=preserve?logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true):-1;
     auto top=preserve?logical(int(send(h,PATCH_VIEW,LB_GETTOPINDEX)),false,true):-1;
     auto hit=preserve && currentHit>=0?hits[currentHit]:Hit{-1,-1};

@@ -63,6 +63,7 @@ struct PreviewDriver {
             }
             require(found && separate && state->patch.language==syntax::Language::Cpp && !state->patch.spans.empty() &&
                     snapshot(h,L"preview-pull-split"),__LINE__);
+            CodeDriver{h,state->patch}.preview();
             send(h,DIFF_OPTIONS,BM_CLICK);
             send(state->options.panel,DIFF_FIND,BM_CLICK);
             auto query=GetDlgItem(h,DIFF_QUERY);

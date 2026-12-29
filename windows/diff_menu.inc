@@ -22,11 +22,18 @@ DiscardTarget discardTarget(int row,bool right,bool keyboard) const {
     if(partial() && line.included)result.checked=picked();
     return result;
 }
-enum PatchMenu {OpenAll=1,CloseAll,DiscardOne,DiscardBlock,DiscardChecked};
-HMENU patchMenu(const DiscardTarget& target) const {
-    if(gaps.empty() && target.empty())return nullptr;
+enum PatchMenu {OpenAll=1,CloseAll,DiscardOne,DiscardBlock,DiscardChecked,CopyText,SelectText,CopyLine};
+HMENU patchMenu(const DiscardTarget& target,int code=-1) const {
+    bool reading=code>=0 || hasTextSelection();
+    if(gaps.empty() && target.empty() && !reading)return nullptr;
     auto menu=CreatePopupMenu();
     if(!menu)return nullptr;
+    if(reading) {
+        if(hasTextSelection())AppendMenuW(menu,MF_STRING,CopyText,L"复制所选代码\tCtrl+C");
+        else AppendMenuW(menu,MF_STRING,CopyLine,L"复制此行");
+        AppendMenuW(menu,MF_STRING,SelectText,split()?L"全选此栏代码":L"全选差异代码");
+        if(!gaps.empty() || !target.empty())AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    }
     if(!gaps.empty()) {
         bool more=false,expanded=false;
         for(const auto& gap:gaps){more|=gap.hidden()>0;expanded|=gap.hidden()!=gap.count;}
@@ -60,14 +67,22 @@ bool showPatchMenu(HWND h,HWND item,LPARAM l) {
         row=int(send(h,PATCH_VIEW,LB_GETTOPINDEX))+point.y/height;
         right=split() && point.x>=area.right/2;
     }
-    auto target=discardTarget(row,right,l==-1);
-    auto menu=patchMenu(target);
+    int code=codeLine(row,right);
+    auto target=hasTextSelection()?DiscardTarget{}:discardTarget(row,right,l==-1);
+    auto menu=patchMenu(target,code);
     if(!menu)return false;
     auto stamp=revision;
     auto cmd=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_NONOTIFY,p.x,p.y,0,h,nullptr);
     DestroyMenu(menu);
     if(!cmd || revision!=stamp || !IsWindowVisible(item))return true;
-    if(cmd==OpenAll || cmd==CloseAll)changeContext(h,cmd==OpenAll?Expansion::All:Expansion::Collapse);
+    if(cmd==CopyText)copyCode(h);
+    else if(cmd==SelectText){SetFocus(item);selectCode(item,hasTextSelection()?textRight:right);}
+    else if(cmd==CopyLine && code>=0) {
+        SetFocus(item);resetText(item);side(right);textRight=right;
+        textStart={row,0};textEnd={row,int(lines[code].value.size())};
+        InvalidateRect(item,nullptr,FALSE);copyCode(h);
+    }
+    else if(cmd==OpenAll || cmd==CloseAll)changeContext(h,cmd==OpenAll?Expansion::All:Expansion::Collapse);
     else if(cmd==DiscardOne)discardPatchLines(h,{target.line});
     else if(cmd==DiscardBlock)discardPatchLines(h,target.block);
     else if(cmd==DiscardChecked)discardPatchLines(h,target.checked);

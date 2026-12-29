@@ -409,6 +409,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_branch_start.inc"
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
+#include "windows_diff_text.inc"
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
 #include "windows_clone.inc"
@@ -1053,6 +1054,7 @@ int captureWindows(bool night) {
     contextWindows(h,night,waitForGit);
     desktop.open(h,night?"review-dark":"review-light");
     if(!waitForGit() || patchView.total!=5 || patchView.checked!=5)return 147;
+    CodeDriver{h,patchView}.workspace();
     diffOptionsWindows(h);
     if(!localView.splitDiff || patchView.display.size()+2!=patchView.lines.size())return 148;
     for(const auto& line:patchView.lines) {

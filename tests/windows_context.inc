@@ -8,6 +8,12 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     desktop.open(h,night?"context-dark":"context-light");
     auto& view=patchView;
     check(waitForGit() && view.gaps.size()==3 && view.headers.size()==2,__LINE__);
+    SetFocus(GetDlgItem(h,PATCH_VIEW));
+    menuCommand(h,DIFF_SELECT_TEXT);
+    auto visible=view.selectedCode();
+    check(visible.find(L"updateRow(060)")==visible.npos && visible.find(L"@@")==visible.npos &&
+        visible.find(L"refreshRow(030)")!=visible.npos && visible.find(L"refreshRow(090)")!=visible.npos,__LINE__);
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_ESCAPE);
     auto headers=view.headers;
     auto patch=view.preview;
     auto version=desktop.version;
@@ -62,7 +68,10 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     key(VK_ADD);
     check(view.hits.size()==1 && view.display.size()==122 && view.picked()==partial &&
           view.selected(h)==-1 && snapshot(h,L"context-expanded"),__LINE__);
+    menuCommand(h,DIFF_SELECT_TEXT);
+    check(view.selectedCode().find(L"updateRow(060)")!=patch.npos && view.picked()==partial,__LINE__);
     key(VK_SUBTRACT);
+    check(!view.hasTextSelection(),__LINE__);
     check(view.hits.empty() && view.gaps[1].hidden()==53 && view.picked()==partial,__LINE__);
     set(h,DIFF_QUERY,L"");action(DIFF_CLOSE);action(DIFF_UNIFIED);
     focus(removed);key(VK_SPACE);key(VK_ADD);

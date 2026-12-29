@@ -71,6 +71,13 @@ struct LargeReview {
     }
 };
 
+std::wstring lfsByteSize(uint64_t bytes) {
+    return bytes>=1024ull*1024*1024?displayDecimal(bytes/1073741824.)+L" GiB":
+            bytes>=1024*1024?displayDecimal(bytes/1048576.)+L" MiB":
+            bytes>=1024?displayDecimal(bytes/1024.)+L" KiB":displayCount(bytes)+L" B";
+}
+#include "lfs_checkout.inc"
+
 INT_PTR CALLBACK lfsConfirm(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         const auto& result=*reinterpret_cast<const Json*>(l);
@@ -80,9 +87,7 @@ INT_PTR CALLBACK lfsConfirm(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,LFS_HASH,WM_SETFONT,(WPARAM)mono,TRUE);
         set(h,LFS_PATH,wide(plan.value("path","")));
         auto bytes=plan.value("bytes",0ULL);
-        auto size=bytes>=1024ull*1024*1024?displayDecimal(bytes/1073741824.)+L" GiB":
-            bytes>=1024*1024?displayDecimal(bytes/1048576.)+L" MiB":
-            bytes>=1024?displayDecimal(bytes/1024.)+L" KiB":displayCount(bytes)+L" B";
+        auto size=lfsByteSize(bytes);
         if(bytes>=1024)size+=L"  ("+displayCount(bytes)+L" 字节)";
         set(h,LFS_SIZE,size+(result.value("cached",false)?L"    ·    复用已校验的本地对象":L"    ·    将写入本地 LFS 缓存"));
         set(h,LFS_HASH,wide(plan.value("sha256","")));

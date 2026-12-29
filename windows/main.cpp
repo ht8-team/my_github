@@ -1648,7 +1648,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && id>=MENU_FILE && id<=MENU_HELP){mainMenu(h,id,l?0:HIWORD(w)?-1:1);return TRUE;}
         if(localMode && id==LOG_COMPARE){focusCompareSearch(h);return TRUE;}
         if(id==ACCOUNTS || id==REPOSITORY || id==BRANCH_PICK){toolbarMenu(h,id);return TRUE;}
-        if(localMode && (id==PATCH_VIEW || id==LOCAL_HUNK || id==ITEMS || id==PICK_ALL || id==LOCAL_TOGGLE || id==LOG_FILES || id==LOG_COPY || id==RELOAD || id==BACK_BUTTON || id==OPEN_ROW ||
+        if(localMode && (id==LFS_CHECKOUT || id==PATCH_VIEW || id==LOCAL_HUNK || id==ITEMS || id==PICK_ALL || id==LOCAL_TOGGLE || id==LOG_FILES || id==LOG_COPY || id==RELOAD || id==BACK_BUTTON || id==OPEN_ROW ||
                 (id>=LOCAL_CHANGES && id<=LOCAL_BODY)))return desktop.command(h,id,HIWORD(w));
         if(id==WORKBENCH && selected>=0){remember(h);home(h,WORKBENCH,{{"op","home"}});return TRUE;}
         if(id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0) {

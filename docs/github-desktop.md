@@ -547,6 +547,12 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [Windows 原件暂存](../core/lfs_stage.cpp)提供显式的本地指针转换，核对后以标准 v1 指针暂存，保留工作区原件。[原生窗口](../windows/large_files.inc)支持查看缓存状态并复制 SHA-256。变更列表识别已检出的相同内容。未注册全局过滤器，尚未实现自动还原原件及对象传输。Actions 使用 Git LFS 的严格检查独立核对指针及缓存内容。
 
+### 从缓存检出原件
+
+Desktop 通过 [Git LFS 集成](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/lfs.ts)安装过滤器和钩子。MyGitHub 采用[原生检出窗口](../windows/lfs_checkout.inc)和[本地缓存读取](../core/lfs_checkout.inc)，对照 [git lfs checkout 的语义](https://github.com/git-lfs/git-lfs/blob/main/docs/man/git-lfs-checkout.adoc)只替换匹配的指针或恢复用户单独勾选的缺失文件。选取依据是当前索引，因此已暂存的新指针也可检出。现有修改不会被替换，不安装全局过滤器。
+
+[窗口测试](../tests/windows_large_files.inc)在浅色与深色下检查菜单、选择范围、取消、确认和草稿。Actions 使用 Git 读取真实暂存对象，核对缓存缺失的指针没有变化、已选文件还原和临时文件清理。
+
 ## 图片差异
 
 对照[上游四种图片视图](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/image-diffs)，[核心](../core/image_diff.cpp)只为选中的文件取图。工作区比较索引与磁盘，暂存版本比较 HEAD 与索引，历史比较第一父提交与目标提交。搁置按暂存、工作区、未跟踪三个来源取值。单侧最多读取 16 MiB，工作区跳过符号链接，Git LFS 本地原图需通过大小和 SHA-256 校验，未命中缓存时保留指针文本。

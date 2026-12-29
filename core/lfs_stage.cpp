@@ -118,7 +118,7 @@ void defaultStorage(git_repository* repo) {
     check(git_repository_config_snapshot(config.out(),repo));
     const char* value=nullptr;
     require(git_config_get_string(&value,config,"lfs.storage")==GIT_ENOTFOUND,
-        "此仓库使用自定义 LFS 存储，请使用已配置的 Git LFS 工具暂存");
+        "此仓库使用自定义 LFS 存储，请使用已配置的 Git LFS 工具");
 }
 fs::path objectPath(git_repository* repo,const std::string& hash,bool create) {
     auto root=fs::u8path(git_repository_commondir(repo));
@@ -201,5 +201,7 @@ Json stageLfs(git_repository* repo,git_index* index,const git_diff_delta* delta,
     lock.publish();
     return {{"path",path},{"sha256",data.hash},{"bytes",data.size},{"reused",cached}};
 }
+
+#include "lfs_checkout.inc"
 #endif
 }

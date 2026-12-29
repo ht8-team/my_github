@@ -51,6 +51,32 @@ struct LfsDriver {
         send(dlg,state->action,BM_CLICK);
     }
 };
+struct CheckoutDriver {
+    int action;
+    bool seen=false;
+    ULONGLONG deadline=GetTickCount64()+15000;
+    static void CALLBACK tick(HWND h,UINT,UINT_PTR,DWORD) {
+        auto self=reinterpret_cast<CheckoutDriver*>(GetPropW(h,L"CheckoutDriver"));
+        if(!self || self->seen)return;
+        auto check=LargeDriver::require;
+        check(GetTickCount64()<self->deadline,__LINE__);
+        auto dlg=GetWindow(h,GW_ENABLEDPOPUP);
+        if(!dlg || dlg==h || !IsWindowVisible(dlg))return;
+        self->seen=true;
+        check(GetFocus()==GetDlgItem(dlg,IDCANCEL) && send(dlg,LFS_FILES,LB_GETCOUNT)==3 &&
+              !IsWindowEnabled(GetDlgItem(dlg,IDOK)),__LINE__);
+        send(dlg,LFS_SELECT,BM_CLICK);
+        check(send(dlg,LFS_FILES,LB_GETSELCOUNT)==1 && send(dlg,LFS_FILES,LB_GETSEL,0)==1,__LINE__);
+        send(dlg,LFS_CLEAR,BM_CLICK);
+        check(send(dlg,LFS_FILES,LB_GETSELCOUNT)==0 && !IsWindowEnabled(GetDlgItem(dlg,IDOK)),__LINE__);
+        send(dlg,LFS_FILES,LB_SETSEL,TRUE,-1);
+        SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(LFS_FILES,LBN_SELCHANGE),(LPARAM)GetDlgItem(dlg,LFS_FILES));
+        check(send(dlg,LFS_FILES,LB_GETSELCOUNT)==2 && !send(dlg,LFS_FILES,LB_GETSEL,2) &&
+            IsWindowEnabled(GetDlgItem(dlg,IDOK)) && text(dlg,LFS_SIZE).find(L"缺失")!=std::wstring::npos,__LINE__);
+        if(self->action==IDCANCEL)check(snapshot(dlg,L"lfs-checkout"),__LINE__);
+        send(dlg,self->action,BM_CLICK);
+    }
+};
 void largeWindows(HWND h,bool night,const auto& settle) {
     namespace fs=std::filesystem;
     auto require=LargeDriver::require;
@@ -109,6 +135,37 @@ void largeWindows(HWND h,bool night,const auto& settle) {
     }
     require(desktop.staged==1 && rows.size()==4 && rows.front().value("staged",false) &&
             !rows.front().value("partial",true) && imageReview.pair.after.cachedLfs && snapshot(h,L"lfs-staged"),__LINE__);
+    auto entries=menuEntries(h,MENU_REPO);
+    require(std::any_of(entries.begin(),entries.end(),[](const auto& e){return e.command==LFS_CHECKOUT && e.enabled;}),__LINE__);
+    auto read=[](const fs::path& path) {
+        std::ifstream input(path,std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(input),std::istreambuf_iterator<char>());
+    };
+    auto png=read(picture);
+    CacheSample current(root,png),deleted(root,"restored image"),unavailable(root,"not cached");
+    std::ofstream(picture,std::ios::binary)<<current.pointer;
+    auto stage=[&](const char* name,const CacheSample& sample) {
+        std::ofstream(root/name,std::ios::binary)<<sample.pointer;
+        auto version=mygh::local(folder,{{"op","changes"}}).at("version");
+        require(mygh::local(folder,{{"op","stage"},{"path",name},{"version",version}}).at("ok").get<bool>(),__LINE__);
+    };
+    stage("cover.png",deleted);stage("poster.png",unavailable);
+    fs::remove(root/"cover.png");fs::remove(unavailable.object);
+    SendMessageW(h,WM_COMMAND,RELOAD,0);
+    require(settle() && desktop.staged==3,__LINE__);
+    auto originalIndex=desktop.version;
+    for(int action:{IDCANCEL,IDOK}) {
+        CheckoutDriver driver{action};
+        require(SetPropW(h,L"CheckoutDriver",&driver) && SetTimer(h,188,45,CheckoutDriver::tick),__LINE__);
+        menuCommand(h,LFS_CHECKOUT);
+        require(settle(),__LINE__);
+        KillTimer(h,188);RemovePropW(h,L"CheckoutDriver");
+        require(driver.seen && desktop.version==originalIndex && text(h,LOCAL_SUMMARY)==L"更新设计说明",__LINE__);
+        if(action==IDCANCEL)require(read(picture)==current.pointer && !fs::exists(root/"cover.png"),__LINE__);
+    }
+    require(read(picture)==png && read(root/"cover.png")=="restored image" && read(root/"poster.png")==unavailable.pointer &&
+            desktop.staged==3 && rows.size()==6 && snapshot(h,L"lfs-restored"),__LINE__);
+    std::cout<<"PASS LFS checkout menu, multi-select, missing cache, cancel, restored bytes and preserved draft"<<std::endl;
     std::cout<<"PASS LFS native preview, copy, cancel, confirmed pointer and clean checkout"<<std::endl;
     std::cout<<"PASS large file dialog, explicit continue, exclusion, preserved draft and LFS cache"<<std::endl;
 }

@@ -815,9 +815,16 @@ jobs:
             (
               cd "large-$theme"
               test "$(git rev-list --count HEAD)" = 2
-              test "$(git ls-files | wc -l)" = 2
+              test "$(git ls-files | wc -l)" = 4
               git cat-file blob HEAD:banner.png | grep -q '^oid sha256:'
-              test "$(git diff --cached --name-only)" = banner.png
+              test "$(git diff --cached --name-only)" = "$(printf '%s\n' banner.png cover.png poster.png)"
+              git show :cover.png > .git/cover-pointer
+              git lfs pointer --check --strict --file=.git/cover-pointer
+              printf 'restored image' | cmp - cover.png
+              grep -qx "oid sha256:$(sha256sum cover.png | cut -c1-64)" .git/cover-pointer
+              git show :poster.png | cmp - poster.png
+              test -z "$(find . -name '.mygh-lfs-*' -print -quit)"
+              echo "PASS LFS checkout preserved staged pointers, restored missing file and skipped unavailable cache"
               git show :banner.png > .git/staged-pointer
               git lfs pointer --check --strict --file=.git/staged-pointer
               oid=$(sha256sum banner.png | cut -c1-64)

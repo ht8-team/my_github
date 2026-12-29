@@ -143,6 +143,53 @@ int main() {
     selected("sample.png",true,0,true);
     auto remaining=state().at("rows");
     if(remaining.size()!=1 || remaining.at(0).at("path")!="other.txt" || !remaining.at(0).at("staged"))return 21;
+    auto scan=[&]{return action("checkoutLfsPreview","");};
+    if(!scan().at("files").empty() || scan().at("skipped")!=1)return 22;
+    CacheSample saved(folder,content);
+    write(saved.pointer);
+    auto plan=scan();
+    if(plan.at("files").size()!=1 || plan.at("files").at(0).at("absent") || plan.at("unavailable")!=0)return 23;
+    auto restore=Json{{"op","checkoutLfs"},{"files",plan.at("files")},{"version",state().at("version")}};
+    call(restore,false);
+    restore["confirmed"]=true;
+    auto duplicate=restore;
+    duplicate["files"].push_back(restore.at("files").at(0));
+    call(duplicate,false);
+    auto stale=restore;stale["version"]["index"]="stale";
+    call(stale,false);
+    if(contents(folder/"sample.png")!=saved.pointer)return 24;
+    auto rejected=[&]{
+        auto r=call(restore);
+        if(r.at("restored")!=0 || r.at("failures").size()!=1)throw std::runtime_error("unsafe checkout: "+r.dump());
+    };
+    write(changed);rejected();
+    if(contents(folder/"sample.png")!=changed || !scan().at("files").empty())return 25;
+    write(saved.pointer);
+    fs::create_hard_link(folder/"sample.png",folder/"alias");
+    rejected();
+    if(scan().at("unavailable")!=1 || contents(folder/"alias")!=saved.pointer)return 26;
+    fs::remove(folder/"alias");
+    std::ofstream(cache,std::ios::binary)<<changed;
+    rejected();
+    if(contents(folder/"sample.png")!=saved.pointer || contents(cache)!=changed)return 27;
+    fs::remove(cache);
+    if(scan().at("unavailable")!=1)return 28;
+    rejected();
+    std::ofstream(cache,std::ios::binary)<<content;
+    auto checked=call(restore);
+    if(checked.at("restored")!=1 || contents(folder/"sample.png")!=content ||
+       state().at("version")!=restore.at("version") || state().at("rows")!=remaining)
+        throw std::runtime_error("LFS checkout: "+checked.dump()+" "+state().dump());
+    fs::remove(folder/"sample.png");
+    rejected();
+    restore["files"]=scan().at("files");
+    if(!restore.at("files").at(0).at("absent"))return 29;
+    write("edited after preview");rejected();
+    if(contents(folder/"sample.png")!="edited after preview")return 30;
+    fs::remove(folder/"sample.png");
+    if(call(restore).at("restored")!=1 || contents(folder/"sample.png")!=content || contents(cache)!=content)return 31;
+    for(const auto& f:fs::directory_iterator(folder))if(f.path().filename().string().starts_with(".mygh-lfs-"))return 32;
+    std::cout<<"PASS Git LFS checkout, changed files, hard links, damaged caches, deleted files and index isolation"<<std::endl;
     std::cout<<"PASS explicit LFS stage, stale preview, cache integrity, reuse and index isolation"<<std::endl;
 #endif
     std::cout<<"PASS size boundaries, staged blob, selection, LFS pointers and verified cache"<<std::endl;

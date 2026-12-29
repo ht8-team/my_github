@@ -908,6 +908,8 @@ struct Desktop {
         if(operation=="checkout" || operation=="checkoutCommit")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
         if(operation=="lfsPreview")set(h,STATUS,L"正在核对 LFS 原件和本地缓存…");
+        else if(operation=="checkoutLfsPreview")set(h,STATUS,L"正在查找工作区指针和本机 LFS 缓存…");
+        else if(operation=="checkoutLfs")set(h,STATUS,L"正在校验并检出 LFS 原件…");
         else if(operation=="stageLfs")set(h,STATUS,L"正在校验原件并暂存 LFS 指针…");
         else if(operation=="deleteBranchPreview")set(h,STATUS,L"正在核对工作树与未合入的提交…");
         else if(operation=="abortMerge")set(h,STATUS,L"正在备份文件并中止合并…");
@@ -1213,7 +1215,7 @@ struct Desktop {
             if(operation=="rebasePreview" || operation=="replayPreview" || operation=="squashPreview" || operation=="reorderPreview")pendingReplay=nullptr;
             searchAfterHistory=false;
             revealStash=false;
-            if(operation=="stageLfs" || operation=="lfsPreview" || operation=="abortMerge" || operation=="mergeFilePreview" || operation=="resolveMergeFile" || operation=="finishMerge" ||
+            if(operation=="checkoutLfs" || operation=="checkoutLfsPreview" || operation=="stageLfs" || operation=="lfsPreview" || operation=="abortMerge" || operation=="mergeFilePreview" || operation=="resolveMergeFile" || operation=="finishMerge" ||
                operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="checkoutCommit" || operation=="merge" || operation=="rebase" || operation=="undoRebase" ||
                operation=="renameBranch" || operation=="deleteBranch" || operation=="deleteBranchPreview" || operation=="reset" || operation=="undo" || operation=="replay" ||
@@ -1240,6 +1242,33 @@ struct Desktop {
             set(h,STATUS,wide(result.value("error","操作失败")));
             controls(h);if(!localMode)syncToolbar(h);
             return;
+        }
+        if(operation=="checkoutLfsPreview") {
+            auto& files=result.at("files");
+            auto skipped=result.value("skipped",size_t{});
+            if(files.empty()) {
+                set(h,STATUS,skipped?L"没有待检出指针    ·    已跳过 "+displayCount(skipped)+L" 个原件或修改":
+                    L"当前暂存区没有需要检出的 Git LFS 指针");
+                controls(h);return;
+            }
+            LfsCheckout review{files,skipped};
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(LFS_CHECKOUT_DIALOG),h,LfsCheckout::window,(LPARAM)&review)==IDOK)
+                start(h,{{"op","checkoutLfs"},{"files",std::move(review.selected)},{"version",version},{"confirmed",true}});
+            else {controls(h);set(h,STATUS,L"已取消检出，工作区保持不变");}
+            return;
+        }
+        if(operation=="checkoutLfs") {
+            notice=L"已检出 "+displayCount(result.value("restored",0))+L" 个 LFS 原件    ·    暂存区保持不变";
+            auto& failed=result.at("failures");
+            if(!failed.empty()) {
+                notice+=L"    ·    "+displayCount(failed.size())+L" 项未检出";
+                auto message=notice;
+                for(size_t i=0;i<std::min<size_t>(failed.size(),6);++i)
+                    message+=L"\n\n"+wide(failed.at(i).value("path",""))+L"\n"+wide(failed.at(i).value("issue",""));
+                if(failed.size()>6)message+=L"\n\n其余未检出项请重新扫描。";
+                MessageBoxW(h,message.c_str(),L"Git LFS",MB_ICONWARNING);
+            }
+            start(h,{{"op","changes"}});return;
         }
         if(operation=="lfsPreview") {
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(LFS_DIALOG),h,lfsConfirm,(LPARAM)&result)==IDOK) {
@@ -1645,7 +1674,12 @@ struct Desktop {
             return true;
         }
         if(task.valid()) {
-            if(operation=="diff" && (id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD))deferred=id;
+            if(operation=="diff" && (id==LFS_CHECKOUT || id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD))deferred=id;
+            return true;
+        }
+        if(id==LFS_CHECKOUT) {
+            if(!localView.detached && !localView.merging())
+                start(h,{{"op","checkoutLfsPreview"},{"version",version}});
             return true;
         }
         if(changeList.multiple() && (id==LOCAL_STAGE || id==LOCAL_HUNK))return true;
@@ -2011,6 +2045,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(LIB_REMOVE,L"移除仓库…\tCtrl+Backspace");
             add(TREE_NEW,L"新建工作树…\tCtrl+Shift+W",canAddWorktree());
             if(hasTreeArchives())add(TREE_RESTORE,L"恢复已移除的工作树…",!localView.merging() && localView.amendSha.empty());
+            add(LFS_CHECKOUT,L"检出 Git LFS 原件…",!localView.merging() && !localView.detached);
             add(REPOSITORY_SETTINGS,L"仓库设置…");
             separator();
             add(LIB_WEB,L"在 GitHub 上查看\tCtrl+Shift+G",desktop.origin.contains("repo"));

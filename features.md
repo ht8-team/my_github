@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.83 Windows 从缓存检出 Git LFS 原件 · implemented
+
+- 仓库菜单打开 windows/lfs_checkout.inc，单独勾选缺失文件，跳过缓存不可用的项目。core/lfs_checkout.inc 按索引核对指针，锁定分支与索引，通过 SHA-256 校验后逐个检出。
+- tests/large_files.cpp、tests/windows_large_files.inc 和 Actions 覆盖同大小损坏、硬链接、过期选择、批量检出、双主题、草稿和独立 Git 核对。需已有本机缓存，远程传输和自动检出待补。
+
 ### v0.82 Windows 本地 Git LFS 指针暂存 · implemented
 
 - core/lfs_stage.cpp 和 windows/large_files.inc 提供本机对象预览、SHA-256 复制、原子保存与指针暂存。core/local.cpp 识别与索引指针一致的工作区原件，保留已暂存的改动。
@@ -518,6 +523,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.83.0 Windows 仓库菜单支持从本机 LFS 缓存批量检出原件，缺失文件需明确选择。
 - 2026-12-29 v0.82.0 Windows 支持核对并暂存本地 Git LFS 原件，匹配指针的原件不再重复显示。
 - 2026-12-29 v0.81.0 Windows 增加大文件提交提醒、LFS 原件保护与本地图片缓存预览。
 - 2026-12-29 v0.80.0 Windows 支持子模块提交对照、复制 SHA、查看内部改动并打开本机子仓库。

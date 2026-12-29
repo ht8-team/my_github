@@ -556,7 +556,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         op=="reorderPreview" || op=="reorder" || op=="undoReorder";
     bool rebasing=op=="rebaseQueue" || op=="rebasePreview" || op=="rebase" || op=="undoRebase";
     bool registration=op=="removeWorktree" || op=="restoreWorktree";
-    bool write=op=="stageLfs" || op=="lfsPreview" || registration || op=="renameWorktree" || op=="addWorktree" || rebasing || rewriting || tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="saveIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
+    bool checkoutObjects=op=="checkoutLfsPreview" || op=="checkoutLfs";
+    bool write=checkoutObjects || op=="stageLfs" || op=="lfsPreview" || registration || op=="renameWorktree" || op=="addWorktree" || rebasing || rewriting || tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="saveIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="deleteBranchPreview" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="checkoutCommit" || op=="createBranch";
@@ -568,6 +569,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             throw std::runtime_error("当前正在查看历史版本，请先新建或切换到本地分支");
     }
 #ifdef _WIN32
+    if(checkoutObjects)return checkoutLfs(repo,index,q);
     if(op=="readIgnore" || op=="saveIgnore")return ignoreDocument(repo,index,base,folder,version,q);
 #endif
     if(registration)return changeWorktreeRegistration(repo,q);

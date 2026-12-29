@@ -157,8 +157,17 @@ int main() {
        fs::exists(checkout) || fs::exists(admin/"gitdir.lock") || fs::exists(admin/"index.lock") ||
        !reject(rename))return fail(__LINE__);
     auto status=call(destination,{{"op","changes"},{"worktreeTarget",movedTree.at("identity")}});
-    if(status.at("staged")!=1 || status.at("rows").size()!=2 || status.at("version").at("branch")!="feature/review")
-        return fail(__LINE__);
+    // A partially staged file contributes two rows to the core API. The
+    // Windows list combines them, while the untracked draft has its own row.
+    int stagedRows=0,unstagedRows=0,draftRows=0;
+    for(const auto& item:status.at("rows")) {
+        if(item.at("path")=="layout.txt" && item.at("partial")==true) {
+            if(item.at("staged")==true)++stagedRows;else ++unstagedRows;
+        }
+        if(item.at("path")=="draft.txt" && item.at("staged")==false)++draftRows;
+    }
+    if(status.at("staged")!=1 || status.at("rows").size()!=3 || stagedRows!=1 || unstagedRows!=1 || draftRows!=1 ||
+       status.at("version").at("branch")!="feature/review")return fail(__LINE__);
     for(auto file:{"layout.txt","draft.txt"}) {
         std::ifstream input(destination/file);
         std::string body;

@@ -125,15 +125,26 @@ int main() {
     write("start\n"+middle+"finish\n");commit(whole(false));
     write("A\nB\n"+middle+"C\nD\n");
     if(diff(false).value("hunks",0)!=2)return fail(18);
+    DiffContext context;
+    auto withContext=[&](const Json& request) {
+        auto plain=call(request);
+        auto result=local(dir.string(),request,nullptr,&context);
+        if(plain!=result)throw std::runtime_error("context changed the Git response");
+        return result;
+    };
+    auto inspect=[&](bool staged){return withContext({{"op","diff"},{"path",file},{"staged",staged}});};
+    inspect(false);
+    if(context.size()!=1 || context[0].beforeHunk!=1 || context[0].oldStart!=5 || context[0].newStart!=6 ||
+       context[0].lines.size()!=24 || context[0].lines.front()!="3" || context[0].lines.back()!="26")return fail(30);
     call(lines(false,{-1,2,-32,33}));
     if(contents(true)!="B\n"+middle+"C\n" || read()!="A\nB\n"+middle+"C\nD\n")return fail(19);
     call(lines(true,{-1,1,-32,32}));
     if(contents(true)!=contents(false))return fail(20);
     write(std::string("bin\0ary",7));
-    if(diff(false).contains("lineKeys"))return fail(21);
+    if(inspect(false).contains("lineKeys") || !context.empty())return fail(21);
     call(lines(false,{1}),false);
     write(std::string(280000,'x')+"\n");
-    if(diff(false).contains("lineKeys"))return fail(22);
+    if(inspect(false).contains("lineKeys") || !context.empty())return fail(22);
     call(lines(false,{1}),false);
     if(contents(true)!=contents(false))return fail(23);
     write("  start\n"+middle+"finish\n");
@@ -154,12 +165,30 @@ int main() {
     if(contents(true)!=contents(false))return fail(26);
     call({{"op","stage"},{"path",file},{"version",current()}});
     if(filtered(true).at("text")!=rendered || contents(true)!=read())return fail(27);
+    inspect(true);
+    if(context.size()!=1 || context[0].lines.front()!="3")return fail(31);
     commit(whole(true));
+    withContext({{"op","diff"},{"sha",current().at("head")},{"fileIndex",0},{"ignoreWhitespace",true}});
+    if(context.size()!=1 || context[0].beforeHunk!=0 || context[0].lines.front()!="  start")return fail(32);
     auto history=call({{"op","diff"},{"sha",current().at("head")},{"fileIndex",0},{"ignoreWhitespace",true}});
     if(history.at("added")!=1 || history.at("removed")!=1 || history.at("text")!=rendered)return fail(28);
     write("start\n"+middle+"new ending\n");
     auto stash=call({{"op","stash"},{"version",current()}}).at("stash");
     auto saved=call({{"op","stashPreview"},{"stash",stash},{"fileIndex",0},{"ignoreWhitespace",true}});
     if(saved.at("files").size()!=1 || saved.at("text").get<std::string>().find("@@")!=std::string::npos)return fail(29);
+    withContext({{"op","stashPreview"},{"stash",stash},{"fileIndex",0}});
+    if(context.size()!=1 || context[0].beforeHunk!=1 || context[0].lines.back()!="new ending")return fail(33);
+    std::string body="标题\t1\r\n\r\n";
+    for(int i=0;i<48;++i)body+="entry "+std::to_string(i)+"\r\n";
+    body+="last without newline";
+    write(body);commit(whole(false));
+    body.replace(body.find("entry 25"),8,"new here");
+    write(body);inspect(false);
+    if(context.size()!=2 || context[0].lines.at(0)!="标题\t1" || !context[0].lines.at(1).empty() ||
+       context[1].lines.back()!="last without newline" || context[1].oldStart!=32)return fail(34);
+    auto large=std::string(12500,'\n');
+    write("start\n"+large+"last\n");commit(whole(false));
+    write("first\n"+large+"last\n");
+    if(inspect(false).value("hunks",0)!=1 || !context.empty())return fail(35);
     std::cout<<"Partial commits and line staging verified for added, modified, deleted, CRLF and multi-hunk files\n";
 }

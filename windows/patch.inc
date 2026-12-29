@@ -9,9 +9,10 @@ struct PatchView {
         int key=0;
         bool included=false;
         int firstHit=0,hitCount=0,firstMark=0,markCount=0;
-        int firstSpan=0,spanCount=0;
+        int firstSpan=0,spanCount=0,gap=-1;
     };
     std::vector<Line> lines;
+    #include "diff_context.inc"
     syntax::Language language=syntax::Language::Plain;
     std::vector<syntax::Span> spans;
     void styleLines() {
@@ -21,6 +22,8 @@ struct PatchView {
         for(auto& line:lines) {
             line.firstSpan=int(spans.size());line.spanCount=0;
             if(language==syntax::Language::Plain || exhausted)continue;
+            if(line.kind==L'~'){oldBlock=newBlock=false;continue;}
+            if(line.gap>=0 && !shown(line))continue;
             if(line.kind==L'@'){oldBlock=newBlock=false;continue;}
             if(!line.kind)continue;
             bool shared=line.kind==L' ' && oldBlock==newBlock;
@@ -119,12 +122,13 @@ struct PatchView {
     }
     int selected(HWND h) const {
         int line=logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true);
+        if(line<0 || lines[line].gap>=0)return -1;
         return int(std::upper_bound(headers.begin(),headers.end(),line)-headers.begin())-1;
     }
-    void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array(),std::string_view path={},bool plain=false) {
+    void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array(),std::string_view path={},bool plain=false,const mygh::DiffContext& context={}) {
         if(dragStart>=0 && GetCapture()==GetDlgItem(h,PATCH_VIEW))ReleaseCapture();
         total=checked=0;anchor=dragStart=dragEnd=-1;
-        preview.clear();headers.clear();
+        ++revision;preview.clear();headers.clear();gaps.clear();
         lines.clear();tabbed.clear();display.clear();rowOf.clear();hits.clear();currentHit=-1;
         int before=0,after=0;maxNumber=0;
         bool inHunk=false;
@@ -146,6 +150,7 @@ struct PatchView {
                 auto plus=value.find(L'+');
                 if(plus!=std::wstring::npos) {
                     before=_wtoi(value.c_str()+4);after=_wtoi(value.c_str()+plus+1);
+                    appendGap(context,headers.size(),false);
                     inHunk=true;kind=L'@';headers.push_back(int(lines.size()));
                 }
             } else if(!inHunk && (value.starts_with(L"index ") || value.starts_with(L"--- ") ||
@@ -163,6 +168,7 @@ struct PatchView {
             maxNumber=std::max({maxNumber,a,b});
             lines.push_back({a,b,kind,std::move(value)});
         }
+        appendGap(context,headers.size(),true);
         if(!keys.empty()) {
             std::vector<int> observed;
             for(auto& line:lines) {
@@ -185,6 +191,7 @@ struct PatchView {
         auto old=SelectObject(dc,mono);
         longest=0;
         for(const auto& line:lines) {
+            if(line.gap>=0 && !shown(line))continue;
             SIZE sz{};
             GetTextExtentPoint32W(dc,line.value.c_str(),int(line.value.size()),&sz);
             longest=std::max(longest,int(sz.cx));
@@ -287,6 +294,9 @@ struct PatchView {
         int client=width(h);
         r.left=scroll;r.right=scroll+client;
         int mid=scroll+client/2;
+        if(row.left>=0 && lines[row.left].kind==L'~') {
+            drawGap(h,item,r,gaps[lines[row.left].gap]);return;
+        }
         bool pair=split() && (row.left!=row.right || lines[row.left].kind==L' ');
         if(pair) {
             cell(h,dc,row.left,{r.left,r.top,mid,r.bottom},false,scroll);

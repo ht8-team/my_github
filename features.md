@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.62 Windows 展开差异上下文 · implemented
+
+- 变更、历史、搁置和 PR 预览可以从折叠区两端逐次显示 20 行，也可展开或收起整个文件。统一和分栏视图共用展开状态，查找范围随之更新。补出的行没有暂存标识，文件刷新时清除展开状态。
+- core/diff_context.cpp 从对应的 Git 对象读取上下文，保留原补丁。tests/lines.cpp 和 tests/pull_preview.cpp 覆盖版本选择、行号和容量边界。tests/windows_context.inc 在两种主题下操作真实列表，工作流对照 Git 索引核对按块暂存。
+
 ### v0.61 Windows PR 预览查找和行内高亮 · implemented
 
 - windows/diff_rows.inc 和 windows/pull_preview.inc 复用查找与定位，主窗和预览保持独立查询。tests/windows_preview.inc 覆盖键盘与按钮、分栏切换、换目标后无匹配和窄窗口。查找只读取已加载的文本差异。
@@ -413,6 +418,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.62.0 Windows 可展开差异中省略的行，搜索已展开内容，保留逐块暂存边界。
 - 2026-12-29 v0.61.0 Windows PR 预览支持查找，四类预览共用紧凑查找栏和多段行内高亮。
 - 2026-12-29 v0.60.0 Windows 变更、历史、搁置和 PR 预览共用差异选项面板，分别记住空白过滤。
 - 2026-12-29 v0.59.0 Windows 可从 GitHub 仓库用户中选择共同作者，预览隐私邮箱后添加。

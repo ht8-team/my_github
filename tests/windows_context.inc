@@ -1,0 +1,65 @@
+// Drive real listbox rows. The workflow independently compares HEAD, index
+// and worktree after applying the second hunk in the expanded file.
+void contextWindows(HWND h,bool night,auto& waitForGit) {
+    auto check=[](bool ok,int line) {
+        if(!ok){std::cerr<<"Context failed at line "<<line<<std::endl;std::exit(391);}
+    };
+    desktop.open(h,night?"context-dark":"context-light");
+    auto& view=patchView;
+    check(waitForGit() && view.gaps.size()==3 && view.headers.size()==2,__LINE__);
+    auto headers=view.headers;
+    auto patch=view.preview;
+    auto version=desktop.version;
+    auto keys=view.picked();
+    check(keys==std::vector<int>{-30,30,-90,90} && view.gaps[0].hidden()==26 &&
+          view.gaps[1].hidden()==53 && view.gaps[2].hidden()==27,__LINE__);
+    auto focus=[&](int index) {
+        SetFocus(GetDlgItem(h,PATCH_VIEW));
+        send(h,PATCH_VIEW,LB_SETCURSEL,view.rowOf.at(index));
+        SendMessageW(h,WM_COMMAND,MAKEWPARAM(PATCH_VIEW,LBN_SELCHANGE),0);
+    };
+    auto click=[&](int id,bool right) {
+        int row=view.rowOf.at(view.gaps[id].marker);
+        send(h,PATCH_VIEW,LB_SETTOPINDEX,std::max(0,row-5));
+        RECT r{};
+        check(send(h,PATCH_VIEW,LB_GETITEMRECT,row,LPARAM(&r))!=LB_ERR,__LINE__);
+        int x=right?view.width(h)-px(h,48):px(h,48);
+        send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,(r.top+r.bottom)/2));
+        send(h,PATCH_VIEW,WM_LBUTTONUP,0,MAKELPARAM(x,(r.top+r.bottom)/2));
+    };
+    auto key=[&](int k){send(h,PATCH_VIEW,WM_KEYDOWN,k);};
+    auto action=[&](int id){SendMessageW(h,WM_COMMAND,id,0);};
+    focus(view.gaps[1].marker);
+    check(view.selected(h)==-1 && !IsWindowEnabled(GetDlgItem(h,LOCAL_HUNK)) && snapshot(h,L"context-folded"),__LINE__);
+    int removed=headers[0]+4;
+    check(view.lines.at(removed).key==-30,__LINE__);
+    focus(removed);key(VK_SPACE);
+    auto partial=view.picked();
+    check(partial==std::vector<int>{30,-90,90},__LINE__);
+    click(0,false);click(2,false);
+    check(view.gaps[0].up==20 && view.gaps[2].down==20,__LINE__);
+    click(1,false);
+    check(view.gaps[1].down==20 && view.gaps[1].hidden()==33,__LINE__);
+    action(DIFF_SPLIT);
+    click(1,true);
+    check(view.gaps[1].up==20 && view.gaps[1].hidden()==13 && snapshot(h,L"context-partial"),__LINE__);
+    action(DIFF_FIND);set(h,DIFF_QUERY,L"updateRow(060)");
+    check(view.hits.empty(),__LINE__);
+    focus(view.gaps[1].marker);key(VK_RETURN);
+    check(!view.gaps[1].hidden() && view.hits.size()==1 && view.lines.at(view.hits.front().line).newLine==60,__LINE__);
+    key(VK_ADD);
+    check(view.hits.size()==1 && view.display.size()==122 && view.picked()==partial &&
+          view.selected(h)==-1 && snapshot(h,L"context-expanded"),__LINE__);
+    key(VK_SUBTRACT);
+    check(view.hits.empty() && view.gaps[1].hidden()==53 && view.picked()==partial,__LINE__);
+    set(h,DIFF_QUERY,L"");action(DIFF_CLOSE);action(DIFF_UNIFIED);
+    focus(removed);key(VK_SPACE);key(VK_ADD);
+    check(view.picked()==keys && view.preview==patch && view.headers==headers && desktop.version==version,__LINE__);
+    focus(view.gaps[1].marker+1);
+    key(VK_SPACE);
+    check(view.selected(h)==-1 && view.picked()==keys && !IsWindowEnabled(GetDlgItem(h,LOCAL_HUNK)),__LINE__);
+    focus(headers[1]);
+    check(view.selected(h)==1 && IsWindowEnabled(GetDlgItem(h,LOCAL_HUNK)),__LINE__);
+    send(h,LOCAL_HUNK,BM_CLICK);
+    check(waitForGit() && desktop.staged==1 && rows.size()==2,__LINE__);
+}

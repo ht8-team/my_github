@@ -25,6 +25,15 @@ void alignRows() {
     };
     int n=int(lines.size());
     for(int i=0;i<n;) {
+        if(lines[i].kind==L'~') {
+            auto& gap=gaps[lines[i].gap];
+            for(int j=1;j<=gap.down;++j)add(i+j,i+j);
+            if(gap.hidden())add(i,i);
+            else rowOf[i]=int(display.size())-(gap.down?1:0);
+            for(int j=gap.down+1;j<=gap.count-gap.up;++j)rowOf[i+j]=rowOf[i];
+            for(int j=gap.count-gap.up+1;j<=gap.count;++j)add(i+j,i+j);
+            i+=gap.count+1;continue;
+        }
         if(lines[i].kind!=L'-' && lines[i].kind!=L'+') {
             add(i,i);++i;continue;
         }
@@ -104,7 +113,7 @@ void search(HWND h,int keep=-1,int offset=-1) {
     matchSize=int(term.size());
     if(matchSize)for(auto row:display) {
         auto visit=[&](int index) {
-            if(index<0 || lines[index].kind==L'@' || !lines[index].kind)return;
+            if(index<0 || lines[index].kind==L'@' || lines[index].kind==L'~' || !lines[index].kind)return;
             auto& line=lines[index];
             const auto& value=line.value;
             line.firstHit=int(hits.size());line.hitCount=0;

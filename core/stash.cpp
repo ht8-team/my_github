@@ -1,6 +1,7 @@
 #include "stash.hpp"
 #include "git_handles.hpp"
 #include "image_diff.hpp"
+#include "diff_context.hpp"
 #include <algorithm>
 
 namespace mygh::gitdetail {
@@ -98,7 +99,7 @@ std::string stashAll(git_repository* repo,const std::string& branch) {
         "无法搁置，可能没有可保存的变更。请检查工作区和搁置列表");
     return oid(&id);
 }
-Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,ImageDiff* images) {
+Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,ImageDiff* images,DiffContext* context) {
     auto entry=selected(repo,branch,q);
     git_oid id{};
     check(git_oid_fromstr(&id,entry.at("sha").get_ref<const std::string&>().c_str()));
@@ -131,6 +132,7 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
                     auto rc=git_patch_to_buf(&buf,patch);
                     if(!rc && buf.ptr)text.assign(buf.ptr,buf.size);
                     git_buf_dispose(&buf);check(rc);
+                    if(context)readDiffContext(*context,repo,patch,true);
                 }
             }
             files.push_back({{"title",path},{"group",group},{"kind",d->status==GIT_DELTA_ADDED?"新增":

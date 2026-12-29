@@ -14,6 +14,7 @@
 #include "history.hpp"
 #include "tags.hpp"
 #include "image_diff.hpp"
+#include "diff_context.hpp"
 #include <git2.h>
 #include <algorithm>
 #include <memory>
@@ -86,7 +87,7 @@ void commitTotals(git_repository* repo,git_tree* previous,git_tree* tree,git_dif
     metadata["totals"]={{"added",git_diff_stats_insertions(stats)},{"removed",git_diff_stats_deletions(stats)}};
 }
 std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata,
-                  LineEdit* edit=nullptr,bool reverse=false,ImageDiff* images=nullptr,const std::string& ancestor={}) {
+                  LineEdit* edit=nullptr,bool reverse=false,ImageDiff* images=nullptr,const std::string& ancestor={},DiffContext* context=nullptr) {
     git_diff_options options=GIT_DIFF_OPTIONS_INIT;
     options.max_size=2*1024*1024;
     const bool filtered=q.value("ignoreWhitespace",false);
@@ -167,6 +168,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         check(git_patch_line_stats(nullptr,&added,&removed,item));
         metadata["added"]=added;metadata["removed"]=removed;
         rc=git_patch_print(item,Patch::append,&result);
+        if(!rc && context)readDiffContext(*context,repo,item,true);
     } else if(!q.contains("sha") && git_diff_num_deltas(diff)==1) {
         if(readImageDiff(images,repo,git_diff_get_delta(diff,0),!q.value("staged",false)))return {};
         Handle<git_patch,git_patch_free> item;
@@ -176,6 +178,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
             return "二进制文件，无法预览";
         }
         rc=git_patch_print(item,Patch::append,&result);
+        if(!rc && context)readDiffContext(*context,repo,item,filtered || q.value("staged",false));
         if(!filtered && rc==0 && !result.keys.empty() && selectableLines(item,path)) {
             metadata["lineKeys"]=result.keys;
             if(git_patch_get_delta(item)->status==GIT_DELTA_MODIFIED)
@@ -416,7 +419,7 @@ Json inspectRepository(const std::string& folder) {
     if(!work || !fs::equivalent(path,fs::u8path(work)))return {{"kind","invalid"}};
     return {{"kind","worktree"}};
 }
-Json run(const std::string& folder,const Json& q,ImageDiff* images) {
+Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* context) {
     ensureGit();
     if(q.value("op","")=="inspectRepository") {
         try {return inspectRepository(folder);}
@@ -491,10 +494,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
         if(q.value("verifyOnly",false))return result;
         Json view={{"op","diff"},{"sha",sha},{"fileIndex",q.value("fileIndex",0)},
             {"includeTotals",q.value("summary",true)},{"ignoreWhitespace",q.value("ignoreWhitespace",false)}};
-        result["text"]=patch(repo,base,index,view,result,nullptr,false,images,result.value("common",""));
+        result["text"]=patch(repo,base,index,view,result,nullptr,false,images,result.value("common",""),context);
         return result;
     }
-    if(op=="stashPreview")return stashPreview(repo,branch,q,images);
+    if(op=="stashPreview")return stashPreview(repo,branch,q,images,context);
     if(op=="tagDetails")return tagDetails(repo,q);
 #ifdef _WIN32
     if(op=="abortMergePreview" || op=="abortMerge" || op=="mergeFilePreview" || op=="resolveMergeFile" || op=="finishMerge" ||
@@ -502,7 +505,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images) {
 #endif
     if(op=="diff") {
         Json result=Json::object();
-        result["text"]=patch(repo,base,index,q,result,nullptr,false,images);
+        result["text"]=patch(repo,base,index,q,result,nullptr,false,images,{},context);
         return result;
     }
     bool tag=op=="createTag" || op=="deleteTag";
@@ -917,15 +920,17 @@ bool validBranchName(const std::string& name) {
     return !name.empty() && name.front()!='-' && name!="HEAD" && name.find('\0')==std::string::npos &&
         git_branch_name_is_valid(&valid,name.c_str())==0 && valid;
 }
-Json local(const std::string& folder,const Json& request,ImageDiff* images) {
+Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffContext* context) {
+    if(context)context->clear();
     if(images)*images={};
     try {
-        auto result=run(folder,request,images);
+        auto result=run(folder,request,images,context);
         result["ok"]=!result.value("missing",false) && !result.value("chooseStrategy",false);
         if(result.value("missing",false))result["error"]="请选择包含 .git 的仓库根目录";
         return result;
     } catch(const std::exception& e) {
         if(images)*images={};
+        if(context)context->clear();
         return {{"ok",false},{"error",e.what()}};
     }
 }

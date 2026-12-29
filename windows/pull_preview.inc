@@ -157,7 +157,7 @@ struct PullPreview {
         stats={{"added",data.value("added",0)},{"removed",data.value("removed",0)}};
         pictures.pair=std::move(result.pictures);
         InvalidateRect(GetDlgItem(h,PIC_VIEW),nullptr,FALSE);
-        patch.load(h,data.value("text",""),0,Json::array(),size_t(index)<files.size()?files.at(index).value("title",""):"");
+        patch.load(h,data.value("text",""),0,Json::array(),size_t(index)<files.size()?files.at(index).value("title",""):"",false,result.context);
         auto merge=summary.value("merge","");
         message=merge=="empty"?L"目标分支已包含当前分支的所有提交":L"没有文件差异";
         std::wstring status=merge=="empty"?L"没有可合入的新提交":merge=="clean"?L"本地预检未发现冲突":
@@ -186,6 +186,11 @@ LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
+    if(id==PATCH_VIEW) {
+        auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(view && view->patch.contextInput(h,item,msg,w,l))
+            return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    }
     if(id==DIFF_QUERY && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
         auto rect=inputBounds(h,item);InflateRect(&rect,2,2);
         InvalidateRect(h,&rect,TRUE);

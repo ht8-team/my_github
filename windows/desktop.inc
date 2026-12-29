@@ -97,11 +97,13 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
 struct LocalResult {
     Json data;
     Pictures pictures;
+    mygh::DiffContext context;
 };
 std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) {
     return std::async(std::launch::async,[folder,q=std::move(request)]{
         mygh::ImageDiff raw;
-        LocalResult result{mygh::local(folder,q,&raw),{}};
+        LocalResult result;
+        result.data=mygh::local(folder,q,&raw,&result.context);
         if(raw.oversized)result.data["text"]="图片文件超过 16 MiB，已跳过预览。";
         if(!raw.before.empty() || !raw.after.empty()) {
             try {
@@ -545,7 +547,7 @@ struct Desktop {
         stashPosition=pos;fileIndex=file;
         start(h,{{"op","stashPreview"},{"ignoreWhitespace",localView.filters[prefs::stashDiff]},{"stash",localView.stashes.at(pos).at("sha")},{"fileIndex",file}});
     }
-    void displayStash(HWND h,const Json& result) {
+    void displayStash(HWND h,const Json& result,const mygh::DiffContext& context) {
         localView.stash=true;
         changeList.resetMarks();
         send(h,ITEMS,LB_SETCURSEL,-1);
@@ -560,7 +562,7 @@ struct Desktop {
         send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
         auto& file=localView.files.at(fileIndex);
         localView.meta=wide(file.value("group",""))+L"   ·   "+wide(file.value("title",""));
-        patchView.load(h,result.value("text",""),0,Json::array(),file.value("title",""));
+        patchView.load(h,result.value("text",""),0,Json::array(),file.value("title",""),false,context);
         controls(h);arrange(h);
         RedrawWindow(h,nullptr,nullptr,RDW_ALLCHILDREN|RDW_INVALIDATE);
     }
@@ -1049,7 +1051,7 @@ struct Desktop {
     void poll(HWND h) {
         pollOlder(h);
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
-        auto [result,pictures]=task.get();
+        auto [result,pictures,context]=task.get();
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
             if(!localMode){previewQueued=false;deferred=0;queuedComparison=nullptr;queuedDrop=nullptr;return;}
@@ -1113,7 +1115,7 @@ struct Desktop {
             if(localLog && size_t(fileIndex)<localView.files.size())sourcePath=localView.files.at(fileIndex).value("title","");
             if(!localLog && size_t(cursor)<rows.size())sourcePath=rows.at(cursor).value("path","");
             patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),localView.merging()?Json::array():result.value("lineKeys",Json::array()),sourcePath,
-                localView.merging() && size_t(cursor)<rows.size() && rows.at(cursor).value("conflict",false));
+                localView.merging() && size_t(cursor)<rows.size() && rows.at(cursor).value("conflict",false),context);
             if(!localView.ignoreWhitespace() && !localLog && size_t(cursor)<rows.size()) {
                 const auto& row=rows.at(cursor);
                 bool forCommit=localView.selectable(row);
@@ -1278,7 +1280,7 @@ struct Desktop {
             }
             set(h,STATUS,L"操作已取消，分支和工作区没有改动");controls(h);return;
         }
-        if(operation=="stashPreview"){imageReview.replace(h,std::move(pictures));displayStash(h,result);return;}
+        if(operation=="stashPreview"){imageReview.replace(h,std::move(pictures));displayStash(h,result,context);return;}
         if(operation=="changes" || operation=="history") {
             bool opened=!pendingPath.empty();
             if(opened) {

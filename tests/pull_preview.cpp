@@ -75,6 +75,10 @@ int main() {
        view.value("text","").find("+extra")==std::string::npos || objects()!=count)return 1;
     auto next=q;next.update({{"baseTip",target},{"summary",false},{"fileIndex",1},{"ignoreWhitespace",true}});
     auto file=call(next);auto patch=file.value("text","");
+    DiffContext context;
+    if(local(path,next,nullptr,&context)!=file || context.size()!=1 || context[0].beforeHunk!=1 ||
+       context[0].oldStart!=5 || context[0].newStart!=5 || context[0].lines!=std::vector<std::string>{"five"} ||
+       objects()!=count || version()!=before)return 22;
     if(patch.find("+change")==patch.npos || patch.find("-one")==patch.npos || patch.find("dirty")!=patch.npos ||
        patch.find("-end")!=patch.npos || file.contains("totals") || file.contains("merge"))return 2;
     auto verify=next;verify["verifyOnly"]=true;call(verify,false);

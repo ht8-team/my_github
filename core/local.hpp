@@ -8,7 +8,15 @@ struct ImageDiff {
     std::vector<unsigned char> before,after;
     bool oversized=false;
 };
-Json local(const std::string& folder,const Json& request,ImageDiff* images=nullptr);
+// Read-only omitted lines, separate from the patch consumed by Git mutations.
+// beforeHunk == hunk count denotes the end of the file.
+struct DiffGap {
+    size_t beforeHunk;
+    int oldStart,newStart;
+    std::vector<std::string> lines;
+};
+using DiffContext=std::vector<DiffGap>;
+Json local(const std::string& folder,const Json& request,ImageDiff* images=nullptr,DiffContext* context=nullptr);
 std::string historyUrl(const std::string& repository,const Json& row,const std::string& gitPath={});
 bool validTagName(const std::string& name);
 bool validBranchName(const std::string& name);

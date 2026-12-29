@@ -427,6 +427,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_title.inc"
 #include "windows_menu.inc"
 #include "windows_diff_options.inc"
+#include "windows_context.inc"
 int captureWindows(bool night) {
     app=GetModuleHandleW(nullptr);
     // Never let PrintWindow receive a frozen replacement window on a slow VM.
@@ -1049,6 +1050,7 @@ int captureWindows(bool night) {
         send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,point(last));
         send(h,PATCH_VIEW,WM_LBUTTONUP,0,point(last));
     };
+    contextWindows(h,night,waitForGit);
     desktop.open(h,night?"review-dark":"review-light");
     if(!waitForGit() || patchView.total!=5 || patchView.checked!=5)return 147;
     diffOptionsWindows(h);

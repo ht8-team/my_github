@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.67 Windows 暂停和继续变基 · implemented
+
+- windows/merge.inc 和 windows/rebase.inc 支持在冲突编辑时暂停、从干净工作区或分支菜单继续，以及确认放弃。windows/rebase_draft.inc 按账号、绝对路径和分支分隔 DPAPI 记录。恢复后重新预演，核对两端提交、索引、冲突基准和文件顺序。保存和清理时检查草稿版本。
+- tests/windows_rebase.inc 和 Native CI 分进程验证保存、基底变化、取消、正式恢复及撤销。只处理明确保存的本应用预览，单条密文最多 1 MiB。外部变基和崩溃时未保存的编辑仍不支持。
+
 ### v0.66 Windows 拖到拉取请求拣选 · implemented
 
 - windows/drop_branches.inc 和 windows/drop_pulls.inc 支持拖动中切换本地分支与 PR、滚动加载、账号与仓库变化取消。windows/pull_dialog.inc 复用检出前的抓取确认，允许指定本地目标。确认后可保留当前工作区或按 Shift 切换。
@@ -93,7 +98,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.50 Windows 变基当前分支 · implemented
 
 - windows/picker.inc、windows/rebase.inc 和 windows/desktop.inc 支持分支菜单、Ctrl+Shift+E 及比较页。基底列表按整行收紧并显示短 ID，快进与撤销使用不同按钮颜色。可预览本地或 origin 基底，处理重复冲突，核对完整重放列表，确认快进或变基并在会话内撤销。
-- core/rebase.cpp 从共同祖先计算当前分支独有的线性提交，复用 core/merge.cpp 内存预演与安全检出。按分支、索引、基底、每步文件树检查预览，撤销核对引用日志和 ORIG_HEAD。tests/rebase.cpp、tests/windows_rebase.inc 和 Actions 独立 Git 检查覆盖核心与窗口。暂无已发布历史改写、合并拓扑保留和中断续作。
+- core/rebase.cpp 从共同祖先计算当前分支独有的线性提交，复用 core/merge.cpp 内存预演与安全检出。按分支、索引、基底、每步文件树检查预览，撤销核对引用日志和 ORIG_HEAD。tests/rebase.cpp、tests/windows_rebase.inc 和 Actions 独立 Git 检查覆盖核心与窗口。暂无已发布历史改写和合并拓扑保留。暂停续作见 v0.67。
 
 ### v0.49 Windows 拖到分支拣选 · implemented
 
@@ -425,7 +430,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 - deferred · [macOS](macos/README.md) 预留 mygh、Keychain、文件权限和界面接入边界，暂不构建。
 
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
-- planned · 增加变基中断续作和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
+- planned · 增加外部变基状态识别和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
@@ -437,6 +442,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-29 v0.67.0 Windows 支持加密保存变基冲突草稿，重启后重新检查并继续预览。
 
 - 2026-12-29 v0.66.0 Windows 历史支持拖到拉取请求，按已核对的 PR 提交创建或更新本地分支。
 - 2026-12-29 v0.65.0 Windows 外观页新增日期、时间和数字示例，历史列表与提示使用相同格式。

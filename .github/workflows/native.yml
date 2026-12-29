@@ -350,20 +350,22 @@ jobs:
               git config user.name "Review Fixture"
               git config user.email "review@example.invalid"
               git config core.autocrlf false
-              echo base > layout.txt
-              git add layout.txt
+              for file in layout.txt details.txt first.txt; do echo base > "$file"; done
+              git add .
               git commit -m '创建工作区'
               git switch -c integration
-              echo upstream > layout.txt
+              for file in layout.txt details.txt first.txt; do echo upstream > "$file"; done
               echo new > upstream.txt
               git add .
               git commit -m '调整侧栏宽度'
               git update-ref refs/remotes/origin/integration HEAD
               git switch main
               echo settings > settings.txt
-              git add settings.txt
+              echo one > first.txt
+              git add settings.txt first.txt
               git commit --author='Alice <alice@example.invalid>' -m '新增布局选项' -m '保留窗口大小'
               echo local > layout.txt
+              echo two > details.txt
               git commit --author='Bob <bob@example.invalid>' -am '提高紧凑视图可读性'
               git switch -c future
               git commit --allow-empty -m '预览下一版本'
@@ -647,6 +649,15 @@ jobs:
             git -C "pictures-$theme" config commit.gpgSign false
             mkdir -p "projects-$theme/existing"
             echo keep > "projects-$theme/existing/marker"
+            build/Release/windows_reader_tests.exe "--pause-$theme"
+            (
+              cd "rebase-$theme"
+              test "$(git rev-parse HEAD)" = "$(git rev-parse future^)"
+              test -z "$(git --no-optional-locks status --porcelain)"
+              git update-ref refs/remotes/origin/integration future
+            )
+            build/Release/windows_reader_tests.exe "--stale-$theme"
+            git -C "rebase-$theme" update-ref refs/remotes/origin/integration integration
             build/Release/windows_reader_tests.exe "--$theme"
             (
               cd "initial-$theme"
@@ -889,6 +900,8 @@ jobs:
               test "$(git log -1 --format=%b "$rebased~1")" = '保留窗口大小'
               test "$(git log -1 --format='%an|%cn|%s' "$rebased")" = 'Bob|Review Fixture|提高紧凑视图可读性'
               test "$(git show "$rebased:layout.txt")" = combined
+              test "$(git show "$rebased~1:first.txt")" = one
+              test "$(git show "$rebased:details.txt")" = two
               test "$(git show "$rebased:upstream.txt")" = new
               test "$(git show "$rebased:settings.txt")" = settings
               test "$(cat layout.txt)" = local

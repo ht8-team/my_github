@@ -429,7 +429,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_menu.inc"
 #include "windows_diff_options.inc"
 #include "windows_context.inc"
-int captureWindows(bool night) {
+int captureWindows(bool night,int rebasePhase=0) {
     app=GetModuleHandleW(nullptr);
     // Never let PrintWindow receive a frozen replacement window on a slow VM.
     DisableProcessWindowsGhosting();
@@ -445,6 +445,18 @@ int captureWindows(bool night) {
     auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
     if(!h)return 22;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    auto settle=[&] {
+        for(int i=0;i<500 && desktop.task.valid();++i){pumpFixturePaint();Sleep(10);desktop.poll(h);}
+        return !desktop.task.valid();
+    };
+    if(rebasePhase) {
+        ShowWindow(h,SW_SHOWNOACTIVATE);
+        accounts={Json{{"id","101"},{"login","lin-demo"},{"mode","direct"}}};
+        selectAccount(h,0);
+        bool ok=rebaseWindows(h,night,settle,rebasePhase);
+        DestroyWindow(h);Gdiplus::GdiplusShutdown(token);
+        return ok?0:349;
+    }
     if(!snapshot(h,L"welcome") || !titleWindows(h,false))return 23;
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"welcome-small"))return 23;
@@ -556,10 +568,6 @@ int captureWindows(bool night) {
     reader.active=false;arrange(h);
     if(!snapshot(h,L"repo"))return 27;
     cloneWindows(h);
-    auto settle=[&] {
-        for(int i=0;i<500 && desktop.task.valid();++i){pumpFixturePaint();Sleep(10);desktop.poll(h);}
-        return !desktop.task.valid();
-    };
     auto waitForGit=[&] {return settle() && localMode && !rows.empty();};
     auto diffAction=[&](int id){SendMessageW(h,WM_COMMAND,id,0);};
     desktop.open(h,"sample-desktop");
@@ -642,7 +650,8 @@ int captureWindows(bool night) {
     Json conflict={{"path","src/workspace.cpp"},{"ours",true},{"theirs",true},
         {"caption","冲突 1 / 1    ·    当前 main    ·    来源 feature/pins"},
         {"content","void Workspace::refresh() {\n<<<<<<< CURRENT\n    loadRecent();\n||||||| BASE\n    clear();\n=======\n    loadPinned();\n>>>>>>> INCOMING\n    updateView();\n}\n"}};
-    auto edit=CreateDialogParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&conflict);
+    ConflictContext conflictContext{conflict};
+    auto edit=CreateDialogParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&conflictContext);
     if(!edit || !IsWindowEnabled(GetDlgItem(edit,IDOK)) || !snapshot(edit,L"conflict"))return 72;
     send(edit,IDOK,BM_CLICK);
     if(conflict.contains("answer") || text(edit,INFO).find(L"还有冲突标记")==std::wstring::npos)return 73;

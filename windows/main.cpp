@@ -1532,6 +1532,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localView.merging() && (id==BRANCH_MERGE || id==BRANCH_REBASE || id==BRANCH_SQUASH || id==MERGE_ORIGIN)) {
             showMergeOverview(h,MERGE_OVERVIEW);return TRUE;
         }
+        if(localMode && (id==REBASE_RESUME || id==REBASE_FORGET)){desktop.draftCommand(h,id);return TRUE;}
         if(localMode && id==UNDO_REBASE){desktop.undoRebase(h);return TRUE;}
         if(localMode && (id==BRANCH_MERGE || id==BRANCH_SQUASH || id==BRANCH_REBASE || id==MERGE_ORIGIN)){
             if(desktop.operation=="diff" && desktop.task.valid())desktop.deferred=id;

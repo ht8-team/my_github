@@ -1,5 +1,6 @@
 int popup(HWND h,int id,HMENU menu);
 #include "stash.inc"
+#include "rebase_draft.inc"
 #include "merge.inc"
 #include "history.inc"
 #include "tags.inc"
@@ -210,6 +211,10 @@ struct Desktop {
             if(!returnBranch.empty())
                 suggest(RETURN_BRANCH,BRANCH_PICK,L"返回 "+wide(returnBranch),L"也可选择其他分支    Ctrl+B",L"返回原分支");
             else suggest(BRANCH_PICK,BRANCH_PICK,L"切换到本地分支",L"分支  ›  切换分支    Ctrl+B",L"选择分支…");
+        } else if(hasPausedRebase() && localView.amendSha.empty()) {
+            suggest(REBASE_RESUME,BRANCH_PICK,L"继续变基到 "+wide(pausedRebase.value("target","")),
+                L"已暂停，正在处理第 "+displayCount(pausedRebase.value("position",0))+L" / "+
+                displayCount(pausedRebase.value("total",0))+L" 个提交",L"继续变基…");
         } else if(!localView.stashes.empty())
             suggest(STASH_VIEW,REPOSITORY,L"查看此分支上搁置的更改",L"分支  ›  查看已搁置的更改    Ctrl+H",L"查看搁置");
         else if(onBranch && syncAction()==MERGE_ORIGIN)
@@ -882,6 +887,8 @@ struct Desktop {
         if(operation!="diff")dismissCompareSearch(h);
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
         if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
+        if(operation=="rebase")finishingRebase=request.contains("draftRevision")?
+            Json{{"revision",request.at("draftRevision")},{"scope",request.at("draftScope")}}:Json(nullptr);
         if(operation=="checkout" || operation=="checkoutCommit")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
         if(operation=="abortMerge")set(h,STATUS,L"正在备份文件并中止合并…");
@@ -998,6 +1005,7 @@ struct Desktop {
         if(rewriteReceipt.is_object() && (rewriteReceipt.at("path")!=path || rewriteReceipt.at("branch")!=version.at("branch") ||
            rewriteReceipt.at("commit")!=version.at("head")))rewriteReceipt=nullptr;
         localView.detached=version.value("detached",false);
+        checkPausedRebase();
         returnBranch=result.value("returnBranch","");
         localView.undo=result.at("undo");
         if(!localView.undo.contains("message") || localView.undo.value("sha","")!=localView.amendSha)stopAmend(h);
@@ -1152,6 +1160,7 @@ struct Desktop {
             return;
         }
         if(!result.value("ok",false)) {
+            if(operation=="rebase")finishingRebase=nullptr;
             if(operation=="rebasePreview" || operation=="replayPreview" || operation=="squashPreview" || operation=="reorderPreview")pendingReplay=nullptr;
             searchAfterHistory=false;
             revealStash=false;
@@ -1202,7 +1211,8 @@ struct Desktop {
             auto item=result.at("item");
             auto source=localView.mergeState.value("head","");
             item["caption"]="工作区    ·    当前 "+version.value("branch","")+"    ·    来源 "+source.substr(0,8);
-            if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&item)==IDOK)
+            ConflictContext context{item};
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&context)==IDOK)
                 start(h,{{"op","resolveMergeFile"},{"version",version},{"mergeHead",source},{"path",item.at("path")},
                     {"digest",item.at("digest")},{"answer",item.at("answer")},{"confirmed",true}});
             else {controls(h);set(h,STATUS,L"已取消编辑，工作区和暂存区保持不变");}
@@ -1223,6 +1233,11 @@ struct Desktop {
                 int count=result.value("count",0);
                 notice=count?L"已变基并重放 "+displayCount(count)+L" 个提交":L"已快进到 "+wide(result.value("base","").substr(0,8));
                 notice+=L"    ·    可在「分支」菜单中撤销";
+                if(finishingRebase.is_object()) {
+                    try {rebaseDraft::update(finishingRebase.at("scope"),finishingRebase.value("revision",""),nullptr);}
+                    catch(...) {notice+=L"    ·    未清除已变化或被占用的草稿";}
+                    finishingRebase=nullptr;
+                }
             }
             start(h,{{"op","history"}});return;
         }
@@ -1888,6 +1903,10 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(BRANCH_MERGE,L"合并到当前分支…\tCtrl+Shift+M",!localView.detached && !desktop.branches.empty());
             add(BRANCH_SQUASH,L"压缩合并到当前分支…\tCtrl+Shift+H",!localView.detached && !desktop.branches.empty());
             add(BRANCH_REBASE,L"变基当前分支…\tCtrl+Shift+E",!localView.detached && localView.amendSha.empty() && localView.canCompare);
+            if(desktop.hasPausedRebase()) {
+                add(REBASE_RESUME,L"继续变基…",localView.amendSha.empty());
+                add(REBASE_FORGET,L"放弃变基草稿…");
+            }
             if(desktop.canUndoRebase())add(UNDO_REBASE,L"撤销上次变基…");
             separator();add(STASH_SAVE,L"搁置全部更改…\tCtrl+Shift+S",!localView.detached && desktop.changeCount && !desktop.version.value("head","").empty());break;
         case MENU_HELP:

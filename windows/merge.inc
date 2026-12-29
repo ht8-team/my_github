@@ -12,7 +12,7 @@ bool conflictText(HWND h,std::wstring& value) {
 }
 void displayConflict(HWND h,const Json& file) {
     auto edit=GetDlgItem(h,CONFLICT_EDITOR);
-    auto content=normalize(file.value("content","此文件无法显示三方文本。请选择保留哪一侧的完整文件。"));
+    auto content=normalize(file.value("draftText",file.value("content","此文件无法显示三方文本。请选择保留哪一侧的完整文件。")));
     send(h,CONFLICT_EDITOR,EM_EXLIMITTEXT,0,1024*1024);
     send(h,CONFLICT_EDITOR,EM_SETBKGNDCOLOR,0,surface);
     send(h,CONFLICT_EDITOR,WM_SETFONT,(WPARAM)mono,TRUE);
@@ -45,6 +45,16 @@ void displayConflict(HWND h,const Json& file) {
     SendMessageW(edit,EM_SETSEL,first,first);SendMessageW(edit,EM_SCROLLCARET,0,0);
     SendMessageW(edit,EM_EMPTYUNDOBUFFER,0,0);SendMessageW(edit,EM_SETREADONLY,!writable,0);
     enabled(h,IDOK,writable);
+    if(file.value("rebase",false)) {
+        auto note=GetDlgItem(h,INFO);
+        RECT area{},button{};GetWindowRect(note,&area);GetWindowRect(GetDlgItem(h,REBASE_PAUSE),&button);
+        SetWindowPos(note,nullptr,0,0,button.left-area.left-px(h,8),area.bottom-area.top,SWP_NOMOVE|SWP_NOZORDER);
+        ShowWindow(GetDlgItem(h,REBASE_PAUSE),SW_SHOW);
+        enabled(h,REBASE_PAUSE,writable || !file.contains("content"));
+        set(h,INFO,writable?L"移除冲突标记后采用编辑结果，也可以先保存草稿，稍后继续。":
+            L"选择要保留的完整版本，或暂停后再处理。");
+        return;
+    }
     if(file.value("external",false)) {
         set(h,IDOK,L"保存并暂存");
         set(h,INFO,writable?L"这里显示工作区的实际内容。移除冲突标记后保存，或选择一侧的完整版本。":
@@ -54,15 +64,22 @@ void displayConflict(HWND h,const Json& file) {
     set(h,INFO,writable?L"编辑三方文本并移除所有冲突标记，或直接采用一侧的完整文件。选择只在最终确认后写入。":
         L"请选择一侧的完整版本。取消将放弃此次操作，不改动工作区。");
 }
+struct ConflictContext {
+    Json& item;
+    Json* request=nullptr;
+    const Json* plan=nullptr;
+};
 INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
-    auto item=reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
+    auto context=reinterpret_cast<ConflictContext*>(msg==WM_INITDIALOG?l:GetWindowLongPtrW(h,DWLP_USER));
+    if(!context)return FALSE;
+    auto item=&context->item;
     if(msg==WM_INITDIALOG) {
-        item=reinterpret_cast<Json*>(l);SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
+        SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,HEADING,wide(item->value("path","")));
         set(h,ROUTE_TITLE,wide(item->value("caption","")));
         if(item->value("rebase",false)) {
-            SetWindowTextW(h,L"解决变基冲突");
+            SetWindowTextW(h,item->value("resumed",false)?L"继续解决变基冲突":L"解决变基冲突");
             set(h,CHOOSE_OURS,item->value("ours",false)?L"使用新基底版本":L"保留基底删除");
             set(h,CHOOSE_THEIRS,item->value("theirs",false)?L"使用重放版本":L"保留提交删除");
         } else if(!item->value("ours",false))set(h,CHOOSE_OURS,L"当前侧已删除");
@@ -76,6 +93,28 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg!=WM_COMMAND || !item)return FALSE;
     int id=LOWORD(w);
     if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if(id==REBASE_PAUSE && item->value("rebase",false) && context->request && context->plan &&
+       IsWindowEnabled(GetDlgItem(h,REBASE_PAUSE))) {
+        try {
+            auto& q=*context->request;
+            auto saved=rebaseDraft::checkpoint(q,*context->plan,*item);
+            if(item->contains("content")) {
+                std::wstring input;
+                if(!conflictText(h,input) || wide(toUtf8(input))!=input) {
+                    set(h,INFO,L"无法完整读取编辑内容，请检查文字后再暂停。");return TRUE;
+                }
+                saved["text"]=toUtf8(input);
+            }
+            rebaseDraft::update(q.at("draftScope"),q.value("draftRevision",""),std::move(saved));
+            q["paused"]=true;
+            EndDialog(h,REBASE_PAUSE);
+        } catch(const std::length_error&) {
+            set(h,INFO,L"草稿超过 1 MiB，请在本次预览中继续处理。");
+        } catch(...) {
+            set(h,INFO,L"保存失败。请检查磁盘空间或其他窗口已保存的草稿。");
+        }
+        return TRUE;
+    }
     if(id==CHOOSE_OURS || id==CHOOSE_THEIRS) {
         if(item->value("external",false)) {
             auto action=item->value(id==CHOOSE_OURS?"ours":"theirs",false)?
@@ -152,6 +191,8 @@ bool resolveFiles(HWND h,Json& request,Json& plan) {
     request["answers"]=Json::object();
     auto& conflicts=plan.at("conflicts");
     size_t position=0;
+    Json resume=request.contains("resume")?std::move(request.at("resume")):Json(nullptr);
+    request.erase("resume");
     for(auto& item:conflicts) {
         auto action=request.value("action","");
         auto current=action=="pick"?request.value("target",""):request.at("version").value("branch","");
@@ -161,6 +202,15 @@ bool resolveFiles(HWND h,Json& request,Json& plan) {
         if(request.contains("createBase") && request.value("createBase","").empty())side="新分支 "+current;
         if(request.contains("pullBase"))side+=" · PR #"+request.at("pullBase").value("number","");
         if(action=="rebase") {
+            if(resume.is_object()) {
+                const auto& path=item.at("path").get_ref<const std::string&>();
+                if(position<resume.at("answers").size()) {
+                    request["answers"][path]=std::move(resume.at("answers").at(path));
+                    ++position;continue;
+                }
+                if(resume.contains("text"))item["draftText"]=std::move(resume.at("text"));
+                item["resumed"]=true;resume=nullptr;
+            }
             item["rebase"]=true;
             side="新基底 "+request.value("target","");
             incoming=current+"  "+incoming;
@@ -171,7 +221,8 @@ bool resolveFiles(HWND h,Json& request,Json& plan) {
             std::to_string(plan.contains("total")?plan.at("total").get<size_t>():request.at("picks").size())+"    ·    ";
         item["caption"]=prefix+"冲突 "+std::to_string(++position)+" / "+std::to_string(conflicts.size())+
             "    ·    "+side+(action=="revert"?"    ·    还原至提交前 ":"    ·    来源 ")+incoming;
-        if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&item)!=IDOK)return false;
+        ConflictContext context{item,&request,&plan};
+        if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&context)!=IDOK)return false;
         request["answers"][item.at("path").get<std::string>()]=std::move(item.at("answer"));
     }
     return true;

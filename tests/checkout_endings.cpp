@@ -33,6 +33,12 @@ int main() {
     auto diff=[&](const char* file,bool staged=false,bool filter=false) {
         return call({{"op","diff"},{"path",file},{"staged",staged},{"ignoreWhitespace",filter}});
     };
+    auto forecast=[&](const char* file,int line,bool filter=false) {
+        auto result=diff(file,false,filter);
+        if(!result.contains("checkoutEndings"))
+            throw std::runtime_error(std::string("missing checkout forecast for ")+file+" at "+std::to_string(line));
+        return result.at("checkoutEndings");
+    };
     auto state=[&]{return call({{"op","changes"}}).at("version");};
     auto stage=[&](const char* file){call({{"op","stage"},{"path",file},{"version",state()}});};
     write(".gitattributes","*.cmd text eol=crlf\n*.sh text eol=lf\n*.raw -text\n*.id text ident eol=crlf\n"
@@ -44,14 +50,14 @@ int main() {
     write("sample.cmd","one\ntwo\r\nthree\nend");
     write("sample.sh","one\r\ntwo\nthree\r\nend");
     auto before=state();
-    auto win=diff("sample.cmd").at("checkoutEndings");
-    auto unixInfo=diff("sample.sh").at("checkoutEndings");
+    auto win=forecast("sample.cmd",__LINE__);
+    auto unixInfo=forecast("sample.sh",__LINE__);
     require(win.at("from")=="LF" && win.at("to")=="CRLF" && win.at("count")==2 &&
         win.at("before")==Json{{"lf",2},{"crlf",1}} && win.at("normalized")==Json{{"lf",3},{"crlf",0}} &&
         win.at("after")==Json{{"lf",0},{"crlf",3}} && win.at("attributes")=="text eol=crlf",__LINE__);
     require(unixInfo.at("from")=="CRLF" && unixInfo.at("to")=="LF" && unixInfo.at("count")==2 &&
         unixInfo.at("before")==Json{{"lf",1},{"crlf",2}} && unixInfo.at("after")==unixInfo.at("normalized"),__LINE__);
-    require(diff("sample.cmd",false,true).at("checkoutEndings")==win && state()==before,__LINE__);
+    require(forecast("sample.cmd",__LINE__,true)==win && state()==before,__LINE__);
     // Preview cannot create the would-be blob, even when the index is empty.
     std::string normal="one\ntwo\nthree\nend";
     git_oid id{};
@@ -68,7 +74,7 @@ int main() {
         require(!diff(file).contains("checkoutEndings"),__LINE__);
     }
     write("untracked.cmd","new\n");
-    require(diff("untracked.cmd").at("checkoutEndings").at("to")=="CRLF",__LINE__);
+    require(forecast("untracked.cmd",__LINE__).at("to")=="CRLF",__LINE__);
     write("untracked.cmd","no newline");
     require(!diff("untracked.cmd").contains("checkoutEndings"),__LINE__);
     write("untracked.cmd","a\rb\n");
@@ -76,15 +82,15 @@ int main() {
     write("untracked.cmd",std::string("a\0b\n",4));
     require(!diff("untracked.cmd").contains("checkoutEndings"),__LINE__);
     setting("core.eol","crlf");
-    require(diff("test.plain").at("checkoutEndings").at("eol")=="crlf",__LINE__);
+    require(forecast("test.plain",__LINE__).at("eol")=="crlf",__LINE__);
     setting("core.autocrlf","true");
-    require(diff("plain.txt").at("checkoutEndings").at("autocrlf")=="true",__LINE__);
+    require(forecast("plain.txt",__LINE__).at("autocrlf")=="true",__LINE__);
     require(!diff("plain.raw").contains("checkoutEndings"),__LINE__);
     setting("core.autocrlf","input");
     write("plain.txt","new\r\n");
-    require(diff("plain.txt").at("checkoutEndings").at("to")=="LF",__LINE__);
+    require(forecast("plain.txt",__LINE__).at("to")=="LF",__LINE__);
     setting("core.safecrlf","true");
-    require(diff("plain.txt").at("checkoutEndings").at("safecrlf")=="true",__LINE__);
+    require(forecast("plain.txt",__LINE__).at("safecrlf")=="true",__LINE__);
     // Same-size edits between diff creation and the disk read invalidate the prediction.
     git_diff_delta delta{};
     delta.status=GIT_DELTA_MODIFIED;delta.new_file.mode=GIT_FILEMODE_BLOB;

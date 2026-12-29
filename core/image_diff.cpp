@@ -1,8 +1,9 @@
 #include "image_diff.hpp"
 #include "git_handles.hpp"
 #include "large_files.hpp"
-#include <algorithm>
 #include "preview_bytes.hpp"
+#include <algorithm>
+#include <filesystem>
 #include <string_view>
 
 namespace mygh::gitdetail {
@@ -55,7 +56,7 @@ bool readImageDiff(ImageDiff* output,git_repository* repo,const git_diff_delta* 
             if(bytes==&pair.before)pair.cachedBefore=true;
             else pair.cachedAfter=true;
         }
-    } catch(const fs::filesystem_error&){return false;}
+    } catch(const std::filesystem::filesystem_error&){return false;}
     // Keep text previews when any version is not an image.
     for(auto& bytes:{&pair.before,&pair.after}) {
         if(bytes->empty())continue;

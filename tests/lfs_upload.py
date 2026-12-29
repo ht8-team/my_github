@@ -1,5 +1,6 @@
 """Drive a real native push into a disposable Git HTTP backend behind local TLS proxies."""
 import base64
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -59,14 +60,14 @@ class Proxy(socketserver.BaseRequestHandler):
             if url == "/user":
                 reply(tls,dict(login="example",id=41))
                 return
-            assert scenario=="publish"
+            assert scenario in ("publish","publish-decline")
             if method=="POST":
                 assert url=="/user/repos" and json.loads(data)["private"]
                 git("init","--bare","-b","main",str(dest))
             else:
                 assert url=="/repos/example/testing" and dest.exists()
             reply(tls,dict(id=51,full_name="example/testing",owner=dict(login="example",id=41),
-                           private=True,visibility="private"))
+                           private=True,visibility="private"),b"201 Created" if method=="POST" else b"200 OK")
             return
         if target == host:
             assert not auth and url=="/art?sig=signed-fixture" and method=="PUT"
@@ -89,7 +90,7 @@ class Proxy(socketserver.BaseRequestHandler):
             expected={oid:len(payload)}
             if scenario!="tag":
                 expected[known]=len(b"already present")
-            if scenario=="publish":
+            if scenario in ("publish","publish-decline"):
                 expected[old]=len(b"previous commit")
             assert query["objects"]==[dict(oid=k,size=expected[k]) for k in sorted(expected)]
             seen.append("batch")
@@ -156,16 +157,17 @@ with tempfile.TemporaryDirectory() as tmp:
     dest=root/"example"/"testing.git"
     dest.parent.mkdir()
     for mode in ("http","socks5"):
-        with socketserver.TCPServer(("127.0.0.1",0),Proxy) as server:
+        with socketserver.TCPServer(("127.0.0.1",0),Proxy) as server, ExitStack() as cleanup:
             threading.Thread(target=server.serve_forever,daemon=True).start()
-            for scenario in ("ok","tag","publish","exists","decline","cancel","unattended","corrupt","missing",
+            cleanup.callback(server.shutdown)
+            for scenario in ("ok","tag","publish","publish-decline","exists","decline","cancel","unattended","corrupt","missing",
                              "changed","host","error","verify","redirect","custom"):
                 print(mode,scenario,flush=True)
                 repo=root/(mode+"-"+scenario)
                 shutil.copytree(seed,repo)
                 if dest.exists():
                     dest.rename(root/("used-"+mode+"-"+scenario))
-                if scenario!="publish":
+                if scenario not in ("publish","publish-decline"):
                     shutil.copytree(root/"base.git",dest)
                     git("remote","add","origin","https://github.com/example/testing.git")
                 if scenario=="custom":
@@ -189,9 +191,11 @@ with tempfile.TemporaryDirectory() as tmp:
                     wanted.append("git")
                     assert git("rev-parse",ref,cwd=dest)==(tag.encode()+b"\n" if scenario=="tag" else head)
                     assert git("show",historic+":a.bin",cwd=dest)==pointer(oid,len(payload))
+                elif scenario=="publish-decline":
+                    assert not git("for-each-ref",cwd=dest)
+                    assert git("remote","get-url","origin").strip()==b"https://github.com/example/testing.git"
                 else:
                     assert git("rev-parse","main",cwd=dest)==base
                 assert server.seen==wanted,(server.seen,wanted)
                 assert git("rev-parse","HEAD")==head
-            server.shutdown()
         print("PASS LFS push",mode,"history, tags, publication, stale approval, integrity, verify and Git update ordering")

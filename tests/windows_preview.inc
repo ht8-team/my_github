@@ -38,11 +38,18 @@ struct PreviewDriver {
             };
             ++step;
             select(2);select(0);
-            send(h,PR_LAYOUT,BM_CLICK);send(h,PR_SPACE,BM_CLICK);
+            send(h,DIFF_OPTIONS,BM_CLICK);
+            auto panel=state->options.panel;
+            require(state->options.open() && !IsWindowVisible(GetDlgItem(panel,DIFF_FIND)),__LINE__);
+            send(panel,DIFF_SPLIT,BM_CLICK);send(panel,DIFF_SPACE,BM_CLICK);
+            require(IsDlgButtonChecked(panel,DIFF_SPACE)==BST_CHECKED && state->patch.split(),__LINE__);
             require(!IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
         } else if(step==1) {
             require(ready && state->index==0 && state->patch.split()!=localView.splitDiff &&
-                    state->ignore!=localView.ignoreWhitespace && state->summary.at("commits")==2,__LINE__);
+                    state->ignore!=localView.ignoreWhitespace() && state->summary.at("commits")==2,__LINE__);
+            require(state->options.open() && snapshot(h,L"preview-diff-options"),__LINE__);
+            send(state->options.panel,DIFF_SPACE,WM_KEYDOWN,VK_ESCAPE);
+            require(!state->options.open() && GetFocus()==GetDlgItem(h,DIFF_OPTIONS),__LINE__);
             bool found=false;
             for(auto& line:state->patch.lines)if(line.kind==L'+' && line.value.find(L"loadPinned")!=line.value.npos)found=true;
             require(found && state->patch.language==syntax::Language::Cpp && !state->patch.spans.empty() &&
@@ -66,7 +73,7 @@ struct PreviewDriver {
 };
 int previewWindows(HWND h) {
     auto before=desktop.version;
-    bool split=localView.splitDiff,ignore=localView.ignoreWhitespace;
+    bool split=localView.splitDiff,ignore=localView.ignoreWhitespace();
     if(!IsWindowVisible(GetDlgItem(h,EMPTY_ACTION)) || localView.suggestions.empty() ||
        localView.suggestions.front().command!=PR_PREVIEW)return 232;
     PreviewDriver driver;
@@ -74,7 +81,7 @@ int previewWindows(HWND h) {
     send(h,EMPTY_ACTION,BM_CLICK);
     KillTimer(h,94);RemovePropW(h,L"PreviewDriver");
     if(driver.step!=6 || desktop.task.valid() || desktop.version!=before || split!=localView.splitDiff ||
-       ignore!=localView.ignoreWhitespace || !rows.empty())return 234;
+       ignore!=localView.ignoreWhitespace() || !rows.empty())return 234;
     // Ctrl+Alt+P must not fall through to Ctrl+P (push).
     BYTE saved[256]{},keys[256]{};
     keys[VK_CONTROL]=keys[VK_MENU]=0x80;
@@ -84,6 +91,7 @@ int previewWindows(HWND h) {
     MSG message{};
     if(!PeekMessageW(&message,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) || message.wParam!=PR_PREVIEW)return 237;
     PullPreview manual;
+    if(!manual.ignore || !prefs::Settings::read(fixtureSettings).hideSpace[prefs::pullDiff])return 379;
     manual.base.clear();
     auto dlg=CreateDialogParamW(app,MAKEINTRESOURCEW(PR_PREVIEW_DIALOG),h,previewProc,(LPARAM)&manual);
     if(!dlg || manual.task.valid() || !text(dlg,PR_FOOTNOTE).empty() || IsWindowEnabled(GetDlgItem(dlg,IDOK)) ||

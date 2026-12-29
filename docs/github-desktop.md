@@ -269,7 +269,7 @@
 对照 [Desktop 创建 PR 对话框](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/open-pull-request/open-pull-request-dialog.tsx)和[目标分支选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/open-pull-request/open-pull-request-header.tsx)。
 
 - [本地比较](../core/pull_preview.cpp)只接受当前 GitHub HTTPS 仓库的 origin 跟踪分支。独有提交数来自提交图，文件列表和差异比较共同祖先与 HEAD。目标分支自己的改动不会被误列为本次删除。已分叉时在该请求的专用对象库上添加内存后端，避免合并预检留下临时对象。
-- [Win32 对话框](../windows/pull_preview.inc)复用原生文件列表、补丁和图片绘制。窗口独立保存目标、分栏和空白选项。连续选择时只继续处理最新请求。取消后由主窗口回收在途任务。文件切换和打开网页前都核对当前提交、目标提交及 origin。
+- [Win32 对话框](../windows/pull_preview.inc)复用原生文件列表、补丁和图片绘制。预览窗口沿用主窗口初始分栏，独立切换布局，空白过滤记在单独的 PR 偏好中。连续选择时只继续处理最新请求。取消后由主窗口回收在途任务。文件切换和打开网页前都核对当前提交、目标提交及 origin。
 - 本地预检不检查 GitHub 权限、分支保护、必需检查和已存在的 PR。仅支持同一仓库的分支。未配置 origin/HEAD 时可以手动选择目标。当前分支未发布或未同步时可先查看差异。打开浏览器需要当前分支与本地同名远程跟踪分支一致，最终由 GitHub 处理创建或查看已有 PR。
 - [核心回归](../tests/pull_preview.cpp)覆盖分叉、冲突、过期引用、工作区隔离与磁盘对象数量。[窗口回归](../tests/windows_preview.inc)使用临时仓库，核对快捷键、快速切换文件、筛选目标分支、缩放窗口和取消操作。
 - 两节截图均来自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52232307183)。测试从 `main` 切换比较目标到 `release/next` 和 `release/current`，独有提交数依次为 2、1、0。退出后用 Git 复核当前分支、HEAD 和工作区，没有创建线上 PR。
@@ -364,6 +364,8 @@
 - 对照[官方差异行与拖动选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff.tsx)，[原生行号栏](../windows/line_input.inc)可跨块勾选增删行。[行选择核心](../core/lines.cpp)按原始行号处理补丁，旧行使用负数，新行使用正数。选择状态与原始补丁绑定，提交时只对勾选版本构造新树，撤回暂存则从 HEAD 重建未撤回的内容。[回归](../tests/lines.cpp)直接比较 Git 对象、索引与磁盘版本。
 
 ## 差异视图和查找
+
+[Win32 子窗口](../windows/diff_panel.inc)对照 [Desktop 的 250 像素面板](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_diff-options.scss)与[分页面设置](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L9467-L9510)。齿轮下方显示空白过滤和两种布局。仅在可编辑的工作区说明行操作限制。主窗口保留查找入口，PR 预览只显示过滤和布局。搁置也有独立的过滤偏好。主窗口与外观选项共享布局，PR 内切换布局只在当前预览生效。[窗口测试](../tests/windows_diff_options.inc)覆盖焦点、查找、按键、选中行和跨进程选项冲突。
 
 参照[差异选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-options.tsx)与[查找交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-search-input.tsx)，原生列表在[行映射](../windows/diff_rows.inc)中把连续删除和新增依次配对。缺失的一侧留空。相同行首和行尾之间的改动会加深底色，一个替换行内的多处修改可能连在一起。切换显示方式只更新行映射，不重建 Git 补丁。
 

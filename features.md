@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.60 Windows 差异选项 · implemented
+
+- windows/diff_panel.inc 在四类文本预览共用原生齿轮面板，支持连续切换、键盘操作、返回焦点和当前补丁查找。PR 预览保留独立布局，不提供查找。
+- windows/preferences.hpp 兼容旧选项，四类空白过滤分别保存，主窗口分栏与外观选项同步。tests/windows_diff_options.inc、tests/windows_preview.inc 和 tests/windows_vault.cpp 覆盖实际窗口、跨页隔离、原始行选择、设置回读及并发写入保护。
+
 ### v0.59 Windows 共同作者选择 · implemented
 
 - windows/credit_picker.inc 复用 @ 提及的仓库目录，支持按用户名和姓名筛选、预览、手动刷新和重复邮箱检查。无效姓名回退到登录名，长姓名优先让出邮箱预览空间。保留手填入口，取消不改草稿。
@@ -403,6 +408,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.60.0 Windows 变更、历史、搁置和 PR 预览共用差异选项面板，分别记住空白过滤。
 - 2026-12-29 v0.59.0 Windows 可从 GitHub 仓库用户中选择共同作者，预览隐私邮箱后添加。
 - 2026-12-29 v0.58.0 Windows 提交信息支持按贡献目标补全议题、PR 和用户，并可离线插入常用表情。
 - 2026-12-29 v0.57.0 Windows 新建分支支持起点和提交预览、按需抓取上游及设置首次提交的分支名。

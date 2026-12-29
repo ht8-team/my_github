@@ -10,6 +10,8 @@
 namespace prefs {
 using mygh::Json;
 enum Theme { light,night,systemDefault };
+enum DiffPage { changesDiff,historyDiff,stashDiff,pullDiff };
+using Filters=std::array<bool,4>;
 inline constexpr std::array<int,9> widths{1,2,3,4,5,6,8,10,12};
 struct GitSettings {
     std::string branch="main",name,email;
@@ -31,6 +33,7 @@ struct Settings {
     int style=0;
     int tabs=4;
     bool split=false,absolute=false;
+    Filters hideSpace{};
     std::string editor; // An empty path selects the first detected editor.
     bool commandPrompt=false;
     std::map<std::string,GitSettings> git;
@@ -53,6 +56,8 @@ struct Settings {
             profiles[key]={{"branch",value.branch},{"name",value.name},{"email",value.email}};
         }
         return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"split",split},
+                {"hideChanges",hideSpace[changesDiff]},{"hideHistory",hideSpace[historyDiff]},
+                {"hideStash",hideSpace[stashDiff]},{"hidePull",hideSpace[pullDiff]},
                 {"absolute",absolute},{"editor",editor},{"commandPrompt",commandPrompt},{"identities",profiles}};
     }
     static Settings read(const vault::fs::path& folder) {
@@ -71,6 +76,8 @@ struct Settings {
         result.style=data.value("style",0);
         if(unsigned(result.style)>=mygh::appearance::styles.size())result.style=0;
         result.split=data.at("split").get<bool>();
+        result.hideSpace={data.value("hideChanges",false),data.value("hideHistory",false),
+                          data.value("hideStash",false),data.value("hidePull",false)};
         result.absolute=data.at("absolute").get<bool>();
         result.editor=data.value("editor","");
         result.commandPrompt=data.value("commandPrompt",false);

@@ -80,15 +80,9 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
 void diffCommand(HWND h,int id,int notification) {
     if(!IsWindowVisible(GetDlgItem(h,PATCH_VIEW)))return;
     if(id==DIFF_OPTIONS) {
-        HMENU menu=CreatePopupMenu();
-        AppendMenuW(menu,MF_STRING,DIFF_UNIFIED,L"统一视图");
-        AppendMenuW(menu,MF_STRING,DIFF_SPLIT,L"左右分栏");
-        CheckMenuRadioItem(menu,DIFF_UNIFIED,DIFF_SPLIT,localView.splitDiff?DIFF_SPLIT:DIFF_UNIFIED,MF_BYCOMMAND);
-        AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-        AppendMenuW(menu,MF_STRING|(localView.ignoreWhitespace?MF_CHECKED:0),DIFF_SPACE,L"隐藏空白变更");
-        AppendMenuW(menu,MF_STRING,DIFF_FIND,L"在差异中查找\tCtrl+F");
-        id=popup(h,DIFF_OPTIONS,menu);
-        if(!id || !localMode)return;
+        diffPanel.toggle(h,localView.splitDiff,localView.ignoreWhitespace(),
+                         !localLog && !localView.stash && !localView.merging() && !localView.detached,true);
+        return;
     }
     if(id==DIFF_FIND || id==DIFF_CLOSE) {
         localView.findDiff=id==DIFF_FIND;
@@ -102,18 +96,24 @@ void diffCommand(HWND h,int id,int notification) {
     } else if(id==DIFF_PREV || id==DIFF_NEXT) {
         patchView.locate(h,id==DIFF_PREV?-1:1);
     } else if(id==DIFF_SPACE && !desktop.task.valid()) {
-        localView.ignoreWhitespace=!localView.ignoreWhitespace;
+        auto page=localView.diffPage();
+        localView.filters[page]=!localView.filters[page];
+        diffPanel.remember(page);
         if(localView.stash)desktop.showStash(h,desktop.stashPosition,desktop.fileIndex);
         else desktop.preview(h);
         arrange(h);
-        set(h,STATUS,localView.ignoreWhitespace?
-            L"已隐藏空白变更，暂停按行和按块操作。整文件操作仍包括空白，原来的行选择保留。":
-            L"已显示全部差异");
+        set(h,STATUS,!localView.ignoreWhitespace()?L"已显示全部差异":
+            localLog || localView.stash?L"当前预览已隐藏空白变更。":
+            L"已隐藏空白变更，暂停按行和按块操作。整文件操作仍包括空白，原来的行选择保留。");
     } else if(id==DIFF_UNIFIED || id==DIFF_SPLIT) {
-        localView.splitDiff=id==DIFF_SPLIT;
-        patchView.arrangeRows(h,true);
-        arrange(h);
-        SetFocus(GetDlgItem(h,PATCH_VIEW));
+        if(localView.splitDiff!=(id==DIFF_SPLIT)) {
+            localView.splitDiff=id==DIFF_SPLIT;
+            diffPanel.remember(localView.diffPage(),true);
+            patchView.arrangeRows(h,true);
+            arrange(h);
+        }
+        if(!diffPanel.open())SetFocus(GetDlgItem(h,PATCH_VIEW));
     }
+    if(diffPanel.open())diffPanel.sync(localView.splitDiff,localView.ignoreWhitespace());
     desktop.controls(h);
 }

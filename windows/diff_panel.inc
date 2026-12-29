@@ -1,0 +1,145 @@
+// A child dialog keeps the diff live and accepts ordinary keyboard navigation.
+// Layout changes only remap the patch. Whitespace changes go through the
+// owner's existing asynchronous preview path, never through an index operation.
+struct DiffPanel {
+    HWND panel=nullptr,anchor=nullptr;
+    bool interactive=false,find=false,temporary=false;
+    bool open() const {return panel && IsWindowVisible(panel);}
+    void close(bool restore=true) {
+        if(!open())return;
+        RemovePropW(anchor,L"MyGitHub.DiffPanel");
+        ShowWindow(panel,SW_HIDE);
+        InvalidateRect(anchor,nullptr,FALSE);
+        if(restore && IsWindowEnabled(anchor) && IsWindowVisible(anchor))SetFocus(anchor);
+    }
+    void outside(HWND h,UINT msg,WPARAM w,LPARAM l) {
+        if(!panel)return;
+        if(msg==WM_PARENTNOTIFY && (LOWORD(w)==WM_LBUTTONDOWN || LOWORD(w)==WM_RBUTTONDOWN)) {
+            POINT p{short(LOWORD(l)),short(HIWORD(l))};ClientToScreen(h,&p);
+            RECT box{},button{};GetWindowRect(panel,&box);GetWindowRect(anchor,&button);
+            if(!PtInRect(&box,p) && !PtInRect(&button,p))close(false);
+        }
+        if(msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE || msg==WM_DROPFILES ||
+           msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE))
+            close(false);
+    }
+    void sync(bool split,bool hide) const {
+        if(!panel)return;
+        CheckDlgButton(panel,DIFF_SPACE,hide?BST_CHECKED:BST_UNCHECKED);
+        CheckRadioButton(panel,DIFF_UNIFIED,DIFF_SPLIT,split?DIFF_SPLIT:DIFF_UNIFIED);
+        InvalidateRect(panel,nullptr,TRUE);
+        InvalidateRect(anchor,nullptr,FALSE);
+    }
+    void remember(prefs::DiffPage page,bool layout=false) {
+        // A concurrent editor or an unreadable file must not prevent revealing
+        // hidden lines. Keep the session usable and leave that file untouched.
+        auto draft=preferences;
+        if(layout)draft.split=localView.splitDiff;
+        else draft.hideSpace[page]=localView.filters[page];
+        try {
+            if(optionsUnavailable)throw std::runtime_error("选项不可读");
+            if(draft!=preferences)draft.save(settingsFolder(),preferences);
+            preferences=std::move(draft);
+            temporary=preferences.hideSpace!=localView.filters || localView.splitDiff!=preferences.split;
+        } catch(...) {temporary=true;}
+    }
+    int displayTop() const {return interactive?128:91;}
+    void paint(HDC dc) const {
+        auto u=[&](int n){return px(panel,n);};
+        RECT r{};GetClientRect(panel,&r);
+        fill(dc,r,border());InflateRect(&r,-1,-1);fill(dc,r,surface);
+        auto line=[&](int y){fill(dc,{r.left,u(y),r.right,u(y)+1},border());};
+        auto textRow=[&](int top,const wchar_t* value,HFONT font,COLORREF color) {
+            label(dc,{u(14),u(top),r.right-u(10),u(top+20)},value,font,color);
+        };
+        textRow(7,L"差异选项",compactBold,ink);
+        if(temporary)label(dc,{u(94),u(7),r.right-u(14),u(27)},L"未保存 · 仅本次有效",smallFont,muted,DT_RIGHT);
+        line(34);
+        textRow(42,L"空白字符",compactBold,ink);
+        if(interactive) {
+            textRow(87,L"隐藏空白时，无法单独操作行或块。",smallFont,muted);
+            textRow(104,L"整文件操作仍会包含空白变更。",smallFont,muted);
+        }
+        textRow(displayTop(),L"差异显示方式",compactBold,ink);
+        if(find)line(displayTop()+78);
+    }
+    static LRESULT CALLBACK key(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
+        auto& self=*reinterpret_cast<DiffPanel*>(data);
+        int id=GetDlgCtrlID(item);
+        if(msg==WM_KILLFOCUS && HWND(w)!=self.anchor && !IsChild(self.panel,HWND(w)))self.close(false);
+        if(msg!=WM_GETDLGCODE && msg!=WM_KEYDOWN)return DefSubclassProc(item,msg,w,l);
+        bool radio=id==DIFF_UNIFIED || id==DIFF_SPLIT;
+        bool arrow=radio && (w==VK_LEFT || w==VK_RIGHT || w==VK_UP || w==VK_DOWN);
+        bool search=self.find && w=='F' && GetKeyState(VK_CONTROL)<0;
+        if(!arrow && !search && w!=VK_TAB && w!=VK_ESCAPE && w!=VK_RETURN)
+            return DefSubclassProc(item,msg,w,l);
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(w==VK_ESCAPE)self.close();
+        else if(w==VK_TAB) {
+            int checked=IsDlgButtonChecked(self.panel,DIFF_SPLIT)==BST_CHECKED?DIFF_SPLIT:DIFF_UNIFIED;
+            int group=id==DIFF_SPACE?0:radio?1:2,n=self.find?3:2;
+            group=(group+(GetKeyState(VK_SHIFT)<0?n-1:1))%n;
+            SetFocus(GetDlgItem(self.panel,group==0?DIFF_SPACE:group==1?checked:DIFF_FIND));
+        } else if(arrow) {
+            int next=id==DIFF_SPLIT?DIFF_UNIFIED:DIFF_SPLIT;
+            SetFocus(GetDlgItem(self.panel,next));
+            send(self.panel,next,BM_CLICK);
+        } else if(!(l&(1L<<30)))send(self.panel,search?DIFF_FIND:id,BM_CLICK);
+        return 0;
+    }
+    static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+        auto self=reinterpret_cast<DiffPanel*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(msg==WM_INITDIALOG) {
+            self=reinterpret_cast<DiffPanel*>(l);
+            self->panel=h;SetWindowLongPtrW(h,DWLP_USER,l);
+            SetWindowTextW(h,L"差异选项");styleDialog(h);
+            for(int id:{DIFF_SPACE,DIFF_UNIFIED,DIFF_SPLIT,DIFF_FIND})
+                SetWindowSubclass(GetDlgItem(h,id),key,4,l);
+            return FALSE;
+        }
+        if(!self)return FALSE;
+        if(msg==WM_NCDESTROY){self->panel=nullptr;self->anchor=nullptr;return FALSE;}
+        if(msg==WM_ERASEBKGND || msg==WM_PRINTCLIENT){self->paint(HDC(w));return TRUE;}
+        if(msg==WM_DRAWITEM && w==DIFF_FIND) {
+            auto& d=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
+            auto r=d.rcItem;
+            fill(d.hDC,r,(d.itemState&ODS_SELECTED)?highlight:surface);
+            r.left+=px(h,5);r.right-=px(h,5);
+            label(d.hDC,r,L"在差异中查找",compactFont,accent);
+            label(d.hDC,r,L"Ctrl+F",compactFont,muted,DT_RIGHT);
+            if(d.itemState&ODS_FOCUS)DrawFocusRect(d.hDC,&d.rcItem);
+            return TRUE;
+        }
+        if(msg!=WM_COMMAND || HIWORD(w)!=BN_CLICKED)return FALSE;
+        int id=LOWORD(w);
+        if(id==IDCANCEL){self->close();return TRUE;}
+        if(id==DIFF_FIND && self->find)self->close(false);
+        else if(id!=DIFF_SPACE && id!=DIFF_SPLIT && id!=DIFF_UNIFIED)return FALSE;
+        SendMessageW(GetParent(h),WM_COMMAND,id,0);
+        return TRUE;
+    }
+    void toggle(HWND h,bool split,bool hide,bool editable,bool searchable) {
+        if(open()){close();return;}
+        anchor=GetDlgItem(h,DIFF_OPTIONS);
+        if(!IsWindowEnabled(anchor) || !IsWindowVisible(anchor))return;
+        if(!panel && !CreateDialogParamW(app,MAKEINTRESOURCEW(DIFF_PANEL),h,proc,(LPARAM)this))return;
+        interactive=editable;find=searchable;
+        auto u=[&](int n){return px(h,n);};
+        RECT parent{},button{};GetClientRect(h,&parent);GetWindowRect(anchor,&button);
+        MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&button),2);
+        int top=displayTop(),width=u(250),height=u(top+(find?114:82));
+        int x=std::max(0,int(button.right)-width);
+        int y=std::min<int>(button.bottom+u(5),parent.bottom-height-u(4));
+        auto place=[&](int id,int at) {
+            send(panel,id,WM_SETFONT,(WPARAM)compactFont,FALSE);
+            MoveWindow(GetDlgItem(panel,id),u(10),u(at),width-u(20),u(24),FALSE);
+        };
+        place(DIFF_SPACE,62);place(DIFF_UNIFIED,top+21);place(DIFF_SPLIT,top+46);
+        place(DIFF_FIND,top+83);ShowWindow(GetDlgItem(panel,DIFF_FIND),find?SW_SHOWNA:SW_HIDE);
+        sync(split,hide);
+        SetPropW(anchor,L"MyGitHub.DiffPanel",panel);
+        SetWindowPos(panel,HWND_TOP,x,std::max(0,y),width,height,SWP_SHOWWINDOW|SWP_NOACTIVATE);
+        SetFocus(GetDlgItem(panel,DIFF_SPACE));
+        RedrawWindow(panel,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_ALLCHILDREN);
+    }
+} diffPanel;

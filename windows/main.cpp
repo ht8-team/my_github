@@ -893,7 +893,10 @@ struct LocalView {
     HWND lastEdit=nullptr;
     int filesWidth=250,selection=0;
     bool expanded=false,more=false,detached=false;
-    bool splitDiff=false,ignoreWhitespace=false,findDiff=false;
+    bool splitDiff=false,findDiff=false;
+    prefs::Filters filters{};
+    prefs::DiffPage diffPage() const {return stash?prefs::stashDiff:localLog?prefs::historyDiff:prefs::changesDiff;}
+    bool ignoreWhitespace() const {return filters[diffPage()];}
     int historyUnits() const {return expanded?169:64;}
     Json files=Json::array(),stashes=Json::array(),undo;
     Json mergeState;
@@ -976,6 +979,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "layout.inc"
 #include "list_tips.inc"
 #include "theme.inc"
+#include "diff_panel.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
 #include "compare_search.inc"
@@ -1002,6 +1006,7 @@ void updateBodyScroll(HWND h,int id) {
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if((msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN) && id!=DIFF_OPTIONS && diffPanel.open())diffPanel.close(false);
     if(titleBar.enabled && (TitleBar::control(id) || TitleBar::menu(id) || id==ACCOUNTS) &&
        msg==WM_NCHITTEST && TitleBar::topGrip(h,TitleBar::point(h,l)))return HTTRANSPARENT;
     if(msg==WM_NCHITTEST && localMode && (id==BRANCH_PICK || id==RELOAD) &&
@@ -1248,6 +1253,7 @@ bool overDivider(HWND h,const RECT& area=divider) {
 }
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    diffPanel.outside(h,msg,w,l);
     if(completion.field && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE || msg==WM_DROPFILES ||
        msg==WM_LBUTTONDOWN || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))completion.close(h);
     if(titleBar.openMenu && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE ||
@@ -1277,6 +1283,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         DwmSetWindowAttribute(h,20,&useDark,sizeof(useDark));
         panes.load();fonts(h);externalTools.scan();
         localView.splitDiff=preferences.split;
+        localView.filters=preferences.hideSpace;
         if(optionsUnavailable)MessageBoxW(h,L"无法读取本机选项。本次采用默认值，原文件会保留。",L"MyGitHub",MB_ICONWARNING);
         send(h,PIC_RANGE,TBM_SETRANGE,TRUE,MAKELPARAM(0,1000));
         send(h,PIC_RANGE,TBM_SETLINESIZE,0,10);
@@ -1453,7 +1460,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             for(int i=PIC_VIEW;i<=PIC_DIFF;++i)InvalidateRect(GetDlgItem(h,i),nullptr,FALSE);
             return TRUE;
         }
-        if(localMode && id==DIFF_REVEAL && localView.ignoreWhitespace){diffCommand(h,DIFF_SPACE,0);return TRUE;}
+        if(localMode && id==DIFF_REVEAL && localView.ignoreWhitespace()){diffCommand(h,DIFF_SPACE,0);return TRUE;}
         if(localMode && id>=DIFF_OPTIONS && id<=DIFF_CLOSE){diffCommand(h,id,HIWORD(w));return TRUE;}
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==DAV_SYNC || id==ACCOUNT_CENTER))return TRUE;

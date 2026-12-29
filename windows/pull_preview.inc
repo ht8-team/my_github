@@ -13,7 +13,8 @@ struct PullPreview {
     std::future<LocalResult> task;
     Json pending;
     int index=0;
-    bool ignore=localView.ignoreWhitespace,verifying=false,upstream=desktop.forkParent().is_object();
+    DiffPanel options;
+    bool ignore=localView.filters[prefs::pullDiff],verifying=false,upstream=desktop.forkParent().is_object();
     std::wstring message;
     PullPreview() {
         patch.independent=true;patch.sideBySide=localView.splitDiff;
@@ -43,8 +44,9 @@ struct PullPreview {
         place(PR_BASE,u(99),u(46),std::min(u(225),width/3),u(28));
         place(PR_REFRESH,width-u(78),u(12),u(60),u(26));
         place(LOG_FILES,u(12),top,middle-u(12),bottom-top,content);
-        place(PR_LAYOUT,width-u(183),u(93),u(80),u(24),content && !picture);
-        place(PR_SPACE,width-u(98),u(93),u(80),u(24),content && !picture);
+        if(!content || picture || verifying)options.close(false);
+        int gear=u(ignore?70:42);
+        place(DIFF_OPTIONS,width-u(18)-gear,u(93),gear,u(24),content && !picture);
         for(int id:{PATCH_VIEW,PIC_VIEW})
             place(id,middle+1,top,width-middle-u(13),bottom-top,content && (picture==(id==PIC_VIEW)));
         place(INFO,u(42),bottom+u(10),width-u(294),u(19));
@@ -54,9 +56,9 @@ struct PullPreview {
         if(upstream)set(h,IDOK,L"在 GitHub 比较上游");
         enabled(h,IDOK,upstream?!task.valid() && !pullCompareUrl().empty():canCreate());enabled(h,PR_BASE,!targets.empty() && !verifying);
         enabled(h,PR_REFRESH,!base.empty() && !verifying);
-        enabled(h,LOG_FILES,!verifying);enabled(h,PR_SPACE,!verifying);
-        set(h,PR_LAYOUT,patch.split()?L"统一视图":L"左右分栏");
-        set(h,PR_SPACE,ignore?L"显示空白":L"隐藏空白");
+        enabled(h,LOG_FILES,!verifying);enabled(h,DIFF_OPTIONS,!verifying);
+        set(h,DIFF_OPTIONS,ignore?L"差异选项，已隐藏空白变更":L"差异选项");
+        if(options.open())options.sync(patch.split(),ignore);
         set(h,PR_BASE,base.empty()?L"选择目标分支  ▾":wide(base)+L"    ▾");
         patch.extent(h);
         InvalidateRect(h,nullptr,TRUE);
@@ -78,7 +80,7 @@ struct PullPreview {
             fill(dc,{u(12),u(87),w-u(12),u(123)},canvas);
             fill(dc,{edge,u(87),edge+1,end},border());
             label(dc,{u(15),u(87),edge-u(4),u(123)},std::to_wstring(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
-            int limit=w-u(pictures.pair.ready()?22:191);
+            int limit=w-u(pictures.pair.ready()?22:ignore?96:68);
             int stop=lineCounts(h,dc,{edge+u(123),u(87),limit,u(123)},stats);
             if(size_t(index)<files.size())pathLabel(dc,{edge+u(10),u(87),stop,u(123)},
                 wide(files.at(index).value("title","")),ink,muted,compactBold);
@@ -180,7 +182,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         view=reinterpret_cast<PullPreview*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
         send(h,INFO,WM_SETFONT,(WPARAM)compactBold,TRUE);
-        for(int id:{PR_BASE,PR_LAYOUT,PR_SPACE,PR_REFRESH,IDOK,IDCANCEL,PR_FOOTNOTE})
+        for(int id:{PR_BASE,PR_REFRESH,IDOK,IDCANCEL,PR_FOOTNOTE})
             send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
         RECT owner{};GetWindowRect(GetParent(h),&owner);
         auto u=[&](int n){return px(h,n);};
@@ -200,6 +202,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetFocus(GetDlgItem(h,view->targets.empty()?IDCANCEL:PR_BASE));return FALSE;
     }
     if(!view)return FALSE;
+    view->options.outside(h,msg,w,l);
     if(msg==WM_GETMINMAXINFO) {
         auto bounds=reinterpret_cast<MINMAXINFO*>(l);
         bounds->ptMinTrackSize={px(h,670),px(h,375)};return TRUE;
@@ -208,7 +211,8 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_ERASEBKGND || msg==WM_PRINTCLIENT){view->paint(h,HDC(w));return TRUE;}
     if(msg==WM_DRAWITEM) {
         const auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
-        if(w==LOG_FILES)localRow(h,item,&view->files);
+        if(w==DIFF_OPTIONS)diffButton(h,item,view->ignore,canvas);
+        else if(w==LOG_FILES)localRow(h,item,&view->files);
         else if(w==PATCH_VIEW)view->patch.draw(h,item);
         else if(w==PIC_VIEW)paintPictures(h,item,view->pictures);
         else return FALSE;
@@ -227,12 +231,20 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 }
             }
             return TRUE;
-        case PR_LAYOUT:
-            view->patch.sideBySide=!view->patch.sideBySide;
-            view->patch.arrangeRows(h,true);view->layout(h);return TRUE;
-        case PR_SPACE:
+        case DIFF_OPTIONS:
+            view->options.toggle(h,view->patch.split(),view->ignore,false,false);return TRUE;
+        case DIFF_UNIFIED:case DIFF_SPLIT:
+            if(view->patch.sideBySide!=(LOWORD(w)==DIFF_SPLIT)) {
+                view->patch.sideBySide=LOWORD(w)==DIFF_SPLIT;
+                view->patch.arrangeRows(h,true);view->layout(h);
+            }
+            return TRUE;
+        case DIFF_SPACE:
             if(!view->files.empty() && !view->verifying) {
-                view->ignore=!view->ignore;view->request(h,false);
+                view->ignore=!view->ignore;
+                localView.filters[prefs::pullDiff]=view->ignore;
+                view->options.remember(prefs::pullDiff);
+                view->request(h,false);
             }
             return TRUE;
         case IDOK:

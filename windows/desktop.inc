@@ -47,7 +47,7 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
             note+=L"原作者    "+wide(q.value("originalAuthor",""))+L"\r\n";
             note+=q.value("count",0)?L"加入以下更改\r\n":L"只修改提交说明，文件内容不变。\r\n";
         }
-        if(localView.ignoreWhitespace && q.value("count",0))
+        if(localView.ignoreWhitespace() && q.value("count",0))
             note+=L"当前预览隐藏了空白变更。整文件提交包含空白，部分提交沿用原先选中的行。\r\n\r\n";
         if(changeList.hidden) {
             ShowWindow(GetDlgItem(h,CF_REVIEW),SW_SHOWNA);
@@ -543,7 +543,7 @@ struct Desktop {
     void showStash(HWND h,size_t pos,int file=0) {
         if(task.valid() || pos>=localView.stashes.size())return;
         stashPosition=pos;fileIndex=file;
-        start(h,{{"op","stashPreview"},{"ignoreWhitespace",localView.ignoreWhitespace},{"stash",localView.stashes.at(pos).at("sha")},{"fileIndex",file}});
+        start(h,{{"op","stashPreview"},{"ignoreWhitespace",localView.filters[prefs::stashDiff]},{"stash",localView.stashes.at(pos).at("sha")},{"fileIndex",file}});
     }
     void displayStash(HWND h,const Json& result) {
         localView.stash=true;
@@ -837,7 +837,7 @@ struct Desktop {
         bool canApply=!localLog && !localView.stash && !changeList.multiple() && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
         bool some=stagePickedLines();
         enabled(h,DIFF_OPTIONS,!task.valid());enabled(h,DIFF_REVEAL,!task.valid());
-        enabled(h,LOCAL_HUNK,!localView.merging() && !localView.detached && !localView.ignoreWhitespace && (canApply || some));
+        enabled(h,LOCAL_HUNK,!localView.merging() && !localView.detached && !localView.ignoreWhitespace() && (canApply || some));
         if(!localLog && size_t(cursor)<rows.size()) {
             auto action=rows.at(cursor).value("staged",false)?L"取消暂存块":L"暂存此块";
             if(some)set(h,LOCAL_HUNK,(rows.at(cursor).value("staged",false)?L"取消暂存 ":L"暂存 ")+
@@ -937,7 +937,7 @@ struct Desktop {
                 controls(h);return;
             }
         }
-        q["op"]="diff";q["ignoreWhitespace"]=localView.ignoreWhitespace;
+        q["op"]="diff";q["ignoreWhitespace"]=localView.ignoreWhitespace();
         start(h,std::move(q));
     }
     void render(HWND h,const Json& result,bool log) {
@@ -946,6 +946,7 @@ struct Desktop {
             changeList.clear(h);
         imageReview.replace(h);
         patchView.load(h,"");
+        diffPanel.close(false);
         localMode=true;localLog=log;localView.stash=false;localView.commits={};
         auto pending=result.value("mergeState",Json(nullptr));
         if(localView.mergeState!=pending) {
@@ -1113,7 +1114,7 @@ struct Desktop {
             if(!localLog && size_t(cursor)<rows.size())sourcePath=rows.at(cursor).value("path","");
             patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),localView.merging()?Json::array():result.value("lineKeys",Json::array()),sourcePath,
                 localView.merging() && size_t(cursor)<rows.size() && rows.at(cursor).value("conflict",false));
-            if(!localView.ignoreWhitespace && !localLog && size_t(cursor)<rows.size()) {
+            if(!localView.ignoreWhitespace() && !localLog && size_t(cursor)<rows.size()) {
                 const auto& row=rows.at(cursor);
                 bool forCommit=localView.selectable(row);
                 auto name=row.value("path","");

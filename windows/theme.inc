@@ -43,7 +43,12 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     Gdiplus::Pen p(rgb(color),1.8f);
     p.SetLineJoin(Gdiplus::LineJoinRound);p.SetStartCap(Gdiplus::LineCapRound);p.SetEndCap(Gdiplus::LineCapRound);
     auto line=[&](int x1,int y1,int x2,int y2){g.DrawLine(&p,x1,y1,x2,y2);};
-    if(id==CLONE_LOCK) {
+    if(id==DIFF_OPTIONS) {
+        g.DrawEllipse(&p,4,4,16,16);g.DrawEllipse(&p,9,9,6,6);
+        g.TranslateTransform(12.f,12.f);
+        Gdiplus::Pen tooth(rgb(color),3.5f);
+        for(int i=0;i<8;++i){g.DrawLine(&tooth,0,-11,0,-8);g.RotateTransform(45.f);}
+    } else if(id==CLONE_LOCK) {
         g.DrawRectangle(&p,4,10,16,11);g.DrawArc(&p,7,2,10,10,180,180);
         line(7,7,7,10);line(17,7,17,10);line(12,14,12,17);
     } else if(id==CLONE_FORK) {
@@ -175,6 +180,22 @@ void paintFrame(HWND h,HDC dc) {
 }
 #include "patch.inc"
 #include "image_draw.inc"
+void diffButton(HWND h,const DRAWITEMSTRUCT& d,bool filtered,COLORREF background) {
+    auto u=[&](int n){return px(h,n);};
+    auto dc=d.hDC;auto r=d.rcItem;
+    bool active=GetPropW(d.hwndItem,L"MyGitHub.DiffPanel")!=nullptr;
+    bool hot=active || hovered==d.hwndItem || (d.itemState&ODS_SELECTED);
+    auto fg=(d.itemState&ODS_DISABLED)?muted:filtered || hot?accent:ink;
+    fill(dc,r,hot?highlight:background);
+    int mid=(r.top+r.bottom)/2;
+    if(filtered)label(dc,{r.left,0,r.right-u(33),r.bottom},L"已过滤",compactFont,fg,DT_CENTER);
+    glyph(dc,DIFF_OPTIONS,r.right-u(32),mid-u(8),u(16),fg);
+    auto x=r.right-u(9);
+    POINT arrow[]={{x-u(4),mid-u(2)},{x+u(4),mid-u(2)},{x,mid+u(2)}};
+    auto brush=SelectObject(dc,GetStockObject(DC_BRUSH)),pen=SelectObject(dc,GetStockObject(NULL_PEN));
+    SetDCBrushColor(dc,fg);Polygon(dc,arrow,3);SelectObject(dc,brush);SelectObject(dc,pen);
+    if(d.itemState&ODS_FOCUS){InflateRect(&r,-1,-1);DrawFocusRect(dc,&r);}
+}
 void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     int id=d.CtlID;auto dc=d.hDC;RECT r=d.rcItem;
     auto u=[&](int n){return px(h,n);};
@@ -189,6 +210,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
         return;
     }
+    if(id==DIFF_OPTIONS){diffButton(h,d,localView.ignoreWhitespace(),localLog || localView.stash?canvas:surface);return;}
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
     if(id==PIC_VIEW){paintPictures(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}

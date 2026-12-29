@@ -417,6 +417,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_images.inc"
 #include "windows_title.inc"
 #include "windows_menu.inc"
+#include "windows_diff_options.inc"
 int captureWindows(bool night) {
     app=GetModuleHandleW(nullptr);
     // Never let PrintWindow receive a frozen replacement window on a slow VM.
@@ -657,7 +658,13 @@ int captureWindows(bool night) {
     if(!settle() || desktop.fileIndex!=3 || localView.meta.find(L"未跟踪")==std::wstring::npos)return 68;
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"stash-small"))return 69;
-    diffAction(DIFF_SPLIT);diffAction(DIFF_SPACE);
+    send(h,DIFF_OPTIONS,BM_CLICK);
+    if(!diffPanel.open() || diffPanel.interactive || !snapshot(h,L"stash-diff-options"))return 380;
+    send(diffPanel.panel,DIFF_SPLIT,BM_CLICK);
+    send(diffPanel.panel,DIFF_SPACE,BM_CLICK);
+    if(!settle() || !diffPanel.open() || !localView.ignoreWhitespace() ||
+       prefs::Settings::read(fixtureSettings).hideSpace!=prefs::Filters{false,false,true,false})return 381;
+    send(diffPanel.panel,DIFF_SPACE,WM_KEYDOWN,VK_ESCAPE);
     if(!settle() || desktop.fileIndex!=3 || !localView.stash || patchView.total)return 163;
     diffAction(DIFF_FIND);set(h,DIFF_QUERY,L"testPinnedOrder");
     if(patchView.hits.size()!=1 || !snapshot(h,L"stash-search"))return 164;
@@ -726,7 +733,13 @@ int captureWindows(bool night) {
     send(h,LOG_FILES,WM_KEYDOWN,VK_F1);
     if(!listTips.visible || listTips.content.find(L"src/workspace.hpp")!=0)return 210;
     send(h,LOG_FILES,WM_KEYDOWN,VK_ESCAPE);
-    diffAction(DIFF_SPLIT);diffAction(DIFF_SPACE);
+    diffAction(DIFF_OPTIONS);
+    if(!diffPanel.open() || diffPanel.interactive || !snapshot(h,L"history-diff-options"))return 382;
+    send(diffPanel.panel,DIFF_SPLIT,BM_CLICK);send(diffPanel.panel,DIFF_SPACE,BM_CLICK);
+    if(!waitForGit() || !diffPanel.open() ||
+       prefs::Settings::read(fixtureSettings).hideSpace!=prefs::Filters{false,true,false,false})return 383;
+    SetFocus(GetDlgItem(h,LOG_FILES));
+    if(diffPanel.open())return 384;
     if(!waitForGit() || desktop.fileIndex!=1 || !localLog || patchView.total)return 166;
     diffAction(DIFF_FIND);set(h,DIFF_QUERY,L"loadRecent");
     if(patchView.hits.size()!=1 || !snapshot(h,L"history-search"))return 167;
@@ -1029,7 +1042,7 @@ int captureWindows(bool night) {
     };
     desktop.open(h,night?"review-dark":"review-light");
     if(!waitForGit() || patchView.total!=5 || patchView.checked!=5)return 147;
-    diffAction(DIFF_SPLIT);
+    diffOptionsWindows(h);
     if(!localView.splitDiff || patchView.display.size()+2!=patchView.lines.size())return 148;
     for(const auto& line:patchView.lines) {
         if(line.key==3 && line.value.substr(line.markStart,line.markEnd-line.markStart)!=L"Pinned")return 169;
@@ -1055,7 +1068,12 @@ int captureWindows(bool night) {
     if(patchView.picked()!=replacement || patchView.currentHit!=2 || patchView.display.size()!=patchView.lines.size())return 155;
     set(h,DIFF_QUERY,L"notPresent");
     if(IsWindowEnabled(GetDlgItem(h,DIFF_NEXT)) || !patchView.hits.empty())return 156;
-    set(h,DIFF_QUERY,L"load");diffAction(DIFF_SPLIT);diffAction(DIFF_SPACE);
+    set(h,DIFF_QUERY,L"load");diffAction(DIFF_OPTIONS);
+    send(diffPanel.panel,DIFF_SPLIT,BM_CLICK);send(diffPanel.panel,DIFF_SPACE,BM_CLICK);
+    if(!waitForGit() || !diffPanel.open() || !localView.ignoreWhitespace() || desktop.canPickLines() ||
+       prefs::Settings::read(fixtureSettings).hideSpace!=prefs::Filters{true,false,false,true} ||
+       !snapshot(h,L"diff-options-filtered"))return 385;
+    send(diffPanel.panel,DIFF_SPACE,WM_KEYDOWN,VK_ESCAPE);
     if(!waitForGit() || patchView.total || patchView.hits.size()!=3 || !localView.mixed ||
        IsWindowVisible(GetDlgItem(h,LOCAL_HUNK)) || !snapshot(h,L"filtered"))return 157;
     for(const auto& line:patchView.lines)
@@ -1187,6 +1205,7 @@ int captureWindows(bool night) {
     if(!waitOlder() || localMode || !repoLibrary.recent.empty() || !repoLibrary.owners.empty() || rows.size()>=100)return 50;
     if(auto error=newRepositoryWindows(h))return error;
     if(auto error=publishWindows(h))return error;
+    std::filesystem::remove_all(fixtureSettings);
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);
     return 0;

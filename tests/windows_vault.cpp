@@ -85,6 +85,7 @@ int main(int argc,char** argv) {
     auto settingsDir=dir/"options";
     prefs::Settings first;
     auto prior=first.encode();prior.erase("style");prior.erase("editor");prior.erase("commandPrompt");
+    for(auto key:{"hideChanges","hideHistory","hideStash","hidePull"})prior.erase(key);
     save(prior,settingsDir);
     if(prefs::Settings::read(settingsDir)!=first)return 39;
     auto configured=first;
@@ -93,6 +94,7 @@ int main(int argc,char** argv) {
     configured.update("20",{"main","Fixture Beta","b@example.invalid"});
     configured.update("0",{"offline"});
     configured.style=10;configured.theme=prefs::night;configured.split=true;configured.tabs=8;configured.absolute=true;
+    configured.hideSpace={true,false,false,true};
     configured.save(settingsDir,first);
     auto restored=prefs::Settings::read(settingsDir);
     if(restored!=configured || restored.forAccount("0").branch!="offline" ||

@@ -1,4 +1,7 @@
 #include "worktrees.hpp"
+#include "local.hpp"
+#include "new_repository.hpp"
+#include <fstream>
 #include <algorithm>
 #include <filesystem>
 #include <string_view>
@@ -93,5 +96,117 @@ Json worktreeList(git_repository* repo) {
         return a.at("path")<b.at("path");
     });
     return rows;
+}
+namespace {
+// Git can leave an administrative HEAD behind when a drive is offline.
+// A missing checkout still reserves its branch and directory.
+void checkReservations(git_repository* repo,const fs::path& common,const fs::path& dest,const std::string& branch) {
+    Names names;
+    check(git_worktree_list(&names.values,repo),"无法核对关联工作树");
+    auto ref="refs/heads/"+branch;
+    for(size_t i=0;i<names.values.count;++i) {
+        auto name=names.values.strings[i];
+        Handle<git_worktree,git_worktree_free> tree;
+        check(git_worktree_lookup(tree.out(),repo,name),"无法核对工作树，请先检查 Git 工作树列表");
+        auto other=fs::u8path(git_worktree_path(tree));
+        if(pathText(other)==pathText(dest))
+            throw std::runtime_error("目录仍关联其他工作树，请选择新目录");
+        std::ifstream input(common/"worktrees"/fs::u8path(name)/"HEAD",std::ios::binary);
+        char line[4096]{};
+        if(!input.getline(line,sizeof line))throw std::runtime_error("无法核对关联工作树的 HEAD");
+        std::string_view head(line);
+        if(head.ends_with('\r'))head.remove_suffix(1);
+        if(head.starts_with("ref:")) {
+            head.remove_prefix(4);
+            while(!head.empty() && (head.front()==' ' || head.front()=='\t'))head.remove_prefix(1);
+            if(head==ref)throw std::runtime_error("此分支已在其他工作树中检出，请选择其他分支");
+        }
+    }
+}
+}
+Json addWorktree(git_repository* repo,const Json& q) {
+    auto source=identity(repo);
+    auto parent=q.value("parent",""),name=q.value("name",""),target=q.value("target","");
+    if(source.at("head")=="")throw std::runtime_error("请先完成首次提交");
+    if(parent.find_first_of("\r\n\0",0,3)!=parent.npos || !localPath(fs::u8path(parent)))
+        throw std::runtime_error("请选择已存在的本地父目录");
+    if(name.empty() || name.find_first_of("/\\:")!=name.npos || name.find('\0')!=name.npos)
+        throw std::runtime_error("工作树名称只能包含一个文件夹名");
+    std::error_code ec;
+    auto root=fs::canonical(fs::u8path(parent),ec);
+    if(ec || !fs::is_directory(root,ec))throw std::runtime_error("请选择已存在的本地父目录");
+    auto dest=root/fs::u8path(name);
+    if(!localPath(dest))throw std::runtime_error("请选择本地目录");
+    checkRepositoryTarget(dest);
+    auto common=fs::u8path(git_repository_commondir(repo));
+    for(auto p=root;!p.empty();p=p.parent_path()) {
+        if(same(p,common))throw std::runtime_error("工作树不能放在 Git 管理目录中");
+        if(p==p.root_path())break;
+    }
+    if(!validBranchName(target) || target=="@" || target.starts_with("refs/"))
+        throw std::runtime_error("请填写有效的本地分支名");
+    if(source.at("branch")==target)throw std::runtime_error("此分支已在当前工作树中检出");
+    checkReservations(repo,common,dest,target);
+    auto mode=q.value("mode","");
+    auto remoteName="origin/"+target;
+    Ref local,remote;
+    int rc=git_branch_lookup(local.out(),repo,target.c_str(),GIT_BRANCH_LOCAL);
+    std::string tip=source.value("head","");
+    if(mode=="local") {
+        check(rc,"本地分支已变化，请刷新");
+        if(git_branch_is_checked_out(local)!=0)throw std::runtime_error("所选分支已在其他工作树中检出");
+        auto id=git_reference_target(local);
+        if(!id)throw std::runtime_error("请使用直接指向提交的本地分支");
+        tip=oid(id);
+    } else {
+        if(rc!=GIT_ENOTFOUND)throw std::runtime_error("同名本地分支已存在或无法核对，请刷新");
+        if(mode=="origin") {
+            check(git_branch_lookup(remote.out(),repo,remoteName.c_str(),GIT_BRANCH_REMOTE),"未找到远程跟踪分支，请先抓取 origin");
+            auto id=git_reference_target(remote);
+            if(!id)throw std::runtime_error("请选择指向提交的远程跟踪分支");
+            tip=oid(id);
+        } else if(mode!="new")throw std::runtime_error("请选择分支来源");
+    }
+    if(q.value("expectedTip","")!=tip)throw std::runtime_error("起点提交已变化，请刷新分支列表");
+    git_oid id{};
+    check(git_oid_fromstr(&id,tip.c_str()));
+    Commit commit;
+    check(git_commit_lookup(commit.out(),repo,&id),"无法读取所选分支的提交");
+    auto admin=name;
+    for(int suffix=1;fs::symlink_status(common/"worktrees"/fs::u8path(admin)).type()!=fs::file_type::not_found;++suffix) {
+        if(suffix>10000)throw std::runtime_error("工作树名称已被占用");
+        admin=name+"-"+std::to_string(suffix);
+    }
+    auto path=pathText(dest);
+    Json plan={{"source",source},{"path",path},{"admin",admin},{"branch",target},{"mode",mode},{"tip",tip}};
+    if(!q.value("confirmed",false))return {{"plan",plan}};
+    if(!q.contains("plan") || q.at("plan")!=plan)throw std::runtime_error("工作树或起点已变化，请重新预览");
+    if(mode!="local")
+        check(git_branch_create(local.out(),repo,target.c_str(),commit,0),"无法新建本地分支，请检查名称冲突和写入权限");
+    // Prevent a concurrent ref update while libgit2 materializes the files.
+    // Never delete a partially created directory or a ref another tool may use.
+    Handle<git_transaction,git_transaction_free> lock;
+    check(git_transaction_new(lock.out(),repo));
+    check(git_transaction_lock_ref(lock,git_reference_name(local)),"分支正在使用，请刷新并核对本地分支");
+    git_oid locked{};
+    if(git_reference_name_to_id(&locked,repo,git_reference_name(local))<0 || !git_oid_equal(&locked,&id))
+        throw std::runtime_error("所选分支已变化，请刷新后重试");
+    git_worktree_add_options options=GIT_WORKTREE_ADD_OPTIONS_INIT;
+    options.ref=local;
+    options.checkout_options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
+    Handle<git_worktree,git_worktree_free> tree;
+    check(git_worktree_add(tree.out(),repo,admin.c_str(),path.c_str(),&options),
+          "未能完成检出，请核对已保留的目录、分支和工作树记录");
+    Repository linked;
+    check(git_repository_open_from_worktree(linked.out(),tree),"工作树已创建，但无法重新打开，请刷新");
+    auto key=identity(linked);
+    if(key.at("branch")!=target || key.at("head")!=tip || !same(dest,fs::u8path(git_repository_workdir(linked))) ||
+       !same(common,fs::u8path(git_repository_commondir(linked))) ||
+       !same(common/"worktrees"/fs::u8path(admin),fs::u8path(git_repository_path(linked))))
+        throw std::runtime_error("工作树已创建，但目录或分支已变化，请刷新后再切换");
+    Json result={{"path",key.at("path")},{"identity",key}};
+    if(mode=="origin" && git_branch_set_upstream(local,remoteName.c_str())<0)
+        result["warning"]="已创建工作树，未能设置上游，请核对 origin";
+    return result;
 }
 }

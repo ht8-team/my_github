@@ -57,12 +57,73 @@ int main() {
        call(main,{{"op","changes"}}).at("staged")!=0)return fail(__LINE__);
     change(linked,"commit");
     if(local(linked.string(),query).at("ok"))return fail(__LINE__);
+    auto version=call(main,{{"op","changes"}}).at("version");
+    auto head=version.value("head","");
+    Json create={{"op","addWorktree"},{"version",version},{"parent",root.string()},{"name","review copy"},
+                 {"mode","new"},{"target","feature/review"},{"expectedTip",head}};
+    auto reject=[&](Json q) {return !local(main.string(),q).value("ok",false);};
+    for(auto invalid:{"../other",".git","main","NUL","dir/name","folder."}) {
+        auto q=create;q["name"]=invalid;
+        if(!reject(q))return fail(__LINE__);
+    }
+    auto occupied=create;occupied["mode"]="local";occupied["target"]="topic";
+    occupied["expectedTip"]=list(main)[1].at("identity").at("head");
+    if(!reject(occupied))return fail(__LINE__);
+    auto plan=call(main,create).at("plan");
+    auto checkout=root/"review copy";
+    if(fs::exists(checkout) || call(main,{{"op","changes"}}).at("branchTips").contains("feature/review"))return fail(__LINE__);
+    create["confirmed"]=true;
+    if(!reject(create))return fail(__LINE__);
+    create["plan"]=plan;
+    auto stale=create;stale["plan"]["tip"]="stale";
+    if(!reject(stale) || fs::exists(checkout))return fail(__LINE__);
+    fs::create_directory(checkout);
+    if(!reject(create) || !fs::is_empty(checkout))return fail(__LINE__);
+    fs::remove(checkout);
+    auto added=call(main,create);
+    if(added.at("identity").at("branch")!="feature/review" || !fs::equivalent(checkout,fs::u8path(added.value("path",""))) ||
+       !call(checkout,{{"op","changes"},{"worktreeTarget",added.at("identity")}}).at("rows").empty() ||
+       call(main,{{"op","changes"}}).at("version")!=version || !reject(create))return fail(__LINE__);
+    {
+        Handle<git_repository,git_repository_free> repo;
+        check(git_repository_open(repo.out(),main.string().c_str()));
+        git_oid base{};
+        check(git_oid_fromstr(&base,head.c_str()));
+        Ref spare,tracking;
+        check(git_reference_create(spare.out(),repo,"refs/heads/spare",&base,0,"spare"));
+        Handle<git_remote,git_remote_free> origin;
+        check(git_remote_create(origin.out(),repo,"origin","https://github.com/example/worktree-fixture.git"));
+        check(git_reference_create(tracking.out(),repo,"refs/remotes/origin/review",&base,0,"remote tracking"));
+    }
+    for(std::string mode:{"local","origin"}) {
+        std::string branch=mode=="local"?"spare":"review";
+        auto q=create;q.erase("confirmed");q.erase("plan");
+        q["target"]=branch;q["name"]=mode;q["mode"]=mode;
+        q["plan"]=call(main,q).at("plan");q["confirmed"]=true;
+        auto next=call(main,q);
+        if(next.at("identity").at("branch")!=branch || next.at("identity").at("head")!=head ||
+           next.contains("warning") || !fs::is_regular_file(root/mode/"layout.txt"))return fail(__LINE__);
+    }
+    {
+        Handle<git_repository,git_repository_free> repo;
+        check(git_repository_open(repo.out(),main.string().c_str()));
+        Ref tracking,upstream;
+        check(git_branch_lookup(tracking.out(),repo,"review",GIT_BRANCH_LOCAL));
+        check(git_branch_upstream(upstream.out(),tracking));
+        if(std::string(git_reference_name(upstream))!="refs/remotes/origin/review")return fail(__LINE__);
+    }
     fs::rename(linked,moved);
     trees=list(main);
-    if(trees.size()!=2 || !trees[1].value("unavailable",false) || trees[1].contains("identity") ||
+    auto unavailable=[&] {
+        for(auto& row:trees)if(fs::u8path(row.value("path",""))==linked)
+            return row.value("unavailable",false) && !row.contains("identity");
+        return false;
+    };
+    if(trees.size()!=5 || !unavailable() || !reject(occupied) ||
        local(linked.string(),query).at("ok"))return fail(__LINE__);
     fs::create_directories(linked);
     call(linked,{{"op","init"}});
-    if(!list(main)[1].value("unavailable",false) || local(linked.string(),query).at("ok"))return fail(__LINE__);
+    trees=list(main);
+    if(!unavailable() || local(linked.string(),query).at("ok"))return fail(__LINE__);
     return 0;
 }

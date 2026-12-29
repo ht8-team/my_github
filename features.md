@@ -10,10 +10,15 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.71 Windows 新建工作树 · implemented
+
+- windows/new_worktree.inc 提供仓库菜单、Ctrl+Shift+W、工作树列表与分支右键入口，预览新目录和分支起点。core/worktrees.cpp 复核后用 libgit2 检出并切换，支持新分支、本地分支和 origin 跟踪分支。
+- tests/worktrees.cpp 覆盖三种起点、占用、过期预览和目标冲突。tests/windows_worktrees.inc 与 Actions 核对预填、取消、中文目录、草稿、暂存内容和磁盘文件。检出失败保留现场，后续补充移除、移动和 PR 直接检出。
+
 ### v0.70 Windows 工作树列表与切换 · implemented
 
 - core/worktrees.cpp 读取主工作树和关联目录，核对独立管理目录、公共 Git 目录、分支和 HEAD。windows/picker.inc、windows/picker_list.inc 与工具栏共用原生筛选面板，支持切换、刷新、路径提示和复制，标明锁定、分离及失效状态。外观选项可常驻工作树入口，工具栏宽度可拖动、重置和保存。
-- tests/worktrees.cpp 验证提交变化、目录移走和旧路径被其他仓库占用。tests/windows_worktrees.inc 与 Actions 验证窗口交互、草稿隔离和实际索引内容。后续补创建、移动与删除工作树。
+- tests/worktrees.cpp 验证提交变化、目录移走和旧路径被其他仓库占用。tests/windows_worktrees.inc 与 Actions 验证窗口交互、草稿隔离和实际索引内容。创建操作见 v0.71，移动与删除待补。
 
 ### v0.69 Windows 变基重放队列 · implemented
 
@@ -457,6 +462,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-29 v0.71.0 Windows 支持预览和创建独立工作树，保留原目录的工作区、暂存和草稿。
 
 - 2026-12-29 v0.70.0 Windows 顶栏可查看和切换同一仓库的多个工作树，保留各目录的暂存区和提交草稿。
 - 2026-12-29 v0.69.0 Windows 可从冲突编辑器和变基详情查看重放队列、定位当前步骤及复制提交 ID。

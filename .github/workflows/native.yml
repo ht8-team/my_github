@@ -284,6 +284,21 @@ jobs:
           )
           for theme in light dark; do
             (
+              git init -b main "grove-$theme"
+              cd "grove-$theme"
+              git config user.name "Worktree Fixture"
+              git config user.email "trees@example.invalid"
+              git config core.autocrlf false
+              echo initial > layout.txt
+              git add layout.txt
+              git commit -m '准备工作树创建测试'
+              git branch feature/layout
+              echo staged > layout.txt
+              git add layout.txt
+              echo unstaged > layout.txt
+              git rev-parse HEAD > "../grove-$theme.head"
+            )
+            (
               git init -b main "atlas-$theme"
               cd "atlas-$theme"
               git config user.name "Review Fixture"
@@ -923,6 +938,21 @@ jobs:
                 test ! -e theme.txt
                 test "$(git status --porcelain)" = "$(printf ' M notes.txt\n?? draft.md')"
               fi
+            )
+            (
+              cd "grove-$theme"
+              new="../布局预览-$theme"
+              test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
+              test "$(git branch --show-current)" = main
+              test "$(git rev-parse HEAD)" = "$(cat "../grove-$theme.head")"
+              test "$(git show :layout.txt)" = staged
+              test "$(cat layout.txt)" = unstaged
+              test "$(git -C "$new" branch --show-current)" = "布局预览-$theme"
+              test "$(git -C "$new" rev-parse HEAD)" = "$(git rev-parse HEAD)"
+              test "$(git -C "$new" show :layout.txt)" = initial
+              test "$(cat "$new/layout.txt")" = initial
+              test -z "$(git -C "$new" status --porcelain)"
+              test ! -e "../grove-$theme-feature-layout"
             )
             (
               cd "atlas-$theme"

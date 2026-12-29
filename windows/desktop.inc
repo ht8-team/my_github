@@ -1801,6 +1801,7 @@ void branchFromHistory(HWND h,const Json& row) {
 }
 #include "repository_actions.inc"
 #include "branch_start.inc"
+#include "new_worktree.inc"
 #include "picker.inc"
 #include "pick_destination.inc"
 #include "pull_preview.inc"
@@ -1906,6 +1907,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(LIB_ALIAS,repoLibrary.aliases.contains(desktop.path)?L"更改仓库别名…":L"创建仓库别名…");
             if(repoLibrary.aliases.contains(desktop.path))add(LIB_RESET,L"移除别名");
             add(LIB_REMOVE,L"移除仓库…\tCtrl+Backspace");
+            add(TREE_NEW,L"新建工作树…\tCtrl+Shift+W",canAddWorktree());
             add(REPOSITORY_SETTINGS,L"仓库设置…");
             separator();
             add(LIB_WEB,L"在 GitHub 上查看\tCtrl+Shift+G",desktop.origin.contains("repo"));

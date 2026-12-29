@@ -1173,6 +1173,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 }
                 if(w==VK_ESCAPE && localView.findDiff){diffCommand(h,DIFF_CLOSE,0);return 0;}
             }
+            if(ctrl && shift && w=='W' && GetKeyState(VK_MENU)>=0) {
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,TREE_NEW,0);
+                return 0;
+            }
             if(ctrl && !shift && w=='W' && GetKeyState(VK_MENU)<0) {
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,WORKTREE_PICK,0);
                 return 0;
@@ -1568,7 +1572,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && desktop.task.valid() && desktop.operation=="diff" &&
-            (id==REPOSITORY || id==BRANCH_PICK || id==WORKTREE_PICK || id==LOG_COMPARE || id==LOCAL_OPEN || id==ACCOUNTS || (id>=MENU_FILE && id<=MENU_HELP))) {
+            (id==REPOSITORY || id==BRANCH_PICK || id==WORKTREE_PICK || id==TREE_NEW || id==LOG_COMPARE || id==LOCAL_OPEN || id==ACCOUNTS || (id>=MENU_FILE && id<=MENU_HELP))) {
             desktop.deferred=id;return TRUE;
         }
         if(localMode && (repositoryAction(id) || id==LIB_CLEAR || id==TOOL_ONCE || id==LOCAL_INFO)) {
@@ -1577,6 +1581,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             else if(desktop.operation=="diff")desktop.deferred=id;
             return TRUE;
         }
+        if(localMode && id==TREE_NEW){newWorktree(h);return TRUE;}
         if(localMode && id==WORKTREE_PICK) {
             if(!desktop.task.valid())pickLocal(h,id);
             return TRUE;

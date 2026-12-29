@@ -185,7 +185,7 @@ void layout(HWND h) const {
         place(PICKER_PULLS,r.right/2,0,r.right-r.right/2,top);
     }
     ShowWindow(GetDlgItem(h,PULL_MORE),SW_HIDE);
-    int add=u(repository()?66:88),edge=r.right-u(10)-add;
+    int add=u(repository()?66:trees()?102:88),edge=r.right-u(10)-add;
     place(QUERY,u(36),top+u(16),edge-u(51),u(18));
     place(PICKER_ADD,edge,top+u(10),add,u(29));
     int bottom=r.bottom-(directories() || (branchPanel() && !canCreate())?0:u(49));
@@ -216,7 +216,7 @@ void background(HWND h,HDC dc) const {
     auto u=[&](int n){return px(h,n);};
     RECT r{};GetClientRect(h,&r);fill(dc,r,surface);
     int top=tabHeight(h);
-    inputFrame(h,dc,{u(10),top+u(10),r.right-u(repository()?84:106),top+u(39)},GetFocus()==GetDlgItem(h,QUERY));
+    inputFrame(h,dc,{u(10),top+u(10),r.right-u(repository()?84:trees()?120:106),top+u(39)},GetFocus()==GetDlgItem(h,QUERY));
     glyph(dc,QUERY,u(18),top+u(17),u(15),muted);
     fill(dc,{0,top+u(49)-1,r.right,top+u(49)},border());
     if(trees()) {

@@ -908,6 +908,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!rebaseWindows(h,night,settle))return 349;
     if(!externalRebaseWindows(h,night,settle))return 391;
     if(!worktreeWindows(h,night,settle))return 415;
+    if(!createTreeWindows(h,night,settle))return 417;
     if(!continueWindows(h,night,settle))return 357;
     if(!abortWindows(h,night,settle))return 363;
     if(!repositorySettingsWindows(h,night,settle))return 367;

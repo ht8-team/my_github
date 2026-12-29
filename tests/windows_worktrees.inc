@@ -109,3 +109,95 @@ bool worktreeWindows(HWND h,bool night,const auto& settle) {
     std::cout<<"PASS worktree picker, detached HEAD, missing folder and independent drafts"<<std::endl;
     return true;
 }
+
+struct CreateTreeDriver {
+    int entry=0,step=0;
+    std::wstring name;
+    ULONGLONG deadline=GetTickCount64()+14000;
+    static void CALLBACK tick(HWND h,UINT,UINT_PTR,DWORD) {
+        auto self=reinterpret_cast<CreateTreeDriver*>(GetPropW(h,L"CreateTreeDriver"));
+        if(!self)return;
+        auto dlg=pickerTestPopup(h);
+        auto require=[&](bool ok,int line) {
+            if(ok)return;
+            std::cerr<<"Create worktree failed at "<<line<<", entry "<<self->entry<<", step "<<self->step
+                     <<" "<<toUtf8(text(dlg,INFO))<<" "<<toUtf8(text(h,STATUS))<<std::endl;
+            std::exit(417);
+        };
+        require(GetTickCount64()<self->deadline,__LINE__);
+        if(!dlg || dlg==h || !IsWindowVisible(dlg))return;
+        if(GetDlgItem(dlg,PICKER_LIST) && !self->step) {
+            self->step=1;
+            if(self->entry==0) {
+                set(dlg,QUERY,L"feature/layout");
+                require(send(dlg,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
+                SendMessageW(dlg,WM_COMMAND,TREE_NEW,0);
+            } else {
+                require(text(dlg,PICKER_ADD)==L"新建工作树…" && IsWindowEnabled(GetDlgItem(dlg,PICKER_ADD)),__LINE__);
+                send(dlg,PICKER_ADD,BM_CLICK);
+            }
+            return;
+        }
+        if(!GetDlgItem(dlg,TREE_BRANCHES))return;
+        auto form=reinterpret_cast<WorktreeForm*>(GetWindowLongPtrW(dlg,DWLP_USER));
+        if(!form || form->writing || form->pending || form->task.valid())return;
+        bool ready=IsWindowEnabled(GetDlgItem(dlg,IDOK))!=FALSE;
+        if(!self->entry) {
+            require(self->step==1 && ready && text(dlg,NEW_BRANCH)==L"feature/layout" &&
+                    text(dlg,REPO_NAME).ends_with(L"-feature-layout") && form->request.at("mode")=="local" &&
+                    snapshot(dlg,L"worktree-existing"),__LINE__);
+            self->step=5;send(dlg,IDCANCEL,BM_CLICK);return;
+        }
+        if(self->step==1) {
+            require(!ready,__LINE__);self->step=2;
+            set(dlg,REPO_NAME,self->name);set(dlg,NEW_BRANCH,L"main");return;
+        }
+        if(self->step==2) {
+            require(!ready && form->error && snapshot(dlg,L"worktree-occupied"),__LINE__);
+            self->step=3;set(dlg,NEW_BRANCH,L"");return;
+        }
+        if(self->step==3) {
+            require(ready && form->request.at("mode")=="new" && text(dlg,REPO_LOCATION).ends_with(self->name) &&
+                    snapshot(dlg,L"worktree-create"),__LINE__);
+            if(self->entry==1){self->step=5;send(dlg,IDCANCEL,BM_CLICK);return;}
+            self->step=4;send(dlg,IDOK,BM_CLICK);return;
+        }
+        require(false,__LINE__);
+    }
+};
+bool createTreeWindows(HWND h,bool night,const auto& settle) {
+    auto fail=[&](int line){
+        std::cerr<<"New checkout failed at "<<line<<" "<<toUtf8(text(h,STATUS))<<" "<<desktop.version.dump()<<std::endl;
+        return false;
+    };
+    auto main=std::filesystem::absolute(night?"grove-dark":"grove-light");
+    auto copy=std::filesystem::absolute(night?L"布局预览-dark":L"布局预览-light");
+    desktop.open(h,utfPath(main));
+    if(!settle() || desktop.staged!=1 || localView.worktrees.size()!=1)return fail(__LINE__);
+    auto before=desktop.version;
+    set(h,LOCAL_SUMMARY,L"新工作树创建前的草稿");
+    for(int entry=0;entry<3;++entry) {
+        CreateTreeDriver driver{entry,entry==2?1:0,copy.filename().wstring()};
+        if(!SetPropW(h,L"CreateTreeDriver",&driver) || !SetTimer(h,126,40,CreateTreeDriver::tick))return fail(__LINE__);
+        if(entry==2) {
+            BYTE previous[256]{},keys[256]{};keys[VK_CONTROL]=keys[VK_SHIFT]=0x80;
+            if(!GetKeyboardState(previous) || !SetKeyboardState(keys))return fail(__LINE__);
+            send(h,ITEMS,WM_KEYDOWN,'W');
+            MSG cmd{};
+            if(!SetKeyboardState(previous) || !PeekMessageW(&cmd,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) ||
+               LOWORD(cmd.wParam)!=TREE_NEW)return fail(__LINE__);
+            DispatchMessageW(&cmd);
+        } else SendMessageW(h,WM_COMMAND,entry==0?BRANCH_PICK:WORKTREE_PICK,0);
+        KillTimer(h,126);RemovePropW(h,L"CreateTreeDriver");
+        if(!settle() || driver.step!=(entry==2?4:5))return fail(__LINE__);
+        if(entry!=2 && (std::filesystem::exists(copy) || desktop.version!=before || localView.worktrees.size()!=1))
+            return fail(__LINE__);
+    }
+    if(!std::filesystem::equivalent(copy,std::filesystem::u8path(desktop.path)) || desktop.version.at("head")!=before.at("head") ||
+       desktop.version.at("branch")!=utfPath(copy.filename()) || !rows.empty() || !text(h,LOCAL_SUMMARY).empty() ||
+       localView.worktrees.size()!=2 || !localView.worktrees.front().value("main",false))return fail(__LINE__);
+    desktop.switchTree(h,localView.worktrees.front());
+    if(!settle() || desktop.version!=before || text(h,LOCAL_SUMMARY)!=L"新工作树创建前的草稿" || desktop.staged!=1)return fail(__LINE__);
+    std::cout<<"PASS create worktree, branch prefill, cancellation, shortcut and return to staged draft"<<std::endl;
+    return true;
+}

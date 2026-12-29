@@ -126,12 +126,13 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         int target=ctrl && !shift && w=='W' && GetKeyState(VK_MENU)<0?WORKTREE_PICK:
             ctrl && !shift && w=='B'?BRANCH_PICK:ctrl && !shift && w=='T'?REPOSITORY:0;
         bool create=state->canCreate() && ctrl && shift && w=='N' && !state->pullTab;
+        bool addTree=ctrl && shift && w=='W' && GetKeyState(VK_MENU)>=0 && canAddWorktree();
         bool accept=(list || search) && w==VK_RETURN;
-        if(target || create || accept) {
+        if(target || create || addTree || accept) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
             if(!(l&(1L<<30))) {
                 if(target)SendMessageW(dialog,WM_APP+73,target,0);
-                else SendMessageW(dialog,WM_COMMAND,create?PICKER_ADD:IDOK,0);
+                else SendMessageW(dialog,WM_COMMAND,addTree?TREE_NEW:create?PICKER_ADD:IDOK,0);
             }
             return 0;
         }
@@ -160,7 +161,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
             state->repoTips.clear();
             if(w==VK_F1)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)));
-            else if(w!=VK_ESCAPE)SendMessageW(dialog,WM_COMMAND,w==VK_F5?PICKER_ADD:TREE_COPY_PATH,0);
+            else if(w!=VK_ESCAPE)SendMessageW(dialog,WM_COMMAND,w==VK_F5?TREE_REFRESH:TREE_COPY_PATH,0);
             return 0;
         }
         if(msg==WM_KEYDOWN)state->repoTips.clear();
@@ -229,7 +230,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             }
             return 0;
         }
-        if((state->pullTab || state->directories()) && msg==WM_CONTEXTMENU) {
+        if((state->pullTab || state->directories() || state->branchPanel()) && msg==WM_CONTEXTMENU) {
             POINT point{short(LOWORD(l)),short(HIWORD(l))};
             if(l==-1) {
                 RECT row{};
@@ -245,12 +246,20 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             HMENU menu{};
             if(state->trees()) {
                 menu=CreatePopupMenu();
+                AppendMenuW(menu,MF_STRING,TREE_REFRESH,L"刷新工作树列表\tF5");
+                AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
                 AppendMenuW(menu,MF_STRING,TREE_COPY_NAME,L"复制工作树名称");
                 AppendMenuW(menu,MF_STRING,TREE_COPY_PATH,L"复制工作树路径\tCtrl+C");
             } else if(state->repository()) {
                 auto index=state->selectedRow(dialog);
                 if(size_t(index)>=state->entries.size())return 0;
                 menu=repositoryMenu(toUtf8(state->entries[index]));
+            } else if(state->branchPanel()) {
+                int index=state->selectedRow(dialog);
+                if(size_t(index)>=state->entries.size())return 0;
+                menu=CreatePopupMenu();
+                AppendMenuW(menu,MF_STRING|(index==state->current?MF_GRAYED:0),IDOK,L"切换到此分支");
+                AppendMenuW(menu,MF_STRING|(canAddWorktree() && index!=state->current?0:MF_GRAYED),TREE_NEW,L"在新工作树中检出…");
             } else {
                 menu=CreatePopupMenu();
                 AppendMenuW(menu,MF_STRING,IDOK,L"查看详情并检出…");
@@ -314,7 +323,8 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             }
             state->layout(h);
             SetWindowSubclass(GetDlgItem(h,QUERY),darkCue,1,0);
-            set(h,PICKER_ADD,state->trees()?L"刷新":(state->deleting || state->anchor==PR_BASE)?L"取消":repo?L"添加":L"新建分支…");
+            if(state->trees())enabled(h,PICKER_ADD,canAddWorktree());
+            set(h,PICKER_ADD,state->trees()?L"新建工作树…":(state->deleting || state->anchor==PR_BASE)?L"取消":repo?L"添加":L"新建分支…");
             if(!state->trees() && !state->deleting && state->anchor!=PR_BASE) {
                 if(repo)set(h,PICKER_EXTRA,L"克隆仓库…");
                 else {
@@ -364,7 +374,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(msg==WM_LBUTTONDOWN) {
             RECT frame{};GetClientRect(h,&frame);
             int top=state->tabHeight(h);
-            frame={px(h,10),top+px(h,10),frame.right-px(h,state->repository()?84:106),top+px(h,39)};
+            frame={px(h,10),top+px(h,10),frame.right-px(h,state->repository()?84:state->trees()?120:106),top+px(h,39)};
             if(PtInRect(&frame,POINT{short(LOWORD(l)),short(HIWORD(l))})){SetFocus(GetDlgItem(h,QUERY));return TRUE;}
         }
         if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}
@@ -398,8 +408,16 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE){state->selectSource(h);return TRUE;}
     if(id==IDCANCEL || (id==PICKER_ADD && (state->deleting || state->anchor==PR_BASE))){EndDialog(h,IDCANCEL);return TRUE;}
+    if(id==TREE_NEW && state->toolbar()) {
+        if(canAddWorktree()) {
+            if(state->branchPanel())state->choice=state->selectedRow(h);
+            EndDialog(h,TREE_NEW);
+        }
+        return TRUE;
+    }
     if(state->trees()) {
-        if(id==PICKER_ADD){EndDialog(h,PICKER_ADD);return TRUE;}
+        if(id==TREE_REFRESH){EndDialog(h,TREE_REFRESH);return TRUE;}
+        if(id==PICKER_ADD){if(canAddWorktree())EndDialog(h,TREE_NEW);return TRUE;}
         int source=state->selectedRow(h);
         if(size_t(source)>=localView.worktrees.size())return TRUE;
         const auto& tree=localView.worktrees.at(source);
@@ -507,8 +525,12 @@ void pickLocal(HWND h,int id) {
     if(picker.toolbar() && (answer==REPOSITORY || answer==BRANCH_PICK || answer==WORKTREE_PICK)) {
         PostMessageW(h,WM_COMMAND,answer,0);return;
     }
+    if(answer==TREE_NEW) {
+        newWorktree(h,picker.branchPanel() && size_t(picker.choice)<picker.entries.size()?picker.entries[picker.choice]:L"");
+        return;
+    }
     if(picker.trees()) {
-        if(answer==PICKER_ADD)desktop.start(h,{{"op","worktrees"}});
+        if(answer==TREE_REFRESH)desktop.start(h,{{"op","worktrees"}});
         else if(size_t(picker.choice)<localView.worktrees.size()) {
             const auto& tree=localView.worktrees.at(picker.choice);
             if(answer==TREE_COPY_PATH || answer==TREE_COPY_NAME) {

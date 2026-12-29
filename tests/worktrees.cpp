@@ -112,15 +112,27 @@ int main() {
         check(git_branch_upstream(upstream.out(),tracking));
         if(std::string(git_reference_name(upstream))!="refs/remotes/origin/review")return fail(__LINE__);
     }
+    // The temp directory can use an 8.3 alias on Windows. Compare the
+    // registered path to its pre-move value even after the folder is gone.
+    auto registered=query.at("worktreeTarget").at("path");
+    if(!fs::equivalent(fs::u8path(registered.get<std::string>()),linked))return fail(__LINE__);
     fs::rename(linked,moved);
     trees=list(main);
     auto unavailable=[&] {
-        for(auto& row:trees)if(fs::u8path(row.value("path",""))==linked)
+        for(auto& row:trees)if(row.at("path")==registered)
             return row.value("unavailable",false) && !row.contains("identity");
         return false;
     };
-    if(trees.size()!=5 || !unavailable() || !reject(occupied) ||
-       local(linked.string(),query).at("ok"))return fail(__LINE__);
+    if(trees.size()!=5 || !unavailable())return fail(__LINE__);
+    if(!reject(occupied))return fail(__LINE__);
+    auto reserved=create;reserved.erase("plan");reserved.erase("confirmed");
+    reserved["name"]="second checkout";reserved["target"]="new-review";
+    if(!reject(reserved))return fail(__LINE__);
+#ifdef _WIN32
+    reserved["name"]="SECOND CHECKOUT";
+    if(!reject(reserved))return fail(__LINE__);
+#endif
+    if(local(linked.string(),query).at("ok"))return fail(__LINE__);
     fs::create_directories(linked);
     call(linked,{{"op","init"}});
     trees=list(main);

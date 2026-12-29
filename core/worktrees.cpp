@@ -2,6 +2,7 @@
 #include "local.hpp"
 #include "new_repository.hpp"
 #include <fstream>
+#include <cwchar>
 #include <algorithm>
 #include <filesystem>
 #include <string_view>
@@ -109,7 +110,14 @@ void checkReservations(git_repository* repo,const fs::path& common,const fs::pat
         Handle<git_worktree,git_worktree_free> tree;
         check(git_worktree_lookup(tree.out(),repo,name),"无法核对工作树，请先检查 Git 工作树列表");
         auto other=fs::u8path(git_worktree_path(tree));
-        if(pathText(other)==pathText(dest))
+        bool reserved=pathText(other)==pathText(dest);
+#ifdef _WIN32
+        // The destination does not exist yet. Compare the existing parents
+        // by file identity to account for short paths and directory junctions.
+        if(!reserved && localPath(other) && !_wcsicmp(other.filename().c_str(),dest.filename().c_str()))
+            reserved=same(other.parent_path(),dest.parent_path());
+#endif
+        if(reserved)
             throw std::runtime_error("目录仍关联其他工作树，请选择新目录");
         std::ifstream input(common/"worktrees"/fs::u8path(name)/"HEAD",std::ios::binary);
         char line[4096]{};

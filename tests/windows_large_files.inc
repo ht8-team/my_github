@@ -165,6 +165,30 @@ void largeWindows(HWND h,bool night,const auto& settle) {
     }
     require(read(picture)==png && read(root/"cover.png")=="restored image" && read(root/"poster.png")==unavailable.pointer &&
             desktop.staged==3 && rows.size()==6 && snapshot(h,L"lfs-restored"),__LINE__);
+    std::string switching=night?"lfs-switch-dark":"lfs-switch-light";
+    desktop.open(h,switching);
+    require(settle() && desktop.version.at("branch")=="main" && rows.empty() && preferences.autoLfs,__LINE__);
+    auto switchTo=[&](const std::string& name){
+        desktop.start(h,{{"op","checkout"},{"target",name},{"version",desktop.version},{"expectedTip",desktop.branchTips.at(name)},
+                         {"followWorktree",true}});
+        require(settle() && desktop.version.at("branch")==name && rows.empty(),__LINE__);
+    };
+    auto image=fs::path(switching)/"art.png";
+    auto pending=fs::path(switching)/"uncached.png";
+    auto pointer=[](const std::string& bytes){return bytes.starts_with("version https://git-lfs.github.com/spec/v1");};
+    set(h,LOCAL_SUMMARY,L"保留主分支草稿");
+    switchTo("evening");
+    require(read(image)=="evening art" && pointer(read(pending)) && text(h,STATUS).find(L"待检出")!=std::wstring::npos &&
+            snapshot(h,L"lfs-switch-missing"),__LINE__);
+    preferences.autoLfs=false;
+    switchTo("main");
+    require(pointer(read(image)) && !fs::exists(pending) && text(h,LOCAL_SUMMARY)==L"保留主分支草稿" &&
+            text(h,STATUS).find(L"按设置保留")!=std::wstring::npos,__LINE__);
+    preferences.autoLfs=true;
+    switchTo("evening");switchTo("main");
+    require(read(image)=="morning art" && !fs::exists(pending) && text(h,LOCAL_SUMMARY)==L"保留主分支草稿" &&
+            text(h,STATUS).find(L"已从缓存检出")!=std::wstring::npos && snapshot(h,L"lfs-switch"),__LINE__);
+    std::cout<<"PASS LFS branch switches, missing object notice, disabled automatic checkout and branch draft"<<std::endl;
     std::cout<<"PASS LFS checkout menu, multi-select, missing cache, cancel, restored bytes and preserved draft"<<std::endl;
     std::cout<<"PASS LFS native preview, copy, cancel, confirmed pointer and clean checkout"<<std::endl;
     std::cout<<"PASS large file dialog, explicit continue, exclusion, preserved draft and LFS cache"<<std::endl;

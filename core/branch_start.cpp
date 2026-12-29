@@ -2,6 +2,7 @@
 #include "fork.hpp"
 #include "git_handles.hpp"
 #include "stash.hpp"
+#include "large_files.hpp"
 
 namespace mygh {
 namespace {
@@ -103,7 +104,8 @@ Json branchFromBase(git_repository* repo,const std::string& folder,git_commit* h
     }
     git_checkout_options opts=GIT_CHECKOUT_OPTIONS_INIT;
     opts.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
-    if(move && git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&opts)<0)
+    LfsSwitch lfs(q);
+    if(move && lfs.checkout(repo,dest,opts)<0)
         throw std::runtime_error(leave?"切换失败，更改已搁置在原分支":"本地文件阻止切换，请先提交或搁置更改");
     // Publish the branch before pointing HEAD at it. Do not delete a branch
     // after releasing its lock, as a different worktree may already be using it.
@@ -114,6 +116,8 @@ Json branchFromBase(git_repository* repo,const std::string& folder,git_commit* h
             throw std::runtime_error("切换与文件恢复未完成，请核对分支、暂存区和工作区");
         throw std::runtime_error("切换未完成，请刷新核对新分支和搁置记录");
     }
-    return {{"created",name},{"stashed",leave}};
+    Json result={{"created",name},{"stashed",leave}};
+    if(move)lfs.complete(repo,result);
+    return result;
 }
 }

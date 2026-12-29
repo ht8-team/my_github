@@ -795,6 +795,28 @@ jobs:
               git add .gitattributes
               git commit -m '配置 LFS 图片'
             )
+            (
+              git init -b main "lfs-switch-$theme"
+              cd "lfs-switch-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              git lfs install --local --skip-repo
+              printf '*.png filter=lfs -text\n' > .gitattributes
+              printf 'morning art' > art.png
+              git add .gitattributes art.png
+              git commit -m 'Morning'
+              git switch -c evening
+              printf 'evening art' > art.png
+              printf 'pending art' > uncached.png
+              missing=$(sha256sum uncached.png | cut -c1-64)
+              git add art.png uncached.png
+              git commit -m 'Evening'
+              git switch main
+              rm ".git/lfs/objects/${missing:0:2}/${missing:2:2}/$missing"
+              git show :art.png > .git/initial-pointer
+              git lfs pointer --check --strict --file=.git/initial-pointer
+            )
             git init -b main "pictures-$theme"
             mkdir -p "pictures-$theme/assets"
             git -C "pictures-$theme" config user.name "Lin Chen"
@@ -812,6 +834,17 @@ jobs:
             build/Release/windows_reader_tests.exe "--stale-$theme"
             git -C "rebase-$theme" update-ref refs/remotes/origin/integration integration
             build/Release/windows_reader_tests.exe "--$theme"
+            (
+              cd "lfs-switch-$theme"
+              test "$(git branch --show-current)" = main
+              test -z "$(git --no-optional-locks status --porcelain)"
+              test ! -e uncached.png
+              printf 'morning art' | cmp - art.png
+              git show :art.png | cmp - .git/initial-pointer
+              if git cat-file -e "$(git hash-object --no-filters art.png)"; then exit 1; fi
+              test -z "$(find . -name '.mygh-lfs-*' -print -quit)"
+              echo "PASS Git LFS branch checkout verified by Git, no raw Git blob"
+            )
             (
               cd "large-$theme"
               test "$(git rev-list --count HEAD)" = 2

@@ -1,4 +1,5 @@
 #include "worktrees.hpp"
+#include "large_files.hpp"
 #include "local.hpp"
 #include "git_http.hpp"
 #include "new_repository.hpp"
@@ -437,6 +438,11 @@ Json addWorktree(git_repository* repo,const Json& q) {
        !same(common/"worktrees"/fs::u8path(admin),fs::u8path(git_repository_path(linked))))
         throw std::runtime_error("工作树已创建，但目录或分支已变化，请刷新后再切换");
     Json result={{"path",key.at("path")},{"identity",key}};
+#ifdef _WIN32
+    LfsSwitch lfs(q);
+    lfs.target=id;
+    lfs.complete(linked,result,true);
+#endif
     if(mode=="origin" && git_branch_set_upstream(local,remoteName.c_str())<0)
         result["warning"]="已创建工作树，未能设置上游，请核对 origin";
     return result;

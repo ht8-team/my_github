@@ -203,5 +203,6 @@ Json stageLfs(git_repository* repo,git_index* index,const git_diff_delta* delta,
 }
 
 #include "lfs_checkout.inc"
+#include "lfs_switch.inc"
 #endif
 }

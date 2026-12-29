@@ -1,4 +1,5 @@
 #include "merge.hpp"
+#include "large_files.hpp"
 #include "history.hpp"
 #include "git_http.hpp"
 #include "git_handles.hpp"
@@ -125,8 +126,9 @@ void lockSource(git_repository* repo,git_transaction* tx,git_reference* source) 
         throw std::runtime_error("来源分支已变化，请重新比较");
 }
 }
-void installWorktree(git_repository* repo,const Json& version,const std::string& ref,const git_oid* updated,
+void installWorktree(Json& result,git_repository* repo,const Json& request,const std::string& ref,const git_oid* updated,
              const char* log,git_reference* source,const std::function<void(git_transaction*)>& prepare) {
+    const auto& version=request.at("version");
     Handle<git_transaction,git_transaction_free> tx;
     check(git_transaction_new(tx.out(),repo));
     check(git_transaction_lock_ref(tx,"HEAD"),"无法锁定 HEAD，请稍后重试");
@@ -142,8 +144,10 @@ void installWorktree(git_repository* repo,const Json& version,const std::string&
     check(git_transaction_set_target(tx,ref.c_str(),updated,nullptr,log));
     git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
     options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
-    check(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options),"本地文件阻止检出，请检查工作区");
+    LfsSwitch lfs(request);
+    check(lfs.checkout(repo,dest,options),"本地文件阻止检出，请检查工作区");
     check(git_transaction_commit(tx),"文件已经检出，但分支更新失败，请检查工作区和磁盘");
+    lfs.complete(repo,result);
 }
 bool isolateMergeWrites(git_repository* repo) {
     // Even a dry-run merge can synthesize blobs. Only this request owns the
@@ -208,7 +212,7 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
         check(git_commit_create(&id,repo,nullptr,signature,signature,nullptr,message.c_str(),tree,squash?1:2,parents),
             "无法创建合并提交");
     }
-    installWorktree(repo,version,"refs/heads/"+version.value("branch",""),&id,"MyGitHub: merge branch",target);
+    installWorktree(result,repo,q,"refs/heads/"+version.value("branch",""),&id,"MyGitHub: merge branch",target);
     result["commit"]=oid(&id);
     return result;
 }
@@ -440,7 +444,7 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     Json result={{"commit",oid(&created)},{"target",name},{"action",pick?"pick":"revert"}};
     if(series)result["picked"]=q.at("picks").size();
     if(name==current) {
-        installWorktree(repo,version,ref,&created,pick?"MyGitHub: cherry-pick":"MyGitHub: revert commit",comparison);
+        installWorktree(result,repo,q,ref,&created,pick?"MyGitHub: cherry-pick":"MyGitHub: revert commit",comparison);
         return result;
     }
     // Update just the chosen branch. Checkout happens separately so a blocked
@@ -474,7 +478,9 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     }
     if(q.value("switch",true)) {
         auto switched=local(git_repository_workdir(repo),{{"op","checkout"},{"version",version},
-            {"target",name},{"expectedTip",oid(&created)}});
+            {"target",name},{"expectedTip",oid(&created)},{"autoLfs",q.value("autoLfs",true)}});
+        for(auto key:{"lfsRestored","lfsPending","lfsSkipped","lfsIncomplete"})
+            if(switched.contains(key))result[key]=switched.at(key);
         if(!switched.value("ok",false))result["warning"]="拣选已提交到 "+name+"，但切换失败，请检查工作区。无需重复拣选";
     }
     return result;

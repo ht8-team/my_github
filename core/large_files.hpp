@@ -13,6 +13,22 @@ struct LfsPointer {
 std::optional<LfsPointer> lfsPointer(std::string_view text);
 bool cachedLfsImage(std::vector<unsigned char>& bytes,git_repository* repo,const LfsPointer& pointer,size_t limit);
 bool hydratedMatch(git_repository* repo,const git_diff_delta* delta);
+// One instance per tree transition. Never install process-wide Git filters.
+struct LfsSwitch {
+    explicit LfsSwitch(const Json& request):automatic(request.value("autoLfs",true)){}
+    bool automatic;
+#ifdef _WIN32
+    std::vector<std::pair<std::string,git_oid>> updates;
+    git_oid target{};
+    int checkout(git_repository*,git_commit*,git_checkout_options);
+    void complete(git_repository*,Json&,bool newTree=false);
+#else
+    int checkout(git_repository* repo,git_commit* dest,git_checkout_options options) {
+        return git_checkout_tree(repo,reinterpret_cast<git_object*>(dest),&options);
+    }
+    void complete(git_repository*,Json&,bool=false) {}
+#endif
+};
 #ifdef _WIN32
 Json checkoutLfs(git_repository* repo,git_index* index,const Json& request);
 Json stageLfs(git_repository* repo,git_index* index,const git_diff_delta* delta,const Json& request);

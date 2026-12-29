@@ -545,7 +545,13 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [核心](../core/large_files.cpp)检查 Git 属性并保护 LFS 原件。与上游调用 Git LFS 的路径不同，当前仅使用已有的 libgit2 与 OpenSSL，支持标准指针和本机缓存预览。
 
-[Windows 原件暂存](../core/lfs_stage.cpp)提供显式的本地指针转换，核对后以标准 v1 指针暂存，保留工作区原件。[原生窗口](../windows/large_files.inc)支持查看缓存状态并复制 SHA-256。变更列表识别已检出的相同内容。未注册全局过滤器，尚未实现自动还原原件及对象传输。Actions 使用 Git LFS 的严格检查独立核对指针及缓存内容。
+[Windows 原件暂存](../core/lfs_stage.cpp)提供显式的本地指针转换，核对后以标准 v1 指针暂存，保留工作区原件。[原生窗口](../windows/large_files.inc)支持查看缓存状态并复制 SHA-256。变更列表识别已检出的相同内容。未注册全局过滤器，自动检出使用本机缓存，尚未实现对象传输。Actions 使用 Git LFS 的严格检查独立核对指针及缓存内容。
+
+### 切换分支时更新 LFS 文件
+
+对照 [Desktop 的分支与历史检出](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/checkout.ts)，Windows 使用 [libgit2 检出基准和本机缓存](../core/lfs_switch.inc) 切换不同版本的原件。默认开启，可在「选项 → Git」关闭。状态栏分别显示已恢复、待检出和按设置保留的数量。切换本身成功后，缓存问题不会误报为切换失败。
+
+[核心测试](../tests/large_files.cpp)验证原件来回切换、同尺寸编辑、用户删除、损坏缓存、缺失缓存重建、分离 HEAD、快进合并和新工作树。[窗口测试](../tests/windows_large_files.inc)使用 Git LFS 工具创建的真实仓库，检查两套主题、草稿和状态栏。Actions 另用 Git 核对指针、工作区、临时文件与对象库。
 
 ### 从缓存检出原件
 

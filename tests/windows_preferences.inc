@@ -45,6 +45,7 @@ struct OptionsDriver {
             require(text(h,OPT_DATE)==L"October 19th, 2017" && text(h,OPT_TIME)==L"2:30:45 pm" &&
                     text(h,OPT_NUMBER)==L"1.234.567,89",__LINE__);
             select(OPT_NAV,1);
+            require(IsDlgButtonChecked(h,OPT_AUTO_LFS)==BST_UNCHECKED && !form->draft.autoLfs,__LINE__);
             require(text(h,AUTHOR_NAME)==L"Lin Chen" && text(h,NEW_BRANCH)==L"team/develop",__LINE__);
             select(OPT_NAV,0);select(ITEMS,1);
             menu=OptionsForm::accountMenu(1);
@@ -94,6 +95,9 @@ struct OptionsDriver {
         set(h,AUTHOR_EMAIL,L"lin@example.invalid");set(h,NEW_BRANCH,L"refs/heads/main");
         require(!IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
         set(h,NEW_BRANCH,L"team/develop");
+        require(IsWindowVisible(GetDlgItem(h,OPT_AUTO_LFS)) && IsDlgButtonChecked(h,OPT_AUTO_LFS)==BST_CHECKED,__LINE__);
+        send(h,OPT_AUTO_LFS,BM_CLICK);
+        require(!form->draft.autoLfs && preferences.autoLfs,__LINE__);
         require(IsWindowEnabled(GetDlgItem(h,IDOK)) && snapshot(h,L"options-git"),__LINE__);
         select(OPT_NAV,2);
         form->draft.tabs=8;form->width(h,false);
@@ -134,7 +138,7 @@ void preferencesWindows(HWND h) {
         if(driver.pass==1) {
             require(preferences==prefs::Settings::read(fixtureSettings) && preferences.tabs==8 &&
                 preferences.commandPrompt && preferences.editor==utfPath(externalTools.editors.at(1).program) &&
-                preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
+                !preferences.autoLfs && preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
                 gitSettings().branch=="team/develop" && desktop.author=="Lin Chen" &&
                 preferences.formats==fmt::Formats{"MMMM do, yyyy","h:mm:ss aaa","#.##0,0"} &&
                 relativeTime(record)==commitTime(record) && displayCount(12345)==L"12.345" &&

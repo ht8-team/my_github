@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.84 Windows 切换版本时自动检出本机 LFS 原件 · implemented
+
+- core/lfs_switch.inc 在安全检出前校验并保留原件，需要时使用内存比较索引。切换、合并、快进或新建工作树后从本机缓存恢复目标版本。windows/preferences.inc 提供持久化开关，状态栏显示实际结果。
+- tests/large_files.cpp、tests/windows_large_files.inc 和 tests/windows_preferences.inc 覆盖分支往返、保护编辑和删除、损坏或缺失的缓存、分离 HEAD、快进合并、新工作树和设置回读。存在自定义 LFS 规则时跳过自动恢复，仍未实现对象传输。
+
 ### v0.83 Windows 从缓存检出 Git LFS 原件 · implemented
 
 - 仓库菜单打开 windows/lfs_checkout.inc，单独勾选缺失文件，跳过缓存不可用的项目。core/lfs_checkout.inc 按索引核对指针，锁定分支与索引，通过 SHA-256 校验后逐个检出。
@@ -523,6 +528,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.84.0 Windows 切换分支时自动恢复缓存中的 Git LFS 版本，支持本机开关和状态提示。
 - 2026-12-29 v0.83.0 Windows 仓库菜单支持从本机 LFS 缓存批量检出原件，缺失文件需明确选择。
 - 2026-12-29 v0.82.0 Windows 支持核对并暂存本地 Git LFS 原件，匹配指针的原件不再重复显示。
 - 2026-12-29 v0.81.0 Windows 增加大文件提交提醒、LFS 原件保护与本地图片缓存预览。

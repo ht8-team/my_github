@@ -33,7 +33,8 @@ Json undoRebase(git_repository* repo,git_commit* tip,const Json& version,const J
        git_reference_name_to_id(&previous,repo,"ORIG_HEAD")<0 || oid(&previous)!=q.value("previous","") ||
        q.value("commit","")!=oid(git_commit_id(tip)))throw std::runtime_error("变基恢复记录已变化");
     auto chain=commitsUntil(repo,tip,&onto);
-    installWorktree(repo,version,ref,&previous,"MyGitHub: undo rebase",nullptr,[&](git_transaction* tx) {
+    Json result={{"commit",oid(&previous)}};
+    installWorktree(result,repo,q,ref,&previous,"MyGitHub: undo rebase",nullptr,[&](git_transaction* tx) {
         lockRecovery(tx);
         git_oid saved{};
         Handle<git_reflog,git_reflog_free> log;
@@ -46,7 +47,7 @@ Json undoRebase(git_repository* repo,git_commit* tip,const Json& version,const J
             throw std::runtime_error("分支操作记录或 ORIG_HEAD 已变化，无法撤销变基");
         if(!chain.empty())checkRewriteRange(repo,chain);
     });
-    return {{"commit",oid(&previous)}};
+    return result;
 }
 }
 
@@ -101,11 +102,12 @@ Json branchRebase(git_repository* repo,git_commit* tip,const Json& version,const
         }
     }
     auto log="MyGitHub: rebase onto "+oid(onto);
-    installWorktree(repo,version,ref,&updated,log.c_str(),target,[&](git_transaction* tx) {
+    Json applied={{"commit",oid(&updated)},{"previous",oid(head)},{"base",oid(onto)},{"count",chain.size()},{"rebase",true}};
+    installWorktree(applied,repo,q,ref,&updated,log.c_str(),target,[&](git_transaction* tx) {
         lockRecovery(tx);
         if(!chain.empty())checkRewriteRange(repo,chain);
         check(git_transaction_set_target(tx,"ORIG_HEAD",head,nullptr,"MyGitHub: before rebase"));
     });
-    return {{"commit",oid(&updated)},{"previous",oid(head)},{"base",oid(onto)},{"count",chain.size()},{"rebase",true}};
+    return applied;
 }
 }

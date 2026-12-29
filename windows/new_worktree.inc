@@ -198,6 +198,7 @@ void newWorktree(HWND h,std::wstring initial={},Json pull=nullptr,std::string ac
     if(form.task.valid()){desktop.operation="discardPreview";desktop.task=std::move(form.task);desktop.controls(h);}
     if(answer==IDOK && form.created.contains("identity")) {
         desktop.notice=wide(form.created.value("warning","已创建并切换工作树    ·    "+form.created.at("identity").value("branch","")));
+        appendLfsStatus(desktop.notice,form.created);
         desktop.switchTree(h,form.created,true);
     }
 }

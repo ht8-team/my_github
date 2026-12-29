@@ -933,18 +933,23 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         }
         git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
         options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
-        if(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options)<0) {
-            if(creating)git_branch_delete(target);
-            throw std::runtime_error(count && strategy=="leave"?"切换失败，更改已搁置在原分支":
+        LfsSwitch lfs(q);
+        try {
+            check(lfs.checkout(repo,dest,options),count && strategy=="leave"?"切换失败，更改已搁置在原分支":
                 "本地文件阻止切换分支，请先提交或搁置后再试");
+        } catch(...) {
+            if(creating)git_branch_delete(target);
+            throw;
         }
         if((tx.ptr?git_transaction_commit(tx):git_repository_set_head(repo,git_reference_name(target)))<0) {
             if(git_checkout_tree(repo,reinterpret_cast<git_object*>(tip.ptr),&options)<0)
                 throw std::runtime_error("更新 HEAD 和恢复文件均未完成，请核对工作区及暂存区");
             throw std::runtime_error("无法切换 HEAD，请检查工作区");
         }
-        if(historical)return {{"checkedOut",name},{"stashed",bool(count && strategy=="leave")}};
-        return Json::object();
+        Json result=Json::object();
+        if(historical)result={{"checkedOut",name},{"stashed",bool(count && strategy=="leave")}};
+        lfs.complete(repo,result);
+        return result;
     }
     if(count>10000)throw std::runtime_error("变更超过一万项，请检查 .gitignore");
     Json rows=Json::array();

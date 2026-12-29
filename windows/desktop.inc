@@ -108,6 +108,7 @@ struct LocalResult {
     mygh::DiffContext context;
 };
 std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) {
+    if(!preferences.autoLfs)request["autoLfs"]=false;
     return std::async(std::launch::async,[folder,q=std::move(request)]{
         mygh::ImageDiff raw;
         LocalResult result;
@@ -289,6 +290,7 @@ struct Desktop {
             job.path=path;
             job.title=id==GIT_PUSH?L"推送":id==GIT_PULL?L"快进拉取":L"抓取";
             job.query={{"op",id==GIT_PUSH?"push":id==GIT_PULL?"pull":"fetch"},{"repo",origin.at("repo")},{"version",version}};
+            if(id==GIT_PULL)job.query["autoLfs"]=preferences.autoLfs;
             if(id==GIT_PUSH) {
                 if(selected<0){MessageBoxW(h,L"请先登录有仓库写权限的 GitHub 账号。",L"推送",MB_ICONINFORMATION);return;}
                 auto prompt=job.route()+L"\n\n"+wide(origin.value("repo",""))+L"    →    "+wide(version.value("branch",""))+
@@ -305,6 +307,7 @@ struct Desktop {
             notice=error;
         } else if(job.result.contains("warning"))notice=wide(job.result.value("warning",""));
         else notice=job.title+L"完成    ·    "+wide(job.query.value("repo",""));
+        appendLfsStatus(notice,job.result);
         start(h,localLog?localView.historyRequest():Json{{"op","changes"}});
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
@@ -1345,6 +1348,7 @@ struct Desktop {
                     finishingRebase=nullptr;
                 }
             }
+            appendLfsStatus(notice,result);
             start(h,{{"op","history"}});return;
         }
         if(operation=="mergePreview") {
@@ -1555,6 +1559,7 @@ struct Desktop {
                 notice=L"已创建并切换到 "+wide(result.value("created",""))+
                     (result.value("stashed",false)?L"    ·    更改已搁置在原分支":L"    ·    仅本地");
             if(operation=="checkout" || operation=="createBranch")localView.clearCompare();
+            appendLfsStatus(notice,result);
             start(h,{{"op","changes"}});
         }
     }

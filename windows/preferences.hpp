@@ -33,7 +33,7 @@ struct Settings {
     Theme theme=systemDefault;
     int style=0;
     int tabs=4;
-    bool split=false,absolute=false,alwaysTrees=false;
+    bool split=false,absolute=false,alwaysTrees=false,autoLfs=true;
     mygh::formatting::Formats formats;
     Filters hideSpace{};
     std::string editor; // An empty path selects the first detected editor.
@@ -61,7 +61,7 @@ struct Settings {
                 {"hideChanges",hideSpace[changesDiff]},{"hideHistory",hideSpace[historyDiff]},
                 {"hideStash",hideSpace[stashDiff]},{"hidePull",hideSpace[pullDiff]},
                 {"dateFormat",formats.date},{"timeFormat",formats.time},{"numberFormat",formats.number},
-                {"absolute",absolute},{"alwaysTrees",alwaysTrees},{"editor",editor},{"commandPrompt",commandPrompt},{"identities",profiles}};
+                {"absolute",absolute},{"alwaysTrees",alwaysTrees},{"autoLfs",autoLfs},{"editor",editor},{"commandPrompt",commandPrompt},{"identities",profiles}};
     }
     static Settings read(const vault::fs::path& folder) {
         std::vector<vault::fs::path> failed;
@@ -83,6 +83,7 @@ struct Settings {
                           data.value("hideStash",false),data.value("hidePull",false)};
         result.absolute=data.at("absolute").get<bool>();
         result.alwaysTrees=data.value("alwaysTrees",false);
+        result.autoLfs=data.value("autoLfs",true);
         auto loadFormat=[&](const char* key,const auto& choices,std::string& dest) {
             auto it=data.find(key);
             if(it==data.end() || !it->is_string())return;

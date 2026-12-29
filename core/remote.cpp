@@ -2,6 +2,7 @@
 #include "fork.hpp"
 #include "git_handles.hpp"
 #include "local.hpp"
+#include "large_files.hpp"
 #include "tags.hpp"
 #include "new_repository.hpp"
 #include <filesystem>
@@ -115,7 +116,7 @@ Json fetchContribution(git_repository* repo,git_remote* server,git_fetch_options
     check(git_reference_create(ref.out(),repo,cache.c_str(),&expected,1,base?"fetch parent base":"fetch pull request"),"无法保存本地引用");
     return {{"ok",true},{"sha",sha}};
 }
-void fastForward(git_repository* repo,const std::string& folder,const Json& version,GitHttp& http,git_remote* remote) {
+Json fastForward(git_repository* repo,const std::string& folder,const Json& request,GitHttp& http,git_remote* remote) {
     // Use only a tip advertised by this fetch, never a stale tracking ref.
     const git_remote_head** heads=nullptr;
     size_t n=0;
@@ -125,14 +126,14 @@ void fastForward(git_repository* repo,const std::string& folder,const Json& vers
     if(!target)throw std::runtime_error("远程没有同名分支，无法拉取");
     git_oid original{};
     check(git_oid_fromstr(&original,http.head.c_str()));
-    if(git_oid_equal(target,&original) || git_graph_descendant_of(repo,&original,target)==1)return;
+    if(git_oid_equal(target,&original) || git_graph_descendant_of(repo,&original,target)==1)return {{"ok",true}};
     if(git_graph_descendant_of(repo,target,&original)!=1)
         throw std::runtime_error("分支已分叉，抓取已完成。请先合并或变基，工作区未改动");
     Handle<git_transaction,git_transaction_free> tx;
     check(git_transaction_new(tx.out(),repo));
     check(git_transaction_lock_ref(tx,"HEAD"),"无法锁定 HEAD");
     check(git_transaction_lock_ref(tx,http.ref.c_str()),"分支正被其他 Git 操作使用");
-    verify(folder,version,true);
+    verify(folder,request.at("version"),true);
     if(git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE || git_repository_head_detached(repo)!=0)
         throw std::runtime_error("当前仓库状态无法快进拉取");
     Commit dest;
@@ -141,8 +142,12 @@ void fastForward(git_repository* repo,const std::string& folder,const Json& vers
     git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
     options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
     http.check(0,"");
-    check(git_checkout_tree(repo,reinterpret_cast<git_object*>(dest.ptr),&options),"本地文件阻止快进，请检查工作区");
+    LfsSwitch lfs(request);
+    check(lfs.checkout(repo,dest,options),"本地文件阻止快进，请检查工作区");
     check(git_transaction_commit(tx),"已检出文件但更新分支失败，请检查磁盘和工作区");
+    Json result={{"ok",true}};
+    lfs.complete(repo,result);
+    return result;
 }
 }
 Json originState(git_repository* repo,const std::string& branch,const std::string& head) {
@@ -314,7 +319,7 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             } else {
                 fetch.download_tags=GIT_REMOTE_DOWNLOAD_TAGS_NONE;
                 http.check(git_remote_fetch(server,nullptr,&fetch,"fetch origin"),"无法完成抓取，请检查远程仓库");
-                if(pull)fastForward(repo,folder,q.at("version"),http,server);
+                if(pull)return fastForward(repo,folder,q,http,server);
             }
         }
         return {{"ok",true}};

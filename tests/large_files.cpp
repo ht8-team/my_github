@@ -189,6 +189,69 @@ int main() {
     fs::remove(folder/"sample.png");
     if(call(restore).at("restored")!=1 || contents(folder/"sample.png")!=content || contents(cache)!=content)return 31;
     for(const auto& f:fs::directory_iterator(folder))if(f.path().filename().string().starts_with(".mygh-lfs-"))return 32;
+    action("commit","");
+    auto original=state().at("version");
+    auto baseBranch=original.value("branch","");
+    call({{"op","createBranch"},{"target","design"},{"version",original}});
+    CacheSample design(folder,changed);
+    write(design.pointer);
+    action("stage","sample.png");action("commit","");
+    auto designTip=state().at("version").at("head");
+    auto move=[&](const std::string& name,bool automatic=true,bool ok=true){
+        return call({{"op","checkout"},{"target",name},{"strategy","bring"},{"autoLfs",automatic},
+                     {"version",state().at("version")}},ok);
+    };
+    auto expectOriginal=[&](const Json& r,const std::string& originalBytes,int line) {
+        if(r.value("lfsRestored",0)!=1 || contents(folder/"sample.png")!=originalBytes ||
+           !state().at("rows").empty())
+            throw std::runtime_error("LFS switch failed at "+std::to_string(line)+" "+r.dump()+" "+state().dump());
+    };
+    expectOriginal(move(baseBranch),content,__LINE__);
+    // A blocked transition leaves the actual original on disk and the index
+    // pointing at its committed pointer. Never fall back to force checkout.
+    auto keep=state().at("version");
+    auto editedAgain=content;editedAgain.front()='X';
+    write(editedAgain);
+    move("design",true,false);
+    if(contents(folder/"sample.png")!=editedAgain || state().at("version")!=keep)return 33;
+    fs::remove(folder/"sample.png");move("design",true,false);
+    if(fs::exists(folder/"sample.png") || state().at("version")!=keep)return 34;
+    write(content);
+    std::ofstream(cache,std::ios::binary)<<editedAgain;
+    move("design",true,false);
+    if(contents(folder/"sample.png")!=content || contents(cache)!=editedAgain)return 35;
+    fs::remove(cache);
+    expectOriginal(move("design"),changed,__LINE__);
+    if(contents(cache)!=content)return 36;
+    auto disabled=move(baseBranch,false);
+    if(disabled.value("lfsSkipped",0)!=1 || contents(folder/"sample.png")!=saved.pointer)return 37;
+    std::ofstream(design.object,std::ios::binary)<<editedAgain;
+    auto damaged=move("design");
+    if(damaged.value("lfsPending",0)!=1 || contents(folder/"sample.png")!=design.pointer ||
+       contents(design.object)!=editedAgain || !state().at("rows").empty())return 38;
+    std::ofstream(design.object,std::ios::binary)<<changed;
+    std::ofstream(folder/".lfsconfig")<<"[lfs]\n    fetchexclude = *.png\n";
+    if(move(baseBranch).value("lfsSkipped",0)!=1 || contents(folder/"sample.png")!=saved.pointer)return 39;
+    fs::remove(folder/".lfsconfig");
+    expectOriginal(move("design"),changed,__LINE__);
+    auto detached=call({{"op","checkoutCommit"},{"version",state().at("version")},{"confirmed",true},
+                        {"target",original.at("head")}});
+    expectOriginal(detached,content,__LINE__);
+    expectOriginal(move("design"),changed,__LINE__);
+    expectOriginal(move(baseBranch),content,__LINE__);
+    auto merged=call({{"op","merge"},{"version",state().at("version")},{"target","design"},
+                      {"targetHead",designTip},{"confirmed",true}});
+    expectOriginal(merged,changed,__LINE__);
+    if(merged.at("mode")!="fastForward" || state().at("version").at("head")!=designTip)return 40;
+    auto linked=folder;linked+="-linked";
+    Cleanup linkedCleanup{linked};
+    Json tree={{"op","addWorktree"},{"version",state().at("version")},{"parent",linked.parent_path().string()},
+               {"name",linked.filename().string()},{"mode","new"},{"target","linked"},{"expectedTip",designTip}};
+    tree["plan"]=call(tree).at("plan");tree["confirmed"]=true;
+    auto created=call(tree);
+    if(created.value("lfsRestored",0)!=1 || contents(linked/"sample.png")!=changed ||
+       contents(folder/"sample.png")!=changed)throw std::runtime_error("LFS worktree: "+created.dump());
+    std::cout<<"PASS LFS round trip, edit and deletion protection, cache repair, skip settings, detached HEAD, fast-forward and worktree"<<std::endl;
     std::cout<<"PASS Git LFS checkout, changed files, hard links, damaged caches, deleted files and index isolation"<<std::endl;
     std::cout<<"PASS explicit LFS stage, stale preview, cache integrity, reuse and index isolation"<<std::endl;
 #endif

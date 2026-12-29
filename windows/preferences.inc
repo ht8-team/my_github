@@ -199,7 +199,7 @@ struct OptionsForm {
         };
         for(int i=0;i<count;++i)ShowWindow(GetDlgItem(h,STYLE_FIRST+i),page==2?SW_SHOWNA:SW_HIDE);
         group(0,{OPT_ADD,STORAGE_INFO});
-        group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT});
+        group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT,OPT_AUTO_LFS});
         group(2,{OPT_WORKTREES,OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE,
                  OPT_DATE_LABEL,OPT_DATE,OPT_TIME_LABEL,OPT_TIME,OPT_NUMBER_LABEL,OPT_NUMBER});
         group(4,{TOOL_LABEL,TOOL_CHOICE,TOOL_PATH,TOOL_BROWSE,OPT_EDITOR_NOTE,OPT_SHELL_LABEL,OPT_SHELL,OPT_SHELL_NOTE});
@@ -260,6 +260,7 @@ struct OptionsForm {
     bool validate(HWND h) {
         bool custom=IsDlgButtonChecked(h,OPT_CUSTOM)==BST_CHECKED;
         enabled(h,AUTHOR_NAME,custom);enabled(h,AUTHOR_EMAIL,custom);
+        draft.autoLfs=IsDlgButtonChecked(h,OPT_AUTO_LFS)==BST_CHECKED;
         draft.alwaysTrees=IsDlgButtonChecked(h,OPT_WORKTREES)==BST_CHECKED;
         draft.absolute=IsDlgButtonChecked(h,OPT_ABSOLUTE)==BST_CHECKED;
         draft.split=IsDlgButtonChecked(h,OPT_SPLIT)==BST_CHECKED;
@@ -309,6 +310,7 @@ struct OptionsForm {
         send(h,AUTHOR_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"默认使用 Git 的 user.name");
         send(h,AUTHOR_EMAIL,EM_SETCUEBANNER,TRUE,(LPARAM)L"默认使用 Git 的 user.email");
         CheckDlgButton(h,OPT_CUSTOM,git.custom()?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,OPT_AUTO_LFS,draft.autoLfs?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_WORKTREES,draft.alwaysTrees?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_SPLIT,draft.split?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_ABSOLUTE,draft.absolute?BST_CHECKED:BST_UNCHECKED);
@@ -393,7 +395,7 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto field=form->format(id);
         field.display(h,popup(h,id,field.menu()));
     } else if(id==OPT_WIDTH)form->width(h,true);
-    else if(id==OPT_CUSTOM || id==OPT_WORKTREES || id==OPT_SPLIT || id==OPT_ABSOLUTE ||
+    else if(id==OPT_CUSTOM || id==OPT_AUTO_LFS || id==OPT_WORKTREES || id==OPT_SPLIT || id==OPT_ABSOLUTE ||
             ((id==AUTHOR_NAME || id==AUTHOR_EMAIL || id==NEW_BRANCH) && HIWORD(w)==EN_CHANGE))form->validate(h);
     else if(id==IDOK) {
         if(!form->validate(h))return TRUE;

@@ -88,3 +88,17 @@ struct LfsCheckout {
         return FALSE;
     }
 };
+
+// A successful ref update remains successful even when a cache object is
+// unavailable. Keep the original operation's status and add the LFS outcome.
+void appendLfsStatus(std::wstring& status,const Json& result) {
+    if(!result.is_object())return;
+    auto add=[&](std::wstring message) {
+        if(!status.empty())status+=L"    ·    ";
+        status+=message;
+    };
+    if(auto n=result.value("lfsRestored",0))add(L"已从缓存检出 "+displayCount(n)+L" 个 LFS 原件");
+    if(auto n=result.value("lfsPending",0))add(displayCount(n)+L" 个 LFS 原件待检出，可在「仓库」菜单核对");
+    if(auto n=result.value("lfsSkipped",0))add(L"按设置保留 "+displayCount(n)+L" 个 LFS 指针");
+    if(result.value("lfsIncomplete",false))add(L"未完成 LFS 检查，请在「仓库」菜单核对");
+}

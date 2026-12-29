@@ -232,12 +232,20 @@
 
 - [仓库核心](../core/new_repository.cpp)只接受尚不存在的子目录。保留中文名称和中间空格，拒绝路径分隔符和 Windows 保留名称。先在同级临时目录初始化指定分支（默认 main） 并写入用户选择的文件，释放 Git 句柄后再移动到目标路径。若此时出现同名目录，保留原目录及内容。
 - 默认写入 `* text=auto`。内置精简的 C++、Visual Studio、Android、Java、Node、Python 和 Rust 忽略规则，以及 MIT 和 ISC 许可证。没有引入上游模板库。新建操作只处理本地文件，不会设置远程地址。
-- 对照 Desktop 在首次提交前选择账号的流程，表单默认选中当前档案。切换档案会更新初始分支、身份、SSH 签名开关与公钥指纹，分别保留窗口内各档案的编辑。没有完整身份时，默认保留未提交文件。此次选择只作用于创建操作，不写入 Git 配置，不重新分配工作区或切换发布账号。
+- 对照 Desktop 在首次提交前选择账号的流程，表单默认选中当前档案。切换档案会更新初始分支、身份、SSH 签名开关与公钥指纹，分别保留窗口内各档案的编辑。没有完整身份时，默认保留未提交文件。默认只应用于本次创建，不写入 Git 配置。勾选「创建后切换到此档案」后，用目标档案打开新仓库。
 - 强制签名且公钥匹配时不能取消签名，仍可取消首次提交。无法在临时目录准确解析最终路径的 Git 条件配置时，在仓库创建后另行提交。双主题测试从一个账号发起，选另一个档案签名，使用 Git 和 OpenSSH 核对实际创建的分支、作者和签名。
 - 在其他仓库内部创建时会提示嵌套关系，不会注册为子模块。不能在 `.git` 元数据目录中创建。选择已有目录时可改用 Ctrl+O，原来的初始化流程会保留已有文件，不自动生成模板。
 - [核心测试](../tests/new_repository.cpp)检查中文路径、并发创建同一目录、已有文件保护、签名设置和未提交文件。[原生交互](../tests/windows_new_repository.inc)用虚构身份操作对话框，模拟预览后同名目录被占用并改名重试，再由 Git 独立核对首次提交、工作区、忽略规则和远程列表。
 
 [Windows Actions 实图](https://github.com/ht8-team/my_github/actions/runs/52236142116) · [深色新建窗口](screenshots/dark-new-repo.png) · [同名目录](screenshots/dark-new-repo-existing.png) · [紧凑欢迎页](screenshots/dark-welcome-small.png)
+
+## 切换仓库账号
+
+对照 [Desktop 仓库设置的账号选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repository-settings/repository-settings.tsx)。MyGitHub 允许同一路径分别加入多个账号的仓库列表。通过 [Win32 档案选择窗口](../windows/repository_account_picker.inc) 搜索账号和预览有效 Git 署名、代理类型及签名设置。可从账号菜单、仓库菜单、提交头像或 Ctrl+Shift+K 进入。
+
+- [切换逻辑](../windows/repository_account.inc) 在后台重新读取工作区，比对 HEAD、分支、索引、GitHub 来源、Git 身份和签名策略。目标账号的加密列表保存成功后再切换，保留原账号的仓库条目。账号切换不改写工作区、暂存区或远程配置。
+- 不恢复目标账号此前的在线页面，避免请求其他仓库。丢弃旧页面的后台结果、PR 徽标和历史改写撤销信息，按档案、目录和分支恢复内存中的提交草稿。切换后回到变更页，重新计算文件选择。
+- [窗口回归](../tests/windows_repository_account.inc) 使用临时 DPAPI 目录核对账号、别名和草稿，覆盖身份已变化、仓库列表被锁定、未选择在线账号以及两种创建后打开方式。发布窗口始终在确认前取消，测试不会创建远程仓库。
 
 ## 发布仓库
 

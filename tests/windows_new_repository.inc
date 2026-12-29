@@ -20,13 +20,17 @@ struct CreateRepositoryDriver {
         if(!step) {
             require(!ready && form->account==1 && selected==1 && text(h,REPO_PROFILE)==L"@cloud-demo" &&
                 IsDlgButtonChecked(h,REPO_COMMIT)==BST_CHECKED && !IsWindowEnabled(GetDlgItem(h,SIGN_ENABLED)),__LINE__);
+            require(!IsWindowEnabled(GetDlgItem(h,REPO_USE_ACCOUNT)) && !form->openAsProfile,__LINE__);
             set(h,AUTHOR_EMAIL,L"draft@example.invalid");
             form->selectProfile(h,0);
             require(text(h,AUTHOR_NAME)==L"Lin Chen" && text(h,AUTHOR_EMAIL)==L"lin@example.invalid" &&
                 form->branch=="team/develop" && form->checked(h,SIGN_ENABLED) &&
                 text(h,SIGN_STATUS)==wide(mygh::sshsig::fingerprint(form->publicKey)),__LINE__);
+            send(h,REPO_USE_ACCOUNT,BM_CLICK);
+            require(form->openAsProfile && text(h,REPO_ACCOUNT_NOTE).find(L"SOCKS5")!=std::wstring::npos,__LINE__);
             send(h,SIGN_ENABLED,BM_CLICK);
             form->selectProfile(h,1);
+            require(!form->openAsProfile && !form->checked(h,REPO_USE_ACCOUNT),__LINE__);
             require(text(h,AUTHOR_EMAIL)==L"draft@example.invalid" && form->branch=="main" && form->publicKey.empty(),__LINE__);
             form->selectProfile(h,0);
             require(!form->checked(h,SIGN_ENABLED) && IsWindowEnabled(GetDlgItem(h,SIGN_ENABLED)),__LINE__);
@@ -70,6 +74,9 @@ struct CreateRepositoryDriver {
                 text(h,REPO_LOCATION).find(L"已存在")!=std::wstring::npos,__LINE__);
             set(h,REPO_NAME,L"desktop-notes");++step;
         } else if(step==6) {
+            require(!form->openAsProfile && text(h,REPO_ACCOUNT_NOTE).find(L"@cloud-demo")!=std::wstring::npos,__LINE__);
+            if(dark)send(h,REPO_USE_ACCOUNT,BM_CLICK);
+            require(form->openAsProfile==dark,__LINE__);
             require(ready && text(h,REPO_GUIDE).find(L"嵌套仓库")!=std::wstring::npos &&
                 text(h,REPO_LOCATION)==(driver->parent/L"desktop-notes").wstring() &&
                 text(h,INFO).find(L"4 个文件")!=std::wstring::npos && text(h,INFO).find(L"签名")!=std::wstring::npos &&
@@ -111,9 +118,11 @@ int newRepositoryWindows(HWND h) {
     KillTimer(h,97);RemovePropW(h,L"CreateRepositoryDriver");
     for(int i=0;i<500 && desktop.task.valid();++i){pumpFixturePaint();Sleep(10);desktop.poll(h);}
     if(driver.step!=7 || desktop.task.valid() || !localMode || localLog || !rows.empty() ||
-       selected!=1 || desktop.version.value("branch","")!="team/develop" || desktop.version.value("head","").empty() ||
+       selected!=(dark?0:1) || desktop.version.value("branch","")!="team/develop" || desktop.version.value("head","").empty() ||
        repoLibrary.recent.size()!=1 || repoLibrary.recent.front()!=utfPath(driver.parent/L"desktop-notes"))return 244;
-    preferences.update("101",{});
+    if(dark)require(vault::initialAccount(accounts,sessionFolder())==0 && desktop.email=="lin@example.invalid" &&
+        repositories::Library::read(recentFolder(),"101")==repoLibrary &&
+        repositories::Library::read(recentFolder(),"102").paths.empty(),__LINE__);
     std::cout<<"PASS new repository profile selection, draft isolation and initial SSH signature"<<std::endl;
     return 0;
 }
@@ -134,6 +143,20 @@ struct PublishDriver {
         if(!form)return;
         self->inspected=true;
         auto& q=form->job.query;
+        if(selected<0) {
+            require(form->account<0 && form->job.account.empty() && !form->owners.valid() &&
+                !q.contains("confirmedId") && form->orgs.empty() && !IsWindowEnabled(GetDlgItem(h,IDOK)) &&
+                !IsWindowEnabled(GetDlgItem(h,PUBLISH_ORG)) && snapshot(h,L"publish-choose-account"),__LINE__);
+            form->selectProfile(h,0);
+            require(q.at("confirmedId")=="101" && q.at("repo")=="lin-demo/desktop-notes" && form->privateRepo(h),__LINE__);
+            send(h,IDCANCEL,BM_CLICK);return;
+        }
+        if(!selected) {
+            require(form->account==0 && form->privateRepo(h) && q.at("repo")=="lin-demo/desktop-notes" &&
+                q.at("confirmedId")=="101" && text(h,PUBLISH_ACCOUNT).find(L"SOCKS5")!=std::wstring::npos &&
+                snapshot(h,L"publish-switched"),__LINE__);
+            send(h,IDCANCEL,BM_CLICK);return;
+        }
         require(form->account==1 && form->privateRepo(h) && q.at("repo")=="cloud-demo/desktop-notes" &&
             q.at("personal") && !q.contains("confirmed") && IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
         set(h,REPO_DESCRIPTION,L"在桌面上整理项目笔记。");
@@ -159,12 +182,13 @@ struct PublishDriver {
 };
 int publishWindows(HWND h) {
     PublishDriver driver;
+    int original=selected;
     if(desktop.syncAction()!=PUBLISH_REPO || text(h,RELOAD)!=L"发布仓库" ||
        localView.suggestions.empty() || localView.suggestions.front().command!=PUBLISH_REPO ||
-       !snapshot(h,L"publish-worktree"))return 245;
+       (selected==1 && !snapshot(h,L"publish-worktree")))return 245;
     if(!SetPropW(h,L"PublishDriver",&driver) || !SetTimer(h,98,50,PublishDriver::tick))return 246;
     send(h,RELOAD,BM_CLICK);
     KillTimer(h,98);RemovePropW(h,L"PublishDriver");
-    if(!driver.inspected || selected!=1 || desktop.task.valid() || desktop.syncAction()!=PUBLISH_REPO)return 247;
+    if(!driver.inspected || selected!=original || desktop.task.valid() || desktop.syncAction()!=PUBLISH_REPO)return 247;
     return 0;
 }

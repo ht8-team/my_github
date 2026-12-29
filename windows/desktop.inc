@@ -12,6 +12,7 @@ int popup(HWND h,int id,HMENU menu);
 #include "pick_series.inc"
 #include "squash.inc"
 #include "large_files.inc"
+#include "repository_account.inc"
 // Reserve the line count before eliding the path. Recompute on both a new
 // diff and a divider drag, independent of the native static's ellipsis style.
 void refreshChangeHeading(HWND h) {
@@ -156,6 +157,7 @@ struct Desktop {
     std::string path,pendingPath,relocating,operation,author,email,gitAuthor,gitEmail;
     Json signingPolicy=Json::object();
     bool openingNewTree=false;
+    std::optional<RepositoryAccountChange> accountChange;
     void applyIdentity() {
         auto profile=gitSettings();
         author=profile.custom()?profile.name:gitAuthor;
@@ -1137,6 +1139,15 @@ struct Desktop {
         pollOlder(h);
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto [result,pictures,context]=task.get();
+        auto switching=std::exchange(accountChange,std::nullopt);
+        if(switching) {
+            if(!switching->apply(h,pendingPath,result,notice)) {
+                pendingPath.clear();notice.clear();controls(h);
+                if(!localMode)syncToolbar(h);
+                return;
+            }
+            rewriteReceipt=nullptr;revealStash=false;searchAfterHistory=false;
+        }
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
             if(!localMode){previewQueued=false;deferred=0;queuedComparison=nullptr;queuedDrop=nullptr;return;}
@@ -1469,7 +1480,7 @@ struct Desktop {
                 auto old=std::exchange(relocating,{});
                 auto source=result.value("origin",Json::object());
                 bool created=std::exchange(openingNewTree,false);
-                if(!editLibrary(h,[&](auto& list){
+                if(!switching && !editLibrary(h,[&](auto& list){
                     if(!old.empty()){list.relocate(old,target,source);return;}
                     // A new checkout shares origin. Inherit only this account's
                     // contribution choice, never replace a saved destination.
@@ -1487,6 +1498,7 @@ struct Desktop {
                 path=std::move(target);cursor=0;
             }
             render(h,result,operation=="history");
+            if(switching)rememberAccount(h,selected);
             if(std::exchange(searchAfterHistory,false) && localLog)focusCompareSearch(h);
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {
@@ -1628,6 +1640,13 @@ struct Desktop {
         relocating.clear();
         pendingPath=std::move(folder);
         start(h,{{"op","changes"}});
+    }
+    void openAs(HWND h,const std::string& folder,int index,bool created=false) {
+        if(task.valid() || folder.empty() || index < -1 || index>=int(accounts.size()))return;
+        if(index==selected){open(h,folder);return;}
+        accountChange=RepositoryAccountChange{recentOwner(),profileId(index),index,created,
+            created?Json(nullptr):RepositoryAccountChange::snapshot(version,origin,gitAuthor,gitEmail,signingPolicy)};
+        open(h,folder);
     }
     void switchTree(HWND h,const Json& tree,bool created=false) {
         if(task.valid() || !tree.contains("identity") || tree.value("current",false))return;
@@ -2000,6 +2019,7 @@ void branchFromHistory(HWND h,const Json& row) {
 #include "picker.inc"
 #include "pick_destination.inc"
 #include "pull_preview.inc"
+#include "repository_account_picker.inc"
 #include "new_repository.inc"
 #include "publish.inc"
 void toolbarMenu(HWND h,int id) {
@@ -2030,6 +2050,7 @@ void toolbarMenu(HWND h,int id) {
         int n=2000;
         for(const auto& profile:accounts){add(n,wide(display(profile))+L"    ·    "+routeName(profile),n-2000==selected);++n;}
         if(!accounts.empty())separator();
+        if(localMode && !accounts.empty())add(REPO_ACCOUNT,L"切换仓库账号…\tCtrl+Shift+K");
         add(QUICK_LOGIN,L"登录 GitHub…");add(NEW_ACCOUNT,L"添加 Token 或 SSH…");
         if(selected>=0)add(EDIT_ACCOUNT,L"当前账号设置…");
         add(APP_OPTIONS,L"选项…\tCtrl+,");add(APP_APPEARANCE,L"外观…\tCtrl+Shift+U");add(ACCOUNT_CENTER,L"账号管理…");add(ROUTE_CENTER,L"代理管理…");separator();
@@ -2039,7 +2060,8 @@ void toolbarMenu(HWND h,int id) {
         add(DAV_SYNC,L"WebDAV 同步…");
     }
     auto choice=popup(h,id,menu);
-    if(choice>=2000) {
+    if(choice==REPO_ACCOUNT && id==ACCOUNTS && localMode)switchRepositoryAccount(h);
+    else if(choice>=2000) {
         if(id==REPOSITORY)desktop.open(h,repoLibrary.recent.at(choice-2000));
         else {remember(h);selectAccount(h,choice-2000);}
     } else if(choice==WORKBENCH)selectAccount(h,selected);
@@ -2105,6 +2127,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(TREE_NEW,L"新建工作树…\tCtrl+Shift+W",canAddWorktree());
             if(hasTreeArchives())add(TREE_RESTORE,L"恢复已移除的工作树…",!localView.merging() && localView.amendSha.empty());
             add(LFS_CHECKOUT,L"检出 Git LFS 原件…",!localView.merging() && !localView.detached);
+            add(REPO_ACCOUNT,L"切换仓库账号…\tCtrl+Shift+K",canSwitchRepositoryAccount());
             add(REPOSITORY_SETTINGS,L"仓库设置…");
             separator();
             add(LIB_WEB,L"在 GitHub 上查看\tCtrl+Shift+G",desktop.origin.contains("repo"));

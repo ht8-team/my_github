@@ -7,7 +7,7 @@ struct NewRepositoryForm {
     struct Draft {std::wstring name,email;bool commit,sign;};
     std::map<std::string,Draft> drafts;
     std::string publicKey;
-    bool switching=false,required=false,wantsSign=false;
+    bool switching=false,required=false,wantsSign=false,openAsProfile=false;
     int account=-1;
     size_t ignore=0,license=0;
     ULONGLONG due=0;
@@ -24,15 +24,12 @@ struct NewRepositoryForm {
     }
     static std::wstring title(std::string_view name){return name.empty()?L"无":wide(std::string(name));}
     static bool checked(HWND h,int id){return IsDlgButtonChecked(h,id)==BST_CHECKED;}
-    static std::wstring label(int index) {
-        return index<0?L"本地档案":wide(display(accounts.at(index)));
-    }
     void selectProfile(HWND h,int index) {
         if(writing)return;
         switching=true;
         if(!owner.empty())drafts[owner]={text(h,AUTHOR_NAME),text(h,AUTHOR_EMAIL),checked(h,REPO_COMMIT),wantsSign};
         account=index;
-        owner=index<0?"0":accounts.at(index).at("id").get<std::string>();
+        owner=profileId(index);
         auto profile=preferences.forAccount(owner);
         auto policy=defaults.value("signingPolicy",Json::object());
         issue=signingIssue(policy,profile);
@@ -42,7 +39,9 @@ struct NewRepositoryForm {
         auto name=wide(profile.custom()?profile.name:defaults.value("user.name",""));
         auto email=wide(profile.custom()?profile.email:defaults.value("user.email",""));
         auto& draft=drafts.try_emplace(owner,Draft{name,email,!name.empty() && !email.empty(),profile.sign}).first->second;
-        set(h,REPO_PROFILE,label(index));
+        set(h,REPO_PROFILE,profileTitle(index));
+        CheckDlgButton(h,REPO_USE_ACCOUNT,BST_UNCHECKED);
+        updateDestination(h);
         set(h,AUTHOR_NAME,draft.name);set(h,AUTHOR_EMAIL,draft.email);
         CheckDlgButton(h,REPO_COMMIT,issue.empty() && draft.commit?BST_CHECKED:BST_UNCHECKED);
         wantsSign=required || draft.sign;
@@ -51,10 +50,16 @@ struct NewRepositoryForm {
         switching=false;
         changed(h);
     }
+    void updateDestination(HWND h) {
+        openAsProfile=account!=selected && checked(h,REPO_USE_ACCOUNT);
+        int next=openAsProfile?account:selected;
+        auto suffix=next<0?std::wstring():L"   ·   "+routeName(accounts.at(next));
+        set(h,REPO_ACCOUNT_NOTE,L"打开仓库  ·  "+profileTitle(next)+suffix);
+    }
     void chooseProfile(HWND h) {
         auto menu=CreatePopupMenu();
         for(int i=-1;i<int(accounts.size());++i)
-            AppendMenuW(menu,MF_STRING|(i==account?MF_CHECKED:0),i+2,label(i).c_str());
+            AppendMenuW(menu,MF_STRING|(i==account?MF_CHECKED:0),i+2,menuText(profileTitle(i)).c_str());
         int item=popup(h,REPO_PROFILE,menu);
         if(item>0 && item-2!=account)selectProfile(h,item-2);
     }
@@ -62,6 +67,7 @@ struct NewRepositoryForm {
         for(int id:{REPO_NAME,CLONE_TARGET,CLONE_PICK,REPO_DESCRIPTION,REPO_README,REPO_IGNORE,REPO_LICENSE,IDCANCEL})
             enabled(h,id,!writing);
         enabled(h,REPO_PROFILE,!writing && !accounts.empty());
+        enabled(h,REPO_USE_ACCOUNT,!writing && account!=selected);
         enabled(h,REPO_COMMIT,!writing && issue.empty());
         bool canSign=checked(h,REPO_COMMIT) && issue.empty() && !publicKey.empty();
         enabled(h,SIGN_ENABLED,!writing && canSign && !required);
@@ -155,7 +161,7 @@ INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         styleDialog(h);
         SetWindowSubclass(h,NewRepositoryForm::colors,3,DWORD_PTR(form));
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
-        for(int id:{INFO,REPO_GUIDE,REPO_LOCATION,SIGN_STATUS})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        for(int id:{INFO,REPO_GUIDE,REPO_LOCATION,SIGN_STATUS,REPO_ACCOUNT_NOTE})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         send(h,REPO_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 desktop-notes");
         send(h,REPO_DESCRIPTION,EM_SETCUEBANNER,TRUE,(LPARAM)L"简单介绍这个项目，添加 README 时会写入文件");
         send(h,CLONE_TARGET,EM_SETCUEBANNER,TRUE,(LPARAM)L"选择父目录");
@@ -195,6 +201,7 @@ INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     }
     if(id==REPO_PROFILE){form->chooseProfile(h);return TRUE;}
+    if(id==REPO_USE_ACCOUNT){form->updateDestination(h);return TRUE;}
     if(id==SIGN_ENABLED){form->wantsSign=form->required || form->checked(h,id);form->changed(h);return TRUE;}
     if(id==REPO_LICENSE || id==REPO_IGNORE){form->presets(h,id);return TRUE;}
     if(HIWORD(w)==EN_CHANGE || id==REPO_COMMIT || id==REPO_README){form->changed(h);return TRUE;}
@@ -211,5 +218,8 @@ void createRepository(HWND h) {
     if(form.task.valid()) {
         desktop.operation="discardPreview";desktop.task=std::move(form.task);desktop.controls(h);
     }
-    if(answer==IDOK && !form.path.empty())desktop.open(h,form.path);
+    if(answer==IDOK && !form.path.empty()) {
+        if(form.openAsProfile)desktop.openAs(h,form.path,form.account,true);
+        else desktop.open(h,form.path);
+    }
 }

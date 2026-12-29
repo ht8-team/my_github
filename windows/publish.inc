@@ -12,6 +12,12 @@ struct Publication {
     const Json& owner() const {return org<0?job.account:orgs.at(org);}
     bool privateRepo(HWND h) const {return IsDlgButtonChecked(h,PUBLISH_PRIVATE)==BST_CHECKED;}
     void preview(HWND h) {
+        if(account<0) {
+            valid=false;enabled(h,IDOK,false);
+            set(h,REPO_LOCATION,L"请选择发布账号，再核对组织和仓库名称。");
+            set(h,INFO,wide(job.query.at("version").value("branch","")));
+            return;
+        }
         auto raw=text(h,REPO_NAME);
         std::string name;
         bool letter=false;
@@ -42,8 +48,14 @@ struct Publication {
     void selectProfile(HWND h,int index) {
         discardLookup();
         account=index;org=-1;orgs=Json::array();
-        job.account=accounts.at(index);
         CheckDlgButton(h,PUBLISH_PRIVATE,BST_CHECKED);
+        if(index<0) {
+            set(h,PUBLISH_ACCOUNT,L"选择 OAuth 或 Token 账号…");
+            set(h,PUBLISH_ORG,L"未选择账号");enabled(h,PUBLISH_ORG,false);
+            set(h,PUBLISH_HINT,L"选择账号后加载");
+            preview(h);return;
+        }
+        job.account=accounts.at(index);
         set(h,PUBLISH_ACCOUNT,job.route());
         set(h,PUBLISH_HINT,L"正在获取组织…");
         enabled(h,PUBLISH_ORG,false);
@@ -70,7 +82,7 @@ struct Publication {
         if(id==PUBLISH_ACCOUNT) {
             for(int i=0;i<int(accounts.size());++i) {
                 if(accounts.at(i).contains("sshRepo"))continue;
-                AppendMenuW(menu,MF_STRING|(i==account?MF_CHECKED:0),i+1,wide(display(accounts.at(i))).c_str());
+                AppendMenuW(menu,MF_STRING|(i==account?MF_CHECKED:0),i+1,menuText(profileTitle(i)+L"    ·    "+routeName(accounts.at(i))).c_str());
             }
             int result=popup(h,id,menu);
             if(result>0 && result-1!=account)selectProfile(h,result-1);
@@ -114,7 +126,7 @@ INT_PTR CALLBACK publishProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetWindowLongPtrW(h,DWLP_USER,l);
         if(!SetTimer(h,1,100,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
         form->selectProfile(h,form->account);
-        SetFocus(GetDlgItem(h,REPO_NAME));send(h,REPO_NAME,EM_SETSEL,0,-1);return FALSE;
+        SetFocus(GetDlgItem(h,form->account<0?PUBLISH_ACCOUNT:REPO_NAME));send(h,REPO_NAME,EM_SETSEL,0,-1);return FALSE;
     }
     if(!form)return FALSE;
     if(msg==WM_DRAWITEM && (w==REPO_DIVIDER || w==REPO_BADGE)) {
@@ -143,9 +155,8 @@ INT_PTR CALLBACK publishProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
 void publishRepository(HWND h) {
     if(desktop.syncAction()!=PUBLISH_REPO)return;
     Publication form;
-    for(int i=0;i<int(accounts.size());++i)
-        if(!accounts.at(i).contains("sshRepo") && (i==selected || form.account<0))form.account=i;
-    if(form.account<0) {
+    if(selected>=0 && !accounts.at(selected).contains("sshRepo"))form.account=selected;
+    if(std::none_of(accounts.begin(),accounts.end(),[](const Json& item){return !item.contains("sshRepo");})) {
         Editor login;login.data=Json::object();login.quick=true;login.forPublish=true;
         if(editAccount(h,login)!=IDOK)return;
         accounts.push_back(login.data);

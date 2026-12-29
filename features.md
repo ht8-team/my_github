@@ -10,9 +10,14 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.90 Windows 在当前仓库切换账号 · implemented
+
+- windows/repository_account_picker.inc 从仓库菜单、头像和快捷键进入，按账号、分组、备注、连接方式及档案专用邮箱搜索。windows/repository_account.inc 复核本地仓库和身份，登记目标档案后恢复其草稿。新建向导可选创建后切换，发布窗口从本地或 SSH 档案进入时要求明确选择账号。
+- tests/windows_repository_account.inc 和 tests/windows_new_repository.inc 覆盖两种创建后打开方式、错误恢复、账号选择持久化、草稿及代理隔离。同一目录的磁盘文件和 Git 索引共享，后续可扩展独立工作树入口。
+
 ### v0.89 Windows 新建仓库时选择档案和签名 · implemented
 
-- windows/new_repository.inc 按本次选择的档案预填分支、身份和签名，分开保存各档案的窗口草稿。core/new_repository.cpp 和 core/signing.cpp 复用提交签名策略，预览不签名，失败清理临时目录。不会变更当前工作区账号。
+- windows/new_repository.inc 按本次选择的档案预填分支、身份和签名，分开保存各档案的窗口草稿。core/new_repository.cpp 和 core/signing.cpp 复用提交签名策略，预览不签名，失败清理临时目录。默认不变更当前工作区账号。
 - tests/new_repository.cpp、tests/windows_new_repository.inc 和 Native CI 覆盖密钥冲突、拒签、模板回滚、切换档案与 Git 独立验签。按目录加载配置时留在变更页提交，后续可扩展到更多签名操作。
 
 ### v0.88 Windows 历史记录中的多人署名 · implemented
@@ -553,6 +558,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.90.0 Windows 可在当前仓库切换账号并核对代理、Git 署名和签名，可选创建后切换档案。
 - 2026-12-29 v0.89.0 Windows 新建仓库支持选择本次 Git 档案、保留各自草稿及使用专用 SSH 密钥完成首次提交。
 - 2026-12-29 v0.88.0 Windows 历史列表和详情展示多人署名，支持按角色搜索、复制和汇总所选提交。
 - 2026-12-29 v0.87.0 Windows 普通提交与修改未签名提交支持专用 SSH 密钥，按档案隔离并复核仓库签名设置。

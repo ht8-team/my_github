@@ -138,6 +138,14 @@ void drawDirectory(HWND h,const Directory& directory,const DRAWITEMSTRUCT& item)
     fill(dc,rect,picked?highlight:surface);
     if(item.itemID>=directory.visible.size())return;
     int i=directory.visible[item.itemID];
+    if(i<0) {
+        int mid=(rect.top+rect.bottom)/2;
+        if(picked)fill(dc,{0,rect.top,u(3),rect.bottom},blue);
+        glyph(dc,REPOSITORY,u(18),mid-u(11),u(22),muted);
+        label(dc,{u(56),rect.top+u(4),rect.right-u(16),mid},selected<0?L"本地档案   ·   当前":L"本地档案",bodyFont,picked?accent:ink);
+        label(dc,{u(56),mid,rect.right-u(16),rect.bottom-u(5)},L"不使用已登录账号",smallFont,muted);
+        return;
+    }
     const auto& profile=directory.items().at(i);
     bool current=!directory.routes && selected==i;
     auto title=directory.routes?wide(profile.value("name","")):wide(display(profile));

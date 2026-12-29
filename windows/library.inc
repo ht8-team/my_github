@@ -1,5 +1,20 @@
 repositories::Library repoLibrary;
-auto recentFolder(){return vault::root().parent_path()/L"local-repositories";}
+auto recentFolder(){
+#ifdef MYGH_SCREEN_FIXTURE
+    return settingsFolder()/L"local-repositories";
+#else
+    return vault::root().parent_path()/L"local-repositories";
+#endif
+}
+auto sessionFolder(){
+#ifdef MYGH_SCREEN_FIXTURE
+    return settingsFolder()/L"session";
+#else
+    return vault::root().parent_path()/L"session";
+#endif
+}
+std::string profileId(int index){return index<0?"0":accounts.at(index).at("id").get<std::string>();}
+std::wstring profileTitle(int index){return index<0?L"本地档案":wide(display(accounts.at(index)));}
 std::string recentOwner(){return selected<0?"0":accounts.at(selected).value("id","0");}
 void loadRecent() {
     repoLibrary={};

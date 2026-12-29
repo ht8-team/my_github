@@ -123,7 +123,8 @@ INT_PTR CALLBACK identityProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,AUTHOR_NAME,identity.name.empty()?L"尚未设置姓名":identity.name);
         set(h,AUTHOR_EMAIL,identity.email.empty()?L"确认提交时可填写邮箱":identity.email);
         set(h,COMMIT_SOURCE,identity.custom?L"来自 MyGitHub 的 Git 选项":L"使用仓库读取到的 Git 配置");
-        set(h,COMMIT_PROFILE,selected<0?L"当前使用本地档案":L"当前账号    "+wide(display(accounts.at(selected))));
+        set(h,COMMIT_PROFILE,selected<0?L"当前使用本地档案":L"当前账号    "+profileTitle(selected)+L"    ·    "+routeName(accounts.at(selected)));
+        enabled(h,REPO_ACCOUNT,!accounts.empty() && !identity.amend && !localView.merging());
         RECT anchor{},box{};
         GetWindowRect(GetDlgItem(GetParent(h),COMMIT_IDENTITY),&anchor);
         GetWindowRect(h,&box);
@@ -141,7 +142,7 @@ INT_PTR CALLBACK identityProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}
     if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
-    if(msg==WM_COMMAND && (LOWORD(w)==IDCANCEL || LOWORD(w)==COMMIT_GIT_OPTIONS || LOWORD(w)==REPOSITORY_SETTINGS)) {
+    if(msg==WM_COMMAND && (LOWORD(w)==IDCANCEL || LOWORD(w)==COMMIT_GIT_OPTIONS || LOWORD(w)==REPO_ACCOUNT || LOWORD(w)==REPOSITORY_SETTINGS)) {
         EndDialog(h,LOWORD(w));return TRUE;
     }
     return FALSE;

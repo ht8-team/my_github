@@ -431,6 +431,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_diff_text.inc"
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
+#include "windows_repository_account.inc"
 #include "windows_clone.inc"
 #include "windows_signin.inc"
 #include "windows_preferences.inc"
@@ -1284,6 +1285,7 @@ int captureWindows(bool night,int rebasePhase=0) {
        !text(h,COMPARE_QUERY).empty() || IsWindowVisible(GetDlgItem(h,PICKER_LIST)))return 276;
     if(!waitOlder() || localMode || !repoLibrary.recent.empty() || !repoLibrary.owners.empty() || rows.size()>=100)return 50;
     if(auto error=newRepositoryWindows(h))return error;
+    if(!repositoryAccountWindows(h,settle))return 403;
     if(auto error=publishWindows(h))return error;
     std::filesystem::remove_all(fixtureSettings);
     DestroyWindow(h);

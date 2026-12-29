@@ -768,16 +768,16 @@ void home(HWND h,int id,Json query) {
 }
 #include "library.inc"
 void clearBranchPulls();
+void rememberAccount(HWND h,int i) {
+    try {vault::rememberSelection(i<0?"":profileId(i),sessionFolder());}
+    catch(...) {MessageBoxW(h,L"已切换账号，但无法记住本次选择。请检查本机存储。",L"MyGitHub",MB_ICONWARNING);}
+}
 void selectAccount(HWND h,int i,bool persist=true) {
     clearBranchPulls();
     imageReview.replace(h);
     localMode=false;selected=i;
 #ifndef MYGH_SCREEN_FIXTURE
-    if(persist)try {
-        vault::rememberSelection(i<0?"":accounts.at(i).at("id").get<std::string>(),vault::root().parent_path()/L"session");
-    } catch(...) {
-        MessageBoxW(h,L"已切换账号，但无法记住本次选择。请检查本机存储。",L"MyGitHub",MB_ICONWARNING);
-    }
+    if(persist)rememberAccount(h,i);
 #endif
     loadRecent();
     send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
@@ -1135,6 +1135,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             }
             if(ctrl && !shift && w==VK_BACK && !workspaceInput(id) && id!=COMPARE_QUERY && id!=PICKER_LIST && id!=DETAIL && GetKeyState(VK_MENU)>=0) {
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,LIB_REMOVE,0);
+                return 0;
+            }
+            if(ctrl && shift && w=='K' && GetKeyState(VK_MENU)>=0) {
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,REPO_ACCOUNT,0);
                 return 0;
             }
             if(ctrl && !shift && w=='I' && GetKeyState(VK_MENU)>=0) {
@@ -1622,6 +1626,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(id==RECENT_LOCAL && !desktop.task.valid()){pickLocal(h,id);return TRUE;}
+        if(localMode && id==REPO_ACCOUNT) {
+            if(!desktop.task.valid())switchRepositoryAccount(h);
+            else if(desktop.operation=="diff")desktop.deferred=id;
+            return TRUE;
+        }
         if(localMode && id==REPOSITORY_SETTINGS) {
             if(!desktop.task.valid())openRepositorySettings(h);
             else if(desktop.operation=="diff")desktop.deferred=id;
@@ -1636,6 +1645,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(id==COMMIT_IDENTITY) {
                 CommitIdentity identity{wide(desktop.author),wide(desktop.email),gitSettings().custom(),!localView.amendSha.empty()};
                 auto action=DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_ID_DIALOG),h,identityProc,(LPARAM)&identity);
+                if(action==REPO_ACCOUNT){switchRepositoryAccount(h);return TRUE;}
                 if(action==REPOSITORY_SETTINGS){openRepositorySettings(h,RepositorySettings::Identity);return TRUE;}
                 if(action!=COMMIT_GIT_OPTIONS)return TRUE;
             }

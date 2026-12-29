@@ -830,6 +830,20 @@ jobs:
             git -C "pictures-$theme" config commit.gpgSign false
             mkdir -p "projects-$theme/existing"
             echo keep > "projects-$theme/existing/marker"
+            (
+              git init -b main "projects-$theme/atlas"
+              cd "projects-$theme/atlas"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              echo committed > notes.txt
+              git add notes.txt
+              git -c commit.gpgSign=false commit -m "Initial notes"
+              echo staged > notes.txt
+              git add notes.txt
+              echo working > notes.txt
+              echo private > scratch.txt
+            )
             build/Release/windows_reader_tests.exe "--pause-$theme"
             (
               cd "rebase-$theme"
@@ -951,6 +965,18 @@ jobs:
               test "$(cat existing/marker)" = keep
               test ! -e existing/.git
               test ! -e temporary
+              test "$(git -C atlas worktree list --porcelain | grep -c '^worktree ')" = 2
+              test "$(git -C atlas branch --show-current)" = main
+              test "$(git -C atlas status --porcelain)" = $'MM notes.txt\n?? scratch.txt'
+              test "$(git -C atlas show :notes.txt)" = staged
+              test "$(cat atlas/notes.txt)" = working
+              test "$(cat atlas/scratch.txt)" = private
+              test "$(git -C atlas-workspace-2 branch --show-current)" = workspace-2
+              test "$(git -C atlas-workspace-2 rev-parse HEAD)" = "$(git -C atlas rev-parse HEAD)"
+              test -z "$(git -C atlas-workspace-2 status --porcelain)"
+              test "$(cat atlas-workspace-2/notes.txt)" = committed
+              test ! -e atlas-workspace-2/scratch.txt
+              echo "PASS Git verified independent account checkouts ($theme)"
               cd desktop-notes
               test -d .git
               test "$(git branch --show-current)" = team/develop

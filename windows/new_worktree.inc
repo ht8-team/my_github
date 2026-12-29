@@ -11,6 +11,7 @@ struct WorktreeForm {
     std::wstring initial;
     Json pull;
     std::string account;
+    std::optional<RepositoryAccountChange> destination;
     bool reviewing() const {return pull.is_object();}
     bool matchesReview() const {
         if(!reviewing())return true;
@@ -80,7 +81,7 @@ struct WorktreeForm {
                 if(data.value("ok",false)){created=std::move(data);EndDialog(h,IDOK);return;}
                 writing=false;request=nullptr;
                 for(int id:{REPO_NAME,CLONE_TARGET,CLONE_PICK,NEW_BRANCH,TREE_BRANCHES,IDCANCEL})enabled(h,id,true);
-                set(h,IDOK,L"创建工作树");message(h,wide(data.value("error","创建工作树失败")),true);
+                set(h,IDOK,destination?L"创建并切换":L"创建工作树");message(h,wide(data.value("error","创建工作树失败")),true);
                 set(h,REPO_LOCATION,L"修改输入后重新核对，或取消并刷新仓库。");return;
             }
             if(!pending && request.is_object()) {
@@ -120,12 +121,16 @@ struct WorktreeForm {
         request={{"op","addWorktree"},{"version",version},{"parent",readField(h,CLONE_TARGET)},{"name",name},
                  {"mode",mode},{"target",branch},{"expectedTip",tip}};
         if(reviewing())request["pullBase"]=pull;
+        if(destination)request["separate"]=true;
         task=readLocalAsync(folder,request);
     }
     void create(HWND h) {
         if(writing || pending || task.valid() || !request.contains("plan") || desktop.task.valid() ||
            desktop.path!=folder || desktop.version!=version || !canAddWorktree())return;
         if(!matchesReview()){enabled(h,IDOK,false);message(h,L"账号或 PR 仓库已变化，请重新抓取。",true);return;}
+        if(destination && !destination->matches()) {
+            enabled(h,IDOK,false);message(h,L"账号已变化，请取消后重新选择。",true);return;
+        }
         writing=true;
         for(int id:{REPO_NAME,CLONE_TARGET,CLONE_PICK,NEW_BRANCH,TREE_BRANCHES,IDCANCEL,IDOK})enabled(h,id,false);
         set(h,IDOK,L"正在创建…");message(h,L"正在检出文件，完成后将切换到新目录…");
@@ -148,7 +153,17 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto parent=std::filesystem::absolute(path,ec).parent_path();
         if(!ec)set(h,CLONE_TARGET,parent.wstring());
         set(h,REPO_GUIDE,folderName(form->folder));
-        if(form->reviewing()) {
+        if(form->destination) {
+            auto index=form->destination->index;
+            SetWindowTextW(h,L"为其他档案新建工作树");
+            set(h,HEADING,L"新建独立工作树");
+            set(h,REPO_GUIDE,profileTitle(index)+(index<0?std::wstring{}:L"    ·    "+routeName(accounts.at(index))));
+            set(h,IDOK,L"创建并切换");
+            int suffix=2;
+            while(desktop.branchTips.contains("workspace-"+std::to_string(suffix)))++suffix;
+            auto branch=L"workspace-"+std::to_wstring(suffix);
+            form->suggest(h,branch);set(h,NEW_BRANCH,branch);
+        } else if(form->reviewing()) {
             auto number=wide(form->pull.value("number",""));
             auto& source=form->pull.contains("parent")?form->pull.at("parent"):form->pull;
             SetWindowTextW(h,L"在新工作树中检出拉取请求");
@@ -190,15 +205,18 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(HIWORD(w)==EN_CHANGE){form->changed(h);return TRUE;}
     return FALSE;
 }
-void newWorktree(HWND h,std::wstring initial={},Json pull=nullptr,std::string account={}) {
+void newWorktree(HWND h,std::wstring initial={},Json pull=nullptr,std::string account={},
+                 std::optional<RepositoryAccountChange> destination=std::nullopt) {
     if(desktop.task.valid())return;
     if(!canAddWorktree()){set(h,STATUS,L"请先完成首次提交、修改提交或未完成的 Git 操作");return;}
     WorktreeForm form;form.initial=std::move(initial);form.pull=std::move(pull);form.account=std::move(account);
+    form.destination=std::move(destination);
     auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(TREE_DIALOG),h,worktreeFormProc,(LPARAM)&form);
     if(form.task.valid()){desktop.operation="discardPreview";desktop.task=std::move(form.task);desktop.controls(h);}
     if(answer==IDOK && form.created.contains("identity")) {
-        desktop.notice=wide(form.created.value("warning","已创建并切换工作树    ·    "+form.created.at("identity").value("branch","")));
+        desktop.notice=wide(form.created.value("warning",form.destination?std::string{}:
+            "已创建并切换工作树    ·    "+form.created.at("identity").value("branch","")));
         appendLfsStatus(desktop.notice,form.created);
-        desktop.switchTree(h,form.created,true);
+        desktop.switchTree(h,form.created,true,std::move(form.destination));
     }
 }

@@ -66,6 +66,14 @@ int main() {
         auto q=create;q["name"]=invalid;
         if(!reject(q))return fail(__LINE__);
     }
+    auto separate=create;separate["separate"]=true;
+    for(const auto& parent:{main,linked}) {
+        auto nested=separate;nested["parent"]=parent.string();
+        if(!reject(nested) || fs::exists(parent/"review copy"))return fail(__LINE__);
+    }
+    separate["plan"]=call(main,separate).at("plan");
+    separate["confirmed"]=true;separate.erase("separate");
+    if(!reject(separate))return fail(__LINE__);
     auto occupied=create;occupied["mode"]="local";occupied["target"]="topic";
     occupied["expectedTip"]=list(main)[1].at("identity").at("head");
     if(!reject(occupied))return fail(__LINE__);

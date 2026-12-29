@@ -10,10 +10,15 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.91 Windows 切换账号时选择工作树 · implemented
+
+- windows/repository_account_picker.inc 支持共用当前目录、新建工作树或返回目标档案已登记的关联目录。windows/new_worktree.inc 预填分支和同级路径，显示目标账号与代理类型。创建和打开均复核档案，目标工作树通过检查且仓库列表保存成功后才切换。
+- core/worktrees.cpp 和 tests/worktrees.cpp 检查独立工作树的嵌套路径和预览一致性。tests/windows_account_worktree.inc 覆盖创建、取消、过期身份和往返草稿，Actions 使用 Git 回读暂存区、文件和工作树。分支及对象仍然共享。
+
 ### v0.90 Windows 在当前仓库切换账号 · implemented
 
 - windows/repository_account_picker.inc 从仓库菜单、头像和快捷键进入，按账号、分组、备注、连接方式及档案专用邮箱搜索。windows/repository_account.inc 复核本地仓库和身份，登记目标档案后恢复其草稿。新建向导可选创建后切换，发布窗口从本地或 SSH 档案进入时要求明确选择账号。
-- tests/windows_repository_account.inc 和 tests/windows_new_repository.inc 覆盖两种创建后打开方式、错误恢复、账号选择持久化、草稿及代理隔离。同一目录的磁盘文件和 Git 索引共享，后续可扩展独立工作树入口。
+- tests/windows_repository_account.inc 和 tests/windows_new_repository.inc 覆盖两种创建后打开方式、错误恢复、账号选择持久化、草稿及代理隔离。同一目录的磁盘文件和 Git 索引共享。
 
 ### v0.89 Windows 新建仓库时选择档案和签名 · implemented
 
@@ -558,6 +563,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.91.0 Windows 切换仓库账号时可新建工作树，或返回该档案已登记的关联目录。
 - 2026-12-29 v0.90.0 Windows 可在当前仓库切换账号并核对代理、Git 署名和签名，可选创建后切换档案。
 - 2026-12-29 v0.89.0 Windows 新建仓库支持选择本次 Git 档案、保留各自草稿及使用专用 SSH 密钥完成首次提交。
 - 2026-12-29 v0.88.0 Windows 历史列表和详情展示多人署名，支持按角色搜索、复制和汇总所选提交。

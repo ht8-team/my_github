@@ -352,6 +352,13 @@ Json addWorktree(git_repository* repo,const Json& q) {
         if(same(p,common))throw std::runtime_error("工作树不能放在 Git 管理目录中");
         if(p==p.root_path())break;
     }
+    // A nested checkout would appear as untracked content in another
+    // profile's working directory. Recheck the canonical parent on confirm.
+    if(q.value("separate",false)) {
+        for(const auto& row:readWorktrees(repo,true))
+            if(inside(root,fs::u8path(row.value("path",""))))
+                throw std::runtime_error("请把新目录放在现有工作树之外，例如与原目录同级");
+    }
     if(!validBranchName(target) || target=="@" || target.starts_with("refs/"))
         throw std::runtime_error("请填写有效的本地分支名");
     if(source.at("branch")==target)throw std::runtime_error("此分支已在当前工作树中检出");
@@ -411,6 +418,7 @@ Json addWorktree(git_repository* repo,const Json& q) {
     }
     auto path=pathText(dest);
     Json plan={{"source",source},{"path",path},{"admin",admin},{"branch",target},{"mode",mode},{"tip",tip}};
+    if(q.value("separate",false))plan["separate"]=true;
     if(review){plan["pullBase"]=q.at("pullBase");plan["reuse"]=reuse;}
     if(!q.value("confirmed",false))return {{"plan",plan}};
     if(!q.contains("plan") || q.at("plan")!=plan)throw std::runtime_error("工作树或起点已变化，请重新预览");

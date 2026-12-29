@@ -1648,18 +1648,26 @@ struct Desktop {
             created?Json(nullptr):RepositoryAccountChange::snapshot(version,origin,gitAuthor,gitEmail,signingPolicy)};
         open(h,folder);
     }
-    void switchTree(HWND h,const Json& tree,bool created=false) {
+    RepositoryAccountChange treeAccount(int index,bool created) const {
+        // A different checkout has its own branch and index. checkWorktree
+        // verifies its identity, while the previewed Git settings must match.
+        return {recentOwner(),profileId(index),index,created,
+            RepositoryAccountChange::snapshot(nullptr,origin,gitAuthor,gitEmail,signingPolicy),true};
+    }
+    void switchTree(HWND h,const Json& tree,bool created=false,
+                    std::optional<RepositoryAccountChange> destination=std::nullopt) {
         if(task.valid() || !tree.contains("identity") || tree.value("current",false))return;
         if(!localView.amendSha.empty()){set(h,STATUS,L"请先完成或取消修改最近提交，再切换工作树");return;}
         auto target=tree.value("path","");
         // Keep the spelling first registered by this account so the same
         // checkout recovers its per-directory drafts and repository alias.
-        for(auto& path:repoLibrary.paths) {
+        if(!destination)for(auto& path:repoLibrary.paths) {
             std::error_code ec;
             auto absolute=std::filesystem::absolute(wide(path),ec);
             if(!ec && absolute.lexically_normal()==std::filesystem::path(wide(target))) {target=path;break;}
         }
-        relocating.clear();pendingPath=target;openingNewTree=created;
+        relocating.clear();pendingPath=target;openingNewTree=created && !destination;
+        accountChange=std::move(destination);
         start(h,{{"op","changes"},{"worktreeTarget",tree.at("identity")}});
     }
     void resumeMerge(HWND h,bool selectedOnly) {

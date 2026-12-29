@@ -1,5 +1,5 @@
 void TitleBar::draw(HWND h,HDC dc,RECT r) const {
-    if(!enabled && (!localMode || cloning.job))return;
+    if(!visible())return;
     int height=px(h,28);
     auto tone=active?RGB(188,197,208):RGB(130,139,150);
     fill(dc,{0,0,r.right,height-1},toolbar);

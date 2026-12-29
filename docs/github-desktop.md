@@ -192,6 +192,13 @@
 - 本地工作区按 Alt 或 F10 进入菜单栏。[深色菜单](screenshots/dark-title-keys.png)显示访问键。左右键在六个入口之间循环，Esc 返回进入菜单前的控件。普通对话框和以高对比度模式启动的主窗口保留系统标题栏。
 - [原生测试](../tests/windows_title.inc)同时读取客户区与窗口外框坐标，核对顶部缩放区、菜单和拖动区，检查最小化、最大化、双击还原和原始窗口位置。测试还检查菜单焦点、命令投递、草稿及逐行选择。[启动测试](../tests/windows-ui.ps1)通过实际应用的关闭按钮退出。[Actions 记录](https://github.com/ht8-team/my_github/actions/runs/52291061353)包含两种主题的实图。尚未在实体多显示器和不同缩放比例之间拖动验证。
 
+## 全屏工作区
+
+参考 Desktop 的[视图菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L236)、[Windows 全屏标题栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx#L1463)和[退出提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/window/full-screen-info.tsx)。[Win32 全屏控制](../windows/fullscreen_view.inc)保存窗口原有位置和最大化状态，使用当前显示器的完整区域。全屏隐藏系统按钮，仓库工具栏起点上移。中央提示不接收点击，约 3 秒后消失。
+
+- 本地仓库按 F10、Alt 或菜单访问键临时显示菜单。鼠标在上沿停留约 300 毫秒也可显示退出按钮，移开后自动收起。主窗口和克隆进度页均可使用 F11，独立对话框仍保留自身的布局。
+- [原生窗口回归](../tests/windows_fullscreen.inc)直接比较显示器、客户区与窗口外框，执行 F11、菜单、鼠标停留和最大化还原，检查摘要选区、草稿、差异勾选及仓库版本。[克隆回归](../tests/windows_clone.inc)检查传输期间切换全屏不会取消任务。托管环境未验证多台实体显示器之间的 DPI 切换。
+
 ## 展开主菜单
 
 | [浅色文件菜单](screenshots/light-menu-file.png) | [深色分支菜单](screenshots/dark-menu-branch.png) |

@@ -140,6 +140,9 @@ struct MenuPane {
         case VK_RETURN:case VK_SPACE:
             if(!(l&(1L<<30)))invoke(h,current());
             break;
+        case VK_F11:
+            if(FullScreen::shortcut(w) && !(l&(1L<<30))){close(h);PostMessageW(h,WM_COMMAND,VIEW_FULLSCREEN,0);}
+            break;
         case VK_ESCAPE:case VK_MENU:case VK_F10:case VK_TAB:close(h);break;
         default:
             if(int next=TitleBar::access(w))open(h,next,1);
@@ -216,6 +219,7 @@ struct MenuPane {
 
 void mainMenu(HWND h,int id,int direction) {
     if(desktop.task.valid())return;
+    fullScreen.reveal(h,true);
     if(titleBar.enabled) {
         if(!TitleBar::menuFocused(h) && !titleBar.openMenu)SetFocus(GetDlgItem(h,id));
         menuPane.open(h,id,direction);

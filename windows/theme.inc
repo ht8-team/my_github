@@ -293,6 +293,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     bool hit=(d.itemState&ODS_SELECTED)!=0;
     bool hot=hovered==d.hwndItem;
     bool disabled=(d.itemState&ODS_DISABLED)!=0;
+    if(id==VIEW_FULLSCREEN || id==FULLSCREEN_HINT){fullScreen.draw(h,d,hot || hit);return;}
     if(TitleBar::control(id)){titleBar.button(h,d,hot,hit);return;}
     if(welcome() && (id==IMPORT_ZIP || id==ACCOUNT_CENTER || id==ROUTE_CENTER || id==APP_OPTIONS || id==RECENT_LOCAL)) {
         fill(dc,r,surface);

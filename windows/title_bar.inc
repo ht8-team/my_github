@@ -3,6 +3,9 @@
 struct TitleBar {
     bool enabled=false,active=true;
     int openMenu=0;
+    bool visible() const {
+        return fullScreen.active?fullScreen.revealed:enabled || (localMode && !cloning.job);
+    }
     HWND priorFocus=nullptr;
     HWND beforeMenu=nullptr;
     static bool control(int id){return id>=FRAME_MINIMIZE && id<=FRAME_CLOSE;}
@@ -26,6 +29,8 @@ struct TitleBar {
     }
     bool activate(HWND h,WPARAM key) {
         if(!localMode || cloning.job || GetKeyState(VK_CONTROL)<0 || GetKeyState(VK_SHIFT)<0)return false;
+        if(key && !access(key))return false;
+        fullScreen.reveal(h,true);
         if(!key) {
             if(menuFocused(h))exitMenu(h);
             else SetFocus(GetDlgItem(h,MENU_FILE));
@@ -66,18 +71,26 @@ struct TitleBar {
         }
         return true;
     }
-    int controlsWidth(HWND h) const {return enabled?3*px(h,45):0;}
+    int controlsWidth(HWND h) const {return fullScreen.active?px(h,124):enabled?3*px(h,45):0;}
     static POINT point(HWND h,LPARAM l) {
         POINT p{short(LOWORD(l)),short(HIWORD(l))};
         ScreenToClient(h,&p);return p;
     }
     static bool topGrip(HWND h,POINT p) {
-        return !IsZoomed(h) && p.y>=0 && p.y<px(h,3);
+        return !fullScreen.active && !IsZoomed(h) && p.y>=0 && p.y<px(h,3);
     }
     void layout(HWND h) const {
-        if(!enabled)return;
         RECT r{};GetClientRect(h,&r);
         int width=px(h,45),height=px(h,28);
+        if(fullScreen.active && fullScreen.revealed)
+            SetWindowPos(GetDlgItem(h,VIEW_FULLSCREEN),HWND_TOP,r.right-controlsWidth(h),0,controlsWidth(h),height,
+                         SWP_NOACTIVATE|SWP_SHOWWINDOW);
+        else ShowWindow(GetDlgItem(h,VIEW_FULLSCREEN),SW_HIDE);
+        if(fullScreen.active) {
+            for(int id:{FRAME_MINIMIZE,FRAME_MAXIMIZE,FRAME_CLOSE})ShowWindow(GetDlgItem(h,id),SW_HIDE);
+            return;
+        }
+        if(!enabled)return;
         auto caption=IsZoomed(h)?L"还原":L"最大化";
         if(text(h,FRAME_MAXIMIZE)!=caption)set(h,FRAME_MAXIMIZE,caption);
         for(int id:{FRAME_MINIMIZE,FRAME_MAXIMIZE,FRAME_CLOSE}) {
@@ -103,6 +116,10 @@ struct TitleBar {
     }
     static LRESULT CALLBACK frame(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data) {
         auto& self=*reinterpret_cast<TitleBar*>(data);
+        if(fullScreen.active && !IsIconic(h)) {
+            if(msg==WM_NCCALCSIZE)return 0;
+            if(msg==WM_NCHITTEST)return HTCLIENT;
+        }
         if(msg==WM_NCCALCSIZE && !IsIconic(h)) {
             // RECT is the first member of NCCALCSIZE_PARAMS for wParam=TRUE.
             auto& area=*reinterpret_cast<RECT*>(l);

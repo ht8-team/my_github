@@ -458,6 +458,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_large_files.inc"
 #include "windows_submodule.inc"
 #include "windows_title.inc"
+#include "windows_fullscreen.inc"
 #include "windows_menu.inc"
 #include "windows_diff_options.inc"
 #include "windows_context.inc"
@@ -649,6 +650,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     SetFocus(GetDlgItem(h,ITEMS));
     if(!snapshot(h,L"changes"))return 29;
     if(!titleWindows(h,true) || !menuWindows(h))return 29;
+    fullScreenWindows(h);
     // Hover the first row without disturbing the selected second row.
     auto hoverAt=MAKELPARAM(px(h,42),px(h,10));
     send(h,ITEMS,WM_MOUSEMOVE,0,hoverAt);

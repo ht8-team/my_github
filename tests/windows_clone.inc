@@ -153,6 +153,11 @@ void cloneWindows(HWND owner) {
         visible()==std::set<HWND>{GetDlgItem(owner,CLONE_DETAILS),GetDlgItem(owner,CLONE_CANCEL),
             GetDlgItem(owner,FRAME_MINIMIZE),GetDlgItem(owner,FRAME_MAXIMIZE),GetDlgItem(owner,FRAME_CLOSE)} &&
         snapshot(owner,L"clone-progress"),__LINE__);
+    SendMessageW(owner,WM_COMMAND,VIEW_FULLSCREEN,0);
+    require(fullScreen.active && cloning.job && !p.cancel && !IsWindowVisible(GetDlgItem(owner,FRAME_CLOSE)) &&
+        IsWindowVisible(GetDlgItem(owner,CLONE_CANCEL)) && !IsWindowVisible(GetDlgItem(owner,REPOSITORY)),__LINE__);
+    SendMessageW(owner,WM_COMMAND,VIEW_FULLSCREEN,0);
+    require(!fullScreen.active && cloning.job && !p.cancel && GetFocus()==GetDlgItem(owner,CLONE_CANCEL),__LINE__);
     SendMessageW(owner,WM_COMMAND,WORKBENCH,0);
     require(selected==0 && history==previousHistory,__LINE__);
     p.received=100;p.indexed=80;tick();

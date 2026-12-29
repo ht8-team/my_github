@@ -2173,6 +2173,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(LOCAL_SUMMARY,L"转到提交摘要\tCtrl+G",!localLog);
             add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");
             add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改\tCtrl+H":L"显示已搁置的更改\tCtrl+H",!localView.stashes.empty());
+            add(VIEW_FULLSCREEN,fullScreen.active?L"退出全屏\tF11":L"进入全屏\tF11");
             separator();add(PANE_SHRINK,L"缩窄当前栏\tCtrl+8");add(PANE_EXPAND,L"加宽当前栏\tCtrl+9");
             add(PANE_RESET,panes.spec(panes.active(panes.lastControl)).reset);
             separator();add(RELOAD,L"刷新\tF5");break;

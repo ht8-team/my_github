@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.106 Windows 全屏工作区 · implemented
+
+- windows/fullscreen.inc、windows/fullscreen_view.inc 及标题栏布局支持 F11 和「视图」菜单切换全屏，临时显示菜单、账号和退出入口，切换后保留原始窗口状态。中央提示不截获点击。
+- tests/windows_fullscreen.inc 和 tests/windows_clone.inc 覆盖窗口外框与客户区、菜单访问键、上沿停留、退出恢复、克隆进度和提交草稿。跨实体显示器及混合 DPI 仍待实测。
+
 ### v0.105 Windows 从默认分支更新 · implemented
 
 - windows/default_update.inc 和 windows/merge.inc 在「分支」菜单及 Ctrl+Shift+U 提供更新预览，区分本地跟踪分支、上次抓取的远程版本与 Fork 直接上游。确认前可取消，外观快捷键改为 Ctrl+Shift+Y。
@@ -633,6 +638,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.106.0 Windows 支持 F11 全屏、临时菜单和恢复窗口位置。
 - 2026-12-30 v0.105.0 Windows 新增从默认分支更新，支持异名跟踪、远程缓存和 Fork 直接上游。
 - 2026-12-30 v0.104.0 Windows 支持按连续增删行勾选、按组丢弃和就近恢复空白显示。
 - 2026-12-30 v0.103.0 Windows 工作区差异新增下次检出换行转换提示和只读详情。

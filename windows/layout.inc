@@ -4,8 +4,9 @@ int px(HWND h,int n){return MulDiv(n,GetDpiForWindow(h),96);}
 constexpr int diffButtonWidth(bool filtered){return filtered?86:42;}
 #include "panes.inc"
 bool welcome(){return !localMode && selected<0;}
+#include "fullscreen.inc"
 #include "title_bar.inc"
-int toolbarHeight(HWND h){return px(h,localMode || titleBar.enabled?78:50);}
+int toolbarHeight(HWND h){return px(h,titleBar.visible()?78:50);}
 int noticeHeight(HWND h){return fetchNotice.visible()?px(h,46):0;}
 int contentTop(HWND h){return toolbarHeight(h)+noticeHeight(h)+px(h,localMode?29:44);}
 int footerTop(HWND h){RECT r{};GetClientRect(h,&r);return r.bottom-px(h,localMode?22:30);}
@@ -169,29 +170,32 @@ void arrange(HWND h) {
                 if(localView.undo.contains("message"))place(LOG_AMEND,split-u(113),bottom-u(36),u(49),u(25));
             } else place(LOG_AMEND,split-u(88),bottom-u(36),u(78),u(25));
         }
-        int x=u(33);
+        int x=u(33),caption=titleBar.visible()?u(28):0;
         for(int id=MENU_FILE;id<=MENU_HELP;++id) {
-            place(id,x,0,u(50),u(28));x+=u(50);
+            if(caption)place(id,x,0,u(50),caption);
+            else hide(id);
+            x+=u(50);
         }
-        place(ACCOUNTS,width-titleBar.controlsWidth(h)-u(185),0,u(185),u(28));
+        if(caption)place(ACCOUNTS,width-titleBar.controlsWidth(h)-u(185),0,u(185),caption);
+        else hide(ACCOUNTS);
         int tree=0;
         if(trees) {
             tree=panes.fit(h,Pane::tree,width-split);
-            panes.treeGrip={split+tree-u(3),u(28),split+tree+u(3),bar};
-            place(WORKTREE_PICK,split,u(28),tree,bar-u(28));
+            panes.treeGrip={split+tree-u(3),caption,split+tree+u(3),bar};
+            place(WORKTREE_PICK,split,caption,tree,bar-caption);
         }
         panes.treeWidth=tree;
         int room=width-split-tree;
         int center=panes.branchWidth=room<2*u(230)?room/2:panes.fit(h,Pane::branch,room);
         int sync=panes.syncWidth=std::min(panes.fit(h,Pane::sync,room-center),room-center);
         int end=split+tree+center;
-        panes.branchGrip={end-u(3),u(28),end+u(3),bar};
-        panes.syncGrip={end+sync-u(3),u(28),end+sync+u(3),bar};
-        place(REPOSITORY,0,u(28),split,bar-u(28));
-        place(BRANCH_PICK,split+tree,u(28),center,bar-u(28));
+        panes.branchGrip={end-u(3),caption,end+u(3),bar};
+        panes.syncGrip={end+sync-u(3),caption,end+sync+u(3),bar};
+        place(REPOSITORY,0,caption,split,bar-caption);
+        place(BRANCH_PICK,split+tree,caption,center,bar-caption);
         int arrow=localView.syncMenu?u(39):0;
-        place(RELOAD,end,u(28),sync-arrow,bar-u(28));
-        if(arrow)place(SYNC_MORE,end+sync-arrow,u(28),arrow,bar-u(28));
+        place(RELOAD,end,caption,sync-arrow,bar-caption);
+        if(arrow)place(SYNC_MORE,end+sync-arrow,caption,arrow,bar-caption);
     } else {
         for(int id=MENU_FILE;id<=MENU_HELP;++id)hide(id);
         if(online) {

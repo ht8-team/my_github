@@ -11,6 +11,8 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+Windows 全屏沿用主窗口和原有 Win32 控件。保存和恢复使用 `WINDOWPLACEMENT` 的工作区坐标，铺满当前屏幕时使用 `MONITORINFO.rcMonitor` 的屏幕坐标。布局复用当前 DPI，屏幕变化后重新计算覆盖区域。没有增加依赖或修改账号配置。窗口重启后恢复普通启动方式。
+
 Windows 的「从默认分支更新」使用现有 libgit2 和 Win32 对话框。在预览、执行和持有来源引用锁时复核默认分支、来源提交和本地状态。普通仓库只读本地引用，Fork 直接上游经确认后通过已有 libcurl 账号代理抓取到独立引用。未增加外部 Git 依赖。Linux 仅复用核心实现和回归测试，Android 未开放此本地仓库功能。
 
 Windows 历史页显式请求署名。core/attribution.cpp 使用已有 libgit2 的 `git_message_trailers` 读取末尾的 [Co-authored-by](https://docs.github.com/en/pull-requests/committing-changes-to-your-project/creating-and-editing-commits/creating-a-commit-with-multiple-authors)，不调用外部命令、不远程查询身份，不改变 Linux 默认历史输出。单人姓名或邮箱上限各为 512 字节，过长时提示名单不完整。多条提交按姓名、邮箱原文合并并累计参与次数。GitHub.com 仓库的 GitHub 网页提交者单独标注。

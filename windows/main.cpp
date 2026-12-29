@@ -1037,6 +1037,7 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "line_input.inc"
 #include "preferences.inc"
 #include "repository_settings.inc"
+#include "fullscreen_view.inc"
 
 void updateBodyScroll(HWND h,int id) {
     auto body=GetDlgItem(h,id);
@@ -1053,6 +1054,13 @@ void updateBodyScroll(HWND h,int id) {
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(id==FULLSCREEN_HINT && msg==WM_NCHITTEST)return HTTRANSPARENT;
+    if(id==VIEW_FULLSCREEN && msg==WM_LBUTTONDOWN)titleBar.priorFocus=GetFocus();
+    if((msg==WM_KEYDOWN || msg==WM_GETDLGCODE) && FullScreen::shortcut(w)) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,VIEW_FULLSCREEN,0);
+        return 0;
+    }
     if((id==LOG_INCLUDED || id==LOG_EXCLUDED) &&
        (msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE || msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
         auto& active=localView.summary.highlightGroup;
@@ -1358,6 +1366,20 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
        msg==WM_LBUTTONDOWN || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))completion.close(h);
     if(titleBar.openMenu && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE ||
        msg==WM_DROPFILES || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))menuPane.close(h);
+    if(msg==WM_TIMER && w==1 && fullScreen.active)fullScreen.tick(h);
+    if(msg==WM_COMMAND && LOWORD(w)==VIEW_FULLSCREEN && HIWORD(w)==BN_CLICKED) {
+        fullScreen.toggle(h);return TRUE;
+    }
+    if(msg==WM_KEYDOWN && FullScreen::shortcut(w)) {
+        if(!(l&(1L<<30)))fullScreen.toggle(h);
+        return TRUE;
+    }
+    if(fullScreen.active && msg==WM_SYSCOMMAND && !IsIconic(h)) {
+        auto action=w&0xfff0;
+        if(action==SC_MOVE || action==SC_SIZE || action==SC_MAXIMIZE)return TRUE;
+        if(action==SC_RESTORE){fullScreen.toggle(h);return TRUE;}
+    }
+    if(msg==WM_DISPLAYCHANGE && fullScreen.active){fullScreen.refit(h);return TRUE;}
     if(msg==WM_SYSCOMMAND && (w&0xfff0)==SC_KEYMENU && titleBar.activate(h,l))return TRUE;
     if(msg==WM_COMMAND && titleBar.enabled && TitleBar::control(LOWORD(w)) && HIWORD(w)==BN_CLICKED) {
         titleBar.invoke(h,LOWORD(w));return TRUE;
@@ -1471,6 +1493,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(dividerDrag.active){dividerDrag.finish(h,true);return TRUE;}
         return FALSE;
     case WM_GETMINMAXINFO: {
+        if(fullScreen.active)return FALSE;
         auto mm=(MINMAXINFO*)l;
         mm->ptMinTrackSize={MulDiv(820,GetDpiForWindow(h),96),MulDiv(530,GetDpiForWindow(h),96)};
         return TRUE;
@@ -1481,7 +1504,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto pos=reinterpret_cast<RECT*>(l);
         fonts(h);patchView.measure(h);patchView.extent(h);
         if(localView.choosingBranch())compareSearch.filter(h);
-        SetWindowPos(h,nullptr,pos->left,pos->top,pos->right-pos->left,pos->bottom-pos->top,SWP_NOZORDER|SWP_NOACTIVATE);
+        if(fullScreen.active)fullScreen.refit(h);
+        else SetWindowPos(h,nullptr,pos->left,pos->top,pos->right-pos->left,pos->bottom-pos->top,SWP_NOZORDER|SWP_NOACTIVATE);
         arrange(h);return TRUE;
     }
     case WM_ERASEBKGND:paintFrame(h,(HDC)w);return TRUE;

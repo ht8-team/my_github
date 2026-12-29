@@ -80,7 +80,7 @@ void CloneProgress::draw(HWND h,HDC dc,RECT r) const {
     auto u=[&](int n){return px(h,n);};
     int center=r.right/2,y=r.bottom*2/5,left=center-u(280);
     auto name=wide(job->query.value("repo",""));
-    int top=titleBar.enabled?u(28):0;
+    int top=titleBar.visible()?u(28):0;
     fill(dc,{0,top,r.right,top+u(50)},toolbar);
     glyph(dc,REPOSITORY,u(17),top+u(15),u(20),white);
     label(dc,{u(48),top,center,top+u(50)},name,compactBold,white);

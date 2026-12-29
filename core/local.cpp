@@ -504,7 +504,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     if(op=="stashPreview")return stashPreview(repo,branch,q,images,context);
     if(op=="tagDetails")return tagDetails(repo,q);
 #ifdef _WIN32
-    if(op=="abortMergePreview" || op=="abortMerge" || op=="mergeFilePreview" || op=="resolveMergeFile" || op=="finishMerge" ||
+    if(op=="externalRebaseQueue" || op=="abortMergePreview" || op=="abortMerge" || op=="mergeFilePreview" || op=="resolveMergeFile" || op=="finishMerge" ||
        (op=="diff" && q.value("conflict",false)))return continueMerge(repo,index,tip,version,q);
 #endif
     if(op=="diff") {
@@ -515,7 +515,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     bool tag=op=="createTag" || op=="deleteTag";
     bool rewriting=op=="squashPreview" || op=="squash" || op=="undoSquash" ||
         op=="reorderPreview" || op=="reorder" || op=="undoReorder";
-    bool rebasing=op=="rebasePreview" || op=="rebase" || op=="undoRebase";
+    bool rebasing=op=="rebaseQueue" || op=="rebasePreview" || op=="rebase" || op=="undoRebase";
     bool write=rebasing || rewriting || tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="saveIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||

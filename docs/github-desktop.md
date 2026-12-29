@@ -86,6 +86,12 @@
 
 [核心用例](../tests/rebase.cpp)覆盖快进、重复冲突、过期请求、引用锁和撤销保护。[原生窗口](../tests/windows_rebase.inc)走快捷键、预览取消、远程比较、编辑冲突和撤销。Actions 用 Git 读取中间引用日志，核对基底、作者、提交正文、文件内容及恢复后的工作区。
 
+## 重放队列
+
+参照 [Desktop 进度窗口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/dialog/progress-dialog.tsx)和[变基进度读取](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/rebase.ts)。[Win32 队列窗口](../windows/rebase_queue.inc)显示当前步骤和基底，区分预演与外部 Git 已处理的步骤。窗口独立读取提交，关闭后回到原编辑器。[核心](../core/rebase_queue.cpp)仅将十六进制对象 ID 交给 libgit2，队列中的命令参数不会作为标题显示。
+
+[窗口测试](../tests/windows_rebase_queue.inc)在原生和外部冲突中检查中文标题、作者、当前行与剪贴板。临时扩展的 52 步队列验证跨页定位和无提交步骤，随后恢复原始文件交给 Git 校验。
+
 ## 外部变基
 
 对照 [Desktop 的变基状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/rebase.ts#L140)和 [Git 对两侧的定义](https://git-scm.com/docs/git-rebase#Documentation/git-rebase.txt---merge)。[Windows 核心](../core/rebase_state_win.hpp)读取当前工作树 Git 目录的 rebase-merge 状态，用 REBASE_HEAD、stopped-sha 和最后一个已执行的 pick 确定重放提交，校验原分支头和分离 HEAD。[详情窗口](../windows/merge_overview.inc)区分变基和合并，不显示合并提交或中止合并入口。
@@ -517,4 +523,4 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补变基队列展示、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。
+后续优先补签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

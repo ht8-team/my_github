@@ -400,6 +400,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_pick_series.inc"
 #include "windows_squash.inc"
 #include "windows_reorder.inc"
+#include "windows_rebase_queue.inc"
 #include "windows_rebase.inc"
 #include "windows_merge_continue.inc"
 #include "windows_external_rebase.inc"

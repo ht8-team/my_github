@@ -80,6 +80,7 @@ struct MergeOverview {
             if(self->rebasing()) {
                 const auto& step=self->merge.at("rebaseState");
                 SetWindowTextW(h,L"变基详情");
+                fitConflictLabel(h,HEADING,QUEUE_OPEN);
                 set(h,HEADING,localView.rebaseProgress()+L"    ·    "+wide(step.value("branch","")));
                 set(h,ROUTE_TITLE,L"重放  "+wide(step.value("source","").substr(0,8))+L"    "+wide(step.value("title","")));
                 set(h,MERGE_NOTE,L"基底  "+wide(step.value("onto","").substr(0,8))+L"    ·    "+
@@ -109,6 +110,10 @@ struct MergeOverview {
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,id);return TRUE;}
         if(self->rebasing()) {
+            if(id==QUEUE_OPEN && self->current()) {
+                RebaseQueue::external(self->root,self->version,self->merge.at("rebaseState")).open(h);
+                return TRUE;
+            }
             if(id==TOOL_SHELL && self->current()){EndDialog(h,TOOL_SHELL);return TRUE;}
             if(id==IDOK && !localView.remaining()) {
                 if(self->current())set(h,INFO,Reader::copyUnicode(h,L"git rebase --continue")?

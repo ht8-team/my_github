@@ -87,6 +87,7 @@ struct ConflictContext {
     const Json* plan=nullptr;
     bool loaded=false,viewing=false;
     std::wstring hint;
+    std::optional<RebaseQueue> queue;
 };
 INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto context=reinterpret_cast<ConflictContext*>(msg==WM_INITDIALOG?l:GetWindowLongPtrW(h,DWLP_USER));
@@ -109,10 +110,22 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         // otherwise select the whole file when assigning initial focus.
         SetFocus(GetDlgItem(h,CONFLICT_EDITOR));
         displayConflict(h,*item);
+        if(context->queue) {
+            if(!(GetWindowLongPtrW(GetDlgItem(h,CONFLICT_TOGGLE),GWL_STYLE)&WS_VISIBLE)) {
+                RECT area{};GetWindowRect(GetDlgItem(h,CONFLICT_TOGGLE),&area);
+                MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&area),2);
+                SetWindowPos(GetDlgItem(h,QUEUE_OPEN),nullptr,area.left,area.top,area.right-area.left,area.bottom-area.top,SWP_NOZORDER);
+            }
+            fitConflictLabel(h,HEADING,QUEUE_OPEN);
+        }
         return FALSE;
     }
     if(msg!=WM_COMMAND || !item)return FALSE;
     int id=LOWORD(w);
+    if(id==QUEUE_OPEN && context->queue) {
+        context->queue->open(h);
+        SetFocus(GetDlgItem(h,context->viewing?CONFLICT_ORIGINAL:CONFLICT_EDITOR));return TRUE;
+    }
     // Keep a separate read-only Rich Edit so inspection never replaces the
     // working buffer, moves its selection, or clears its native undo stack.
     if(id==CONFLICT_TOGGLE && item->value("rebase",false) && item->contains("content") &&
@@ -277,6 +290,7 @@ bool resolveFiles(HWND h,Json& request,Json& plan) {
         item["caption"]=prefix+"冲突 "+std::to_string(++position)+" / "+std::to_string(conflicts.size())+
             "    ·    "+side+(action=="revert"?"    ·    还原至提交前 ":"    ·    来源 ")+incoming;
         ConflictContext context{item,&request,&plan};
+        if(action=="rebase")context.queue.emplace(RebaseQueue::native(request,plan));
         if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&context)!=IDOK)return false;
         request["answers"][item.at("path").get<std::string>()]=std::move(item.at("answer"));
     }

@@ -1,6 +1,7 @@
 int popup(HWND h,int id,HMENU menu);
 #include "stash.inc"
 #include "rebase_draft.inc"
+#include "rebase_queue.inc"
 #include "merge.inc"
 #include "history.inc"
 #include "tags.inc"
@@ -1228,6 +1229,7 @@ struct Desktop {
                     "    ·    重放 "+source.substr(0,8)+"  "+step.value("title","");
             }
             ConflictContext context{item};
+            if(item.value("externalRebase",false))context.queue.emplace(RebaseQueue::external(path,version,localView.mergeState.at("rebaseState")));
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(CONFLICT_DIALOG),h,conflictProc,(LPARAM)&context)==IDOK)
                 start(h,{{"op","resolveMergeFile"},{"version",version},{"mergeHead",source},{"path",item.at("path")},
                     {"digest",item.at("digest")},{"answer",item.at("answer")},{"confirmed",true}});

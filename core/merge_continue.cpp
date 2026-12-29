@@ -169,6 +169,13 @@ Json continueMerge(git_repository* repo,git_index* index,git_commit* tip,const J
     require(q.at("version")==version,"分支或暂存区已变化，请刷新");
     ExternalRebase step;
     bool rebasing=ExternalRebase::active(repo);
+    if(op=="externalRebaseQueue") {
+        require(rebasing,"外部变基已结束，请刷新");
+        std::vector<RebaseInstruction> steps;
+        step.read(repo,version,&steps);
+        require(q.at("rebaseState")==step.metadata,"变基步骤或队列已变化，请刷新");
+        return rebaseQueuePage(repo,steps,step.metadata.at("position").get<size_t>(),step.metadata.value("source",""),q);
+    }
     if(rebasing || q.contains("rebaseState")) {
         require(rebasing && (op=="diff" || op=="mergeFilePreview" || op=="resolveMergeFile"),
             "外部变基须由发起工具继续或中止");

@@ -13,6 +13,7 @@
 #include <commctrl.h>
 #include <shellapi.h>
 #include <future>
+#include <optional>
 #include <memory>
 #include <utility>
 #include <map>

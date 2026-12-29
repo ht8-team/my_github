@@ -1,4 +1,5 @@
 #include "merge.hpp"
+#include "rebase_queue.hpp"
 #include "history.hpp"
 #include "local.hpp"
 #include <vector>
@@ -50,7 +51,8 @@ Json undoRebase(git_repository* repo,git_commit* tip,const Json& version,const J
 }
 
 Json branchRebase(git_repository* repo,git_commit* tip,const Json& version,const Json& q) {
-    const bool apply=q.at("op")!="rebasePreview";
+    const bool queue=q.at("op")=="rebaseQueue";
+    const bool apply=!queue && q.at("op")!="rebasePreview";
     if(apply && !q.value("confirmed",false))throw std::runtime_error("请先确认变基操作");
     if(!tip || git_repository_is_shallow(repo)!=0)throw std::runtime_error("变基需要完整的本地分支历史");
     auto branch=version.value("branch",""),ref="refs/heads/"+branch;
@@ -62,12 +64,21 @@ Json branchRebase(git_repository* repo,git_commit* tip,const Json& version,const
     Ref target;
     check(git_branch_lookup(target.out(),repo,name.c_str(),remote?GIT_BRANCH_REMOTE:GIT_BRANCH_LOCAL),"找不到变基目标分支");
     auto onto=git_reference_target(target),head=git_commit_id(tip);
-    if(!onto || ((apply || q.contains("targetHead")) && q.value("targetHead","")!=oid(onto)))
+    if(!onto || ((apply || queue || q.contains("targetHead")) && q.value("targetHead","")!=oid(onto)))
         throw std::runtime_error("变基目标已更新，请重新预览");
     git_oid fork{};
     check(git_merge_base(&fork,repo,head,onto),"两个分支没有共同历史，无法变基");
-    if(git_oid_equal(&fork,onto))return {{"mode","current"}};
+    if(git_oid_equal(&fork,onto)) {
+        if(queue)throw std::runtime_error("无需变基，请重新预览");
+        return {{"mode","current"}};
+    }
     auto chain=commitsUntil(repo,tip,&fork);
+    if(queue) {
+        std::vector<RebaseInstruction> steps;
+        steps.reserve(chain.size());
+        for(auto it=chain.rbegin();it!=chain.rend();++it)steps.push_back({"pick",oid(&*it)});
+        return rebaseQueuePage(repo,steps,q.at("position").get<size_t>(),q.value("conflictSha",""),q);
+    }
     git_oid updated=*onto;
     Json result;
     if(chain.empty()) {

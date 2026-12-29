@@ -24,6 +24,7 @@ struct ExternalRebaseDriver {
                 send(dlg,MERGE_FILES,LB_GETCOUNT)==3,__LINE__);
             if(self->action==Inspect) {
                 require(text(dlg,IDOK)==L"解决冲突…" && snapshot(dlg,L"external-rebase-overview"),__LINE__);
+                inspectQueue(dlg,true);
                 send(dlg,IDCANCEL,BM_CLICK);return;
             }
             require(text(dlg,IDOK)==L"复制命令" && snapshot(dlg,L"external-rebase-ready"),__LINE__);
@@ -47,6 +48,10 @@ struct ExternalRebaseDriver {
         require(text(dlg,INFO).starts_with(L"还有冲突标记"),__LINE__);
         send(dlg,CONFLICT_EDITOR,EM_SETSEL,0,-1);
         send(dlg,CONFLICT_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)L"// local edit\rwidth = 360\r");
+        if(self->action==Cancel) {
+            inspectQueue(dlg,true);
+            require(conflictText(dlg,file) && file==L"// local edit\rwidth = 360\r",__LINE__);
+        }
         send(dlg,self->action==Cancel?IDCANCEL:IDOK,BM_CLICK);
     }
 };
@@ -78,6 +83,35 @@ bool externalRebaseWindows(HWND h,bool night,const auto& settle) {
     auto call=[&](const Json& q){return mygh::local(folder,q);};
     Json q={{"op","mergeFilePreview"},{"version",original},{"mergeHead",state.at("head")},
         {"rebaseState",state.at("rebaseState")},{"path","layout.txt"}};
+    auto queue=q;queue["op"]="externalRebaseQueue";
+    if(!call(queue).value("ok",false))return fail(__LINE__);
+    for(auto field:{"done","todo","source","position"}) {
+        auto altered=queue;altered["rebaseState"][field]="stale";
+        if(call(altered).value("ok",false))return fail(__LINE__);
+    }
+    // Extend only the CI fixture. Restore the exact bytes before handing it
+    // back to Git, which checks the original sequencer hashes independently.
+    {
+        auto dir=folder+"/.git/rebase-merge/";
+        auto read=[&](const char* name) {
+            std::ifstream input(dir+name,std::ios::binary);
+            return std::string((std::istreambuf_iterator<char>(input)),{});
+        };
+        auto todo=read("git-rebase-todo"),end=read("end");
+        std::string extended=todo+"\n";
+        for(int i=0;i<49;++i)extended+="exec private-text\n";
+        std::ofstream(dir+"git-rebase-todo",std::ios::binary)<<extended;
+        if(call(queue).value("ok",false))return fail(__LINE__);
+        std::ofstream(dir+"end",std::ios::binary)<<"52\n";
+        auto newer=call({{"op","changes"}});
+        auto paged=RebaseQueue::external(folder,newer.at("version"),newer.at("mergeState").at("rebaseState"));
+        inspectQueue(h,true,&paged);
+        std::ofstream(dir+"git-rebase-todo",std::ios::binary)<<todo;
+        std::ofstream(dir+"end",std::ios::binary)<<end;
+        if(!call(queue).value("ok",false))return fail(__LINE__);
+    }
+    queue["version"]["head"]="stale";
+    if(call(queue).value("ok",false))return fail(__LINE__);
     auto before=call(q);
     if(!before.value("ok",false))return fail(__LINE__);
     q["op"]="resolveMergeFile";q["digest"]=before.at("item").at("digest");

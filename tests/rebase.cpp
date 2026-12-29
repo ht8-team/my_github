@@ -1,5 +1,6 @@
 #include "local.hpp"
 #include "git_handles.hpp"
+#include "rebase_queue.hpp"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -92,6 +93,39 @@ int main() {
     auto first=call(q);
     if(first.at("conflictSha")!=one || first.at("total")!=2 || first.at("position")!=1)return 5;
     q["targetHead"]=onto;
+    {
+        auto query=q;
+        query.update({{"op","rebaseQueue"},{"position",1},{"conflictSha",one}});
+        auto queue=call(query);
+        auto& rows=queue.at("rows");
+        if(queue.at("position")!=1 || queue.at("pages")!=1 || rows.size()!=2 ||
+           rows.at(0).at("sha")!=one || rows.at(0).at("author")!="Alice" || rows.at(0).at("title")!="first" ||
+           rows.at(1).at("sha")!=two || rows.at(1).at("author")!="Bob" || rows.at(1).at("title")!="second")return 15;
+        for(auto changes:{Json{{"page",1}},Json{{"page",-1}},Json{{"position",2}},Json{{"position",0}},
+                          Json{{"conflictSha",two}},Json{{"conflictSha",one+"0"}},Json{{"targetHead",base}}}) {
+            auto stale=query;stale.update(changes);call(stale,false);
+        }
+        std::vector<RebaseInstruction> steps;
+        appendRebaseSteps(steps,"  # ignored\r\n\r\n p "+one.substr(0,12)+" private-text\r\n"
+            "f -C "+two+" private-text\nmerge -c "+one+" private-text\nx private-text\n"
+            "label private-text\nu private-text\nunknown private-text\npick HEAD~1 private-text\n"
+            "drop 0000000000000000000000000000000000000000\n");
+        appendRebaseSteps(steps," // private-text\nb\nm private-text","//");
+        auto parsed=rebaseQueuePage(repo,steps,1,one,Json::object());
+        auto& lines=parsed.at("rows");
+        if(lines.size()!=11 || lines.at(1).at("sha")!=two || lines.at(2).at("sha")!=one ||
+           lines.at(3).at("action")!="exec" || lines.at(5).at("action")!="update-ref" ||
+           lines.at(6).at("action")!="other" || lines.at(7).contains("sha") || !lines.at(8).value("missing",false) ||
+           lines.at(9).at("action")!="break" || lines.at(10).contains("sha") ||
+           parsed.dump().find("private-text")!=std::string::npos)return 16;
+        steps.clear();
+        for(int i=0;i<51;++i)appendRebaseSteps(steps,"pick "+one.substr(0,12)+"\n");
+        auto last=rebaseQueuePage(repo,steps,51,one,Json::object());
+        auto start=rebaseQueuePage(repo,steps,51,one,{{"page",0}});
+        if(last.at("currentPage")!=1 || last.at("page")!=1 || last.at("pages")!=2 || last.at("rows").size()!=1 ||
+           last.at("rows").front().at("number")!=51 || start.at("rows").size()!=50 || start.at("page")!=0 ||
+           start.at("rows").back().at("sha")!=one || objects()!=before || version()!=original)return 17;
+    }
     q["resolutions"][one]={{"baseTree",first.at("baseTree")},{"answers",{{"shared",{{"choice","ours"}}}}}};
     auto next=call(q);
     if(next.at("position")!=2 || next.at("conflictSha")!=two)return 6;

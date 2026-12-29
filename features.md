@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.69 Windows 变基重放队列 · implemented
+
+- windows/rebase_queue.inc 在冲突编辑器和外部变基详情中展示进度、原提交、作者与步骤类型，支持翻页、返回当前步骤和复制完整 ID。core/rebase_queue.cpp 只查询本地提交对象，不执行队列命令。
+- tests/rebase.cpp 和 tests/windows_rebase_queue.inc 覆盖长短指令、缺失对象、队列变化、跨页定位、真实剪贴板和编辑器状态。外部队列仅在可识别的普通 pick 冲突中提供。
+
 ### v0.68 Windows 外部变基冲突处理 · implemented
 
 - core/rebase_state_win.hpp 读 Git 的 rebase-merge 进度、原分支及当前 pick，core/merge_continue.cpp 校验引用、索引、工作区内容和队列，按文件暂存。windows/merge_overview.inc 和 windows/desktop.inc 提供进度、详情、编辑与终端入口。仅复制固定的继续命令。
@@ -435,7 +440,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 - deferred · [macOS](macos/README.md) 预留 mygh、Keychain、文件权限和界面接入边界，暂不构建。
 
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
-- planned · 增加更多远程配置选项和变基队列展示。Android 接入工作区前需验证存储权限和文件系统语义。
+- planned · 增加更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
@@ -448,6 +453,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.69.0 Windows 可从冲突编辑器和变基详情查看重放队列、定位当前步骤及复制提交 ID。
 - 2026-12-29 v0.68.0 Windows 支持检查外部 Git 变基进度、解决冲突并暂存，由原工具继续重放。
 
 - 2026-12-29 v0.67.0 Windows 支持加密保存变基冲突草稿，重启后重新检查并继续预览。

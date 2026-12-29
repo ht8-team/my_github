@@ -7,7 +7,7 @@ struct RebaseDriver {
         if(!self)return;
         if(GetTickCount64()>self->deadline){std::cerr<<"Rebase UI timeout at "<<self->step<<std::endl;std::exit(350);}
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
-        if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
+        if(!dlg || dlg==owner || !IsWindowEnabled(dlg) || !IsWindowVisible(dlg))return;
         if(self->step==-2 && GetDlgItem(dlg,PICKER_LIST)) {
             RECT area{};GetClientRect(GetDlgItem(dlg,PICKER_LIST),&area);
             int count=int(send(dlg,PICKER_LIST,LB_GETCOUNT));
@@ -38,6 +38,9 @@ struct RebaseDriver {
                    !text(dlg,INFO).starts_with(L"已恢复") || !snapshot(dlg,L"rebase-resume"))std::exit(353);
                 send(dlg,CONFLICT_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)L"新编辑");
                 send(dlg,CONFLICT_EDITOR,EM_SETSEL,1,3);
+                inspectQueue(dlg,false);
+                send(dlg,CONFLICT_EDITOR,EM_EXGETSEL,0,(LPARAM)&selection);
+                if(selection.cpMin!=1 || selection.cpMax!=3 || GetFocus()!=GetDlgItem(dlg,CONFLICT_EDITOR))std::exit(353);
                 send(dlg,CONFLICT_TOGGLE,BM_CLICK);
                 std::wstring original;
                 if(!IsWindowVisible(GetDlgItem(dlg,CONFLICT_ORIGINAL)) || IsWindowVisible(GetDlgItem(dlg,CONFLICT_EDITOR)) ||

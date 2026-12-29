@@ -1,5 +1,6 @@
 #pragma once
 #include "worktree_win.hpp"
+#include "rebase_queue.hpp"
 #include <array>
 #include <charconv>
 
@@ -41,7 +42,7 @@ struct ExternalRebase {
         require(tip && original && oid(tip)==version.value("head","") && oid(original)==metadata.value("original",""),
                 "变基工作区或原分支已变化，请刷新");
     }
-    void read(git_repository* repo,const Json& version) {
+    void read(git_repository* repo,const Json& version,std::vector<RebaseInstruction>* queue=nullptr) {
         using namespace worktree;
         checkOperation(repo);
         require(version.value("detached",false),"无法确认变基工作区，请在原工具中核对");
@@ -89,7 +90,20 @@ struct ExternalRebase {
         }
         auto& todo=files.at(used++);
         require(todo.open(checkedPath(dir,"rebase-merge/git-rebase-todo"),GENERIC_READ),"找不到剩余变基队列");
-        metadata={{"todo",fingerprint(todo.read(1024*1024))},{"branch",branchRef.substr(11)},{"original",original},{"onto",onto},{"source",source},
+        auto pending=todo.read(1024*1024);
+        if(queue) {
+            Handle<git_config,git_config_free> config;
+            check(git_repository_config_snapshot(config.out(),repo));
+            const char* comment=nullptr;
+            if(git_config_get_string(&comment,config,"core.commentstring") &&
+               git_config_get_string(&comment,config,"core.commentchar"))comment="#";
+            if(!comment || !*comment || std::string_view(comment)=="auto")comment="#";
+            appendRebaseSteps(*queue,done,comment);
+            require(queue->size()==size_t(position),"已处理步骤与变基进度不匹配，请在原工具中核对");
+            appendRebaseSteps(*queue,std::string(pending.begin(),pending.end()),comment);
+            require(queue->size()==size_t(total),"变基队列长度已变化，请刷新后核对");
+        }
+        metadata={{"todo",fingerprint(pending)},{"branch",branchRef.substr(11)},{"original",original},{"onto",onto},{"source",source},
                   {"position",position},{"total",total},{"title",title},
                   {"done",fingerprint(Bytes(done.begin(),done.end()))}};
         verify(repo,version);

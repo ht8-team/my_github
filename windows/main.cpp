@@ -1376,6 +1376,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(dividerDrag.active){dividerDrag.move(h,short(LOWORD(l)));return TRUE;}
         return FALSE;
     case WM_CONTEXTMENU:
+        if(localMode && HWND(w)==GetDlgItem(h,BRANCH_PICK)){showCurrentBranchMenu(h,l);return TRUE;}
         if(fileList(GetDlgCtrlID(HWND(w)))){showFileMenu(h,GetDlgCtrlID(HWND(w)),l);return TRUE;}
         if(localMode && localLog && HWND(w)==GetDlgItem(h,ITEMS)){showCommitMenu(h,l,false);return TRUE;}
         return FALSE;

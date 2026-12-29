@@ -229,7 +229,7 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto screen=std::wstring_view(name);
     bool savingIdentity=screen==L"repository-settings" || screen==L"repository-settings-inherit";
     bool removeTree=screen.starts_with(L"worktree-remove"),restoreTree=screen.starts_with(L"worktree-restore");
-    if(ok && (removeTree || restoreTree || savingIdentity || screen==L"rebase-fast-forward" || screen==L"rebase-undo" || screen==L"merge-abort")) {
+    if(ok && (removeTree || restoreTree || screen==L"branch-delete" || savingIdentity || screen==L"rebase-fast-forward" || screen==L"rebase-undo" || screen==L"merge-abort")) {
         POINT point{px(window,12),px(window,12)};
         MapWindowPoints(GetDlgItem(window,IDOK),window,&point,1);
         auto expected=(restoreTree || savingIdentity || screen==L"rebase-fast-forward")?blue:RGB(199,34,53);
@@ -417,6 +417,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_worktrees.inc"
 #include "windows_remove_worktree.inc"
 #include "windows_branch_worktree.inc"
+#include "windows_branch_actions.inc"
 #include "windows_merge_abort.inc"
 #include "windows_picker.inc"
 #include "windows_pull_worktree.inc"
@@ -923,6 +924,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!renameTreeWindows(h,night,settle))return 419;
     if(!archiveTreeWindows(h,settle))return 420;
     if(!branchTreeWindows(h,settle))return 421;
+    if(!branchActionsWindows(h,night,settle))return 422;
     if(!createTreeWindows(h,night,settle))return 417;
     if(!pullTreeWindows(h,night,settle))return 418;
     if(!continueWindows(h,night,settle))return 357;

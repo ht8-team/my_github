@@ -74,6 +74,8 @@ int main() {
     write("notes","local");action(create);
     if(line()!="one" || !fs::exists(dir/"notes") || state().at("version").at("branch")!="from-origin" ||
        state().at("branchTips").at("topic/one")!=topic || state().at("trackingTips").at("origin/main")!=original)return 9;
+    action({{"op","renameBranch"},{"source","topic/one"},{"sourceHead",topic},{"target","stash-moved"},{"confirmed",true}},false);
+    action({{"op","deleteBranchPreview"},{"target","topic/one"},{"targetHead",topic}},false);
     create["target"]="from-symbolic";create["branchBase"]["name"]="alias";
     write(".git/refs/remotes/origin/alias","ref: refs/remotes/origin/main");action(create,false);
     if(fs::exists(dir/".git/HEAD.lock") || state().at("branchTips").contains("from-symbolic"))return 10;

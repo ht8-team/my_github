@@ -102,6 +102,8 @@ int main() {
         if(split.at("ahead")!=1 || split.at("behind")!=1 || split.at("incoming")!=side ||
            split.at("rows").size()!=1 || split.at("rows").front().at("sha")!=(side?feature:currentId))return 33;
     }
+    auto impact=call({{"op","deleteBranchPreview"},{"version",changes().at("version")},{"target","feature"},{"targetHead",feature}});
+    if(impact.at("unique")!=1 || impact.at("behind")!=1 || changes().at("branchTips").at("feature")!=feature)return 35;
     call({{"op","deleteBranch"},{"version",changes().at("version")},{"target","feature"},
         {"targetHead",feature},{"confirmed",true}},false);
     auto plan=preview("feature");

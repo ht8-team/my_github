@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.76 Windows 分支右键操作 · implemented
+
+- windows/branch_actions.inc 为分支列表与工具栏提供原生菜单，支持 F2 重命名、复制和查看上游链接、Del 删除预览。非当前分支可改名并迁移当前账号的提交草稿。core/local.cpp 和 core/worktrees.cpp 核对提交、工作树占用、搁置与合入关系。
+- tests/windows_branch_actions.inc 和 Actions 临时仓库覆盖亮暗主题、链接、冲突名称、取消、未合入保护与独立 Git 检查。只删除已合入的其他本地分支。远程删除、强制删除和自定义远程不在本版范围。
+
 ### v0.75 Windows 通过本地分支切换工作树 · implemented
 
 - 对照 Desktop 选择已检出分支的逻辑，分支列表显示目录、缺失状态、完整分支名和已加载的提交时间，支持复制本地与 origin 分支名。core/worktrees.cpp 在询问更改处理策略前核对占用，windows/desktop.inc 直接打开已有工作树。缺失记录经明确确认后移除，继续原分支切换。
@@ -483,6 +488,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.76.0 Windows 可从分支列表重命名、复制上游链接，并在删除前核对未合入提交。
 - 2026-12-29 v0.75.0 Windows 分支选择器可直接切换至已有工作树，支持确认移除缺失登记后继续切换。
 - 2026-12-29 v0.74.0 Windows 支持移除和恢复工作树，按账号保存本机记录，未提交内容需另行确认。
 - 2026-12-29 v0.73.0 Windows 工作树列表支持右键和 F2 重命名关联目录，保留当前账号的别名、贡献目标与草稿。

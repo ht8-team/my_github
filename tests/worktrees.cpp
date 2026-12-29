@@ -264,6 +264,11 @@ int main() {
     auto missingBranch=follow;missingBranch["target"]="feature/review";missingBranch["expectedTip"]=head;
     auto missingRow=call(main,missingBranch).at("branchWorktree");
     if(missingRow.at("missingTree")!=offline || missingRow.at("reservedBranch")!="feature/review")return fail(__LINE__);
+    if(!reject({{"op","renameBranch"},{"source","feature/review"},{"sourceHead",head},{"target","offline"},
+                {"version",version},{"confirmed",true}}))return fail(__LINE__);
+    for(auto op:{"deleteBranchPreview","deleteBranch"})
+        if(!reject({{"op",op},{"target","feature/review"},{"targetHead",head},{"version",version},{"confirmed",true}}))
+            return fail(__LINE__);
     fs::create_directory(checkout);std::ofstream(checkout/"replacement")<<"keep";
     if(!reject(missingBranch) || !fs::exists(checkout/"replacement"))return fail(__LINE__);
     fs::remove(checkout/"replacement");fs::remove(checkout);

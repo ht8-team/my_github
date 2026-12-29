@@ -58,8 +58,9 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool removing=GetDlgItem(GetParent(item),LIB_TITLE) && !GetDlgItem(GetParent(item),LIB_NAME) && !GetDlgItem(GetParent(item),LIB_BROWSE);
     bool drop=id==TREE_BRANCHES || id==PICK_PARENT || id==TOOL_CHOICE || id==OPT_SHELL || addRepository || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || (id>=OPT_DATE && id<=OPT_NUMBER) || id==OPT_ACCOUNT || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
     bool resetting=GetDlgItem(GetParent(item),RESET_RANGE)!=nullptr;
-    bool review=resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
-    bool discard=review && id==IDOK && ((resetting && !forwardOnly) || caption==L"中止合并" || caption.starts_with(L"丢弃"));
+    bool branchDelete=GetDlgItem(GetParent(item),BRANCH_IMPACT)!=nullptr;
+    bool review=branchDelete || resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
+    bool discard=review && id==IDOK && (branchDelete || (resetting && !forwardOnly) || caption==L"中止合并" || caption.starts_with(L"丢弃"));
     bool treeAction=GetDlgItem(GetParent(item),TREE_ARCHIVES) && !check;
     if(treeAction && id==IDOK)discard=caption.starts_with(L"移除");
     bool primary=(review || treeAction)?id==IDOK:(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));

@@ -128,6 +128,23 @@ static Json readWorktrees(git_repository* repo,bool checkingBranch) {
     return rows;
 }
 Json worktreeList(git_repository* repo) {return readWorktrees(repo,false);}
+void checkBranchEdit(git_repository* repo,const std::string& source,const std::string& destination) {
+    // A missing worktree can reserve an existing or unborn local branch.
+    // libgit2's checked-out predicate alone does not cover those registrations.
+    for(const auto& row:readWorktrees(repo,true)) {
+        auto name=row.contains("identity")?row.at("identity").value("branch",""):row.value("reservedBranch","");
+        if(name.empty())continue;
+        auto matches=[&](const std::string& branch) {
+#ifdef _WIN32
+            return CompareStringOrdinal(fs::u8path(name).c_str(),-1,fs::u8path(branch).c_str(),-1,TRUE)==CSTR_EQUAL;
+#else
+            return branch==name;
+#endif
+        };
+        if((!row.value("current",false) && matches(source)) || (!destination.empty() && matches(destination)))
+            throw std::runtime_error("分支名已由其他工作树使用，请先核对工作树列表");
+    }
+}
 Json branchWorktree(git_repository* repo,const std::string& name,const std::string& expectedTip) {
     if(!validBranchName(name))throw std::runtime_error("请选择有效的本地分支");
     Json selected=nullptr;

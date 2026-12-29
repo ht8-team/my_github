@@ -308,6 +308,31 @@ jobs:
               echo unstaged > review.txt
             )
             (
+              git init -b main "branches-$theme"
+              cd "branches-$theme"
+              git config user.name "Branch Fixture"
+              git config user.email "branches@example.invalid"
+              git config core.autocrlf false
+              git remote add origin https://github.com/octo-lab/desktop.git
+              echo initial > file.txt
+              git add file.txt
+              git commit -m '准备分支管理测试'
+              git branch review-old
+              git branch obsolete
+              git update-ref refs/remotes/origin/team/sidebar HEAD
+              git branch --set-upstream-to=origin/team/sidebar review-old
+              git update-ref refs/remotes/origin/main HEAD
+              git branch --set-upstream-to=origin/main main
+              git switch -c unmerged
+              echo pending > file.txt
+              git commit -am '未合入的提交'
+              git switch main
+              echo staged > file.txt
+              git add file.txt
+              echo unstaged > file.txt
+              git rev-parse HEAD > "../branches-$theme.head"
+            )
+            (
               git init -b main "grove-$theme"
               cd "grove-$theme"
               git config user.name "Worktree Fixture"
@@ -988,6 +1013,20 @@ jobs:
                 test -z "$(git -C "$folder" status --porcelain)"
                 test -z "$(git for-each-ref --format='%(upstream)' "refs/heads/$branch")"
               done
+            )
+            (
+              cd "branches-$theme"
+              test "$(git branch --show-current)" = main
+              test "$(git rev-parse HEAD)" = "$(cat "../branches-$theme.head")"
+              test "$(git rev-parse review-new)" = "$(git rev-parse HEAD)"
+              test "$(git rev-parse --abbrev-ref 'review-new@{u}')" = origin/team/sidebar
+              test "$(git rev-parse origin/team/sidebar)" = "$(git rev-parse HEAD)"
+              test "$(git rev-parse origin/main)" = "$(git rev-parse HEAD)"
+              test "$(git rev-list --count main..unmerged)" = 1
+              test -z "$(git branch --list review-old obsolete)"
+              test "$(git show :file.txt)" = staged
+              test "$(cat file.txt)" = unstaged
+              test -z "$(git stash list)"
             )
             (
               cd "grove-$theme"

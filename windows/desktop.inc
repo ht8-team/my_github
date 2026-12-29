@@ -118,6 +118,7 @@ std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) 
     });
 }
 void archiveTree(HWND h,Json row,Json checkout=nullptr);
+bool reviewBranchDelete(HWND h,const Json& plan);
 // Serialize worktree operations and coalesce file selections during previews.
 // Read-only history prefetch runs separately and never receives an account.
 struct Desktop {
@@ -299,7 +300,7 @@ struct Desktop {
         start(h,localLog?localView.historyRequest():Json{{"op","changes"}});
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
-    Json branchTips=Json::object(),trackingTips=Json::object();
+    Json branchTips=Json::object(),trackingTips=Json::object(),originBranches=Json::object();
     bool searchAfterHistory=false;
     Json queuedComparison;
     Json tipDates=Json::object(),recentBranches=Json::array();
@@ -898,7 +899,8 @@ struct Desktop {
             Json{{"revision",request.at("draftRevision")},{"scope",request.at("draftScope")}}:Json(nullptr);
         if(operation=="checkout" || operation=="checkoutCommit")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
-        if(operation=="abortMerge")set(h,STATUS,L"正在备份文件并中止合并…");
+        if(operation=="deleteBranchPreview")set(h,STATUS,L"正在核对工作树与未合入的提交…");
+        else if(operation=="abortMerge")set(h,STATUS,L"正在备份文件并中止合并…");
         else if(operation=="resolveMergeFile")set(h,STATUS,L"正在核对工作区并暂存解决结果…");
         else if(operation=="finishMerge")set(h,STATUS,L"正在创建合并提交…");
         else if(operation=="rebasePreview") {
@@ -1027,6 +1029,7 @@ struct Desktop {
             localView.worktrees=result.value("worktrees",Json::array());
             trackingNames=result.at("trackingNames");
             trackingTips=result.value("trackingTips",Json::object());
+            originBranches=result.value("originBranches",Json::object());
             remoteBranches=result.at("remoteBranches");
             branches=result.at("branches");
             branchTips=result.at("branchTips");defaultBranch=result.value("defaultBranch","");
@@ -1202,7 +1205,7 @@ struct Desktop {
             if(operation=="abortMerge" || operation=="mergeFilePreview" || operation=="resolveMergeFile" || operation=="finishMerge" ||
                operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="checkoutCommit" || operation=="merge" || operation=="rebase" || operation=="undoRebase" ||
-               operation=="renameBranch" || operation=="deleteBranch" || operation=="reset" || operation=="undo" || operation=="replay" ||
+               operation=="renameBranch" || operation=="deleteBranch" || operation=="deleteBranchPreview" || operation=="reset" || operation=="undo" || operation=="replay" ||
                operation=="squash" || operation=="undoSquash" || operation=="reorder" || operation=="undoReorder") {
                 notice=wide(result.value("error","操作失败"));
                 if(operation=="checkout" && pendingCheckout.value("removedRegistration",false))
@@ -1225,6 +1228,13 @@ struct Desktop {
             }
             set(h,STATUS,wide(result.value("error","操作失败")));
             controls(h);if(!localMode)syncToolbar(h);
+            return;
+        }
+        if(operation=="deleteBranchPreview") {
+            if(reviewBranchDelete(h,result)) {
+                start(h,{{"op","deleteBranch"},{"target",result.at("target")},{"targetHead",result.at("targetHead")},
+                    {"version",result.at("version")},{"confirmed",true}});
+            } else {controls(h);set(h,STATUS,L"未删除分支，工作区保持不变");}
             return;
         }
         if(operation=="worktrees") {
@@ -1407,9 +1417,15 @@ struct Desktop {
                 }
             }
             if(operation=="renameBranch") {
-                messages.erase(draftKey);
-                draftKey.second=result.at("renamed").get<std::string>();
-                notice=result.value("firstBranch",false)?L"首次提交将使用 "+wide(draftKey.second):L"已重命名为 "+wide(draftKey.second)+L"    ·    远程分支保持不变";
+                auto name=result.at("renamed").get<std::string>();
+                if(result.value("current",true)) {
+                    messages.erase(draftKey);
+                    draftKey.second=name;
+                } else {
+                    auto old=messages.extract(std::make_pair(draftKey.first,result.value("previous","")));
+                    if(!old.empty())messages.insert_or_assign(std::make_pair(draftKey.first,name),std::move(old.mapped()));
+                }
+                notice=result.value("firstBranch",false)?L"首次提交将使用 "+wide(name):L"已重命名为 "+wide(name)+L"    ·    远程分支保持不变";
                 localView.clearCompare();
             }
             if(operation=="deleteBranch") {
@@ -1776,6 +1792,8 @@ struct BranchForm {
         name=readField(h,NEW_BRANCH);
         auto error=branchNameProblem(name);
         if(rename && name==current)error=L"请输入新的本地分支名称。";
+        if(!error && rename && CompareStringOrdinal(wide(name).c_str(),-1,wide(current).c_str(),-1,TRUE)==CSTR_EQUAL)
+            error=L"仅改动大小写时，请先改为另一个名称。";
         if(!error && rename) {
             auto it=desktop.messages.find({desktop.draftKey.first,name});
             if(it!=desktop.messages.end() && !it->second.empty())
@@ -1783,6 +1801,8 @@ struct BranchForm {
         }
         enabled(h,IDOK,!error);
         set(h,INFO,error?error:first?L"只更改首次提交使用的分支名。保留暂存区和工作区，不生成提交。":
+            rename && desktop.originBranches.contains(current)?
+                L"仅修改本地名称，上游仍为 origin/"+wide(desktop.originBranches.value(current,""))+L"。远程分支不会重命名。":
             rename?L"仅修改本地名称。保留文件、提交和现有上游设置，远程分支不会重命名。":
             !startPoint.empty()?L"将从所选提交创建并切换到新的本地分支。当前分支的历史保持不变。":
             L"基于当前提交创建并切换。本地更改将保留在工作区中。");
@@ -1808,8 +1828,10 @@ INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         } else if(!form->name.empty())set(h,NEW_BRANCH,wide(form->name));
         send(h,NEW_BRANCH,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 feature/navigation");
         form->validate(h);
+        if(form->rename){SetFocus(GetDlgItem(h,NEW_BRANCH));send(h,NEW_BRANCH,EM_SETSEL,0,-1);return FALSE;}
         return TRUE;
     }
+    if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
     if(msg==WM_COMMAND && form && LOWORD(w)==NEW_BRANCH && HIWORD(w)==EN_CHANGE){form->validate(h);return TRUE;}
     if(msg==WM_COMMAND && form && LOWORD(w)==IDOK) {
         form->validate(h);
@@ -1831,6 +1853,7 @@ void branchFromHistory(HWND h,const Json& row) {
 #include "new_worktree.inc"
 #include "rename_worktree.inc"
 #include "remove_worktree.inc"
+#include "branch_actions.inc"
 #include "picker.inc"
 #include "pick_destination.inc"
 #include "pull_preview.inc"

@@ -30,6 +30,9 @@ struct Picker {
         auto pos=send(h,PICKER_LIST,LB_GETCURSEL);
         return pos<0?-1:int(send(h,PICKER_LIST,LB_GETITEMDATA,pos));
     }
+    BranchTarget branchTarget(int index) const {
+        return {toUtf8(entries.at(index)),hasRemote && size_t(index)>=localCount};
+    }
     void selectSource(HWND h) {
         if(!merge)return;
         requested=selectedRow(h);
@@ -154,10 +157,13 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     }
     if(state->branchPanel() && (list || search) && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
         bool copy=list && w=='C' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0;
-        if(copy || w==VK_F1 || (w==VK_ESCAPE && state->repoTips.visible)) {
+        int command=copy?BRANCH_COPY_NAME:w==VK_F2?BRANCH_RENAME:list && w==VK_DELETE?BRANCH_DELETE:0;
+        if(command || w==VK_F1 || (w==VK_ESCAPE && state->repoTips.visible)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
             state->repoTips.clear();
-            if(copy)SendMessageW(dialog,WM_COMMAND,BRANCH_COPY_NAME,0);
+            if(command) {
+                if(!(l&(1L<<30)))SendMessageW(dialog,WM_COMMAND,command,0);
+            }
             else if(w==VK_F1)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)));
             return 0;
         }
@@ -276,13 +282,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             } else if(state->branchPanel()) {
                 int index=state->selectedRow(dialog);
                 if(size_t(index)>=state->entries.size())return 0;
-                menu=CreatePopupMenu();
-                const auto& entry=state->items.at(index);
-                bool bound=!entry.worktreePath.empty();
-                AppendMenuW(menu,MF_STRING|(index==state->current?MF_GRAYED:0),IDOK,
-                    !bound?L"切换到此分支":entry.unavailable?L"检查工作树记录…":L"切换到已有工作树");
-                AppendMenuW(menu,MF_STRING,BRANCH_COPY_NAME,L"复制分支名\tCtrl+C");
-                AppendMenuW(menu,MF_STRING|(canAddWorktree() && !bound && index!=state->current?0:MF_GRAYED),TREE_NEW,L"在新工作树中检出…");
+                menu=state->branchTarget(index).menu(false,state->items.at(index).unavailable);
             } else {
                 menu=CreatePopupMenu();
                 AppendMenuW(menu,MF_STRING,IDOK,L"查看详情并检出…");
@@ -434,9 +434,12 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE){state->selectSource(h);return TRUE;}
     if(id==IDCANCEL || (id==PICKER_ADD && (state->deleting || state->anchor==PR_BASE))){EndDialog(h,IDCANCEL);return TRUE;}
-    if(id==BRANCH_COPY_NAME && state->branchPanel()) {
+    if(state->branchPanel() && (id==BRANCH_COPY_NAME || id==BRANCH_RENAME || id==BRANCH_DELETE ||
+       id==BRANCH_WEB || id==BRANCH_COPY_WEB)) {
         auto index=state->selectedRow(h);
-        if(size_t(index)<state->entries.size()){state->choice=index;EndDialog(h,id);}
+        if(size_t(index)<state->entries.size() && state->branchTarget(index).allows(id)) {
+            state->choice=index;EndDialog(h,id);
+        }
         return TRUE;
     }
     if(id==TREE_NEW && state->toolbar()) {
@@ -518,22 +521,15 @@ void chooseBranchToDelete(HWND h) {
     Picker picker{BRANCH_PICK};
     picker.deleting=true;
     std::vector<std::string> names;
-    auto current=desktop.version.value("branch","");
     for(const auto& branch:desktop.branches) {
         auto name=branch.get<std::string>();
-        if(name==current || name=="main" || name=="master" || name==desktop.defaultBranch ||
-           !desktop.branchTips.contains(name))continue;
+        if(!BranchTarget{name}.removable())continue;
         names.push_back(name);picker.entries.push_back(wide(name));
     }
     if(names.empty()){set(h,STATUS,L"没有其他可删除的本地分支");return;}
     if(DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker)!=IDOK ||
        picker.choice<0 || size_t(picker.choice)>=names.size())return;
-    auto& target=names.at(picker.choice);
-    auto tip=desktop.branchTips.at(target).get<std::string>();
-    auto message=L"删除本地分支 "+wide(target)+L"？\n\n分支提交    "+wide(tip)+
-        L"\n当前分支    "+wide(current)+L"\n\n仅在当前分支已包含全部提交时删除。远程分支不受影响。此操作无法在应用中撤销。";
-    if(MessageBoxW(h,message.c_str(),L"确认删除本地分支",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)==IDYES)
-        desktop.start(h,{{"op","deleteBranch"},{"version",desktop.version},{"target",target},{"targetHead",tip},{"confirmed",true}});
+    BranchTarget{names.at(picker.choice)}.run(h,BRANCH_DELETE);
 }
 void pickLocal(HWND h,int id) {
     Picker picker{id};
@@ -564,9 +560,9 @@ void pickLocal(HWND h,int id) {
     if(picker.toolbar() && (answer==REPOSITORY || answer==BRANCH_PICK || answer==WORKTREE_PICK)) {
         PostMessageW(h,WM_COMMAND,answer,0);return;
     }
-    if(answer==BRANCH_COPY_NAME && picker.branchPanel() && size_t(picker.choice)<picker.entries.size()) {
-        const auto& name=picker.entries.at(picker.choice);
-        set(h,STATUS,Reader::copyUnicode(h,name)?L"已复制分支名  "+name:L"无法写入剪贴板，请重试");
+    if(picker.branchPanel() && size_t(picker.choice)<picker.entries.size() &&
+       (answer==BRANCH_COPY_NAME || answer==BRANCH_RENAME || answer==BRANCH_DELETE || answer==BRANCH_WEB || answer==BRANCH_COPY_WEB)) {
+        picker.branchTarget(picker.choice).run(h,int(answer));
         return;
     }
     if(answer==TREE_NEW) {

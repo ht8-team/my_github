@@ -384,6 +384,20 @@ void readBranches(git_repository* repo,Json& result,bool activity) {
     result["trackingNames"]=std::move(trackingNames);
     result["remoteBranches"]=std::move(remoteBranches);
     if(activity) {
+        // Derive web targets from the configured upstream, which may have
+        // a different name after a local rename. Never infer it from the tip.
+        Json upstreams=Json::object();
+        Handle<git_config,git_config_free> config;
+        if(!git_repository_config_snapshot(config.out(),repo))for(const auto& name:localNames) {
+            auto key="branch."+name+".";
+            const char *remote=nullptr,*merge=nullptr;
+            if(git_config_get_string(&remote,config,(key+"remote").c_str()) || !remote ||
+               std::string_view(remote)!="origin" || git_config_get_string(&merge,config,(key+"merge").c_str()) ||
+               !merge || !std::string_view(merge).starts_with("refs/heads/"))continue;
+            std::string target=merge+11;
+            if(trackingTips.contains("origin/"+target) && validBranchName(target))upstreams[name]=target;
+        }
+        result["originBranches"]=std::move(upstreams);
         result["trackingTips"]=std::move(trackingTips);
         branchActivity(repo,localNames,result);
         // A stale linked checkout must never prevent inspection of this one.
@@ -525,7 +539,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     bool rebasing=op=="rebaseQueue" || op=="rebasePreview" || op=="rebase" || op=="undoRebase";
     bool registration=op=="removeWorktree" || op=="restoreWorktree";
     bool write=registration || op=="renameWorktree" || op=="addWorktree" || rebasing || rewriting || tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="saveIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
-        op=="renameBranch" || op=="deleteBranch" || op=="merge" || op=="mergePreview" ||
+        op=="renameBranch" || op=="deleteBranch" || op=="deleteBranchPreview" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="checkoutCommit" || op=="createBranch";
     if(write) {
@@ -565,9 +579,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         patch(repo,base,index,q,meta);
         return Json::object();
     }
-    if(op=="deleteBranch") {
+    if(op=="deleteBranch" || op=="deleteBranchPreview") {
         auto name=q.at("target").get<std::string>();
-        if(unborn || !q.value("confirmed",false) || !validBranchName(name) || name==branch ||
+        bool preview=op=="deleteBranchPreview";
+        if(unborn || (!preview && !q.value("confirmed",false)) || !validBranchName(name) || name==branch ||
            name=="main" || name=="master" || name==defaultBranch(repo))
             throw std::runtime_error("请确认要删除的本地分支，当前分支与默认分支受保护");
         Ref target;
@@ -575,7 +590,13 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         auto id=git_reference_target(target);
         if(!id || oid(id)!=q.value("targetHead","") || git_branch_is_checked_out(target)!=0)
             throw std::runtime_error("该分支已更新或在其他工作区打开，请刷新后再试");
+        checkBranchEdit(repo,name);
         if(!branchStashes(repo,name).empty())throw std::runtime_error("请先切换到该分支处理搁置记录");
+        if(preview) {
+            size_t unique=0,behind=0;
+            check(git_graph_ahead_behind(&unique,&behind,repo,id,git_commit_id(tip)),"无法确认合入状态，请检查提交历史");
+            return {{"target",name},{"targetHead",oid(id)},{"version",version},{"unique",unique},{"behind",behind}};
+        }
         if(!git_oid_equal(git_commit_id(tip),id) && git_graph_descendant_of(repo,git_commit_id(tip),id)!=1)
             throw std::runtime_error("当前分支尚未包含该分支的全部提交，已取消删除");
         check(git_branch_delete(target),"无法删除本地分支，请刷新后检查仓库");
@@ -588,11 +609,21 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         if(!validBranchName(name))throw std::runtime_error("分支名称无效");
         Ref created;
         if(op=="renameBranch") {
-            if(!q.value("confirmed",false) || name==branch)throw std::runtime_error("请确认新的本地分支名称");
-            if(!branchStashes(repo,branch).empty() || !branchStashes(repo,name).empty())
+            auto source=q.value("source",branch);
+            if(!q.value("confirmed",false) || name==source || name=="@" || name.starts_with("refs/") ||
+               !validBranchName(source) || (q.contains("source") && !q.contains("sourceHead")))
+                throw std::runtime_error("请确认新的本地分支名称");
+            if(!branchStashes(repo,source).empty() || !branchStashes(repo,name).empty())
                 throw std::runtime_error("旧名称或新名称下还存在搁置记录，请先处理这些记录");
-            check(git_branch_move(created.out(),head,name.c_str(),0),"重命名失败，请刷新检查分支名和仓库权限");
-            return {{"renamed",name}};
+            checkBranchEdit(repo,source,name);
+            Ref selected;
+            check(git_branch_lookup(selected.out(),repo,source.c_str(),GIT_BRANCH_LOCAL),"选中的本地分支已不存在");
+            auto id=git_reference_target(selected);
+            if(!id || oid(id)!=q.value("sourceHead",sha) ||
+               (source==branch?!git_oid_equal(id,git_commit_id(tip)):git_branch_is_checked_out(selected)!=0))
+                throw std::runtime_error("分支已更新或在其他工作树打开，请刷新后再试");
+            check(git_branch_move(created.out(),selected,name.c_str(),0),"重命名未完成，请刷新核对分支名称与上游设置");
+            return {{"renamed",name},{"previous",source},{"current",source==branch}};
         }
         if(detached && !q.value("confirmed",false))throw std::runtime_error("请确认从当前提交新建分支");
         check(git_branch_create(created.out(),repo,name.c_str(),tip,0),"请检查分支名是否有效或已存在");

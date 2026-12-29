@@ -174,7 +174,24 @@ int main() {
     auto renamed=changes();
     if(renamed.at("version").at("branch")!="feature/renamed" || renamed.at("branchTips").contains("feature/new") ||
        previous.at("version").at("head")!=renamed.at("version").at("head") || renamed.at("rows")!=previous.at("rows"))return 32;
+    Json other={{"op","renameBranch"},{"version",renamed.at("version")},{"source","topic"},{"target","topic-copy"}};
+    other["sourceHead"]=first;
+    if(local(path,other).at("ok"))return 88;
+    other["confirmed"]=true;other.erase("sourceHead");
+    if(local(path,other).at("ok"))return 89;
+    other["sourceHead"]=renamed.at("version").at("head");
+    if(local(path,other).at("ok"))return 90;
+    other["sourceHead"]=first;other["target"]="main";
+    if(local(path,other).at("ok"))return 91;
+    other["target"]="topic-copy";
+    auto moved=call(other);
+    if(moved.at("current")!=false || moved.at("previous")!="topic" || changes().at("branchTips").at("topic-copy")!=first ||
+       changes().at("version")!=renamed.at("version") || changes().at("rows")!=previous.at("rows"))return 92;
+    other["source"]="topic-copy";other["target"]="topic";call(other);
     Json remove={{"op","deleteBranch"},{"version",renamed.at("version")},{"target","topic"},{"targetHead",first}};
+    auto inspectRemoval=remove;inspectRemoval["op"]="deleteBranchPreview";
+    auto impact=call(inspectRemoval);
+    if(impact.at("unique")!=0 || impact.at("targetHead")!=first || changes().at("branchTips")!=renamed.at("branchTips"))return 93;
     if(local(path,remove).at("ok"))return 33;
     remove["confirmed"]=true;
     remove["targetHead"]=renamed.at("version").at("head");

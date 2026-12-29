@@ -5,6 +5,7 @@ struct PullReview {
     std::wstring route;
     PullChecks* checks;
     bool showChecks=false;
+    size_t pickCount=0;
     void watch(HWND h) const {
         // A previous page may still be in flight when this PR is opened.
         checks->ensure(pr,repo,accountId);
@@ -50,6 +51,12 @@ struct PullReview {
         else if(!desktop.branchTips.contains(desktop.version.value("branch","")))problem=L"请先切换到有提交的本地分支。";
         else if(exists && desktop.branchTips.at(name)!=pr.at("sha"))problem=L"该分支包含不同的提交，请换一个名称。不会覆盖本地分支。";
         else if(name==desktop.version.value("branch",""))problem=L"当前分支已在此提交。";
+        if(pickCount) {
+            set(h,INFO,problem?std::wstring(problem):L"抓取后预览 "+displayCount(pickCount)+L" 个提交。最终确认后"+
+                (exists?L"更新":L"创建")+L"本地分支，不会推送。");
+            set(h,IDOK,L"抓取并预览");enabled(h,IDOK,!problem);
+            return !problem;
+        }
         set(h,INFO,problem?problem:exists?L"本地分支已在同一提交。重新核对 PR 后切换。":
             desktop.forkParent().is_object()?L"将从上游仓库抓取该提交并创建本地分支。请先审查代码，再运行项目。":
             L"将从 origin 抓取该提交并创建本地分支。请先审查代码，再运行项目。");
@@ -64,6 +71,7 @@ INT_PTR CALLBACK pullProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         form=reinterpret_cast<PullReview*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
         const auto& pr=form->pr;
+        if(form->pickCount)SetWindowTextW(h,L"拣选到拉取请求");
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,HEADING,L"#"+wide(pr.value("number",""))+L"   "+wide(pr.value("title","")));
         send(h,PULL_META,WM_SETFONT,(WPARAM)compactFont,TRUE);
@@ -98,27 +106,49 @@ INT_PTR CALLBACK pullProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     return FALSE;
 }
-void reviewPull(HWND h,PullReview& form) {
-    if(DialogBoxParamW(app,MAKEINTRESOURCEW(PULL_DIALOG),h,pullProc,(LPARAM)&form)!=IDOK)return;
+// Both checkout and drag-to-pick require an explicit review of the destination.
+// No local branch is created while the server revision is being rechecked.
+bool fetchReviewedPull(HWND h,PullReview& form,Json& base) {
+    const auto folder=desktop.path;
+    const auto version=desktop.version,parent=desktop.forkParent();
+    const auto origin=desktop.origin.value("repo","");
+    auto current=[&] {
+        return localMode && !desktop.busy() && (form.pickCount || !desktop.task.valid()) &&
+            desktop.path==folder && version==desktop.version && parent==desktop.forkParent() &&
+            desktop.origin.value("repo","")==origin && desktop.contributionRepo()==form.repo &&
+            form.accountId==(selected<0?std::string{}:accounts.at(selected).value("id",""));
+    };
+    if(!current() || DialogBoxParamW(app,MAKEINTRESOURCEW(PULL_DIALOG),h,pullProc,(LPARAM)&form)!=IDOK)return false;
+    if(!current()){set(h,STATUS,L"账号或仓库已变化，请重新选择");return false;}
     GitJob job;
     if(selected>=0)job.account=accounts.at(selected);
-    if(!localMode || desktop.task.valid() || form.accountId!=job.account.value("id","") ||
-       desktop.contributionRepo()!=form.repo){set(h,STATUS,L"账号或仓库已变化，请重新选择");return;}
     const auto& pr=form.pr;
-    auto origin=desktop.origin.value("repo","");
-    auto parent=desktop.forkParent();
-    job.title=L"抓取 PR #"+wide(pr.value("number",""));job.path=desktop.path;
-    job.query={{"op","fetchPull"},{"repo",origin},{"number",pr.at("number")},{"sha",pr.at("sha")},
-        {"confirmed",true},{"confirmedId",form.accountId},{"version",desktop.version}};
-    if(parent.is_object())job.query["parent"]=parent;
-    if(DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job)!=IDOK)return;
+    base={{"repo",origin},{"number",pr.at("number")},{"sha",pr.at("sha")}};
+    if(parent.is_object())base["parent"]=parent;
+    job.title=L"抓取 PR #"+wide(pr.value("number",""));job.path=folder;
+    job.query=base;
+    job.query.update({{"op","fetchPull"},{"confirmed",true},{"confirmedId",form.accountId},{"version",version}});
+#ifdef MYGH_SCREEN_FIXTURE
+    // The window fixture seeds this revision in the test repository. The
+    // integration suite exercises the real smart HTTP transfer separately.
+    job.result={{"ok",true},{"sha",pr.at("sha")}};
+#else
+    if(DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job)!=IDOK)return false;
+#endif
     if(!job.result.value("ok",false)) {
         auto error=wide(job.result.value("error","抓取失败"));
-        set(h,STATUS,error);MessageBoxW(h,error.c_str(),job.title.c_str(),MB_ICONWARNING);return;
+        set(h,STATUS,error);MessageBoxW(h,error.c_str(),job.title.c_str(),MB_ICONWARNING);return false;
     }
-    Json checkout={{"op","checkout"},{"target",form.name},{"version",job.query.at("version")},{"confirmed",true}};
-    checkout.update({{"pullTip",pr.at("sha")},{"number",pr.at("number")},{"repo",origin},
-        {"reuseBranch",desktop.branchTips.contains(form.name)}});
-    if(parent.is_object())checkout["parent"]=parent;
+    if(!current() || job.result.value("sha","")!=pr.at("sha")) {
+        set(h,STATUS,L"账号、仓库或 PR 已变化，请重新选择");return false;
+    }
+    return true;
+}
+void reviewPull(HWND h,PullReview& form) {
+    Json checkout;
+    if(!fetchReviewedPull(h,form,checkout))return;
+    checkout.erase("sha");
+    checkout.update({{"op","checkout"},{"target",form.name},{"version",desktop.version},{"confirmed",true},
+        {"pullTip",form.pr.at("sha")},{"reuseBranch",desktop.branchTips.contains(form.name)}});
     desktop.start(h,std::move(checkout));
 }

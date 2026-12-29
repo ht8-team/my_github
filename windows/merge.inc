@@ -159,6 +159,7 @@ bool resolveFiles(HWND h,Json& request,Json& plan) {
         if(request.contains("compare"))incoming=request.value("compare","")+"  "+incoming;
         auto side=request.contains("createBase")?"新分支 "+current+"（基于 "+request.value("createBase","")+"）":"当前 "+current;
         if(request.contains("createBase") && request.value("createBase","").empty())side="新分支 "+current;
+        if(request.contains("pullBase"))side+=" · PR #"+request.at("pullBase").value("number","");
         if(action=="rebase") {
             item["rebase"]=true;
             side="新基底 "+request.value("target","");

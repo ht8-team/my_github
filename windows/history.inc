@@ -153,6 +153,7 @@ INT_PTR CALLBACK replayProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto route=wide(q->value("sha","").substr(0,8))+L"    ·    "+wide(q->value("title",""));
         if(q->value("mainline",0)>0)route=L"相对父提交 "+std::to_wstring(q->value("mainline",0))+L"    ·    "+route;
         if(q->contains("compare"))route=wide(q->value("compare",""))+L"    ·    "+route;
+        if(q->contains("pullBase"))route=L"PR #"+wide(q->at("pullBase").value("number",""))+L"    ·    "+route;
         set(h,ROUTE_TITLE,route);
         set(h,MERGE_NOTE,pick?L"保留原作者    "+wide(q->value("originalAuthor",""))+L"  <"+wide(q->value("originalEmail",""))+L">":
             L"将创建反向提交，保留原提交和之后的历史。");
@@ -176,7 +177,8 @@ INT_PTR CALLBACK replayProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             set(h,INFO,L"无法完整读取提交说明，请取消并检查原提交。");enabled(h,IDOK,false);
         } else if(creating) {
             auto base=wide(q->value("createBase",""));
-            if(base.empty())base=L"所选提交的父提交";
+            if(q->contains("pullBase"))base=L"PR #"+wide(q->at("pullBase").value("number",""))+L"（仅本地）";
+            else if(base.empty())base=L"所选提交的父提交";
             set(h,INFO,(q->value("switch",true)?L"完成后切换至新分支。":L"保留当前分支和工作区。")+
                 std::wstring(L"起点 ")+wide(q->value("targetHead","").substr(0,8))+L"  ·  "+base);
         } else if(pick && q->at("target")==q->at("version").at("branch")) {

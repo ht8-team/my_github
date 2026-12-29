@@ -248,8 +248,8 @@ bool snapshot(HWND window,const wchar_t* name) {
             ok=false;
         }
     }
-    if(ok && (screen==L"drop-target" || screen==L"drop-current")) {
-        POINT p{px(window,6),px(window,46)+(historyDrag.over-historyDrag.top)*px(window,34)+px(window,16)};
+    if(ok && (screen==L"drop-target" || screen==L"drop-current" || screen==L"drop-pull-target")) {
+        POINT p{px(window,6),px(window,46)+(historyDrag.over-historyDrag.top)*historyDrag.rowHeight(window)+px(window,16)};
         MapWindowPoints(historyDrag.panel,window,&p,1);
         if(GetPixel(target,p.x,p.y)!=blue) {
             std::cerr<<"Missing branch highlight at "<<p.x<<","<<p.y<<std::endl;
@@ -400,11 +400,11 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_pick_series.inc"
 #include "windows_squash.inc"
 #include "windows_reorder.inc"
-#include "windows_drop.inc"
 #include "windows_rebase.inc"
 #include "windows_merge_continue.inc"
 #include "windows_merge_abort.inc"
 #include "windows_picker.inc"
+#include "windows_drop.inc"
 #include "windows_repository_settings.inc"
 #include "windows_branch_start.inc"
 #include "windows_compare.inc"

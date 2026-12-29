@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.66 Windows 拖到拉取请求拣选 · implemented
+
+- windows/drop_branches.inc 和 windows/drop_pulls.inc 支持拖动中切换本地分支与 PR、滚动加载、账号与仓库变化取消。windows/pull_dialog.inc 复用检出前的抓取确认，允许指定本地目标。确认后可保留当前工作区或按 Shift 切换。
+- core/merge.cpp 检查 origin、PR 缓存及本地目标，批量预览绑定仓库与 PR。tests/windows_drop.inc 及 Actions 检查真实窗口、取消和 Git 结果，tests/remote.cpp 与 tests/proxies.py 验证 HTTP 和 SOCKS5 下的同编号跨仓库 PR。只更新本地目标，不支持向贡献者分支自动推送。
+
 ### v0.65 Windows 日期、时间和数字格式 · implemented
 
 - windows/preferences.inc 在外观页预览 16 种日期、8 种时间和 6 种数字格式，保存后立即刷新历史、变更和搁置。core/formatting.hpp 提供固定格式，windows/formatting.inc 处理本地时区、相对时间和未来提交。
@@ -93,7 +98,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.49 Windows 拖到分支拣选 · implemented
 
 - windows/drop_branches.inc 在拖动提交经过分支按钮时展开本地分支，保留捕获并显示落点。默认留在原分支，支持 Shift 切换。比较历史允许将对方独有的提交拖到当前分支。
-- windows/desktop.inc 统一右键与拖放的拣选参数，沿用核心预览及版本检查。tests/windows_drop.inc 覆盖带标签来源、滚轮、取消、单条比较和跳选。暂不支持拖到 PR 或远程分支。
+- windows/desktop.inc 统一右键与拖放的拣选参数，沿用核心预览及版本检查。tests/windows_drop.inc 覆盖带标签来源、滚轮、取消、单条比较和跳选。拣选到 PR 见 v0.66，暂不直接写入远程分支。
 
 ### v0.48 Windows 拖动压缩与重排 · implemented
 
@@ -433,6 +438,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.66.0 Windows 历史支持拖到拉取请求，按已核对的 PR 提交创建或更新本地分支。
 - 2026-12-29 v0.65.0 Windows 外观页新增日期、时间和数字示例，历史列表与提示使用相同格式。
 - 2026-12-29 v0.64.0 Windows 统一与分栏差异可跨行选择正文并复制，主窗口和 PR 预览独立保存选区。
 - 2026-12-29 v0.63.0 Windows 支持按行、变更块或勾选范围撤回工作区改动，可从本机加密记录恢复。

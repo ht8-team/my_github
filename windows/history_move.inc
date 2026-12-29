@@ -71,17 +71,23 @@ void HistoryDrag::keyMove(HWND h,int key) {
 void HistoryDrag::finish(HWND h) {
     auto indices=source;
     int gap=slot,onto=target;
-    Json branch=panel && over>=0?destinations.at(over):Json(nullptr);
+    bool pr=panel && pulls.active;
+    Json branch=panel && over>=0?targets().at(over):Json(nullptr);
+    bool changeBranch=GetKeyState(VK_SHIFT)<0;
     bool valid=opened==generation && !desktop.busy() && !indices.empty() && size_t(*indices.rbegin())<rows.size() &&
-        (branch.is_object()?canPick():allowed() && (gap>=0 || onto>=0));
+        (branch.is_object()?canPick() && (!pr || pulls.current()):allowed() && (gap>=0 || onto>=0));
     cancel(h);
     if(!valid)return;
     Json request={{"version",desktop.version},{"author",desktop.author},{"email",desktop.email},{"selection",Json::array()}};
     if(branch.is_object()) {
         request=desktop.replayRequest(true,indices);
         if(!request.is_object())return;
-        request["target"]=branch.at("name");request["targetHead"]=branch.at("tip");
-        request["switch"]=branch.at("name")!=desktop.version.at("branch") && (GetKeyState(VK_SHIFT)<0);
+        if(pr) {
+            if(!pickPull(h,branch,request,changeBranch))return;
+        } else {
+            request["target"]=branch.at("name");request["targetHead"]=branch.at("tip");
+            request["switch"]=branch.at("name")!=desktop.version.at("branch") && changeBranch;
+        }
         if(request.value("parents",0)>1 &&
            DialogBoxParamW(app,MAKEINTRESOURCEW(REVERT_PARENT_DIALOG),h,revertParentProc,(LPARAM)&request)!=IDOK)return;
         if(opened!=generation || desktop.busy() || !canPick() || request.at("version")!=desktop.version)return;
@@ -161,9 +167,14 @@ bool HistoryDrag::input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg==WM_TIMER && w==47 && mode==Dragging) {
         if(panel) {
+            if(!pulls.repo.empty() && !pulls.current()){cancel(h);return true;}
+            if(pulls.poll() && pulls.active){resizePanel(h);move(h,pointer);}
+            if(!panel)return true;
             POINT pt=pointer;MapWindowPoints(item,panel,&pt,1);
-            int y=pt.y-px(h,46),height=visible*px(h,34);
-            if(over>=0 && (y<px(h,8) || y>=height-px(h,8)))scrollPanel(h,y<px(h,8)?-1:1);
+            int y=pt.y-px(h,46),height=visible*rowHeight(h);
+            if(y>=0 && y<height && (y<px(h,8) || y>=height-px(h,8)) &&
+               (y<px(h,8) || pulls.error.empty() || top+visible<int(targets().size())))
+                scrollPanel(h,y<px(h,8)?-1:1);
             return true;
         }
         RECT r{};GetClientRect(item,&r);

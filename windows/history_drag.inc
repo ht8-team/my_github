@@ -14,6 +14,24 @@ struct HistoryDrag {
     }
     HWND panel=nullptr;
     Json destinations;
+    struct PullTab {
+        std::string repo,account,path;
+        Json parent,version,items=Json::array();
+        std::future<Json> task;
+#ifdef MYGH_SCREEN_FIXTURE
+        std::promise<Json> simulated;
+#endif
+        bool active=false,more=false;
+        int page=0;
+        std::wstring error;
+        bool current() const;
+        void load();
+        bool poll();
+    } pulls;
+    const Json& targets() const {return pulls.active?pulls.items:destinations;}
+    int rowHeight(HWND h) const;
+    void resizePanel(HWND h);
+    bool pickPull(HWND h,const Json& pr,Json& q,bool changeBranch);
     int over=-1,top=0,visible=0,wheel=0;
     bool canPick() const;
     bool draggable() const {return allowed() || (mode!=Keyboard && canPick());}
@@ -24,6 +42,8 @@ struct HistoryDrag {
             if(auto button=GetDlgItem(GetParent(old),BRANCH_PICK))InvalidateRect(button,nullptr,FALSE);
             DestroyWindow(old);
         }
+        if(pulls.task.valid())jobs.push_back({0,std::move(pulls.task)});
+        pulls=PullTab{};
         destinations=nullptr;over=-1;top=visible=wheel=0;
     }
     bool hoverBranch(HWND h,POINT pt);

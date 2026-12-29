@@ -88,7 +88,13 @@
 
 参照 [Desktop 分支按钮悬停](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L289)和[分支落点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx#L466)。[原生面板](../windows/drop_branches.inc)由历史列表保留鼠标捕获，按 DPI 计算分支行与滚动位置。默认留在来源分支，按住 Shift 松开可在完成后切换。普通历史排除当前分支，比较历史允许将对方独有的提交拣选到当前分支。
 
-拖放与菜单共用[目标筛选和请求构造](../windows/desktop.inc)。[窗口测试](../tests/windows_drop.inc)从有标签的历史跳选提交，检查高亮、取消和最终工作区，也覆盖只有一条记录的比较来源。暂不支持拖到 PR 和远程分支。
+拖放与菜单共用[目标筛选和请求构造](../windows/desktop.inc)。[窗口测试](../tests/windows_drop.inc)从有标签的历史跳选提交，检查高亮、取消和最终工作区，也覆盖只有一条记录的比较来源。不直接写入远程分支。
+
+### 拖到拉取请求
+
+对照 Desktop 的[悬停切换标签](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx#L207)、[PR 落点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-list.tsx#L261)和[目标分支解析](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/dispatcher/dispatcher.ts#L3411)。[原生标签](../windows/drop_pulls.inc)按需读取开放 PR，显示编号、作者、草稿状态和来源分支。切换标签可保留当次拖动的结果，关闭面板后丢弃。账户、仓库或版本变化时取消，当前提交不能作为 PR 目标。
+
+[确认窗口](../windows/pull_dialog.inc)允许选择未占用的分支名，或复用指向同一提交的本地分支。抓取和普通 PR 检出共用仓库及身份校验。[拣选核心](../core/merge.cpp)锁定本地 PR 缓存引用并检查目标提交。不会为贡献者创建远程连接或自动推送。[窗口测试](../tests/windows_drop.inc)使用模拟列表和预置 Git 引用，覆盖分页重试、取消、跳选和实际分支创建。[代理集成测试](../tests/remote.cpp)使用临时 Git 服务检验 origin 和上游同编号 PR 的实际抓取与拣选。
 
 ## 拖放与键盘重排
 
@@ -497,4 +503,4 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补变基中断续作、拖到拉取请求拣选、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。
+后续优先补变基中断续作、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

@@ -1,5 +1,6 @@
 #include "merge.hpp"
 #include "history.hpp"
+#include "git_http.hpp"
 #include "git_handles.hpp"
 #include "local.hpp"
 #include <git2/sys/mempack.h>
@@ -289,6 +290,7 @@ Json replaySeries(git_repository* repo,const Json& q,const git_oid* before,git_o
     Json review={{"target",q.at("target")},{"targetHead",oid(before)},{"switch",q.value("switch",true)},
                  {"steps",Json::array()}};
     if(q.contains("createBase"))review["createBase"]=q.at("createBase");
+    if(q.contains("pullBase"))review["pullBase"]=q.at("pullBase");
     if(q.at("op")=="rebase" || q.at("op")=="rebasePreview") {
         review["remote"]=q.value("remote",false);
         review["version"]=q.at("version");
@@ -396,8 +398,25 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
         if(git_reference_lookup(existing.out(),repo,("refs/heads/"+name).c_str())!=GIT_ENOTFOUND)
             throw std::runtime_error("新分支名称已被占用或无法读取，请换一个名称");
     }
+    // The PR cache is a read-only starting point. A local destination must
+    // either be absent or still point at the exact fetched revision.
+    Ref pull;
+    if(q.contains("pullBase")) {
+        const auto& pr=q.at("pullBase");
+        auto origin=pr.value("repo","");
+        if(!pick || name==current || (creating && !baseName.empty()) || origin.empty() ||
+           originState(repo,current,"").value("repo","")!=origin)
+            throw std::runtime_error("请重新核对 PR 仓库和目标分支");
+        auto cache=pullCacheRef(pr);
+        check(git_reference_lookup(pull.out(),repo,cache.c_str()),"请重新抓取拉取请求");
+        auto cached=git_reference_target(pull);
+        if(!cached || oid(cached)!=pr.value("sha","") || oid(cached)!=q.value("targetHead","") ||
+           git_oid_equal(cached,git_commit_id(tip)))
+            throw std::runtime_error("PR 已变化或与当前分支相同，请重新选择");
+    }
     const git_oid* before=nullptr;
-    if(creating && baseName.empty()) {
+    if(creating && pull)before=git_reference_target(pull);
+    else if(creating && baseName.empty()) {
         if(comparing || !parents)throw std::runtime_error("请选择有效的新分支起点");
         before=git_commit_parent_id(source,parents>1?mainline-1:0);
     } else {
@@ -433,8 +452,10 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
             check(git_transaction_lock_ref(tx,locked.c_str()),"分支正在被其他程序使用");
         if(!baseName.empty() && baseName!=current)lockSource(repo,tx,target);
         lockSource(repo,tx,comparison);
+        lockSource(repo,tx,pull);
         auto now=local(git_repository_workdir(repo),{{"op","changes"}});
         if(!now.value("ok",false) || now.at("version")!=version ||
+           (pull && now.at("origin").value("repo","")!=q.at("pullBase").at("repo")) ||
            (!baseName.empty() && now.at("branchTips").value(baseName,"")!=oid(before)) ||
            (!creating && git_branch_is_checked_out(target)!=0) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
             throw std::runtime_error("分支或工作区状态已变化，已停止拣选");

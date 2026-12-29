@@ -54,7 +54,8 @@ INT_PTR CALLBACK seriesProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         } else {
             set(h,HEADING,(creating?L"新建并拣选到  ":L"拣选到  ")+wide(q->value("target","")));
             auto base=wide(q->value("createBase",q->value("target","")));
-            if(base.empty())base=L"最早所选提交的父提交";
+            if(q->contains("pullBase"))base=L"PR #"+wide(q->at("pullBase").value("number",""));
+            else if(base.empty())base=L"最早所选提交的父提交";
             set(h,ROUTE_TITLE,L"来源  "+wide(q->value("compare",branch))+L"    ·    起点  "+base+
                 L"  "+wide(q->value("targetHead","").substr(0,8)));
             set(h,MERGE_NOTE,count+L" 个提交    ·    从旧到新，保留原作者和提交说明");

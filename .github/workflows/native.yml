@@ -393,6 +393,8 @@ jobs:
               git add layout.txt
               git commit --author='Bob <bob@example.invalid>' -m '调整历史记录布局'
               git tag v1.0.0
+              git remote add origin https://github.com/octo-lab/desktop.git
+              git update-ref refs/mygithub/pulls/42 incoming
             )
             (
               git init -b main "series-$theme"
@@ -904,6 +906,12 @@ jobs:
               test "$(git ls-tree -r --name-only stable)" = $'layout.txt\nsearch.txt'
               test "$(git show stable:layout.txt)" = layout
               test "$(git show stable:search.txt)" = search
+              test "$(git rev-parse refs/mygithub/pulls/42)" = "$(git rev-parse incoming)"
+              test "$(git rev-parse pr-42~2)" = "$(git rev-parse incoming)"
+              test "$(git log -1 --format='%an|%s' pr-42~1)" = 'Alice|支持按名称搜索'
+              test "$(git log -1 --format='%an|%s' pr-42)" = 'Bob|调整历史记录布局'
+              test "$(git ls-tree -r --name-only pr-42)" = $'fix.txt\nlayout.txt\nsearch.txt'
+              test -z "$(git for-each-ref --format='%(upstream)' refs/heads/pr-42)"
               test -f draft.txt && test ! -e fix.txt
               test -z "$(git status --porcelain)"
             )

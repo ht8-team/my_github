@@ -200,6 +200,45 @@ int main(int argc,char** argv) {
         if(!local(path,open).value("ok",false) || status(path).at("version").at("head")!=pr.at("sha"))return 25;
         if(!local(path,{{"op","checkout"},{"version",status(path).at("version")},{"target","main"},
             {"expectedTip",old.at("head")}}).value("ok",false))return 26;
+        // Each account fetched both PRs over its own proxy. They have the same
+        // number, but distinct repository identities and cache references.
+        auto main=status(path).at("version");
+        if(!local(path,{{"op","createBranch"},{"target","pick-source"},{"version",main}}).at("ok"))return 54;
+        std::ofstream(path+"/extra.txt")<<"extra\n";
+        auto extra=local(path,{{"op","commit"},{"version",status(path).at("version")},{"message","Add extra"},
+            {"author","Alice"},{"email","alice@example.invalid"},{"files",Json::array({{{"path","extra.txt"},{"staged",false}}})}});
+        if(!extra.at("ok"))return 55;
+        auto source=status(path).at("version");
+        for(bool fromParent:{false,true}) {
+            auto name=fromParent?"parent-picked":"origin-picked";
+            auto sha=(fromParent?other:pr).at("sha");
+            Json binding={{"number","42"},{"sha",sha},{"repo","example/testing"}};
+            if(fromParent)binding["parent"]=parent;
+            Json pick={{"op","replayPreview"},{"action","pick"},{"version",source},{"sha",extra.at("commit")},
+                {"target",name},{"targetHead",sha},{"createBase",""},{"pullBase",binding},{"switch",false},
+                {"author","Reviewer"},{"email","review@example.invalid"}};
+            auto preview=local(path,pick);
+            if(!preview.at("ok") || preview.at("targetHead")!=sha || status(path).at("branchTips").contains(name))return 56;
+            pick.update({{"op","replay"},{"message",preview.at("message")},{"confirmed",true}});
+            for(auto key:{"number","repo","sha","parent","base","target","tip","current"}) {
+                auto stale=pick;std::string field=key;
+                if(field=="parent") {
+                    if(fromParent)stale["pullBase"].erase("parent");
+                    else stale["pullBase"]["parent"]=parent;
+                } else if(field=="base")stale["createBase"]="main";
+                else if(field=="target"){stale.erase("createBase");stale["target"]="main";}
+                else if(field=="tip")stale["targetHead"]=main.at("head");
+                else if(field=="current")stale["target"]="pick-source";
+                else stale["pullBase"][field]=field=="number"?"41":field=="repo"?"another/project":"changed";
+                if(local(path,stale).value("ok",false))return 57;
+            }
+            auto lock=fs::path(path)/".git/refs/mygithub/pulls"/(fromParent?"parents/101-202/42.lock":"42.lock");
+            std::ofstream(lock)<<"locked";
+            if(!fs::exists(lock) || local(path,pick).value("ok",false) || status(path).at("branchTips").contains(name))return 58;
+            fs::remove(lock);
+            if(!local(path,pick).at("ok") || local(path,pick).at("ok") || status(path).at("version")!=source)return 59;
+        }
+        if(!local(path,{{"op","checkout"},{"version",source},{"target","main"},{"expectedTip",main.at("head")}}).at("ok"))return 60;
     }
     auto original=status(a).at("version");
     commit(a,"first");run(a,"push",false,{{"version",original}});

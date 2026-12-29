@@ -324,6 +324,12 @@ with tempfile.TemporaryDirectory() as tmp:
         assert git("rev-parse","refs/mygithub/pulls/42",cwd=checkout).decode().strip()==pull_sha
         assert git("rev-parse","refs/mygithub/pulls/parents/101-202/42",cwd=checkout).decode().strip()==parent_sha
         assert git("show","upstream-pr-42:test.txt",cwd=checkout)==b"upstream pull request\n"
+        for branch,base in (("origin-picked",pull_sha),("parent-picked",parent_sha)):
+            assert git("rev-parse",branch+"^",cwd=checkout).decode().strip()==base
+            assert git("diff","--name-only",base,branch,cwd=checkout)==b"extra.txt\n"
+            assert git("show",branch+":extra.txt",cwd=checkout)==b"extra\n"
+            assert git("log","-1","--format=%an|%cn",branch,cwd=checkout)==b"Alice|Reviewer\n"
+            assert not git("branch","--list",branch,cwd=tmp+"/example/testing.git")
         assert git("remote", cwd=checkout).strip()==b"origin"
     assert git("show", "main:test.txt", cwd=tmp+"/example/testing.git") == b"second\n"
     assert git("rev-parse", "feature/topic", cwd=tmp+"/example/testing.git") == git("rev-parse", "HEAD", cwd=tmp+"/alice")

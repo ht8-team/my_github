@@ -543,7 +543,9 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 对照 [Desktop 的提交前检查](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/oversized-files-warning.tsx)，[原生窗口](../windows/large_files.inc)列出勾选的大文件、体积、版本和筛选外标记。超过 100 MiB 时提醒推送限制，默认返回，可继续本地提交或一次取消勾选。超过 50 MiB 的普通文件也会收到提醒。暂存版本读取对象库大小，不受磁盘版本影响。
 
-[核心](../core/large_files.cpp)检查 Git 属性并保护 LFS 原件。与上游调用 Git LFS 的路径不同，当前仅使用已有的 libgit2 与 OpenSSL，支持标准指针和本机缓存预览。尚未实现 clean/smudge、对象上传与下载。
+[核心](../core/large_files.cpp)检查 Git 属性并保护 LFS 原件。与上游调用 Git LFS 的路径不同，当前仅使用已有的 libgit2 与 OpenSSL，支持标准指针和本机缓存预览。
+
+[Windows 原件暂存](../core/lfs_stage.cpp)提供显式的本地指针转换，核对后以标准 v1 指针暂存，保留工作区原件。[原生窗口](../windows/large_files.inc)支持查看缓存状态并复制 SHA-256。变更列表识别已检出的相同内容。未注册全局过滤器，尚未实现自动还原原件及对象传输。Actions 使用 Git LFS 的严格检查独立核对指针及缓存内容。
 
 ## 图片差异
 

@@ -1,4 +1,5 @@
 #include "stash.hpp"
+#include "large_files.hpp"
 #include "worktrees.hpp"
 #include "git_handles.hpp"
 #include "image_diff.hpp"
@@ -92,6 +93,19 @@ Json branchStashes(git_repository* repo,const std::string& branch) {
     return std::move(list.rows);
 }
 std::string stashAll(git_repository* repo,const std::string& branch) {
+    // libgit2 stash has no LFS clean filter. It would otherwise store the
+    // full original as a Git blob even for an unchanged hydrated file.
+    git_status_options opts=GIT_STATUS_OPTIONS_INIT;
+    opts.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED|GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
+    Handle<git_status_list,git_status_list_free> status;
+    check(git_status_list_new(status.out(),repo,&opts));
+    for(size_t i=0;i<git_status_list_entrycount(status);++i) {
+        auto delta=git_status_byindex(status,i)->index_to_workdir;
+        if(!delta || !lfsFilter(repo,delta->new_file.path,false))continue;
+        Json info=Json::object();
+        inspectSize(info,repo,delta,false);
+        if(info.value("lfsRaw",false))throw std::runtime_error("工作区有 Git LFS 原件，请使用支持 Git LFS 的工具搁置");
+    }
     Handle<git_signature,git_signature_free> signature;
     if(git_signature_default(signature.out(),repo)<0)
         check(git_signature_now(signature.out(),"MyGitHub","local@mygithub.invalid"));

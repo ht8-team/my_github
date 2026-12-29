@@ -318,12 +318,14 @@ void arrange(HWND h) {
                 bool merging=localView.merging();
                 bool resolve=localView.canContinue() && size_t(changeList.source(int(send(h,ITEMS,LB_GETCURSEL))))<rows.size() &&
                     rows.at(changeList.source(int(send(h,ITEMS,LB_GETCURSEL)))).value("conflict",false);
+                auto source=changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
+                bool whole=visual || (size_t(source)<rows.size() && rows.at(source).value("lfs",false));
                 int inset=visual?8:diffButtonWidth(localView.ignoreWhitespace())+14;
                 int stage=inset+(resolve?94:80);
-                int actions=merging?(resolve?stage:inset):visual?stage:stage+130;
+                int actions=merging?(resolve?stage:inset):whole?stage:stage+130;
                 place(HEADING,split+u(12),bar+u(3),width-split-u(actions+20),u(23));
                 refreshChangeHeading(h);
-                if(!visual && !merging)place(localView.ignoreWhitespace()?DIFF_REVEAL:LOCAL_HUNK,width-u(actions),bar+u(2),u(124),u(25));
+                if(!whole && !merging)place(localView.ignoreWhitespace()?DIFF_REVEAL:LOCAL_HUNK,width-u(actions),bar+u(2),u(124),u(25));
                 if(merging && !resolve)hide(LOCAL_STAGE);
                 else place(LOCAL_STAGE,width-u(stage),bar+u(2),u(resolve?94:80),u(25));
             }

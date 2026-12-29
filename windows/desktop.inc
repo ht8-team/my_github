@@ -20,7 +20,7 @@ void refreshChangeHeading(HWND h) {
     auto& row=rows.at(source);
     std::wstring suffix;
     if(localView.merging())suffix=row.value("conflict",false)?L"    ·    冲突":row.value("staged",false)?L"    ·    已暂存":L"    ·    未暂存";
-    else if(row.value("lfsRaw",false))suffix=L"    ·    请用 Git LFS 暂存原件";
+    else if(row.value("lfsRaw",false))suffix=row.value("staged",false)?L"    ·    请先取消暂存原件":L"    ·    Git LFS 原件";
     else if(row.value("lfs",false))suffix=L"    ·    Git LFS";
     else if(row.contains("largeBytes"))suffix=L"    ·    "+LargeReview::sizeText(row);
     else if(patchView.total) {
@@ -292,7 +292,7 @@ struct Desktop {
             if(id==GIT_PUSH) {
                 if(selected<0){MessageBoxW(h,L"请先登录有仓库写权限的 GitHub 账号。",L"推送",MB_ICONINFORMATION);return;}
                 auto prompt=job.route()+L"\n\n"+wide(origin.value("repo",""))+L"    →    "+wide(version.value("branch",""))+
-                    L"\n提交    "+wide(version.value("head",""))+L"\n\n推送当前分支的提交到 origin 同名分支？\n不会上传未提交的文件，也不会强制推送。";
+                    L"\n提交    "+wide(version.value("head",""))+L"\n\n推送当前分支的提交到 origin 同名分支？\n不会上传未提交的文件，也不会强制推送。\nGit LFS 对象需提前单独上传。";
                 if(MessageBoxW(h,prompt.c_str(),L"确认推送",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)return;
                 job.query["confirmedId"]=job.account.value("id","");
             }
@@ -876,7 +876,7 @@ struct Desktop {
                 displayCount(patchView.headers.size()):action);
         }
         enabled(h,LOCAL_STAGE,(localView.merging()?(localView.canContinue() && size_t(cursor)<rows.size() &&
-            rows.at(cursor).value("conflict",false)):!localView.detached) && ready && !localView.stash && !changeList.multiple() && size_t(cursor)<rows.size() && !rows.at(cursor).value("moduleOnly",false) && (rows.at(cursor).value("staged",false) || !rows.at(cursor).value("lfsRaw",false)) && !localLog && !task.valid());
+            rows.at(cursor).value("conflict",false)):!localView.detached) && ready && !localView.stash && !changeList.multiple() && size_t(cursor)<rows.size() && !rows.at(cursor).value("moduleOnly",false) && !localLog && !task.valid());
         enabled(h,PICK_ALL,ready && !localLog && !localView.stash && changeList.eligible);
         for(int id:{CF_QUERY,CF_OPTIONS,CF_TOGGLE_BAR,CF_REVIEW,CF_RESET})enabled(h,id,ready);
         enabled(h,CF_CLEAR,ready && changeList.active());
@@ -907,7 +907,9 @@ struct Desktop {
             Json{{"revision",request.at("draftRevision")},{"scope",request.at("draftScope")}}:Json(nullptr);
         if(operation=="checkout" || operation=="checkoutCommit")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
-        if(operation=="deleteBranchPreview")set(h,STATUS,L"正在核对工作树与未合入的提交…");
+        if(operation=="lfsPreview")set(h,STATUS,L"正在核对 LFS 原件和本地缓存…");
+        else if(operation=="stageLfs")set(h,STATUS,L"正在校验原件并暂存 LFS 指针…");
+        else if(operation=="deleteBranchPreview")set(h,STATUS,L"正在核对工作树与未合入的提交…");
         else if(operation=="abortMerge")set(h,STATUS,L"正在备份文件并中止合并…");
         else if(operation=="resolveMergeFile")set(h,STATUS,L"正在核对工作区并暂存解决结果…");
         else if(operation=="finishMerge")set(h,STATUS,L"正在创建合并提交…");
@@ -942,7 +944,7 @@ struct Desktop {
                 for(int index:localView.commits.rows)q["range"].push_back(rows.at(index).at("sha"));
             } else set(h,HEADING,wide(q.value("title","")));
         } else refreshChangeHeading(h);
-        set(h,LOCAL_STAGE,localView.merging()?L"解决冲突…":q.value("staged",false)?L"取消暂存":q.value("gitlink",false)?L"暂存引用":L"暂存文件");
+        set(h,LOCAL_STAGE,localView.merging()?L"解决冲突…":q.value("staged",false)?L"取消暂存":q.value("lfsRaw",false)?L"暂存 LFS…":q.value("gitlink",false)?L"暂存引用":L"暂存文件");
         if(localView.merging()) {
             if(q.value("conflict",false)) {
                 q["version"]=version;q["mergeHead"]=localView.mergeState.value("head","");
@@ -1211,7 +1213,7 @@ struct Desktop {
             if(operation=="rebasePreview" || operation=="replayPreview" || operation=="squashPreview" || operation=="reorderPreview")pendingReplay=nullptr;
             searchAfterHistory=false;
             revealStash=false;
-            if(operation=="abortMerge" || operation=="mergeFilePreview" || operation=="resolveMergeFile" || operation=="finishMerge" ||
+            if(operation=="stageLfs" || operation=="lfsPreview" || operation=="abortMerge" || operation=="mergeFilePreview" || operation=="resolveMergeFile" || operation=="finishMerge" ||
                operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="checkoutCommit" || operation=="merge" || operation=="rebase" || operation=="undoRebase" ||
                operation=="renameBranch" || operation=="deleteBranch" || operation=="deleteBranchPreview" || operation=="reset" || operation=="undo" || operation=="replay" ||
@@ -1237,6 +1239,13 @@ struct Desktop {
             }
             set(h,STATUS,wide(result.value("error","操作失败")));
             controls(h);if(!localMode)syncToolbar(h);
+            return;
+        }
+        if(operation=="lfsPreview") {
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(LFS_DIALOG),h,lfsConfirm,(LPARAM)&result)==IDOK) {
+                start(h,{{"op","stageLfs"},{"path",result.at("plan").at("path")},{"plan",result.at("plan")},
+                         {"confirmed",true},{"version",version}});
+            } else {set(h,STATUS,L"已取消，原件和暂存区保持不变");controls(h);}
             return;
         }
         if(operation=="deleteBranchPreview") {
@@ -1487,6 +1496,12 @@ struct Desktop {
                     }));
                 }
             }
+            if(operation=="stageLfs") {
+                auto name=result.value("path","");
+                localView.choices[name]=true;
+                localView.parts.erase(name);localView.toStage.erase(name);
+                notice=L"已暂存 LFS 指针    ·    "+wide(result.value("sha256","").substr(0,12))+L"    ·    尚未上传对象";
+            }
             if((operation=="stage" || operation=="unstage" || operation=="applyHunk" || operation=="applyLines")
                && size_t(cursor)<rows.size()) {
                 localView.parts.erase(rows.at(cursor).value("path",""));
@@ -1647,7 +1662,11 @@ struct Desktop {
                 {"version",version},{"hunk",patchView.selected(h)},{"preview",patchView.preview}});
         } else if(id==LOCAL_STAGE && !localView.stash && !localLog && size_t(cursor)<rows.size()) {
             auto row=rows.at(cursor);
-            if(row.value("moduleOnly",false) || (!row.value("staged",false) && row.value("lfsRaw",false)))return true;
+            if(row.value("moduleOnly",false))return true;
+            if(!row.value("staged",false) && row.value("lfsRaw",false)) {
+                if(!localView.detached)start(h,{{"op","lfsPreview"},{"path",row.at("path")},{"version",version}});
+                return true;
+            }
             Json request={{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}};
             if(row.contains("moduleHead"))request["moduleHead"]=row.at("moduleHead");
             start(h,std::move(request));

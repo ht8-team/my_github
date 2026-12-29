@@ -61,6 +61,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool branchDelete=GetDlgItem(GetParent(item),BRANCH_IMPACT)!=nullptr;
     bool review=branchDelete || resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
     bool discard=review && id==IDOK && (branchDelete || (resetting && !forwardOnly) || caption==L"中止合并" || caption.starts_with(L"丢弃"));
+    if(GetDlgItem(GetParent(item),LFS_HASH))review=true;
     if(GetDlgItem(GetParent(item),LARGE_LIST)) {
         review=true;discard=id==IDOK && caption==L"仍要继续";
     }
@@ -155,7 +156,7 @@ void styleDialog(HWND h,bool forwardOnly=false) {
     SetWindowSubclass(h,dialogColors,1,0);
     bool decorate=GetDlgItem(h,IDENTITY_LOCAL) || GetDlgItem(h,AUTH_TARGET) || (GetDlgItem(h,MERGE_NOTE) && GetDlgItem(h,BODY_INPUT)) || GetDlgItem(h,DISCARD_LIST) || GetDlgItem(h,IGNORE_RULES) || GetDlgItem(h,CREDIT_COUNT) || (GetDlgItem(h,CF_REVIEW) && GetDlgItem(h,AUTHOR_NAME)) || GetDlgItem(h,LIB_TITLE) || GetDlgItem(h,ACCOUNT_MORE) || GetDlgItem(h,CLONE_GITHUB) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
         GetDlgItem(h,NEW_BRANCH) || GetDlgItem(h,REPO_NAME) || (GetDlgItem(h,PICKER_LIST) && GetDlgItem(h,HEADING));
-    decorate=decorate || GetDlgItem(h,SERIES_LIST);
+    decorate=decorate || GetDlgItem(h,SERIES_LIST) || GetDlgItem(h,LFS_HASH);
     if(decorate) {
         SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);
         SetWindowSubclass(h,dialogFields,2,0);

@@ -817,6 +817,14 @@ jobs:
               test "$(git rev-list --count HEAD)" = 2
               test "$(git ls-files | wc -l)" = 2
               git cat-file blob HEAD:banner.png | grep -q '^oid sha256:'
+              test "$(git diff --cached --name-only)" = banner.png
+              git show :banner.png > .git/staged-pointer
+              git lfs pointer --check --strict --file=.git/staged-pointer
+              oid=$(sha256sum banner.png | cut -c1-64)
+              grep -qx "oid sha256:$oid" .git/staged-pointer
+              grep -qx "size $(wc -c < banner.png)" .git/staged-pointer
+              cmp banner.png ".git/lfs/objects/${oid:0:2}/${oid:2:2}/$oid"
+              echo "PASS Git LFS strict pointer and original bytes"
               test "$(wc -c < studio-video.mp4)" = 134217728
               test "$(wc -c < source-assets.zip)" = 67108864
               grep -q keep notes.md

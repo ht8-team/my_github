@@ -515,3 +515,8 @@
 #define LARGE_EXCLUDE 2094
 #define LARGE_HELP 2095
 #define LARGE_LIST 2096
+#define LFS_DIALOG 2097
+#define LFS_PATH 2098
+#define LFS_HASH 2099
+#define LFS_COPY 2100
+#define LFS_SIZE 2101

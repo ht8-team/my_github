@@ -556,7 +556,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         op=="reorderPreview" || op=="reorder" || op=="undoReorder";
     bool rebasing=op=="rebaseQueue" || op=="rebasePreview" || op=="rebase" || op=="undoRebase";
     bool registration=op=="removeWorktree" || op=="restoreWorktree";
-    bool write=registration || op=="renameWorktree" || op=="addWorktree" || rebasing || rewriting || tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="saveIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
+    bool write=op=="stageLfs" || op=="lfsPreview" || registration || op=="renameWorktree" || op=="addWorktree" || rebasing || rewriting || tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="saveIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
         op=="renameBranch" || op=="deleteBranch" || op=="deleteBranchPreview" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="checkoutCommit" || op=="createBranch";
@@ -772,7 +772,21 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     opts.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED|GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
     Handle<git_status_list,git_status_list_free> list;
     check(git_status_list_new(list.out(),repo,&opts));
-    auto count=git_status_list_entrycount(list);
+    auto rawCount=git_status_list_entrycount(list);
+    size_t count=rawCount;
+    // Keep a staged pointer change, but suppress its worktree twin only
+    // when the entire checked-out file matches the index pointer.
+    std::set<size_t> hydrated;
+    bool lfsRequest=op=="lfsPreview" || op=="stageLfs";
+    if(!lfsRequest && op!="stage" && op!="unstage" && op!="appendIgnore" && op!="previewFiles" && op!="changeFiles") {
+        for(size_t i=0;i<rawCount;++i) {
+            auto entry=git_status_byindex(list,i);
+            if(!(entry->status&GIT_STATUS_CONFLICTED) && hydratedMatch(repo,entry->index_to_workdir)) {
+                hydrated.insert(i);
+                if(!entry->head_to_index)--count;
+            }
+        }
+    }
 #ifdef _WIN32
     if(op=="previewFiles" || op=="changeFiles")return changeFiles(repo,index,base,list,folder,q);
     if(op=="appendIgnore")return appendIgnore(repo,index,base,list,folder,q);
@@ -937,13 +951,17 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     if(!write)active=pendingMerge(repo,index,version,rows);
 #endif
     int staged=0;
-    for(size_t n=0;n<count;++n) {
+    for(size_t n=0;n<rawCount;++n) {
         auto entry=git_status_byindex(list,n);
         if(active.is_object() && (entry->status&GIT_STATUS_CONFLICTED))continue;
         for(bool cached:{true,false}) {
+            if(!cached && hydrated.contains(n))continue;
             auto delta=cached?entry->head_to_index:entry->index_to_workdir;
             if(!delta)continue;
             std::string path=delta->new_file.path;
+#ifdef _WIN32
+            if(lfsRequest && !cached && q.at("path")==path)return stageLfs(repo,index,delta,q);
+#endif
             if((op=="stage" || op=="unstage") && cached==(op=="unstage") && q.at("path")==path) {
                 if(!cached && q.contains("moduleHead") && (!gitlink(delta) || delta->status==GIT_DELTA_DELETED))
                     throw std::runtime_error("子模块已移除或替换，请刷新后再暂存");
@@ -965,10 +983,11 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
                 check(git_index_write(index),"无法写入暂存区");
                 return Json::object();
             }
+            if(write)continue;
             auto kind=changeKind(delta->status);
             if(cached)++staged;
             rows.push_back({{"title",path},{"path",path},{"staged",cached},{"kind",kind},
-                {"partial",bool(entry->head_to_index && entry->index_to_workdir)},{"next",nullptr},
+                {"partial",bool(entry->head_to_index && entry->index_to_workdir && !hydrated.contains(n))},{"next",nullptr},
                 {"detail",std::string(cached?"已暂存":"未暂存")+"   ·   "+kind}});
             if(!gitlink(delta)) {
                 try {inspectSize(rows.back(),repo,delta,cached);}

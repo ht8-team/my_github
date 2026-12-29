@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.82 Windows 本地 Git LFS 指针暂存 · implemented
+
+- core/lfs_stage.cpp 和 windows/large_files.inc 提供本机对象预览、SHA-256 复制、原子保存与指针暂存。core/local.cpp 识别与索引指针一致的工作区原件，保留已暂存的改动。
+- tests/large_files.cpp 和 tests/windows_large_files.inc 覆盖同大小内容变化、缓存冲突、独立暂存项、取消和确认。Actions 用 Git LFS 检查指针并比较原件。当前不支持自定义对象目录、自动还原或 LFS 网络传输。
+
 ### v0.81 Windows 大文件检查和 Git LFS 图片预览 · implemented
 
 - core/large_files.cpp 检查暂存对象大小、工作区大小及 LFS 属性。windows/large_files.inc 在勾选提交前区分体积警告和推送限制，允许返回、取消勾选大文件或继续本地确认。
@@ -513,6 +518,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.82.0 Windows 支持核对并暂存本地 Git LFS 原件，匹配指针的原件不再重复显示。
 - 2026-12-29 v0.81.0 Windows 增加大文件提交提醒、LFS 原件保护与本地图片缓存预览。
 - 2026-12-29 v0.80.0 Windows 支持子模块提交对照、复制 SHA、查看内部改动并打开本机子仓库。
 - 2026-12-29 v0.79.0 Windows 检查浮窗可复制步骤日志链接，确认后重跑任务或工作流。

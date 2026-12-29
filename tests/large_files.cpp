@@ -71,6 +71,12 @@ int main() {
     write(first.pointer);
     action("stage","sample.png");
     auto tip=action("commit","").at("commit");
+    write(a);
+    if(!state().at("rows").empty())throw std::runtime_error("hydrated file was reported as changed: "+state().dump());
+    auto edited=a;edited.back()='!';
+    write(edited);
+    if(!state().at("rows").at(0).value("lfsRaw",false))return 13;
+    action("stash","",false);
     write(second.pointer);
     ImageDiff images;
     Json work={{"op","diff"},{"path","sample.png"}};
@@ -91,5 +97,53 @@ int main() {
 #endif
     call({{"op","diff"},{"sha",tip},{"fileIndex",0}},true,&images);
     if(!images.cachedAfter || images.cachedBefore || !match(images.after,a))return 12;
+#ifdef _WIN32
+    // Exercise explicit clean without a preexisting LFS object. Force
+    // several read chunks and compare the full cache against disk bytes.
+    auto content=std::string(835613,'Q');
+    content[123]='\0';
+    write(content);
+    auto preview=[&]{return action("lfsPreview","sample.png");};
+    auto start=preview();
+    if(start.value("cached",true))return 14;
+    auto hash=start.at("plan").value("sha256","");
+    auto cache=folder/".git"/"lfs"/"objects"/hash.substr(0,2)/hash.substr(2,2)/hash;
+    auto request=Json{{"op","stageLfs"},{"path","sample.png"},{"plan",start.at("plan")},
+                      {"version",state().at("version")}};
+    call(request,false);
+    request["confirmed"]=true;
+    auto changed=content;changed.back()='Z';write(changed);
+    call(request,false);
+    if(fs::exists(cache) || state().at("version")!=request.at("version"))return 15;
+    write(content);
+    fs::create_directories(cache.parent_path());
+    std::ofstream(cache,std::ios::binary)<<changed;
+    call(request,false);
+    auto contents=[](const fs::path& path) {
+        std::ifstream input(path,std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(input),std::istreambuf_iterator<char>());
+    };
+    if(contents(cache)!=changed || state().at("version")!=request.at("version"))return 16;
+    fs::remove(cache);
+    std::ofstream(folder/"other.txt")<<"keep";
+    action("stage","other.txt");
+    call(request,false);
+    if(fs::exists(cache))return 17;
+    request["version"]=state().at("version");
+    auto result=call(request);
+    if(result.at("reused") || contents(cache)!=content || contents(folder/"sample.png")!=content)return 18;
+    auto staged=state();
+    if(staged.at("staged")!=2 || staged.at("rows").size()!=2 || staged.at("rows").at(1).value("partial",true))
+        throw std::runtime_error("unexpected stage state: "+staged.dump());
+    action("unstage","sample.png");
+    auto again=preview();
+    if(!again.value("cached",false))return 19;
+    request["version"]=state().at("version");
+    if(!call(request).at("reused"))return 20;
+    selected("sample.png",true,0,true);
+    auto remaining=state().at("rows");
+    if(remaining.size()!=1 || remaining.at(0).at("path")!="other.txt" || !remaining.at(0).at("staged"))return 21;
+    std::cout<<"PASS explicit LFS stage, stale preview, cache integrity, reuse and index isolation"<<std::endl;
+#endif
     std::cout<<"PASS size boundaries, staged blob, selection, LFS pointers and verified cache"<<std::endl;
 }

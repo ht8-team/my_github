@@ -70,3 +70,31 @@ struct LargeReview {
         return FALSE;
     }
 };
+
+INT_PTR CALLBACK lfsConfirm(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_INITDIALOG) {
+        const auto& result=*reinterpret_cast<const Json*>(l);
+        const auto& plan=result.at("plan");
+        styleDialog(h);
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        send(h,LFS_HASH,WM_SETFONT,(WPARAM)mono,TRUE);
+        set(h,LFS_PATH,wide(plan.value("path","")));
+        auto bytes=plan.value("bytes",0ULL);
+        auto size=bytes>=1024ull*1024*1024?displayDecimal(bytes/1073741824.)+L" GiB":
+            bytes>=1024*1024?displayDecimal(bytes/1048576.)+L" MiB":
+            bytes>=1024?displayDecimal(bytes/1024.)+L" KiB":displayCount(bytes)+L" B";
+        if(bytes>=1024)size+=L"  ("+displayCount(bytes)+L" 字节)";
+        set(h,LFS_SIZE,size+(result.value("cached",false)?L"    ·    复用已校验的本地对象":L"    ·    将写入本地 LFS 缓存"));
+        set(h,LFS_HASH,wide(plan.value("sha256","")));
+        send(h,LFS_HASH,EM_SETSEL,0,0);
+        SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
+    }
+    if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
+    if(msg==WM_CLOSE){EndDialog(h,IDCANCEL);return TRUE;}
+    if(msg==WM_COMMAND)switch(LOWORD(w)) {
+        case LFS_COPY:
+            set(h,LFS_COPY,Reader::copyUnicode(h,text(h,LFS_HASH))?L"已复制":L"重试复制");return TRUE;
+        case IDOK:case IDCANCEL:EndDialog(h,LOWORD(w));return TRUE;
+    }
+    return FALSE;
+}

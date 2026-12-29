@@ -1,4 +1,5 @@
 #include "discard.hpp"
+#include "large_files.hpp"
 #include "worktree_win.hpp"
 #include <wincrypt.h>
 #include <map>
@@ -162,11 +163,15 @@ Json changeFiles(git_repository* repo,git_index* index,git_tree* base,git_status
         std::set<std::string> candidates,seen;
         for(size_t i=0;i<git_status_list_entrycount(list);++i) {
             auto item=git_status_byindex(list,i);
-            for(auto delta:{item->head_to_index,item->index_to_workdir})if(delta)candidates.insert(delta->new_file.path);
+            if(item->head_to_index)candidates.insert(item->head_to_index->new_file.path);
+            if(item->index_to_workdir && !hydratedMatch(repo,item->index_to_workdir))
+                candidates.insert(item->index_to_workdir->new_file.path);
         }
         for(const auto& path:q.at("paths")) {
             auto name=path.get<std::string>();
             require(candidates.contains(name) && seen.insert(name).second,"文件列表已变化，请重新选择");
+            require(!lfsFilter(repo,name.c_str(),false) && !lfsFilter(repo,name.c_str(),true),
+                    "请使用 Git LFS 工具还原受管理的文件，以免用指针覆盖原件");
             auto work=disk(checkedPath(root,name),remaining);
             auto stage=indexed(index,name),head=partial?stage:committed(base,name);
             auto stagedBytes=stage==head?Json(nullptr):contents(repo,stage,nullptr,remaining);

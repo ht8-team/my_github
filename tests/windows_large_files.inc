@@ -25,6 +25,32 @@ struct LargeDriver {
         }
     }
 };
+struct LfsDriver {
+    int action;
+    bool seen=false;
+    ULONGLONG deadline=GetTickCount64()+15000;
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto state=reinterpret_cast<LfsDriver*>(GetPropW(owner,L"LfsDriver"));
+        if(!state || state->seen)return;
+        auto check=LargeDriver::require;
+        check(GetTickCount64()<state->deadline,__LINE__);
+        auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
+        state->seen=true;
+        auto hash=text(dlg,LFS_HASH);
+        check(text(dlg,LFS_PATH)==L"banner.png" && hash.size()==64 && GetFocus()==GetDlgItem(dlg,IDCANCEL),__LINE__);
+        if(state->action==IDCANCEL) {
+            check(snapshot(dlg,L"lfs-stage"),__LINE__);
+            send(dlg,LFS_COPY,BM_CLICK);
+            check(OpenClipboard(owner)!=FALSE,__LINE__);
+            auto memory=GetClipboardData(CF_UNICODETEXT);
+            auto data=memory?static_cast<const wchar_t*>(GlobalLock(memory)):nullptr;
+            check(data && hash==data,__LINE__);
+            GlobalUnlock(memory);EmptyClipboard();CloseClipboard();
+        }
+        send(dlg,state->action,BM_CLICK);
+    }
+};
 void largeWindows(HWND h,bool night,const auto& settle) {
     namespace fs=std::filesystem;
     auto require=LargeDriver::require;
@@ -59,7 +85,7 @@ void largeWindows(HWND h,bool night,const auto& settle) {
     }
     SendMessageW(h,WM_COMMAND,RELOAD,0);
     require(settle() && rows.size()==4 && rows.front().value("lfsRaw",false) &&
-            !IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)) && !localView.chosen(rows.front()) &&
+            IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)) && text(h,LOCAL_STAGE)==L"暂存 LFS…" && !localView.chosen(rows.front()) &&
             localView.selection==3 && snapshot(h,L"lfs-original"),__LINE__);
     set(h,LOCAL_SUMMARY,L"更新设计说明");
     auto before=desktop.version;
@@ -72,5 +98,17 @@ void largeWindows(HWND h,bool night,const auto& settle) {
                 text(h,LOCAL_SUMMARY)==L"更新设计说明" && localView.selection==(action==LARGE_EXCLUDE?1:3),__LINE__);
     }
     for(auto& row:rows)require(localView.chosen(row)==(row.value("path","")=="notes.md"),__LINE__);
+    for(int action:{IDCANCEL,IDOK}) {
+        LfsDriver driver{action};
+        require(SetPropW(h,L"LfsDriver",&driver) && SetTimer(h,187,45,LfsDriver::tick),__LINE__);
+        send(h,LOCAL_STAGE,BM_CLICK);
+        require(settle(),__LINE__);
+        KillTimer(h,187);RemovePropW(h,L"LfsDriver");
+        require(driver.seen && text(h,LOCAL_SUMMARY)==L"更新设计说明",__LINE__);
+        if(action==IDCANCEL)require(desktop.version==before && !desktop.staged,__LINE__);
+    }
+    require(desktop.staged==1 && rows.size()==4 && rows.front().value("staged",false) &&
+            !rows.front().value("partial",true) && imageReview.pair.after.cachedLfs && snapshot(h,L"lfs-staged"),__LINE__);
+    std::cout<<"PASS LFS native preview, copy, cancel, confirmed pointer and clean checkout"<<std::endl;
     std::cout<<"PASS large file dialog, explicit continue, exclusion, preserved draft and LFS cache"<<std::endl;
 }

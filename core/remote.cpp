@@ -136,6 +136,8 @@ Json fastForward(git_repository* repo,const std::string& folder,const Json& requ
     const git_oid* target=nullptr;
     for(size_t i=0;i<n;++i)if(http.ref==heads[i]->name)target=&heads[i]->oid;
     if(!target)throw std::runtime_error("远程没有所选分支，无法拉取");
+    if(request.contains("reviewedTip") && request.at("reviewedTip")!=oid(target))
+        throw std::runtime_error("远程提交在预览后已变化，已抓取但未更新本地分支。请重新预览");
     auto localRef="refs/heads/"+request.at("version").value("branch","");
     verifyDestination(folder,request,false);
     git_oid original{};
@@ -276,6 +278,14 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 if(destination.empty() || destination!=q.value("originBranch",branch))
                     throw std::runtime_error("请刷新并核对 origin 跟踪分支，当前设置已改变或不受支持");
                 http.ref="refs/heads/"+destination;
+                if(q.contains("reviewedTip")) {
+                    Ref tracked;
+                    check(git_reference_lookup(tracked.out(),repo,("refs/remotes/origin/"+destination).c_str()),
+                          "本地跟踪引用已移除，请先抓取再预览");
+                    auto tip=git_reference_target(tracked);
+                    if(!tip || q.at("reviewedTip")!=oid(tip))
+                        throw std::runtime_error("跟踪分支在预览后已变化，请重新预览");
+                }
             }
             if((push || pull) && (http.head.empty() || git_repository_head_detached(repo)!=0 ||
                git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE))
@@ -366,6 +376,8 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             if(review)return fetchContribution(repo,server,fetch,http,folder,q);
             if(push) {
                 http.beforePush=[&](const git_oid& oldTip) {
+                    if(op=="push" && q.contains("reviewedTip") && q.at("reviewedTip")!=oid(&oldTip))
+                        throw std::runtime_error("远程提交在预览后已变化，请先抓取再重新预览");
                     if(!tag && localRef!=http.ref && git_oid_is_zero(&oldTip))
                         throw std::runtime_error("远程跟踪的分支已不存在，未创建新分支");
                     auto recheck=[&] {

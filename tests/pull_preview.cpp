@@ -86,7 +86,33 @@ int main() {
     if(call(verify).value("url","")!="https://github.com/example/test/compare/release%2Fnext...topic%2Fui?expand=1")return 3;
     check(git_config_set_string(config,"remote.origin.fetch","+refs/heads/*:refs/remotes/origin/*"));
     check(git_config_set_string(config,"branch.topic/ui.remote","origin"));
+    check(git_config_set_string(config,"branch.topic/ui.merge","refs/heads/release/next"));
+    Json sync={{"op","syncPreview"},{"repo","example/test"},{"originBranch","release/next"},
+               {"version",before},{"incoming",true}};
+    auto incoming=call(sync);
+    if(incoming.at("merge")!="diverged" || incoming.at("ahead")!=2 || incoming.at("behind")!=2 ||
+       incoming.at("common")!=first || incoming.at("sha")!=target || incoming.at("baseTip")!=target ||
+       incoming.at("files").size()!=2 || incoming.at("files")[1].at("title")!="only-base.txt" ||
+       incoming.value("text","").find("+end")==std::string::npos ||
+       incoming.value("text","").find("dirty")!=std::string::npos)return 25;
+    auto selection=sync;selection.update({{"summary",false},{"fileIndex",1}});
+    call(selection,false);selection["baseTip"]=target;
+    auto other=call(selection);
+    if(other.contains("merge") || other.contains("totals") ||
+       other.value("text","").find("+base only")==std::string::npos)return 26;
+    sync.update({{"baseTip",target},{"incoming",false}});
+    auto outgoing=call(sync);
+    if(outgoing.at("sha")!=head || outgoing.at("files")!=view.at("files") ||
+       outgoing.at("text")!=view.at("text") || outgoing.at("totals")!=view.at("totals") ||
+       version()!=before || objects()!=count)return 27;
+    auto invalidSync=sync;invalidSync["incoming"]="yes";call(invalidSync,false);
+    invalidSync=sync;invalidSync["verifyOnly"]=true;call(invalidSync,false);
+    ref("refs/remotes/origin/release/next",main);call(selection,false);call(sync,false);
+    ref("refs/remotes/origin/release/next",target);
     check(git_config_set_string(config,"branch.topic/ui.merge","refs/heads/same"));
+    call(sync,false);sync.erase("baseTip");sync["originBranch"]="same";
+    if(call(sync).at("merge")!="empty" || !call(sync).at("files").empty())return 28;
+    std::cout<<"PASS sync preview: both committed trees, pinned selections and read-only diverged worktree\n";
     call(verify,false);
     auto tracked=verify;tracked["originBranch"]="same";
     if(call(tracked).value("url","")!="https://github.com/example/test/compare/release%2Fnext...same?expand=1")return 23;

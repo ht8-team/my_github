@@ -308,7 +308,7 @@ struct Desktop {
         set(h,RELOAD,value);
         InvalidateRect(GetDlgItem(h,RELOAD),nullptr,FALSE);
     }
-    void sync(HWND h,int id) {
+    void sync(HWND h,int id,const std::string& reviewedTip={}) {
         if(task.valid() || fetching.job)return;
         GitJob job;
         if(selected>=0)job.account=accounts.at(selected);
@@ -331,7 +331,8 @@ struct Desktop {
                 if(syncBranch().empty()){set(h,STATUS,L"请检查当前分支与 origin 的跟踪设置，仅支持标准映射");return;}
                 if(id==GIT_PUSH && selected<0){MessageBoxW(h,L"请先登录有仓库写权限的 GitHub 账号。",L"推送",MB_ICONINFORMATION);return;}
                 job.query["originBranch"]=syncBranch();
-                if((id==GIT_PUSH || origin.contains("branch")) &&
+                if(!reviewedTip.empty())job.query["reviewedTip"]=reviewedTip;
+                if((id==GIT_PUSH || origin.contains("branch") || !reviewedTip.empty()) &&
                    DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_TARGET_DIALOG),h,syncTargetProc,(LPARAM)&job)!=IDOK)return;
                 if(id==GIT_PUSH)job.query["confirmedId"]=job.account.value("id","");
             }
@@ -2148,6 +2149,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             separator();add(RELOAD,L"刷新\tF5");break;
         case MENU_REPO:
             add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+T",desktop.origin.contains("repo"));
+            add(SYNC_PREVIEW,L"预览同步文件…",canPreviewSync());
             add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+P",!desktop.syncBranch().empty() && !localView.merging() && !localView.detached && desktop.origin.contains("repo"));
             if(desktop.syncAction()==PUBLISH_REPO)add(PUBLISH_REPO,L"发布仓库…\tCtrl+P");
             else add(GIT_PUSH,L"推送当前分支…\tCtrl+P",!desktop.syncBranch().empty() && !localView.merging() && !localView.detached && desktop.origin.contains("repo") && !desktop.version.value("head","").empty());

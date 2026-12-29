@@ -436,6 +436,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_repository_status.inc"
 #include "windows_tracking_sync.inc"
 #include "windows_sync_panel.inc"
+#include "windows_sync_preview.inc"
 #include "windows_fetch_progress.inc"
 #include "windows_clone.inc"
 #include "windows_signin.inc"
@@ -1295,8 +1296,15 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(auto error=publishWindows(h))return error;
     accountWorktreeWindows(h,night,settle);
     repositoryStatusWindows(h,night);
+    for(bool incoming:{true,false}) {
+        std::wstring name=incoming?L"sync-incoming-":L"sync-outgoing-";
+        desktop.open(h,utfPath(std::filesystem::absolute(name+(night?L"dark":L"light"))));
+        if(!settle())return 427;
+        syncPreviewWindows(h,incoming,false,settle);
+    }
     trackingSyncWindows(h,night,settle);
     syncPanelWindows(h,settle);
+    syncPreviewWindows(h,true,true,settle);
     fetchProgressWindows(h,settle);
     std::filesystem::remove_all(fixtureSettings);
     DestroyWindow(h);

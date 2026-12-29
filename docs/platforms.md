@@ -13,6 +13,8 @@
 
 Windows 历史页显式请求署名。core/attribution.cpp 使用已有 libgit2 的 `git_message_trailers` 读取末尾的 [Co-authored-by](https://docs.github.com/en/pull-requests/committing-changes-to-your-project/creating-and-editing-commits/creating-a-commit-with-multiple-authors)，不调用外部命令、不远程查询身份，不改变 Linux 默认历史输出。单人姓名或邮箱上限各为 512 字节，过长时提示名单不完整。多条提交按姓名、邮箱原文合并并累计参与次数。GitHub.com 仓库的 GitHub 网页提交者单独标注。
 
+Windows 同步文件预览使用 libgit2 对比共同祖先与本地或远程跟踪分支的提交树。文件切换和方向切换固定同一远程提交。预览后发起同步时，核心在联网前核对本机跟踪引用，在推送协商时核对服务端原提交，在拉取后核对服务端公布的目标。拉取发现变化时，已抓取的对象和更新的跟踪引用会保留，本地分支不快进。此约束只适用于从预览发起的操作。未增加依赖。
+
 Windows 抓取结果使用原生 Static、Button 控件和 GDI/GDI+ 绘制。提示条只保留显示文字、操作类型和用于复核的本地上下文。Git HTTPS 传输按连接结果和 HTTP 状态返回预设错误信息，不回显响应正文、访问令牌或代理地址。401、403 和 404 均提示检查仓库及访问权限，无法据此断言私有仓库是否存在。用户主动重试时重新构造请求。未新增依赖。
 
 Windows 手动抓取由 C++ 异步任务持有目录、账号与代理快照，界面线程通过原子计数刷新工具栏。libgit2 下载后重新打开工作树核对 origin，开始更新引用前与取消请求互斥。外部工具仍可能在复核之后并发修改仓库。成功后读取分支、可撤销状态和抓取时间，避免重载文件补丁。拉取、推送与 LFS 仍走各自的确认和进度窗口。

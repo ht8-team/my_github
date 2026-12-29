@@ -4,6 +4,7 @@
 
 namespace mygh::gitdetail {
 // Compare committed trees only. Callers supply a verified repository and the
-// captured local HEAD; a subsequent selection must pin the initial base tip.
+// captured local HEAD. Sync previews compare either side of its configured
+// tracking branch. Subsequent file selections pin the initial remote tip.
 Json pullRange(git_repository* repo,git_commit* head,const Json& version,const Json& q);
 }

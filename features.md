@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.97 Windows 预览待同步文件 · implemented
+
+- windows/pull_preview.inc 支持从同步菜单或仓库菜单按方向查看全部已提交文件的净变化。分叉时从共同祖先分别对比两端。单向同步仍需独立确认，分叉时转到历史比较。
+- core/pull_preview.cpp 和 core/remote.cpp 在切换文件、推送协商和快进前核对预览提交。tests/pull_preview.cpp、tests/remote.cpp 和 tests/windows_sync_preview.inc 覆盖跟踪引用变化、异名分支、方向切换和取消。预览不会自动抓取。
+
 ### v0.96 Windows 抓取结果与恢复操作 · implemented
 
 - windows/fetch_notice.inc 在工具栏下显示可关闭的原生提示。抓取失败可重试、核对本地状态、进入仓库设置或处理账号问题。发现跟踪分支有更新且存在待拉取提交时可直接查看历史比较。切换账号、路径或目标会清除过期操作。
@@ -588,6 +593,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.97.0 Windows 新增双向同步文件预览，确认同步时复核预览的远程提交。
 - 2026-12-30 v0.96.0 Windows 添加抓取失败恢复入口与待拉取提交提示。
 - 2026-12-30 v0.95.0 Windows 手动抓取移入工具栏，支持取消和继续浏览，下载后复核 origin。
 - 2026-12-30 v0.94.0 Windows 同步菜单新增独立抓取、双向提交历史和本地刷新，按工作树显示抓取时间。

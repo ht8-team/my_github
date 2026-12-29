@@ -598,10 +598,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         }
         return {{"counts",std::move(counts)}};
     }
-    if(op=="pullPreview") {
+    if(op=="pullPreview" || op=="syncPreview") {
         auto result=pullRange(repo,tip,version,q);
         if(q.value("verifyOnly",false))return result;
-        Json view={{"op","diff"},{"sha",sha},{"fileIndex",q.value("fileIndex",0)},
+        Json view={{"op","diff"},{"sha",result.at("sha")},{"fileIndex",q.value("fileIndex",0)},
             {"includeTotals",q.value("summary",true)},{"ignoreWhitespace",q.value("ignoreWhitespace",false)}};
         result["text"]=patch(repo,base,index,view,result,nullptr,false,images,result.value("common",""),context);
         return result;

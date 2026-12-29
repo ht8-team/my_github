@@ -1612,6 +1612,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             else target.run(h,id);
             return TRUE;
         }
+        if(localMode && id==SYNC_PREVIEW) {
+            if(!desktop.task.valid())previewSync(h);
+            else if(desktop.operation=="diff")desktop.deferred=id;
+            return TRUE;
+        }
         if(localMode && id==PR_PREVIEW) {
             if(!desktop.task.valid())previewPull(h);
             else if(desktop.operation=="diff")desktop.deferred=id;

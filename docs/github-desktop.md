@@ -32,6 +32,8 @@
 
 ## 同步按钮与提交比较
 
+参考 Desktop 的[同步方向和计数](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/push-pull-button.tsx#L608)与[多提交文件差异](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/selected-commits.tsx#L138)，MyGitHub 将两者整合进[原生预览窗口](../windows/pull_preview.inc)。按方向查看从共同祖先开始的净变化，复用代码搜索、分栏、图片和子模块视图。分叉时仅跳到提交比较。单向更新仍需单独核对同步目标。[窗口测试](../tests/windows_sync_preview.inc)检查键盘操作、两种主题、异名跟踪和取消，[传输测试](../tests/remote.cpp)检查预览后目标改变的处理。
+
 参考 Desktop [抓取重试信息](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/git-store.ts#L1188)、[重试分发](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/dispatcher/dispatcher.ts#L2508)和[可关闭提示条](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/banners/banner.tsx)。[Win32 抓取提示](../windows/fetch_notice.inc)结合多档案场景提供重试、账号与远程设置入口。错误提示不会抢走编辑框焦点。仅当跟踪目标有新变化且当前分支有待拉取提交时显示比较入口，沿用远程跟踪名称与历史页的只读比较。
 
 对照 [Desktop 的工具栏进度](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/push-pull-button.tsx#L510)，[Windows 手动抓取](../windows/fetch_progress_view.inc)在后台执行，工具栏显示当前阶段和对象计数。右侧按钮改为取消，进入更新引用阶段后禁用。切换档案或工作树后丢弃旧任务的界面结果。[窗口回归](../tests/windows_fetch_progress.inc)覆盖重复操作、历史切换、草稿、失败与取消，主分支另用公开仓库验证真实克隆和抓取。

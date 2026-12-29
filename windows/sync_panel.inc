@@ -71,6 +71,8 @@ struct SyncPanel {
                 L"仅 "+remote+L" 上的提交",L""});
             if(ahead>0)items.push_back({SYNC_OUTGOING,GIT_PUSH,L"查看待推送的 "+displayCount(ahead)+L" 个提交",
                 L"仅本地 "+wide(version.value("branch",""))+L" 上的提交",L""});
+            if(behind>0 || ahead>0)items.push_back({SYNC_PREVIEW,LOCAL_CHANGES,L"预览同步文件…",
+                L"按方向查看已提交的文件差异",L""});
         }
         items.push_back({RELOAD,LOCAL_HISTORY,L"刷新本地状态",L"重新读取工作区和本机引用",L"F5"});
     }
@@ -144,7 +146,7 @@ struct SyncPanel {
         if(msg==WM_INITDIALOG) {
             self=reinterpret_cast<SyncPanel*>(l);self->panel=h;SetWindowLongPtrW(h,DWLP_USER,l);
             SetWindowTextW(h,L"同步操作");
-            for(int id:{GIT_FETCH,SYNC_INCOMING,SYNC_OUTGOING,RELOAD})SetWindowSubclass(GetDlgItem(h,id),key,1,l);
+            for(int id:{GIT_FETCH,SYNC_INCOMING,SYNC_OUTGOING,SYNC_PREVIEW,RELOAD})SetWindowSubclass(GetDlgItem(h,id),key,1,l);
             return FALSE;
         }
         if(!self)return FALSE;
@@ -170,7 +172,7 @@ struct SyncPanel {
         MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&button),2);
         int width=std::min<int>(client.right,u(348)),y=button.bottom;
         int x=std::clamp<int>(button.right-width,0,client.right-width);
-        for(int id:{SYNC_INCOMING,SYNC_OUTGOING})ShowWindow(GetDlgItem(panel,id),SW_HIDE);
+        for(int id:{SYNC_INCOMING,SYNC_OUTGOING,SYNC_PREVIEW})ShowWindow(GetDlgItem(panel,id),SW_HIDE);
         int top=u(74);
         for(auto& row:items) {
             auto item=GetDlgItem(panel,row.id);

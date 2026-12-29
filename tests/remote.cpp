@@ -310,8 +310,28 @@ int main(int argc,char** argv) {
     auto original=status(a).at("version");
     commit(a,"first");run(a,"push",false,{{"version",original}});
     if(status(a).at("origin").value("ahead",0)!=1)return 5;
-    run(a,"push");
+    auto firstHead=status(a).at("version").at("head").get<std::string>();
+    auto setTracking=[&](const std::string& sha) {
+        using namespace mygh::gitdetail;
+        Handle<git_repository,git_repository_free> repo;
+        check(git_repository_open(repo.out(),a.c_str()));
+        Ref tip;git_oid id{};check(git_oid_fromstr(&id,sha.c_str()));
+        check(git_reference_create(tip.out(),repo,"refs/remotes/origin/main",&id,1,nullptr));
+    };
+    auto changed=run(a,"push",false,{{"reviewedTip",firstHead}});
+    if(changed.value("error","").find("跟踪分支在预览后")==std::string::npos)return 95;
+    setTracking(firstHead);
+    changed=run(a,"push",false,{{"reviewedTip",firstHead}});
+    if(changed.value("error","").find("远程提交在预览后")==std::string::npos)return 96;
+    setTracking(original.at("head").get<std::string>());
+    run(a,"push",true,{{"reviewedTip",original.at("head")}});
     if(status(a).at("origin").value("ahead",-1)!=0)return 6;
+    auto beforePull=status(b).at("version");
+    changed=run(b,"pull",false,{{"reviewedTip",original.at("head")}});
+    if(changed.value("error","").find("远程提交在预览后")==std::string::npos ||
+       status(b).at("version")!=beforePull || status(b).at("origin").value("behind",0)!=1 ||
+       !status(b).at("rows").empty())return 97;
+    std::cout<<"PASS reviewed sync: stale local and advertised tips blocked before push or fast-forward"<<std::endl;
     std::ofstream(fs::path(a)/".git"/"config",std::ios::app)
         <<"\n[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n[tag]\n\tgpgSign = false\n";
     auto tag=[&](const std::string& path,const std::string& name,const std::string& message="") {
@@ -334,7 +354,7 @@ int main(int argc,char** argv) {
     if(status(b).at("origin").value("behind",0)!=1)return 7;
     std::ofstream(b+"/local.txt")<<"keep";
     run(b,"pull",false);fs::remove(b+"/local.txt");
-    run(b,"pull");
+    run(b,"pull",true,{{"reviewedTip",firstHead}});
     if(status(a).at("version").at("head")!=status(b).at("version").at("head") ||
        !status(b).at("rows").empty())return 8;
     commit(a,"second");commit(b,"diverged");run(a,"push");
@@ -378,12 +398,15 @@ int main(int argc,char** argv) {
         if(from.value("branch","")!="feature/topic" || from.value("ahead",0)!=1)return 91;
         run(sender,"push",false);
         run(sender,"push",false,{{"originBranch","main"}});
-        run(sender,"push",true,destination);
+        auto reviewed=destination;
+        reviewed["reviewedTip"]=status(receiver).at("version").at("head");
+        run(sender,"push",true,reviewed);
         if(status(sender).at("origin").value("ahead",-1)!=0)return 92;
         run(receiver,"fetch");
         if(status(receiver).at("origin").value("behind",0)!=1)return 93;
         run(receiver,"pull",false);
-        run(receiver,"pull",true,destination);
+        reviewed["reviewedTip"]=status(sender).at("version").at("head");
+        run(receiver,"pull",true,reviewed);
         if(status(sender).at("version").at("head")!=status(receiver).at("version").at("head") ||
            !status(receiver).at("rows").empty())return 94;
     }

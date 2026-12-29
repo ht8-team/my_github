@@ -830,6 +830,24 @@ jobs:
             git -C "pictures-$theme" config user.name "Lin Chen"
             git -C "pictures-$theme" config user.email "fixture@example.invalid"
             git -C "pictures-$theme" config commit.gpgSign false
+            for direction in incoming outgoing; do
+              (
+                git clone --local -c core.autocrlf=false preview-desktop "sync-$direction-$theme"
+                cd "sync-$direction-$theme"
+                git remote set-url origin https://github.com/octo-lab/desktop.git
+                if test "$direction" = incoming; then
+                  git update-ref refs/remotes/origin/trunk HEAD
+                  git switch -c work HEAD~2
+                else
+                  git update-ref refs/remotes/origin/trunk HEAD~2
+                  git switch -c work
+                fi
+                git branch --set-upstream-to=origin/trunk
+                git rev-parse HEAD > .git/prior-head
+                git rev-parse '@{upstream}' > .git/prior-upstream
+                rm -f .git/FETCH_HEAD
+              )
+            done
             mkdir -p "projects-$theme/existing"
             echo keep > "projects-$theme/existing/marker"
             (
@@ -857,10 +875,14 @@ jobs:
               git add notes.txt
               git commit -m Base
               git switch -c incoming
-              git commit --allow-empty -m Remote
+              echo 'void loadRemotes();' > remote.cpp
+              git add remote.cpp
+              git commit -m Remote
               git update-ref refs/remotes/origin/trunk HEAD
               git switch local
-              git commit --allow-empty -m Local
+              echo 'void loadWorkspace();' > local.cpp
+              git add local.cpp
+              git commit -m Local
               git commit --allow-empty -m Second
               git update-ref refs/remotes/origin/local HEAD
               git branch --set-upstream-to=origin/trunk
@@ -985,6 +1007,17 @@ jobs:
               test "$(git config --local user.name)" = 'Lin Chen'
               test ! -e .git/config.lock && test ! -e .git/index.lock
             )
+            for direction in incoming outgoing; do
+              (
+                cd "sync-$direction-$theme"
+                test "$(git branch --show-current)" = work
+                test "$(git rev-parse HEAD)" = "$(cat .git/prior-head)"
+                test "$(git rev-parse '@{upstream}')" = "$(cat .git/prior-upstream)"
+                test -z "$(git status --porcelain)"
+                test ! -e .git/FETCH_HEAD
+                echo "PASS Git verified read-only $direction sync preview ($theme)"
+              )
+            done
             (
               cd "projects-$theme"
               test "$(cat existing/marker)" = keep

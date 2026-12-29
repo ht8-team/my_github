@@ -1,8 +1,12 @@
-// Preview a proposed PR without checking out its destination. Neither the
-// working copy nor the selected account is passed to the comparison renderer.
+// Compare committed trees for PRs and sync without checking out either side.
+// The local comparison worker receives no account credentials.
 bool canPreviewPull() {
     return !desktop.syncBranch().empty() && desktop.origin.contains("repo") && desktop.version.is_object() &&
         desktop.branchTips.contains(desktop.version.value("branch",""));
+}
+bool canPreviewSync() {
+    return localMode && !fetching.job && !cloning.job && !localView.detached && canPreviewPull() &&
+        (desktop.origin.value("ahead",0)>0 || desktop.origin.value("behind",0)>0);
 }
 struct PullPreview {
     std::string folder=desktop.path,repo=desktop.origin.value("repo",""),source=desktop.syncBranch(),base,url;
@@ -16,8 +20,15 @@ struct PullPreview {
     DiffPanel options;
     bool ignore=localView.filters[prefs::pullDiff],verifying=false,upstream=desktop.forkParent().is_object();
     std::wstring message;
-    PullPreview() {
+    bool syncing,incoming=true;
+    std::string owner=recentOwner(),reviewedTip;
+    int ahead=desktop.origin.value("ahead",0),behind=desktop.origin.value("behind",0);
+    explicit PullPreview(bool syncMode=false):syncing(syncMode) {
         patch.independent=true;patch.sideBySide=localView.splitDiff;
+        if(syncing) {
+            base=source;upstream=false;ignore=false;incoming=behind>0;
+            return;
+        }
         for(const auto& item:desktop.trackingNames) {
             auto name=item.get<std::string>();
             if(!name.starts_with("origin/"))continue;
@@ -29,7 +40,14 @@ struct PullPreview {
     }
     int split(HWND h,int width) const {return std::clamp(width/4,px(h,184),px(h,290));}
     bool canCreate() const {
-        return !upstream && !task.valid() && !pending.is_object() && summary.value("synced",false) && summary.value("commits",0)>0;
+        return !syncing && !upstream && !task.valid() && !pending.is_object() && summary.value("synced",false) && summary.value("commits",0)>0;
+    }
+    int syncCommand() const {
+        if(!syncing || task.valid() || pending.is_object() || reviewedTip.empty() || !summary.value("commits",0))return 0;
+        if(summary.value("merge","")=="diverged" || localView.merging() || desktop.hasPausedRebase() ||
+           (selected<0?!incoming:accounts.at(selected).contains("sshRepo")))
+            return incoming?SYNC_INCOMING:SYNC_OUTGOING;
+        return incoming?GIT_PULL:GIT_PUSH;
     }
     void layout(HWND h) {
         auto u=[&](int n){return px(h,n);};
@@ -42,8 +60,10 @@ struct PullPreview {
             if(visible)MoveWindow(item,x,y,std::max(1,w),std::max(1,height),TRUE);
             ShowWindow(item,visible?SW_SHOWNA:SW_HIDE);
         };
-        place(PR_BASE,u(99),u(46),std::min(u(225),width/3),u(28));
-        place(PR_REFRESH,width-u(78),u(12),u(60),u(26));
+        place(PR_BASE,u(99),u(46),std::min(u(225),width/3),u(28),!syncing);
+        place(SYNC_INCOMING,u(12),u(46),u(105),u(28),syncing);
+        place(SYNC_OUTGOING,u(117),u(46),u(105),u(28),syncing);
+        place(PR_REFRESH,width-u(syncing?100:78),u(12),u(syncing?82:60),u(26));
         place(LOG_FILES,u(12),top,middle-u(12),bottom-top,content);
         if(!code || verifying)options.close(false);
         int gear=u(diffButtonWidth(ignore));
@@ -58,8 +78,19 @@ struct PullPreview {
         place(PR_FOOTNOTE,u(42),bottom+u(30),width-u(294),u(19));
         place(IDOK,width-u(237),bottom+u(14),u(137),u(30));
         place(IDCANCEL,width-u(92),bottom+u(14),u(75),u(30));
-        if(upstream)set(h,IDOK,L"在 GitHub 比较上游");
-        enabled(h,IDOK,upstream?!task.valid() && !pullCompareUrl().empty():canCreate());enabled(h,PR_BASE,!targets.empty() && !verifying);
+        if(syncing) {
+            set(h,SYNC_INCOMING,L"待拉取  "+displayCount(behind));
+            set(h,SYNC_OUTGOING,L"待推送  "+displayCount(ahead));
+            CheckDlgButton(h,SYNC_INCOMING,incoming?BST_CHECKED:BST_UNCHECKED);
+            CheckDlgButton(h,SYNC_OUTGOING,incoming?BST_UNCHECKED:BST_CHECKED);
+            int command=syncCommand();
+            set(h,IDOK,command==GIT_PULL?L"确认快进拉取…":command==GIT_PUSH?L"确认推送…":L"查看提交");
+            enabled(h,IDOK,command!=0);
+        } else {
+            if(upstream)set(h,IDOK,L"在 GitHub 比较上游");
+            enabled(h,IDOK,upstream?!task.valid() && !pullCompareUrl().empty():canCreate());
+        }
+        enabled(h,PR_BASE,!targets.empty() && !verifying);
         enabled(h,PR_REFRESH,!base.empty() && !verifying);
         enabled(h,LOG_FILES,!verifying);enabled(h,DIFF_OPTIONS,!verifying);
         set(h,DIFF_OPTIONS,ignore?L"差异选项，已隐藏空白变更":L"差异选项");
@@ -72,14 +103,20 @@ struct PullPreview {
         auto u=[&](int n){return px(h,n);};
         RECT r{};GetClientRect(h,&r);fill(dc,r,surface);
         int w=r.right,end=r.bottom-u(58),edge=split(h,w);
-        glyph(dc,PICKER_PULLS,u(17),u(15),u(19),accent);
-        label(dc,{u(45),u(7),w-u(85),u(41)},(upstream?L"比较 origin 分支    ·    ":L"预览拉取请求    ·    ")+wide(repo),heading,ink);
-        bool ready=summary.contains("commits");
-        auto count=displayCount(summary.value("commits",0));
-        label(dc,{u(17),u(43),u(97),u(76)},ready?count+L" 个提交":L"目标分支",compactFont,muted);
-        int left=u(110)+std::min(u(225),w/3);
+        int icon=syncing?(incoming?GIT_PULL:GIT_PUSH):PICKER_PULLS;
+        glyph(dc,icon,u(17),u(15),u(19),accent);
+        auto title=syncing?L"预览同步文件":upstream?L"比较 origin 分支":L"预览拉取请求";
+        label(dc,{u(45),u(7),w-u(syncing?108:85),u(41)},title+std::wstring(L"    ·    ")+wide(repo),heading,ink);
+        int left=syncing?u(238):u(110)+std::min(u(225),w/3);
         int right=lineCounts(h,dc,{left+u(95),u(43),w-u(19),u(76)},summary.value("totals",Json(nullptr)));
-        label(dc,{left,u(43),right,u(76)},L"←   "+wide(source),compactBold,accent);
+        if(syncing) {
+            auto remote=L"origin/"+wide(source),local=wide(version.value("branch",""));
+            label(dc,{left,u(43),right,u(76)},incoming?remote+L"   →   "+local:local+L"   →   "+remote,compactBold,accent);
+        } else {
+            auto count=displayCount(summary.value("commits",0));
+            label(dc,{u(17),u(43),u(97),u(76)},summary.contains("commits")?count+L" 个提交":L"目标分支",compactFont,muted);
+            label(dc,{left,u(43),right,u(76)},L"←   "+wide(source),compactBold,accent);
+        }
         if(!files.empty()) {
             fill(dc,{u(11),u(86),w-u(11),end+1},border());
             fill(dc,{u(12),u(87),w-u(12),u(123)},canvas);
@@ -95,9 +132,9 @@ struct PullPreview {
                 wide(files.at(index).value("title","")),ink,muted,compactBold);
         } else {
             int y=(end+u(86))/2;
-            glyph(dc,PICKER_PULLS,(w-u(40))/2,y-u(63),u(40),muted);
+            glyph(dc,icon,(w-u(40))/2,y-u(63),u(40),muted);
             label(dc,{u(12),y-u(12),w-u(12),y+u(18)},message,heading,ink,DT_CENTER);
-            label(dc,{u(12),y+u(22),w-u(12),y+u(48)},targets.empty()?L"请先抓取 origin，再选择目标分支。":
+            label(dc,{u(12),y+u(22),w-u(12),y+u(48)},!syncing && targets.empty()?L"请先抓取 origin，再选择目标分支。":
                 L"只比较已提交的内容，不包含暂存区和工作目录。",compactFont,muted,DT_CENTER);
             fill(dc,{0,end,w,end+1},border());
         }
@@ -118,7 +155,10 @@ struct PullPreview {
         }
         pending={{"op","pullPreview"},{"originBranch",source},{"version",version},{"base",base},{"repo",repo},
                  {"fileIndex",index},{"summary",reset},{"ignoreWhitespace",ignore},{"verifyOnly",verify}};
-        if(!reset)pending["baseTip"]=summary.at("baseTip");
+        if(syncing) {
+            pending["op"]="syncPreview";pending["incoming"]=incoming;
+            if(!reviewedTip.empty())pending["baseTip"]=reviewedTip;
+        } else if(!reset)pending["baseTip"]=summary.at("baseTip");
         message=verify?L"正在复核分支…":L"正在比较已提交的更改…";
         set(h,INFO,message);set(h,PR_FOOTNOTE,L"");
         layout(h);startNext();
@@ -143,6 +183,10 @@ struct PullPreview {
             EndDialog(h,IDOK);return;
         }
         if(data.contains("merge")) {
+            if(syncing) {
+                ahead=data.at("ahead").get<int>();behind=data.at("behind").get<int>();
+                reviewedTip=data.value("baseTip","");
+            }
             files=std::move(data["files"]);
             summary={{"baseTip",data.at("baseTip")},{"merge",data.at("merge")},{"commits",data.at("commits")},
                      {"totals",data.at("totals")},{"common",data.at("common")}};
@@ -162,6 +206,14 @@ struct PullPreview {
         InvalidateRect(GetDlgItem(h,PIC_VIEW),nullptr,FALSE);
         patch.load(h,data.value("text",""),0,Json::array(),size_t(index)<files.size()?files.at(index).value("title",""):"",false,result.context);
         auto merge=summary.value("merge","");
+        if(syncing) {
+            message=merge=="empty"?(incoming?L"没有待拉取的提交":L"没有待推送的提交"):L"这些提交没有产生文件差异";
+            auto range=wide(data.value("common","").substr(0,8))+L"  →  "+wide(data.value("sha","").substr(0,8));
+            set(h,INFO,merge=="diverged"?L"分支已分叉，分别显示从共同祖先开始的更改":
+                merge=="empty"?message:displayCount(summary.value("commits",0))+L" 个提交    ·    仅含已提交的更改");
+            set(h,PR_FOOTNOTE,range+L"    ·    基于本地记录的远程分支");
+            layout(h);return;
+        }
         message=merge=="empty"?L"目标分支已包含当前分支的所有提交":L"没有文件差异";
         std::wstring status=merge=="empty"?L"没有可合入的新提交":merge=="clean"?L"本地预检未发现冲突":
             merge=="conflict"?L"本地预检发现合并冲突":L"无法判断能否自动合并";
@@ -189,6 +241,14 @@ LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
+    if(id==SYNC_INCOMING || id==SYNC_OUTGOING) {
+        if(msg==WM_CHAR && w==VK_RETURN)return 0;
+        if((msg==WM_GETDLGCODE || msg==WM_KEYDOWN) && (w==VK_LEFT || w==VK_RIGHT || w==VK_RETURN)) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            int target=w==VK_RETURN?id:id==SYNC_INCOMING?SYNC_OUTGOING:SYNC_INCOMING;
+            SetFocus(GetDlgItem(h,target));send(h,target,BM_CLICK);return 0;
+        }
+    }
     if(id==PATCH_VIEW) {
         auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));
         if(view && view->patch.contextInput(h,item,msg,w,l))
@@ -233,7 +293,10 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,DIFF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"在差异中查找");
         SetWindowSubclass(GetDlgItem(h,DIFF_QUERY),darkCue,1,0);
         send(h,INFO,WM_SETFONT,(WPARAM)compactBold,TRUE);
-        for(int id:{PR_BASE,PR_REFRESH,IDOK,IDCANCEL,PR_FOOTNOTE})
+        if(view->syncing) {
+            SetWindowTextW(h,L"预览同步文件");set(h,PR_REFRESH,L"刷新本地");set(h,IDCANCEL,L"关闭");
+        }
+        for(int id:{PR_BASE,PR_REFRESH,IDOK,IDCANCEL,PR_FOOTNOTE,SYNC_INCOMING,SYNC_OUTGOING})
             send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
         RECT owner{};GetWindowRect(GetParent(h),&owner);
         auto u=[&](int n){return px(h,n);};
@@ -250,7 +313,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             view->message=view->targets.empty()?L"没有可选的远程目标分支":L"请选择要合入的目标分支";
             set(h,INFO,L"将使用本地记录的 origin 分支进行比较。");view->layout(h);
         } else view->request(h,true);
-        SetFocus(GetDlgItem(h,view->targets.empty()?IDCANCEL:PR_BASE));return FALSE;
+        SetFocus(GetDlgItem(h,view->syncing?(view->incoming?SYNC_INCOMING:SYNC_OUTGOING):view->targets.empty()?IDCANCEL:PR_BASE));return FALSE;
     }
     if(!view)return FALSE;
     view->options.outside(h,msg,w,l);
@@ -285,7 +348,12 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         case MODULE_BEFORE:case MODULE_AFTER:case MODULE_WEB:
             view->pictures.module.command(h,LOWORD(w),INFO);return TRUE;
         case PR_BASE:view->choose(h);return TRUE;
-        case PR_REFRESH:view->request(h,true);return TRUE;
+        case PR_REFRESH:view->reviewedTip.clear();view->request(h,true);return TRUE;
+        case SYNC_INCOMING:case SYNC_OUTGOING:
+            if(view->syncing && view->incoming!=(LOWORD(w)==SYNC_INCOMING)) {
+                view->incoming=!view->incoming;view->request(h,true);
+            }
+            return TRUE;
         case LOG_FILES:
             if(HIWORD(w)==LBN_SELCHANGE && !view->verifying) {
                 int i=int(send(h,LOG_FILES,LB_GETCURSEL));
@@ -305,13 +373,17 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         case DIFF_SPACE:
             if(!view->files.empty() && !view->verifying) {
                 view->ignore=!view->ignore;
-                localView.filters[prefs::pullDiff]=view->ignore;
-                view->options.remember(prefs::pullDiff);
+                if(!view->syncing) {
+                    localView.filters[prefs::pullDiff]=view->ignore;
+                    view->options.remember(prefs::pullDiff);
+                }
                 view->request(h,false);
             }
             return TRUE;
         case IDOK:
-            if(view->upstream && !view->task.valid() && !pullCompareUrl().empty())EndDialog(h,PULL_COMPARE);
+            if(view->syncing) {
+                if(view->syncCommand())EndDialog(h,IDOK);
+            } else if(view->upstream && !view->task.valid() && !pullCompareUrl().empty())EndDialog(h,PULL_COMPARE);
             else if(view->canCreate())view->request(h,false,true);
             return TRUE;
         case IDCANCEL:
@@ -321,6 +393,20 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             EndDialog(h,IDCANCEL);return TRUE;
     }
     return FALSE;
+}
+void previewSync(HWND h) {
+    if(!canPreviewSync() || desktop.task.valid()){set(h,STATUS,L"请先抓取 origin，确认有待同步的提交");return;}
+    PullPreview view(true);
+    auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(PR_PREVIEW_DIALOG),h,previewProc,(LPARAM)&view);
+    if(view.task.valid()) {
+        desktop.operation="discardPreview";desktop.task=std::move(view.task);desktop.controls(h);return;
+    }
+    if(answer!=IDOK || !canPreviewSync() || desktop.task.valid() || recentOwner()!=view.owner ||
+       desktop.path!=view.folder || desktop.version!=view.version || desktop.syncBranch()!=view.source ||
+       desktop.origin.value("repo","")!=view.repo)return;
+    int command=view.syncCommand();
+    if(command==GIT_PULL || command==GIT_PUSH)desktop.sync(h,command,view.reviewedTip);
+    else if(command)desktop.compareHistory(h,"origin/"+view.source,view.incoming,true);
 }
 void previewPull(HWND h) {
     if(!canPreviewPull()){set(h,STATUS,L"请先打开有 GitHub HTTPS origin 的本地分支");return;}

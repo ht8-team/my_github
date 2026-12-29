@@ -61,6 +61,12 @@ INT_PTR CALLBACK syncTargetProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,SYNC_HEAD,wide(version.value("head","")));
         set(h,INFO,push?L"只推送已提交的更改，不会强制推送。上传 Git LFS 原件前会另行确认。":
             L"先抓取远程提交。仅当工作区干净且可以快进时更新本地分支。");
+        if(job.query.contains("reviewedTip")) {
+            auto tip=wide(job.query.value("reviewedTip",""));
+            set(h,INFO,L"预览的远程提交  "+tip+L"\r\n"+
+                (push?L"远程提交变化时停止推送。上传 Git LFS 原件前会另行确认。":
+                      L"远程提交变化时仅抓取，工作区干净时才会快进。"));
+        }
         set(h,IDOK,push?L"推送":L"快进拉取");
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,SYNC_HEAD,WM_SETFONT,(WPARAM)mono,TRUE);

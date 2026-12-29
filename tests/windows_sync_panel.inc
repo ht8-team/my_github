@@ -15,7 +15,7 @@ void syncTimeWindows(HWND h) {
     send(h,SYNC_MORE,BM_CLICK);
     auto panel=syncPanel.panel;
     check(syncPanel.open() && syncPanel.items.size()==2 && GetFocus()==GetDlgItem(panel,GIT_FETCH) &&
-          !IsWindowVisible(GetDlgItem(panel,SYNC_INCOMING)) && !IsWindowVisible(GetDlgItem(panel,SYNC_OUTGOING)),__LINE__);
+          !IsWindowVisible(GetDlgItem(panel,SYNC_PREVIEW)) && !IsWindowVisible(GetDlgItem(panel,SYNC_INCOMING)) && !IsWindowVisible(GetDlgItem(panel,SYNC_OUTGOING)),__LINE__);
     check(snapshot(h,L"sync-last-fetch"),__LINE__);
     send(panel,GIT_FETCH,WM_KEYDOWN,VK_ESCAPE);
     check(!syncPanel.open() && GetFocus()==arrow,__LINE__);
@@ -33,7 +33,7 @@ void syncPanelWindows(HWND h,const auto& settle) {
     send(h,SYNC_MORE,WM_KEYDOWN,VK_DOWN);
     auto panel=syncPanel.panel;
     auto focus=[&](int id){return GetFocus()==GetDlgItem(panel,id);};
-    check(syncPanel.open() && focus(GIT_FETCH) && syncPanel.items.size()==4 && syncPanel.route.find(L"SOCKS5")!=std::wstring::npos &&
+    check(syncPanel.open() && focus(GIT_FETCH) && syncPanel.items.size()==5 && syncPanel.route.find(L"SOCKS5")!=std::wstring::npos &&
         syncPanel.branches.find(L"origin/trunk")!=std::wstring::npos && localView.fetchLabel()==L"暂无抓取记录",__LINE__);
     RECT box{},button{};GetWindowRect(panel,&box);GetWindowRect(arrow,&button);
     check(box.top==button.bottom && box.right==button.right && button.right-button.left==px(h,39),__LINE__);

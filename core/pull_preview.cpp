@@ -14,7 +14,13 @@ Json pullRange(git_repository* repo,git_commit* head,const Json& version,const J
     auto source=origin.value("branch",branch);
     if(origin.value("syncBlocked",false) || source!=q.value("originBranch",branch))
         throw std::runtime_error("跟踪分支已变化或不受支持，请重新核对");
-    if(!validBranchName(base) || base==source)throw std::runtime_error("请选择不同的目标分支");
+    const bool syncing=q.value("op","")=="syncPreview";
+    if(syncing) {
+        if(source.empty() || !q.contains("originBranch") || !q.at("incoming").is_boolean() ||
+           q.value("verifyOnly",false) || (!q.value("summary",true) && !q.contains("baseTip")))
+            throw std::runtime_error("请重新核对同步方向和跟踪分支");
+        base=source;
+    } else if(!validBranchName(base) || base==source)throw std::runtime_error("请选择不同的目标分支");
     auto name=origin.value("repo","");
     if(name.empty() || q.value("repo","")!=name)throw std::runtime_error("origin 已改变，请刷新工作区");
     Ref target;
@@ -32,6 +38,18 @@ Json pullRange(git_repository* repo,git_commit* head,const Json& version,const J
     check(git_graph_ahead_behind(&ahead,&behind,repo,current,id));
     Json result={{"base",base},{"baseTip",baseTip},{"common",oid(&common)},{"commits",ahead},
         {"behind",behind},{"synced",synced},{"branch",source},{"sha",oid(current)}};
+    if(syncing) {
+        // Each direction shows only the changes introduced since the
+        // common ancestor, never a reversal of the opposite side's work.
+        bool incoming=q.at("incoming").get<bool>();
+        result["sha"]=incoming?baseTip:oid(current);
+        result["commits"]=incoming?behind:ahead;
+        result["ahead"]=ahead;
+        result["incoming"]=incoming;
+        if(q.value("summary",true))
+            result["merge"]=ahead && behind?"diverged":(incoming?behind:ahead)?"clean":"empty";
+        return result;
+    }
     if(q.value("verifyOnly",false)) {
         if(!q.contains("baseTip") || !synced || !ahead)throw std::runtime_error("请先同步当前分支，再重新预览");
         result["url"]="https://github.com/"+name+"/compare/"+encode(base)+"..."+encode(source)+"?expand=1";

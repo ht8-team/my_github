@@ -1,6 +1,6 @@
 bool FetchProgress::current() const {
     return visible() && localMode && desktop.path==job->path && recentOwner()==owner &&
-        desktop.origin.value("repo","")==job->query.at("repo");
+        desktop.origin.value("repo","")==job->query.at("repo").get_ref<const std::string&>();
 }
 void FetchProgress::controls(HWND h) const {
     enabled(h,RELOAD,false);

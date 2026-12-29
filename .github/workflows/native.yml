@@ -216,6 +216,8 @@ jobs:
             git commit -m '创建桌面工作区'
             printf '%s\n' '#include "workspace.hpp"' '' 'void Workspace::refresh() {' '    repositories.clear();' '    loadRecent();' '    updateView();' '}' > src/workspace.cpp
             git branch feature/pins
+            # Give the toolbar a real FETCH_HEAD without contacting a network remote.
+            git fetch --no-tags . main
             echo 'void loadRecent();' > src/workspace.hpp
             git add src
             git commit -m '加载最近访问的仓库'

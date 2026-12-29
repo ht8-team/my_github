@@ -900,6 +900,9 @@ struct LocalView {
     Json worktrees=Json::array();
     bool showTrees=false;
     int syncIcon=RELOAD;
+    bool syncMenu=false;
+    long long lastFetched=0;
+    std::wstring fetchLabel(bool absolute=false) const;
     HWND lastEdit=nullptr;
     int filesWidth=250,selection=0;
     bool expanded=false,more=false,detached=false;
@@ -988,6 +991,11 @@ struct LocalView {
     bool chosen(const Json& row) const {return row.value("included",false);}
 } localView;
 #include "formatting.inc"
+std::wstring LocalView::fetchLabel(bool absolute) const {
+    if(!lastFetched)return L"暂无抓取记录";
+    Json row={{"time",lastFetched}};
+    return L"上次抓取  "+(absolute?commitTime(row):relativeTime(row));
+}
 #include "attribution.inc"
 #include "history_drag.inc"
 #include "change_filter.inc"
@@ -1004,6 +1012,7 @@ bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
 #include "diff_panel.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
+#include "sync_panel.inc"
 #include "compare_search.inc"
 #include "completion.inc"
 #include "credit_picker.inc"
@@ -1031,8 +1040,16 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if((msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN) && id!=DIFF_OPTIONS && diffPanel.open())diffPanel.close(false);
     if(titleBar.enabled && (TitleBar::control(id) || TitleBar::menu(id) || id==ACCOUNTS) &&
        msg==WM_NCHITTEST && TitleBar::topGrip(h,TitleBar::point(h,l)))return HTTRANSPARENT;
-    if(msg==WM_NCHITTEST && localMode && (id==BRANCH_PICK || id==RELOAD || id==WORKTREE_PICK) &&
+    if(msg==WM_NCHITTEST && localMode && (id==BRANCH_PICK || id==RELOAD || id==SYNC_MORE || id==WORKTREE_PICK) &&
        panes.toolbarGrip(TitleBar::point(h,l)))return HTTRANSPARENT;
+    if(localMode && localView.syncMenu && (id==RELOAD || id==SYNC_MORE) &&
+       (w==VK_DOWN || w==VK_UP || (id==SYNC_MORE && w==VK_RETURN))) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
+            if(!(l&(1L<<30)))syncPanel.toggle(h,w==VK_UP);
+            return 0;
+        }
+    }
     if(id==BRANCH_PICK && localMode && branchPulls.input(item,msg,l))return 0;
     if(TitleBar::control(id)) {
         if(msg==WM_LBUTTONDOWN)titleBar.priorFocus=GetFocus();
@@ -1289,6 +1306,7 @@ bool overDivider(HWND h,const RECT& area=divider) {
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     diffPanel.outside(h,msg,w,l);
+    syncPanel.outside(h,msg,w,l);
     if(completion.field && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE || msg==WM_DROPFILES ||
        msg==WM_LBUTTONDOWN || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))completion.close(h);
     if(titleBar.openMenu && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE ||
@@ -1393,6 +1411,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(dividerDrag.active){dividerDrag.move(h,short(LOWORD(l)));return TRUE;}
         return FALSE;
     case WM_CONTEXTMENU:
+        if(localMode && localView.syncMenu && (HWND(w)==GetDlgItem(h,RELOAD) || HWND(w)==GetDlgItem(h,SYNC_MORE))) {
+            syncPanel.toggle(h);return TRUE;
+        }
         if(localMode && HWND(w)==GetDlgItem(h,BRANCH_PICK)){showCurrentBranchMenu(h,l);return TRUE;}
         if(fileList(GetDlgCtrlID(HWND(w)))){showFileMenu(h,GetDlgCtrlID(HWND(w)),l);return TRUE;}
         if(localMode && localLog && HWND(w)==GetDlgItem(h,ITEMS)){showCommitMenu(h,l,false);return TRUE;}
@@ -1450,6 +1471,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     case WM_TIMER:
         desktop.poll(h);
+        syncPanel.tick(h);
         branchPulls.expire(h);
         compareSearch.poll(h);
         completion.poll(h);
@@ -1484,6 +1506,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(id==SYNC_MORE && HIWORD(w)==BN_CLICKED){syncPanel.toggle(h);return TRUE;}
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
         if(localMode && (id==CREDIT_EDIT || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}

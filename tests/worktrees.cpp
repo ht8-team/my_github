@@ -157,6 +157,24 @@ int main() {
         if(!reject(blocked))return fail(__LINE__);
     }
     auto admin=fs::u8path(added.at("identity").value("gitDir",""));
+    {
+        auto record=admin/"FETCH_HEAD";
+        auto activity=[&](const fs::path& path,const char* op) {
+            return call(path,{{"op",op},{"branchActivity",true}});
+        };
+        {std::ofstream empty(record);}
+        if(activity(checkout,"changes").contains("lastFetched"))return fail(__LINE__);
+        std::ofstream(record)<<head<<"\t\tprivate-fetch-fixture\n";
+        auto state=activity(checkout,"changes");
+        auto stamp=state.value("lastFetched",0LL);
+        if(stamp<=0 || state.dump().find("private-fetch-fixture")!=std::string::npos ||
+           activity(main,"changes").contains("lastFetched") || activity(checkout,"history").value("lastFetched",0LL)!=stamp ||
+           call(checkout,{{"op","changes"}}).contains("lastFetched"))return fail(__LINE__);
+        fs::remove(record);
+        fs::create_directory(record);
+        if(activity(checkout,"history").contains("lastFetched"))return fail(__LINE__);
+        fs::remove(record);
+    }
     auto destination=root/"renamed copy";
     auto confirm=[&] {
         rename.erase("confirmed");rename.erase("plan");

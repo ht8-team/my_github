@@ -292,7 +292,8 @@ struct Desktop {
         suggest(h);
         auto action=syncAction();
         auto ahead=origin.value("ahead",0),behind=origin.value("behind",0);
-        localView.syncTitle=action==RELOAD?L"本地 Git    ·    F5":wide(origin.value("repo",""));
+        localView.syncMenu=action!=RELOAD && origin.contains("repo");
+        localView.syncTitle=localView.syncMenu?localView.fetchLabel():L"本地 Git    ·    F5";
         if(action!=RELOAD && origin.contains("branch"))localView.syncTitle=L"origin/"+wide(syncBranch());
         if(action==GIT_FETCH && origin.value("syncBlocked",false))localView.syncTitle=L"请检查跟踪分支设置";
         auto value=action==GIT_FETCH?std::wstring(L"抓取 origin"):action==GIT_PUSH?L"推送 origin":action==GIT_PULL?L"拉取 origin":L"刷新工作区";
@@ -889,7 +890,7 @@ struct Desktop {
     bool busy() const {return task.valid() && operation!="diff";}
     void controls(HWND h) {
         bool ready=!busy();
-        for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,LOCAL_OPEN,CREATE_REPO})
+        for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,SYNC_MORE,LOCAL_OPEN,CREATE_REPO})
             enabled(h,id,ready);
         enabled(h,BRANCH_PICK,ready);enabled(h,WORKTREE_PICK,ready);
         if(localView.detached)for(int id:{LOCAL_SUMMARY,LOCAL_BODY})enabled(h,id,false);
@@ -1108,6 +1109,7 @@ struct Desktop {
             localView.mergeState.at("rebaseState").value("branch",""):
             localView.detached?version.value("head","").substr(0,8):version.value("branch","")));
         origin=result.value("origin",Json::object());
+        localView.lastFetched=result.value("lastFetched",0LL);
         syncLabel(h);
         set(h,ACCOUNTS,selected<0?L"登录与设置":wide(display(accounts.at(selected))));
         set(h,LOCAL_CHANGES,L"变更  "+displayCount(log?changeCount:rows.size()));

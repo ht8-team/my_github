@@ -435,6 +435,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_account_worktree.inc"
 #include "windows_repository_status.inc"
 #include "windows_tracking_sync.inc"
+#include "windows_sync_panel.inc"
 #include "windows_clone.inc"
 #include "windows_signin.inc"
 #include "windows_preferences.inc"
@@ -598,6 +599,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     desktop.open(h,"sample-desktop");
     if(!waitForGit() || localLog || patchView.lines.empty())return 28;
     if(desktop.syncAction()!=GIT_FETCH || text(h,RELOAD)!=L"抓取 origin")return 56;
+    syncTimeWindows(h);
     desktop.origin["ahead"]=1;
     if(desktop.syncAction()!=GIT_PUSH)return 57;
     desktop.origin["behind"]=1;
@@ -1293,6 +1295,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     accountWorktreeWindows(h,night,settle);
     repositoryStatusWindows(h,night);
     trackingSyncWindows(h,night,settle);
+    syncPanelWindows(h,settle);
     std::filesystem::remove_all(fixtureSettings);
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);

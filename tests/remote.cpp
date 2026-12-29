@@ -105,6 +105,8 @@ int main(int argc,char** argv) {
     auto review=local(linked,{{"op","repositoryOrigin"}}).at("review");
     if(!local(linked,{{"op","saveRepositoryOrigin"},{"review",review},{"url","example/testing"},{"confirmed",true}}).at("ok"))return 42;
     run(linked,"fetch");
+    auto fetched=local(linked,{{"op","changes"},{"branchActivity",true}});
+    if(fetched.value("lastFetched",0LL)<=0 || !fs::file_size(fs::path(linked)/".git"/"FETCH_HEAD"))return 95;
     if(status(linked).at("trackingNames")!=Json::array({"origin/main"}))return 43;
     run(a,"clone");run(b,"clone");run(a,"clone",false);
     run(a,"fetch",false,{{"repo","other/project"}});

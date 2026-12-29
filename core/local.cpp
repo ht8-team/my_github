@@ -19,6 +19,8 @@
 #include "diff_context.hpp"
 #include <git2.h>
 #include <algorithm>
+#include <chrono>
+#include <filesystem>
 #include <memory>
 #include <map>
 #include <set>
@@ -364,6 +366,25 @@ void branchActivity(git_repository* repo,const std::set<std::string>& names,Json
     for(const auto& id:result.at("branchTips"))read(id.get_ref<const std::string&>());
     for(const auto& ref:result.at("remoteBranches"))read(ref.at("tip").get_ref<const std::string&>());
 }
+// FETCH_HEAD belongs to the checkout, including linked worktrees. Only use
+// metadata for display. The file can contain private URLs from other tools.
+void readFetchTime(git_repository* repo,Json& result) {
+    namespace fs=std::filesystem;
+    auto dir=git_repository_path(repo);
+    if(!dir)return;
+    auto file=fs::u8path(dir)/"FETCH_HEAD";
+    std::error_code ec;
+    if(!fs::is_regular_file(fs::symlink_status(file,ec)) || ec || !fs::file_size(file,ec) || ec)return;
+    auto stamp=fs::last_write_time(file,ec);
+    if(ec)return;
+#ifdef _MSC_VER
+    auto time=std::chrono::clock_cast<std::chrono::system_clock>(stamp);
+#else
+    auto time=std::chrono::file_clock::to_sys(stamp);
+#endif
+    auto seconds=std::chrono::duration_cast<std::chrono::seconds>(time.time_since_epoch()).count();
+    if(seconds>0 && seconds<=32503679999LL)result["lastFetched"]=seconds;
+}
 void readBranches(git_repository* repo,Json& result,bool activity) {
     auto branches=Json::array(),remoteBranches=Json::array(),trackingNames=Json::array(),tips=Json::object();
     std::set<std::string> localNames;
@@ -418,6 +439,7 @@ void readBranches(git_repository* repo,Json& result,bool activity) {
         result["originBranches"]=std::move(upstreams);
         result["trackingTips"]=std::move(trackingTips);
         branchActivity(repo,localNames,result);
+        readFetchTime(repo,result);
         // A stale linked checkout must never prevent inspection of this one.
         try {result["worktrees"]=worktreeList(repo);}
         catch(const std::exception&) {result["worktrees"]=Json::array();}

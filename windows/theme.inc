@@ -402,6 +402,15 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         sub.resize(std::min(sub.size(),sub.find_first_of(L"\r\n")));
         label(dc,{u(43),r.top+u(4),r.right-u(10),sub.empty()?r.bottom:mid+u(1)},wide(row.value("title","")),bodyFont,hit?accent:ink);
         label(dc,{u(43),mid,r.right-u(10),r.bottom-u(5)},sub,smallFont,muted);
+    } else if(id==SYNC_MORE) {
+        bool open=GetPropW(d.hwndItem,L"MyGitHub.SyncPanel")!=nullptr;
+        fill(dc,r,open?surface:hit?RGB(20,24,29):hot && !disabled?RGB(52,60,70):toolbar);
+        fill(dc,{r.right-1,0,r.right,r.bottom},open?border():RGB(67,74,83));
+        Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        Gdiplus::SolidBrush arrow(rgb(open?ink:disabled?RGB(153,163,175):white));
+        int x=r.right/2,dy=open?-u(2):u(2);
+        Gdiplus::Point triangle[]={{x-u(4),mid-dy},{x+u(4),mid-dy},{x,mid+dy}};
+        g.FillPolygon(&arrow,triangle,3);
     } else if(id==REPOSITORY || id==WORKTREE_PICK || id==BRANCH_PICK || id==RELOAD || id==ACCOUNTS) {
         bool open=localMode && (GetPropW(d.hwndItem,L"MyGitHub.Foldout") || (id==BRANCH_PICK && historyDrag.panel));
         auto fg=open?ink:white;
@@ -414,7 +423,13 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         auto title=id==REPOSITORY?L"当前仓库":id==WORKTREE_PICK?L"当前工作树":id==BRANCH_PICK?(localView.externalRebase()?L"正在变基":localMode && localView.detached?L"分离 HEAD":localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
             id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";
         auto value=text(h,id);
-        label(dc,{u(36),u(5),hasPull?caption.right:r.right-u(14),mid},id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,open?muted:RGB(183,193,205));
+        RECT detail{u(36),u(5),hasPull?caption.right:r.right-u(14),mid};
+        if(localMode && id==RELOAD && localView.syncMenu) {
+            // Desktop places the sync action above its smaller status line.
+            detail.top=mid-u(2);detail.bottom=r.bottom-u(5);
+            caption.top=u(5);caption.bottom=mid+u(2);
+        }
+        label(dc,detail,id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,open?muted:RGB(183,193,205));
         if(localMode && id==RELOAD) {
             auto at=value.find(L"  ↓");
             if(at==value.npos)at=value.find(L"  ↑");
@@ -422,7 +437,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
                 auto counts=value.substr(at);
                 value.resize(at);
                 label(dc,caption,counts,smallFont,fg,DT_RIGHT);
-                caption.right-=labelWidth(dc,counts,smallFont);
+                caption.right-=labelWidth(dc,counts,smallFont)+u(4);
                 if(labelWidth(dc,value,compactBold)>caption.right-caption.left && value.ends_with(L" origin"))
                     value.resize(value.size()-7);
             }

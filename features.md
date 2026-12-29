@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.94 Windows 同步菜单与双向提交比较 · implemented
+
+- windows/sync_panel.inc 将抓取、查看远程或本地新增提交和本地刷新放在同步按钮旁。按当前账号、目录、版本和 origin 校验菜单上下文。windows/desktop.inc 沿用已有历史比较，优先标明异名跟踪目标。
+- core/local.cpp 只从当前工作树非空 FETCH_HEAD 的元数据读取抓取时间，时间不按账号或远程区分。tests/worktrees.cpp、tests/remote.cpp、tests/windows_sync_panel.inc 和 tests/windows_panes.inc 覆盖关联目录、真实抓取、键盘焦点、过期账号、双向比较和宽度调整。远程更新仍需手动抓取。
+
 ### v0.93 Windows 按实际跟踪分支同步 · implemented
 
 - core/remote.cpp、core/merge.cpp 和 core/pull_preview.cpp 核对本地分支及 origin 目标。windows/sync.inc 分开显示来源、目标、本地提交和账号线路。分叉合并、PR 预览与比较链接沿用远程分支名。
@@ -572,6 +577,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-30 v0.94.0 Windows 同步菜单新增独立抓取、双向提交历史和本地刷新，按工作树显示抓取时间。
 
 - 2026-12-30 v0.93.0 Windows 工具栏、同步和 PR 比较沿用实际跟踪的 origin 分支，推送及异名拉取时核对来源和目标。
 

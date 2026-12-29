@@ -40,7 +40,13 @@ bool paneWindows(HWND h) {
         return SetKeyboardState(previous)!=FALSE;
     };
     auto width=[&](int id) {
-        RECT r{};GetWindowRect(GetDlgItem(h,id),&r);return r.right-r.left;
+        RECT r{};GetWindowRect(GetDlgItem(h,id),&r);
+        if(id==RELOAD && IsWindowVisible(GetDlgItem(h,SYNC_MORE))) {
+            RECT arrow{};GetWindowRect(GetDlgItem(h,SYNC_MORE),&arrow);
+            if(arrow.left!=r.right || arrow.top!=r.top || arrow.bottom!=r.bottom)return -1L;
+            r.right=arrow.right;
+        }
+        return r.right-r.left;
     };
     auto grip=[&](int id,RECT area) {
         POINT p{area.left+1,area.top+px(h,12)};ClientToScreen(h,&p);
@@ -49,7 +55,7 @@ bool paneWindows(HWND h) {
     PaneWidths restored;
     restored.key=panes.key;
     if(width(BRANCH_PICK)!=px(h,230) || width(RELOAD)!=px(h,230) ||
-       !grip(BRANCH_PICK,panes.branchGrip) || !grip(RELOAD,panes.syncGrip) ||
+       !grip(BRANCH_PICK,panes.branchGrip) || !grip(localView.syncMenu?SYNC_MORE:RELOAD,panes.syncGrip) ||
        !drag(panes.branchGrip,145) || !drag(panes.syncGrip,60) ||
        !drag(panes.branchGrip,-30,true) || !shortcut(BRANCH_PICK,'9') ||
        !shortcut(RELOAD,'8'))return fail(__LINE__);

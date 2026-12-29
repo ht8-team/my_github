@@ -52,7 +52,7 @@ struct PaneWidths {
     Pane active(int control) const {
         if(control==WORKTREE_PICK && treeWidth)return Pane::tree;
         if(control==BRANCH_PICK)return Pane::branch;
-        if(control==RELOAD)return Pane::sync;
+        if(control==RELOAD || control==SYNC_MORE)return Pane::sync;
         return control==LOG_FILES && fileDivider.right?files():Pane::sidebar;
     }
     int displayed(Pane pane) const {

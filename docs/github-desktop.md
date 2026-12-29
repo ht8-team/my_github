@@ -4,7 +4,7 @@
 
 | 官方模块 | MyGitHub 的对应实现 | 当前差异 |
 | --- | --- | --- |
-| [工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx) | [布局](../windows/layout.inc)、[绘制](../windows/theme.inc)、[菜单](../windows/desktop.inc) | 仓库、分支、抓取、拉取、推送与账号。F5 单独刷新本地状态。 |
+| [工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx) | [布局](../windows/layout.inc)、[绘制](../windows/theme.inc)、[菜单](../windows/desktop.inc) | 仓库、分支、抓取、拉取、推送与账号。同步按钮有独立下拉菜单，可查看两个方向的提交和工作树抓取记录。 |
 | Git 同步 | [原生对话框](../windows/sync.inc)、[Git 操作](../core/remote.cpp)、[HTTPS 传输](../core/git_http.cpp) | 支持 GitHub HTTPS、origin 同名和异名跟踪分支、快进拉取和非强制推送。暂不支持自定义远程、SSH 传输和自动合并。 |
 | [状态与索引](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git) | [本地接口](../core/local.cpp) | 通过 libgit2 直接读取 Git 数据。同一文件的已暂存和未暂存差异分开显示，普通文本修改可按块或按行暂存和撤回。 |
 | [子模块变更](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/submodule-diff.tsx) | [子模块预览](../windows/module_preview.inc)、[工作树核验](../core/worktrees.cpp) | 可复制前后 SHA、查看内部文件状态及打开本机子仓库。PR 比较窗口只读，不切换仓库。暂不提供初始化与递归更新。 |
@@ -29,6 +29,10 @@
 | [仓库设置中的 Git 身份](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repository-settings/git-config.tsx) | [原生设置窗口](../windows/repository_settings.inc)、[配置核心](../core/repository_identity.cpp) | 在沿用默认值与仓库专属身份之间切换，显示账号档案优先级。提交头像直接进入此页。 |
 | [仓库设置中的忽略文件](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repository-settings/git-ignore.tsx) | [设置侧栏和文本编辑](../windows/repository_settings.inc)、[文件与版本核对](../core/ignore.cpp) | 根目录规则全文编辑、Git 语法帮助和跨页草稿。保存后刷新变更，保留暂存版本。冲突、未结束操作与分离 HEAD 期间只读。 |
 | GitHub 服务 | [网络层](../core/network.cpp)、[业务视图](../core/views.cpp) | 保留多账号、代理、Issues、PR、Actions 和在线文件编辑。在线账号不会自动成为本地提交身份。 |
+
+## 同步按钮与提交比较
+
+参照 [Desktop 同步按钮](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/push-pull-button.tsx#L590)、[键盘交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/push-pull-button-dropdown.tsx)和[抓取时间来源](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/git-store.ts#L1612)。[原生面板](../windows/sync_panel.inc)采用独立的 39 逻辑像素箭头按钮，主按钮首行显示操作和提交数，第二行显示抓取时间，异名分支优先显示实际目标。面板提供单独抓取、本地刷新和有差异方向的提交列表，复用历史比较与合并预览。保持手动联网，不提供强制推送。没有 GitHub HTTPS origin 时沿用发布或本地刷新入口。
 
 ## 工作树列表与切换
 

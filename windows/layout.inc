@@ -80,6 +80,7 @@ void arrange(HWND h) {
     bool trees=localMode && (preferences.alwaysTrees || localView.showTrees || localView.worktrees.size()>1);
     if(cloning.job || !trees)
         ShowWindow(GetDlgItem(h,WORKTREE_PICK),SW_HIDE);
+    if(!localMode || !localView.syncMenu || cloning.job)ShowWindow(GetDlgItem(h,SYNC_MORE),SW_HIDE);
     if(cloning.job){cloning.layout(h);return;}
     titleBar.layout(h);
     RECT r{};GetClientRect(h,&r);
@@ -172,7 +173,9 @@ void arrange(HWND h) {
         panes.syncGrip={end+sync-u(3),u(28),end+sync+u(3),bar};
         place(REPOSITORY,0,u(28),split,bar-u(28));
         place(BRANCH_PICK,split+tree,u(28),center,bar-u(28));
-        place(RELOAD,end,u(28),sync,bar-u(28));
+        int arrow=localView.syncMenu?u(39):0;
+        place(RELOAD,end,u(28),sync-arrow,bar-u(28));
+        if(arrow)place(SYNC_MORE,end+sync-arrow,u(28),arrow,bar-u(28));
     } else {
         for(int id=MENU_FILE;id<=MENU_HELP;++id)hide(id);
         if(online) {

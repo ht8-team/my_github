@@ -87,7 +87,7 @@ CLI 在没有记住备份密码时先输入备份密码，再输入 WebDAV 应�
 2. 重新打开该页，复制公钥。在 [GitHub 的 SSH and GPG keys](https://github.com/settings/keys) 选择 **New SSH key → Signing Key**，粘贴并保存。使用该账号已验证的提交邮箱。客户端不会自动上传密钥。
 3. 在「变更」中按 `Ctrl+Enter`，核对提交邮箱、SSH 签名开关和指纹。提交成功后可推送到 GitHub 查看验证结果。本机完成签名不保证 GitHub 显示 Verified。
 
-签名适用于「变更」中的普通提交（包括空仓库的第一次提交）和修改允许改写的未签名提交。新建仓库向导的自动提交、合并、变基和标签不使用此密钥。强制签名时仅接受 `gpg.format=ssh` 且未指定冲突密钥或外部程序的配置。明确指定公钥时可用 `user.signingkey=key::ssh-ed25519 …`。签名失败不会改为无签名提交。
+签名适用于新建仓库向导的首次提交、「变更」中的普通提交和修改允许改写的未签名提交。合并、变基和标签不使用此密钥。强制签名时仅接受 `gpg.format=ssh` 且未指定冲突密钥或外部程序的配置。明确指定公钥时可用 `user.signingkey=key::ssh-ed25519 …`。签名失败不会改为无签名提交。
 
 密钥与 SSH 仓库登录密钥分开，由当前 Windows 用户的 DPAPI 加密。移除账号会同时删除本机签名密钥。ZIP 和 WebDAV 均不包含它，换设备需在新设备上创建并登记另一把公钥。关闭默认签名会保留密钥。
 
@@ -178,7 +178,9 @@ Git、外观和集成选项点「保存」后生效，保存在这台电脑的 W
 1. 在[欢迎页](docs/screenshots/light-welcome.png)点「新建仓库」，或在[当前仓库列表](docs/screenshots/light-repositories.png)中点「添加 → 新建仓库」，也可以按 `Ctrl+N`。无需登录 GitHub。
 2. 填写名称和本地父目录，在[窗口底部](docs/screenshots/light-new-repo.png)核对完整路径。比如名称填 `desktop-notes`，父目录选 `D:\Code`，仓库就会建在 `D:\Code\desktop-notes`。如果[目录已存在](docs/screenshots/dark-new-repo-existing.png)，请关闭新建窗口，按 `Ctrl+O` 打开或初始化。
 3. 默认生成 `.gitattributes`。可添加 README、选择忽略规则和 MIT 或 ISC 许可证。描述会写入仓库说明，勾选 README 后也会写入正文。选择许可证时请确认版权所有者姓名。
-4. 勾选「创建首次提交」会将本次生成的文件提交到所选初始分支（默认 `main`），姓名和邮箱将写入 Git 历史。也可[取消勾选](docs/screenshots/dark-new-repo-uncommitted.png)，创建后在变更页检查文件再提交。开启 Git 提交签名时，请使用支持签名的工具提交。
+4. 在「Git 档案（仅本次）」选择账号或本地档案，核对右上角的初始分支、姓名和邮箱。每个档案保留本次窗口内的编辑，切换不会改变当前登录账号。未设置专用身份时，会预填本机 Git 姓名和邮箱。
+5. 勾选「创建首次提交」后可核对 SSH 签名开关和公钥指纹。提交会把姓名和邮箱写入 Git 历史。没有可用密钥时，可先在「选项 → Git」中创建。要求签名且密钥匹配时，签名开关会锁定。
+6. 也可[取消首次提交](docs/screenshots/dark-new-repo-uncommitted.png)，创建后在变更页核对身份和文件再提交。遇到按目录加载的 Git 配置、强制签名但密钥不匹配或不支持的签名方式时，向导只创建文件。后续提交使用工作区当前的身份设置，请重新核对。
 
 如果右上角提示「嵌套仓库」，说明父目录在另一个 Git 仓库内。继续会创建独立的 Git 仓库，不会将它注册为子模块。想让两个项目完全分开，可以选择与原仓库同级的目录。
 

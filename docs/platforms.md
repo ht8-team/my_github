@@ -13,6 +13,8 @@
 
 Windows 历史页显式请求署名。core/attribution.cpp 使用已有 libgit2 的 `git_message_trailers` 读取末尾的 [Co-authored-by](https://docs.github.com/en/pull-requests/committing-changes-to-your-project/creating-and-editing-commits/creating-a-commit-with-multiple-authors)，不调用外部命令、不远程查询身份，不改变 Linux 默认历史输出。单人姓名或邮箱上限各为 512 字节，过长时提示名单不完整。多条提交按姓名、邮箱原文合并并累计参与次数。GitHub.com 仓库的 GitHub 网页提交者单独标注。
 
+Windows 新建仓库向导按选中的 Git 档案绑定首次提交的签名操作。预览不调用签名器，确认后在同级临时目录写入签名对象，重新打开仓库核对签名要求和初始分支，再以不覆盖已有目录的方式移动到目标路径。检测到 `includeIf.gitdir` 或 `includeIf.gitdir/i` 时，向导保留未提交文件，以便在最终路径解析 Git 配置。未增加依赖。
+
 Windows 通过现有 OpenSSL EVP 接口生成 Ed25519 专用密钥，按 [OpenSSH SSHSIG](https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.sshsig) 生成 git 命名空间下的 SHA-512 签名。libgit2 构造、写入提交，更新分支前加锁并复核状态。私钥由 DPAPI 按档案 ID 绑定加密，仅保存在本机选项。档案隔离防止误用，无法防御已控制同一 Windows 用户的进程。程序不执行仓库配置中的命令。只有 Actions 测试使用 Git 和 OpenSSH 独立验证签名与指纹。参考 [Git 签名配置](https://git-scm.com/docs/git-config#Documentation/git-config.txt-gpgformat) 和 [GitHub 提交签名说明](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits)。
 
 Windows 的大文件提醒遵循 [GitHub.com 的普通文件限制](https://docs.github.com/repositories/working-with-files/managing-large-files/about-large-files-on-github)。暂存版本按 Git 对象头计算，工作区按磁盘字节计算。勾选提交时重新核对提醒涉及的大小。Git 属性中的 `filter=lfs` 由 libgit2 读取，原件通过 Windows「暂存 LFS」生成指针，不能作为普通文件直接勾选提交。空文件及已有标准指针可普通暂存。按行和按块操作不适用于 LFS 文件。

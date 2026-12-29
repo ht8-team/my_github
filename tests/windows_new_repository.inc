@@ -18,7 +18,19 @@ struct CreateRepositoryDriver {
         auto& step=driver->step;
         bool ready=IsWindowEnabled(GetDlgItem(h,IDOK))!=FALSE;
         if(!step) {
-            require(!ready && IsDlgButtonChecked(h,REPO_COMMIT)==BST_CHECKED,__LINE__);
+            require(!ready && form->account==1 && selected==1 && text(h,REPO_PROFILE)==L"@cloud-demo" &&
+                IsDlgButtonChecked(h,REPO_COMMIT)==BST_CHECKED && !IsWindowEnabled(GetDlgItem(h,SIGN_ENABLED)),__LINE__);
+            set(h,AUTHOR_EMAIL,L"draft@example.invalid");
+            form->selectProfile(h,0);
+            require(text(h,AUTHOR_NAME)==L"Lin Chen" && text(h,AUTHOR_EMAIL)==L"lin@example.invalid" &&
+                form->branch=="team/develop" && form->checked(h,SIGN_ENABLED) &&
+                text(h,SIGN_STATUS)==wide(mygh::sshsig::fingerprint(form->publicKey)),__LINE__);
+            send(h,SIGN_ENABLED,BM_CLICK);
+            form->selectProfile(h,1);
+            require(text(h,AUTHOR_EMAIL)==L"draft@example.invalid" && form->branch=="main" && form->publicKey.empty(),__LINE__);
+            form->selectProfile(h,0);
+            require(!form->checked(h,SIGN_ENABLED) && IsWindowEnabled(GetDlgItem(h,SIGN_ENABLED)),__LINE__);
+            send(h,SIGN_ENABLED,BM_CLICK);
             set(h,CLONE_TARGET,driver->parent.wstring());
             set(h,REPO_NAME,L"existing");
             ++step;
@@ -26,7 +38,8 @@ struct CreateRepositoryDriver {
             require(!ready && text(h,REPO_LOCATION).find(L"已存在")!=std::wstring::npos &&
                 snapshot(h,L"new-repo-existing"),__LINE__);
             send(h,REPO_COMMIT,BM_CLICK);
-            require(!IsWindowEnabled(GetDlgItem(h,AUTHOR_EMAIL)),__LINE__);
+            require(!IsWindowEnabled(GetDlgItem(h,AUTHOR_EMAIL)) && !form->checked(h,SIGN_ENABLED) &&
+                !IsWindowEnabled(GetDlgItem(h,SIGN_ENABLED)),__LINE__);
             set(h,REPO_NAME,L"temporary");
             set(h,REPO_NAME,L"desktop-notes");
             set(h,CLONE_TARGET,std::filesystem::temp_directory_path().wstring());
@@ -38,7 +51,9 @@ struct CreateRepositoryDriver {
             require(ready && !form->nested && !std::filesystem::exists(driver->parent/L"desktop-notes") &&
                 IsWindowEnabled(GetDlgItem(h,AUTHOR_NAME)) && text(h,REPO_LICENSE)==L"MIT" &&
                 text(h,REPO_IGNORE)==L"C++" && snapshot(h,L"new-repo-uncommitted"),__LINE__);
-            send(h,REPO_COMMIT,BM_CLICK);set(h,AUTHOR_EMAIL,L"invalid");
+            send(h,REPO_COMMIT,BM_CLICK);
+            require(form->checked(h,SIGN_ENABLED),__LINE__);
+            set(h,AUTHOR_EMAIL,L"invalid");
             require(!IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
             ++step;
         } else if(step==3) {
@@ -47,7 +62,8 @@ struct CreateRepositoryDriver {
             set(h,AUTHOR_EMAIL,L"notes@example.invalid");
             ++step;
         } else if(step==4) {
-            require(ready && std::filesystem::create_directory(driver->parent/L"taken"),__LINE__);
+            require(ready && std::filesystem::create_directory(driver->parent/L"taken") &&
+                !form->request.contains("signingKey") && form->request.at("initialBranch")=="team/develop",__LINE__);
             ++step;send(h,IDOK,BM_CLICK);
         } else if(step==5) {
             require(!ready && form->error && !form->writing && std::filesystem::is_empty(driver->parent/L"taken") &&
@@ -56,7 +72,8 @@ struct CreateRepositoryDriver {
         } else if(step==6) {
             require(ready && text(h,REPO_GUIDE).find(L"嵌套仓库")!=std::wstring::npos &&
                 text(h,REPO_LOCATION)==(driver->parent/L"desktop-notes").wstring() &&
-                text(h,INFO).find(L"4 个文件")!=std::wstring::npos && snapshot(h,L"new-repo"),__LINE__);
+                text(h,INFO).find(L"4 个文件")!=std::wstring::npos && text(h,INFO).find(L"签名")!=std::wstring::npos &&
+                selected==1 && form->owner=="101" && snapshot(h,L"new-repo"),__LINE__);
             ++step;send(h,IDOK,BM_CLICK);
             require(form->writing && !IsWindowEnabled(GetDlgItem(h,IDOK)) && !IsWindowEnabled(GetDlgItem(h,IDCANCEL)),__LINE__);
         } else require(false,__LINE__);
@@ -64,6 +81,24 @@ struct CreateRepositoryDriver {
 };
 int newRepositoryWindows(HWND h) {
     CreateRepositoryDriver driver;
+    prefs::GitSettings profile{"team/develop","Lin Chen","lin@example.invalid",true,signing::create("101")};
+    preferences.update("101",profile);
+    std::ofstream(driver.parent/"allowed",std::ios::binary)<<"notes@example.invalid "<<profile.key.publicKey<<"\n";
+    // A mandatory key cannot be unchecked or substituted by the active account.
+    NewRepositoryForm required;
+    required.defaults={{"signingPolicy",{{"required",true},{"expected",profile.key.publicKey}}}};
+    auto dlg=CreateDialogParamW(app,MAKEINTRESOURCEW(CREATE_REPO_DIALOG),h,newRepositoryProc,(LPARAM)&required);
+    auto require=CreateRepositoryDriver::require;
+    require(dlg && !IsWindowEnabled(GetDlgItem(dlg,REPO_COMMIT)) && !required.checked(dlg,REPO_COMMIT) &&
+        text(dlg,SIGN_STATUS).find(L"要求 SSH")!=std::wstring::npos,__LINE__);
+    required.selectProfile(dlg,0);
+    require(required.checked(dlg,REPO_COMMIT) && required.checked(dlg,SIGN_ENABLED) &&
+        !IsWindowEnabled(GetDlgItem(dlg,SIGN_ENABLED)) && snapshot(dlg,L"new-repo-required"),__LINE__);
+    required.defaults["signingPolicy"]["expected"]="mismatch";
+    required.selectProfile(dlg,0);
+    require(!IsWindowEnabled(GetDlgItem(dlg,REPO_COMMIT)) && !required.checked(dlg,SIGN_ENABLED) &&
+        text(dlg,SIGN_STATUS).find(L"不同")!=std::wstring::npos,__LINE__);
+    DestroyWindow(dlg);
     BYTE saved[256]{},keys[256]{};
     keys[VK_CONTROL]=0x80;
     if(!GetKeyboardState(saved) || !SetKeyboardState(keys))return 240;
@@ -76,8 +111,10 @@ int newRepositoryWindows(HWND h) {
     KillTimer(h,97);RemovePropW(h,L"CreateRepositoryDriver");
     for(int i=0;i<500 && desktop.task.valid();++i){pumpFixturePaint();Sleep(10);desktop.poll(h);}
     if(driver.step!=7 || desktop.task.valid() || !localMode || localLog || !rows.empty() ||
-       desktop.version.value("branch","")!="main" || desktop.version.value("head","").empty() ||
+       selected!=1 || desktop.version.value("branch","")!="team/develop" || desktop.version.value("head","").empty() ||
        repoLibrary.recent.size()!=1 || repoLibrary.recent.front()!=utfPath(driver.parent/L"desktop-notes"))return 244;
+    preferences.update("101",{});
+    std::cout<<"PASS new repository profile selection, draft isolation and initial SSH signature"<<std::endl;
     return 0;
 }
 

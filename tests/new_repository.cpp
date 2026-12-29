@@ -127,7 +127,37 @@ int main() {
     q.update({{"name","signed"},{"commit",true},{"email","demo@example.invalid"}});
     auto rejected=request(q,false);
     if(rejected.value("error","").find("签名")==std::string::npos || fs::exists(root/"signed"))return 16;
-    q["commit"]=false;request(q);
+    auto writeConfig=[&](const std::string& options) {
+        std::ofstream(root/".gitconfig")<<"[commit]\ngpgSign = true\n[gpg]\nformat = ssh\n"<<options;
+    };
+    std::string pub="ssh-ed25519 "+std::string(68,'A');
+    writeConfig("[user]\nsigningkey = key::"+pub+"\n");
+    defaults=local("",{{"op","repositoryDefaults"}});
+    if(defaults.at("signingPolicy").value("expected","")!=pub)return 24;
+    bool called=false;
+    CommitSigner unavailable{pub,[&](std::string_view content)->std::string {
+        called=true;
+        if(!content.starts_with("tree ") || content.find("\nparent ")!=content.npos ||
+           !content.ends_with("\n\nInitial commit"))throw std::runtime_error("unexpected commit");
+        throw std::runtime_error("signing cancelled");
+    }};
+    auto sign=[&]{return local(parent,q,nullptr,nullptr,&unavailable);};
+    q["signingKey"]=pub;q["confirmed"]=false;
+    if(!sign().value("ok",false) || called || fs::exists(root/"signed"))return 25;
+    q["confirmed"]=true;
+    request(q,false);
+    q["signingKey"]="other";
+    if(sign().value("ok",false) || called || fs::exists(root/"signed"))return 26;
+    q["signingKey"]=pub;
+    if(sign().value("error","")!="signing cancelled" || !called || fs::exists(root/"signed"))return 27;
+    called=false;
+    writeConfig("[gpg \"ssh\"]\nprogram = external\n");
+    if(sign().value("ok",false) || called || fs::exists(root/"signed"))return 28;
+    writeConfig("[includeIf \"gitdir:work/\"]\npath = .work.gitconfig\n");
+    if(sign().value("error","").find("按目录")==std::string::npos || called || fs::exists(root/"signed"))return 29;
+    q["commit"]=false;
+    if(sign().value("ok",false) || called || fs::exists(root/"signed"))return 30;
+    q.erase("signingKey");request(q);
     for(auto& item:fs::directory_iterator(root))if(pathText(item.path().filename()).starts_with(".mygithub-new-"))return 12;
-    std::cout<<"New repository preview, templates, initial commit and concurrent destination checks passed\n";
+    std::cout<<"New repository preview, templates, initial commit, signing policy, rollback and concurrent destination checks passed\n";
 }

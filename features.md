@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.89 Windows 新建仓库时选择档案和签名 · implemented
+
+- windows/new_repository.inc 按本次选择的档案预填分支、身份和签名，分开保存各档案的窗口草稿。core/new_repository.cpp 和 core/signing.cpp 复用提交签名策略，预览不签名，失败清理临时目录。不会变更当前工作区账号。
+- tests/new_repository.cpp、tests/windows_new_repository.inc 和 Native CI 覆盖密钥冲突、拒签、模板回滚、切换档案与 Git 独立验签。按目录加载配置时留在变更页提交，后续可扩展到更多签名操作。
+
 ### v0.88 Windows 历史记录中的多人署名 · implemented
 
 - core/attribution.cpp 按需读取署名尾注及提交者。windows/people_draw.inc 绘制本地首字头像，windows/contributors.inc 支持搜索、复制、角色合并和多选次数汇总。目标是从历史列表识别参与者，保留原提交说明。
@@ -18,7 +23,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.87 Windows 按档案进行 SSH 提交签名 · implemented
 
 - windows/signing.inc 管理本机专用密钥与默认开关，windows/signing_key.cpp 通过 DPAPI 绑定档案。core/ssh_signature.cpp 和 core/signing.cpp 通过 OpenSSL 和 libgit2 签名选定的提交，保留未选暂存项及修改提交时的原作者与父提交。
-- tests/signing.cpp、tests/signing.py 与 tests/windows_preferences.inc 覆盖独立验签、档案隔离、错误设置、取消和双主题窗口。签名密钥仅限本机，暂不扩展至向导自动提交、合并或标签。
+- tests/signing.cpp、tests/signing.py 与 tests/windows_preferences.inc 覆盖独立验签、档案隔离、错误设置、取消和双主题窗口。签名密钥仅限本机，暂不扩展至合并或标签。
 
 ### v0.86 Windows 推送前核对和上传 Git LFS 原件 · implemented
 
@@ -548,6 +553,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.89.0 Windows 新建仓库支持选择本次 Git 档案、保留各自草稿及使用专用 SSH 密钥完成首次提交。
 - 2026-12-29 v0.88.0 Windows 历史列表和详情展示多人署名，支持按角色搜索、复制和汇总所选提交。
 - 2026-12-29 v0.87.0 Windows 普通提交与修改未签名提交支持专用 SSH 密钥，按档案隔离并复核仓库签名设置。
 - 2026-12-29 v0.86.0 Windows 支持在推送分支、标签和发布仓库时核对并上传远端缺少的 LFS 原件。

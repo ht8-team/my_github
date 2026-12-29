@@ -1,9 +1,14 @@
-// The form holds no online profile. Git's default identity is only a suggestion
-// for the initial commit and copyright line, never a change to global config.
+// Each selection owns its identity edits. No network profile, access token or
+// decrypted signing key is needed to preview the local repository.
 struct NewRepositoryForm {
     std::future<LocalResult> task;
     Json request,defaults;
-    std::string parent,path,branch="main";
+    std::string parent,path,branch="main",owner,issue;
+    struct Draft {std::wstring name,email;bool commit,sign;};
+    std::map<std::string,Draft> drafts;
+    std::string publicKey;
+    bool switching=false,required=false,wantsSign=false;
+    int account=-1;
     size_t ignore=0,license=0;
     ULONGLONG due=0;
     bool pending=false,writing=false,valid=false,nested=false,error=false;
@@ -19,23 +24,60 @@ struct NewRepositoryForm {
     }
     static std::wstring title(std::string_view name){return name.empty()?L"无":wide(std::string(name));}
     static bool checked(HWND h,int id){return IsDlgButtonChecked(h,id)==BST_CHECKED;}
-    bool signing() const {return defaults.value("signing",false);}
+    static std::wstring label(int index) {
+        return index<0?L"本地档案":wide(display(accounts.at(index)));
+    }
+    void selectProfile(HWND h,int index) {
+        if(writing)return;
+        switching=true;
+        if(!owner.empty())drafts[owner]={text(h,AUTHOR_NAME),text(h,AUTHOR_EMAIL),checked(h,REPO_COMMIT),wantsSign};
+        account=index;
+        owner=index<0?"0":accounts.at(index).at("id").get<std::string>();
+        auto profile=preferences.forAccount(owner);
+        auto policy=defaults.value("signingPolicy",Json::object());
+        issue=signingIssue(policy,profile);
+        required=policy.value("required",false);
+        publicKey=profile.key.publicKey;
+        branch=profile.branch;
+        auto name=wide(profile.custom()?profile.name:defaults.value("user.name",""));
+        auto email=wide(profile.custom()?profile.email:defaults.value("user.email",""));
+        auto& draft=drafts.try_emplace(owner,Draft{name,email,!name.empty() && !email.empty(),profile.sign}).first->second;
+        set(h,REPO_PROFILE,label(index));
+        set(h,AUTHOR_NAME,draft.name);set(h,AUTHOR_EMAIL,draft.email);
+        CheckDlgButton(h,REPO_COMMIT,issue.empty() && draft.commit?BST_CHECKED:BST_UNCHECKED);
+        wantsSign=required || draft.sign;
+        set(h,SIGN_STATUS,!issue.empty()?wide(issue):publicKey.empty()?L"可在「选项 → Git」中创建签名密钥":
+            wide(mygh::sshsig::fingerprint(publicKey)));
+        switching=false;
+        changed(h);
+    }
+    void chooseProfile(HWND h) {
+        auto menu=CreatePopupMenu();
+        for(int i=-1;i<int(accounts.size());++i)
+            AppendMenuW(menu,MF_STRING|(i==account?MF_CHECKED:0),i+2,label(i).c_str());
+        int item=popup(h,REPO_PROFILE,menu);
+        if(item>0 && item-2!=account)selectProfile(h,item-2);
+    }
     void inputs(HWND h) {
         for(int id:{REPO_NAME,CLONE_TARGET,CLONE_PICK,REPO_DESCRIPTION,REPO_README,REPO_IGNORE,REPO_LICENSE,IDCANCEL})
             enabled(h,id,!writing);
-        enabled(h,REPO_COMMIT,!writing && !signing());
+        enabled(h,REPO_PROFILE,!writing && !accounts.empty());
+        enabled(h,REPO_COMMIT,!writing && issue.empty());
+        bool canSign=checked(h,REPO_COMMIT) && issue.empty() && !publicKey.empty();
+        enabled(h,SIGN_ENABLED,!writing && canSign && !required);
+        CheckDlgButton(h,SIGN_ENABLED,canSign && wantsSign?BST_CHECKED:BST_UNCHECKED);
         enabled(h,AUTHOR_NAME,!writing && (license || checked(h,REPO_COMMIT)));
         enabled(h,AUTHOR_EMAIL,!writing && checked(h,REPO_COMMIT));
     }
     void changed(HWND h) {
-        if(writing)return;
+        if(writing || switching)return;
         valid=false;error=false;nested=false;enabled(h,IDOK,false);
         set(h,REPO_GUIDE,L"本地 Git    ·    "+wide(branch));
         inputs(h);
         pending=!text(h,REPO_NAME).empty();
         due=GetTickCount64()+120;
         set(h,REPO_LOCATION,pending?L"正在核对目标路径…":L"请填写仓库名称，并选择存放仓库的父目录。");
-        set(h,INFO,signing()?L"已启用 Git 签名，请在创建后自行签名提交。":L"仅在本机创建，不会发布到 GitHub。");
+        set(h,INFO,L"仅在本机创建，不会发布到 GitHub。");
     }
     template<size_t N>
     void preset(HWND h,int id,const std::array<std::string_view,N>& options,size_t& index,bool choose) {
@@ -69,12 +111,12 @@ struct NewRepositoryForm {
             if(!pending && !text(h,REPO_NAME).empty()) {
                 valid=data.value("ok",false);
                 error=!valid;nested=data.value("nested",false);
-                if(nested)set(h,REPO_GUIDE,L"嵌套仓库    ·    不会添加为子模块");
+                if(nested)set(h,REPO_GUIDE,L"嵌套仓库    ·    "+wide(branch));
                 set(h,REPO_LOCATION,valid?wide(data.value("path","")):wide(data.value("error","无法检查目标路径")));
                 if(valid) {
                     auto files=std::to_wstring(data.value("count",0))+L" 个文件，含 .gitattributes";
-                    set(h,INFO,files+(checked(h,REPO_COMMIT)?L"\r\n将创建本地提交 Initial commit。":
-                        signing()?L"\r\n请使用支持签名的工具提交。":L"\r\n在变更页检查后自行提交。"));
+                    set(h,INFO,files+(!checked(h,REPO_COMMIT)?L"\r\n在变更页检查后自行提交。":
+                        checked(h,SIGN_ENABLED)?L"\r\n将签名并创建 Initial commit。":L"\r\n将创建本地提交 Initial commit。"));
                 }
                 enabled(h,IDOK,valid);
             }
@@ -91,10 +133,19 @@ struct NewRepositoryForm {
     }
     void create(HWND h) {
         if(writing || !valid || pending || task.valid())return;
+        std::optional<mygh::CommitSigner> signer;
+        if(checked(h,REPO_COMMIT) && (checked(h,SIGN_ENABLED) || required)) {
+            auto key=preferences.forAccount(owner).key;
+            if(key.empty() || key.publicKey!=publicKey || !checked(h,SIGN_ENABLED)) {
+                set(h,REPO_LOCATION,L"签名档案已变化，请重新打开新建窗口。");return;
+            }
+            request["signingKey"]=publicKey;
+            signer=signing::bindKey(owner,key);
+        }
         writing=true;inputs(h);enabled(h,IDOK,false);
         set(h,IDOK,L"正在创建…");set(h,INFO,L"正在准备本地文件…");
         request["confirmed"]=true;
-        task=readLocalAsync(parent,request);
+        task=readLocalAsync(parent,request,std::move(signer));
     }
 };
 INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
@@ -104,7 +155,7 @@ INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         styleDialog(h);
         SetWindowSubclass(h,NewRepositoryForm::colors,3,DWORD_PTR(form));
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
-        for(int id:{INFO,REPO_GUIDE,REPO_LOCATION})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        for(int id:{INFO,REPO_GUIDE,REPO_LOCATION,SIGN_STATUS})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         send(h,REPO_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 desktop-notes");
         send(h,REPO_DESCRIPTION,EM_SETCUEBANNER,TRUE,(LPARAM)L"简单介绍这个项目，添加 README 时会写入文件");
         send(h,CLONE_TARGET,EM_SETCUEBANNER,TRUE,(LPARAM)L"选择父目录");
@@ -116,12 +167,9 @@ INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents,0,nullptr,&docs))) {
             set(h,CLONE_TARGET,docs);CoTaskMemFree(docs);
         }
-        auto name=wide(form->defaults.value("user.name","")),email=wide(form->defaults.value("user.email",""));
-        set(h,AUTHOR_NAME,name);set(h,AUTHOR_EMAIL,email);
-        CheckDlgButton(h,REPO_COMMIT,!form->signing() && !name.empty() && !email.empty()?BST_CHECKED:BST_UNCHECKED);
         form->presets(h);
         SetWindowLongPtrW(h,DWLP_USER,l);
-        form->changed(h);
+        form->selectProfile(h,selected);
         if(!SetTimer(h,1,40,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
         SetFocus(GetDlgItem(h,REPO_NAME));return FALSE;
     }
@@ -146,6 +194,8 @@ INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(!folder.empty())set(h,CLONE_TARGET,folder);
         return TRUE;
     }
+    if(id==REPO_PROFILE){form->chooseProfile(h);return TRUE;}
+    if(id==SIGN_ENABLED){form->wantsSign=form->required || form->checked(h,id);form->changed(h);return TRUE;}
     if(id==REPO_LICENSE || id==REPO_IGNORE){form->presets(h,id);return TRUE;}
     if(HIWORD(w)==EN_CHANGE || id==REPO_COMMIT || id==REPO_README){form->changed(h);return TRUE;}
     return FALSE;
@@ -157,11 +207,6 @@ void createRepository(HWND h) {
 #else
     form.defaults={{"user.name","Lin Chen"},{"user.email","lin@example.invalid"}};
 #endif
-    auto profile=gitSettings();
-    form.branch=profile.branch;
-    if(profile.custom()) {
-        form.defaults["user.name"]=profile.name;form.defaults["user.email"]=profile.email;
-    }
     auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(CREATE_REPO_DIALOG),h,newRepositoryProc,(LPARAM)&form);
     if(form.task.valid()) {
         desktop.operation="discardPreview";desktop.task=std::move(form.task);desktop.controls(h);

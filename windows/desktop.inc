@@ -36,6 +36,14 @@ void refreshChangeHeading(HWND h) {
     ReleaseDC(field,dc);
     if(text(h,HEADING)!=title)set(h,HEADING,title);
 }
+std::string signingIssue(const Json& policy,const prefs::GitSettings& profile) {
+    if(policy.contains("error"))return policy.value("error","");
+    if(!policy.value("required",false))return {};
+    if(profile.key.empty())return "Git 要求 SSH 签名，请先在「选项 → Git」创建密钥。";
+    if(policy.value("expected",profile.key.publicKey)!=profile.key.publicKey)
+        return "Git 指定了不同的签名密钥，请核对档案和配置。";
+    return {};
+}
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
@@ -83,12 +91,7 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto profile=gitSettings();
         bool required=policy.value("required",false);
         bool ready=!profile.key.empty();
-        auto error=policy.value("error","");
-        if(required && error.empty()) {
-            if(!ready)error="仓库要求 SSH 签名，请先在「选项 → Git」创建签名密钥。";
-            else if(policy.value("expected",profile.key.publicKey)!=profile.key.publicKey)
-                error="仓库指定了不同的签名密钥，请核对当前档案和 Git 配置。";
-        }
+        auto error=signingIssue(policy,profile);
         send(h,SIGN_STATUS,WM_SETFONT,(WPARAM)smallFont,TRUE);
         set(h,SIGN_STATUS,ready?wide(mygh::sshsig::fingerprint(profile.key.publicKey)):L"可在「选项 → Git」中创建专用密钥");
         enabled(h,SIGN_ENABLED,ready && !required);
@@ -123,10 +126,11 @@ struct LocalResult {
     Pictures pictures;
     mygh::DiffContext context;
 };
-std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) {
+std::future<LocalResult> readLocalAsync(const std::string& folder,Json request,
+                                        std::optional<mygh::CommitSigner> signer=std::nullopt) {
     if(!preferences.autoLfs)request["autoLfs"]=false;
-    std::optional<mygh::CommitSigner> signer;
-    if(request.contains("signingKey"))signer=signing::bindKey(settingsOwner(),gitSettings().key);
+    if(!signer && request.contains("signingKey") && request.value("op","")!="newRepository")
+        signer=signing::bindKey(settingsOwner(),gitSettings().key);
     return std::async(std::launch::async,[folder,q=std::move(request),signer=std::move(signer)]{
         mygh::ImageDiff raw;
         LocalResult result;

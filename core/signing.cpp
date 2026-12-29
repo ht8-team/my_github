@@ -4,12 +4,10 @@
 #include <vector>
 
 namespace mygh::gitdetail {
-Json signingPolicy(git_repository* repo) {
-    Handle<git_config,git_config_free> config;
+namespace {
+Json blocked(const char* error){return {{"required",true},{"error",error}};}
+Json readPolicy(git_config* config) {
     int enabled=0;
-    auto blocked=[](const char* error){return Json{{"required",true},{"error",error}};};
-    if(git_repository_config_snapshot(config.out(),repo)<0)
-        return blocked("无法读取仓库签名设置，请检查 Git 配置。");
     auto rc=git_config_get_bool(&enabled,config,"commit.gpgsign");
     if(rc==GIT_ENOTFOUND || (!rc && !enabled))return Json::object();
     if(rc)return blocked("commit.gpgsign 无效，请检查 Git 配置。");
@@ -35,8 +33,33 @@ Json signingPolicy(git_repository* repo) {
     }
     return blocked("仓库指定了其他签名密钥，请使用对应的 Git 工具。");
 }
+}
+// A sibling staging repository cannot resolve includes scoped to the final
+// gitdir. Defer the commit until it can be evaluated at its installed path.
+Json initialSigningPolicy(git_config* snapshot) {
+    if(!snapshot)return blocked("无法读取 Git 设置，请检查配置。");
+    Handle<git_config_iterator,git_config_iterator_free> it;
+    if(git_config_iterator_new(it.out(),snapshot)<0)return blocked("无法检查 Git 条件配置。");
+    git_config_entry* entry=nullptr;
+    int rc;
+    while(!(rc=git_config_next(&entry,it))) {
+        std::string_view name=entry->name;
+        if((name.starts_with("includeif.gitdir:") || name.starts_with("includeif.gitdir/i:")) && name.ends_with(".path"))
+            return blocked("Git 配置按目录生效，请创建后在变更页提交。");
+    }
+    if(rc!=GIT_ITEROVER)return blocked("无法检查 Git 条件配置。");
+    return readPolicy(snapshot);
+}
+Json signingPolicy(git_repository* repo) {
+    Handle<git_config,git_config_free> config;
+    if(git_repository_config_snapshot(config.out(),repo)<0)
+        return blocked("无法读取仓库签名设置，请检查 Git 配置。");
+    return readPolicy(config);
+}
 void checkSigning(git_repository* repo,const Json& q,const CommitSigner* signer) {
-    auto policy=signingPolicy(repo);
+    Handle<git_config,git_config_free> config;
+    check(git_repository_config_snapshot(config.out(),repo),"无法读取 Git 签名配置");
+    auto policy=q.value("op","")=="newRepository"?initialSigningPolicy(config):readPolicy(config);
     auto key=q.value("signingKey","");
     if(policy.contains("error"))throw std::runtime_error(policy.value("error",""));
     if(key.empty()) {

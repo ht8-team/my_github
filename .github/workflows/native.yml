@@ -953,7 +953,10 @@ jobs:
               test ! -e temporary
               cd desktop-notes
               test -d .git
-              test "$(git branch --show-current)" = main
+              test "$(git branch --show-current)" = team/develop
+              git -c gpg.ssh.allowedSignersFile=../allowed -c gpg.ssh.program=ssh-keygen verify-commit HEAD
+              test "$(git log -1 --format='%ce')" = notes@example.invalid
+              test -z "$(git config --local --get user.signingkey || true)"
               test "$(git rev-list --count HEAD)" = 1
               test "$(git log -1 --format='%an <%ae> %s')" = 'Lin Chen <notes@example.invalid> Initial commit'
               test -z "$(git status --porcelain)"

@@ -99,7 +99,7 @@ struct StagingFolder {
     }
 };
 void populate(const fs::path& path,const Json& q,const std::string& description,
-              const std::vector<std::pair<std::string,std::string>>& files) {
+              const std::vector<std::pair<std::string,std::string>>& files,const CommitSigner* signer) {
     Handle<git_repository,git_repository_free> repo;
     git_repository_init_options options=GIT_REPOSITORY_INIT_OPTIONS_INIT;
     options.flags=GIT_REPOSITORY_INIT_NO_REINIT;
@@ -117,19 +117,31 @@ void populate(const fs::path& path,const Json& q,const std::string& description,
         if(commit)check(git_index_add_bypath(index,file.c_str()),"无法暂存初始文件");
     }
     if(!commit)return;
-    Handle<git_config,git_config_free> config;
-    check(git_repository_config_snapshot(config.out(),repo));
-    int sign=0;
-    int rc=git_config_get_bool(&sign,config,"commit.gpgsign");
-    if(sign || (rc<0 && rc!=GIT_ENOTFOUND))throw std::runtime_error("请取消首次提交，并使用支持签名的工具提交");
+    checkSigning(repo,q,signer);
     Handle<git_signature,git_signature_free> identity;
     check(git_signature_now(identity.out(),q.at("author").get_ref<const std::string&>().c_str(),
                             q.at("email").get_ref<const std::string&>().c_str()),"请核对提交身份");
     git_oid treeId{},commitId{};
     check(git_index_write_tree(&treeId,index));check(git_index_write(index));
     Tree tree;check(git_tree_lookup(tree.out(),repo,&treeId));
-    check(git_commit_create(&commitId,repo,"HEAD",identity,identity,nullptr,"Initial commit",tree,0,nullptr),
-          "首次提交失败，请核对姓名和邮箱");
+    if(!signer) {
+        check(git_commit_create(&commitId,repo,"HEAD",identity,identity,nullptr,"Initial commit",tree,0,nullptr),
+              "首次提交失败，请核对姓名和邮箱");
+        return;
+    }
+    signedObject(commitId,repo,nullptr,tree,identity,{{"op","newRepository"},{"message","Initial commit"}},*signer);
+    Handle<git_repository,git_repository_free> fresh;
+    check(git_repository_open(fresh.out(),utf8(path).c_str()));
+    checkSigning(fresh,q,signer);
+    auto ref="refs/heads/"+branch;
+    Ref head;
+    check(git_reference_lookup(head.out(),fresh,"HEAD"));
+    auto target=git_reference_symbolic_target(head);
+    if(!target || ref!=target || git_repository_head_unborn(fresh)!=1)
+        throw std::runtime_error("签名期间初始分支已改变，请重试");
+    Ref created;
+    check(git_reference_create(created.out(),fresh,ref.c_str(),&commitId,0,"commit (initial): Initial commit"),
+          "无法保存签名提交，请重试");
 }
 }
 std::string initialBranch(const Json& request) {
@@ -142,16 +154,17 @@ std::string initialBranch(const Json& request) {
 }
 Json repositoryDefaults() {
     Json result=Json::object();
-    Handle<git_config,git_config_free> config;
-    if(git_config_open_default(config.out())==0) {
+    Handle<git_config,git_config_free> global,config;
+    if(!git_config_open_default(global.out()) && !git_config_snapshot(config.out(),global)) {
         for(auto key:{"user.name","user.email"}) {
             git_buf buf=GIT_BUF_INIT;
             if(!git_config_get_string_buf(&buf,config,key) && buf.ptr)result[key]=buf.ptr;
             git_buf_dispose(&buf);
         }
-        int sign=0;
-        result["signing"]=git_config_get_bool(&sign,config,"commit.gpgsign")==0 && sign;
     }
+    auto policy=initialSigningPolicy(config);
+    result["signing"]=policy.value("required",false);
+    result["signingPolicy"]=std::move(policy);
     return result;
 }
 bool moveDirectoryExclusive(const fs::path& path,const fs::path& dest) {
@@ -186,7 +199,7 @@ void installRepository(const fs::path& dest,const std::function<void(const std::
     producer(utf8(folder.path));
     folder.finish(dest);
 }
-Json newRepository(const std::string& parent,const Json& q) try {
+Json newRepository(const std::string& parent,const Json& q,const CommitSigner* signer) try {
     auto branch=initialBranch(q);
     auto name=q.value("name",""),description=q.value("description","");
     if(parent.find('\0')!=parent.npos || parent.empty())throw std::runtime_error("请选择本地父目录");
@@ -213,7 +226,9 @@ Json newRepository(const std::string& parent,const Json& q) try {
     git_buf_dispose(&location);
     Json result={{"branch",branch},{"path",utf8(dest)},{"count",files.size()},{"nested",nested}};
     if(q.value("confirmed",false)) {
-        installRepository(dest,[&](const std::string& temp){populate(fs::u8path(temp),q,description,files);});
+        if(!commit && (signer || q.contains("signingKey")))throw std::runtime_error("未选择首次提交，无法签名");
+        installRepository(dest,[&](const std::string& temp){populate(fs::u8path(temp),q,description,files,signer);});
+        result["signed"]=signer!=nullptr;
     }
     return result;
 } catch(const fs::filesystem_error&) {

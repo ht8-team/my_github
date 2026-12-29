@@ -13,6 +13,7 @@ struct CommitSigner {
 };
 namespace gitdetail {
 Json signingPolicy(git_repository* repo);
+Json initialSigningPolicy(git_config* snapshot);
 void checkSigning(git_repository* repo,const Json& request,const CommitSigner* signer);
 void signedObject(git_oid& id,git_repository* repo,git_commit* tip,git_tree* tree,
     git_signature* committer,const Json& request,const CommitSigner& signer);

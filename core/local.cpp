@@ -467,7 +467,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         catch(const std::filesystem::filesystem_error&) {throw std::runtime_error("无法访问本地目录，请检查路径和权限");}
     }
     if(q.value("op","")=="repositoryDefaults")return repositoryDefaults();
-    if(q.value("op","")=="newRepository")return newRepository(folder,q);
+    if(q.value("op","")=="newRepository")return newRepository(folder,q,signer);
     Handle<git_repository,git_repository_free> repo;
     if(q.value("op","")=="init") {
         if(q.value("checked",false) && inspectRepository(folder).value("kind","")!="plain")

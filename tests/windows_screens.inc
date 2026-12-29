@@ -402,6 +402,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_reorder.inc"
 #include "windows_rebase.inc"
 #include "windows_merge_continue.inc"
+#include "windows_external_rebase.inc"
 #include "windows_merge_abort.inc"
 #include "windows_picker.inc"
 #include "windows_drop.inc"
@@ -902,6 +903,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!reorderWindows(h,settle))return 337;
     if(!dropWindows(h,night,settle))return 346;
     if(!rebaseWindows(h,night,settle))return 349;
+    if(!externalRebaseWindows(h,night,settle))return 391;
     if(!continueWindows(h,night,settle))return 357;
     if(!abortWindows(h,night,settle))return 363;
     if(!repositorySettingsWindows(h,night,settle))return 367;

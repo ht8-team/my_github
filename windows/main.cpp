@@ -905,6 +905,12 @@ struct LocalView {
     Json mergeState;
     bool merging() const {return localMode && !localLog && mergeState.is_object();}
     bool canContinue() const {return merging() && !mergeState.contains("blocked");}
+    bool externalRebase() const {return merging() && mergeState.value("externalRebase",false);}
+    std::wstring rebaseProgress() const {
+        if(!externalRebase() || !canContinue())return L"变基进行中";
+        const auto& step=mergeState.at("rebaseState");
+        return L"变基  "+std::to_wstring(step.value("position",0))+L" / "+std::to_wstring(step.value("total",0));
+    }
     int remaining() const {return merging()?mergeState.value("remaining",0):0;}
     bool stash=false;
     std::string compare,compareHead,mergeStatus,amendSha;
@@ -1465,10 +1471,15 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && ((id>=DIFF_OPTIONS && id<=DIFF_CLOSE) || id==DIFF_CLEAR)){diffCommand(h,id,HIWORD(w));return TRUE;}
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==DAV_SYNC || id==ACCOUNT_CENTER))return TRUE;
+        if(localView.externalRebase() && (id==BRANCH_PICK || id==RETURN_BRANCH || id==NEW_BRANCH)) {
+            if(localView.canContinue())showMergeOverview(h,MERGE_OVERVIEW);
+            else set(h,STATUS,wide(localView.mergeState.value("blocked","请在原工具中继续变基")));
+            return TRUE;
+        }
         if(localMode && localView.detached && id==RETURN_BRANCH) {
             desktop.returnToBranch(h);return TRUE;
         }
-        if(localMode && localView.detached && id==LOCAL_COMMIT && !localLog) {
+        if(localMode && localView.detached && !localView.merging() && id==LOCAL_COMMIT && !localLog) {
             if(!desktop.task.valid())createBranch(h);
             return TRUE;
         }

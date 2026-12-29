@@ -80,11 +80,17 @@
 
 对照 [Desktop 分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L478)、[变基基底选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/rebase-choose-branch-dialog.tsx)和[比较页的操作选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/merge-call-to-action-with-conflicts.tsx)。[原生选择器](../windows/picker.inc)按可用分支数调整初始高度，显示短 ID 并异步预览，按 Ctrl+Shift+E 选择本地或 origin 基底，也可直接从比较历史发起。[确认流程](../windows/rebase.inc)区分无需变基、快进与逐条重放，冲突窗口标出新基底和重放侧。
 
-[核心](../core/rebase.cpp)读取整个当前分支独有的线性范围，按旧到新重放，保留原作者、说明和空提交。最终确认时核对冲突基准、结果树、索引及两端引用。拒绝浅仓库、已有工作区变更、带标签或签名、已知已发布及合并历史的改写。撤销会检查分支日志与 ORIG_HEAD，并恢复原文件。暂不支持保留合并拓扑、强推或接管外部变基。
+[核心](../core/rebase.cpp)读取整个当前分支独有的线性范围，按旧到新重放，保留原作者、说明和空提交。最终确认时核对冲突基准、结果树、索引及两端引用。拒绝浅仓库、已有工作区变更、带标签或签名、已知已发布及合并历史的改写。撤销会检查分支日志与 ORIG_HEAD，并恢复原文件。暂不支持保留合并拓扑或强推。外部 Git 的冲突处理见下节。
 
 参照 [Desktop 继续和中止变基](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/base-rebase.tsx)，冲突编辑器允许显式暂停。[草稿](../windows/rebase_draft.inc)保留已解决提交、同一步已处理的文件和未完成文本。重新进入时由核心根据当前仓库重新计算预览。只有提交、基底树、路径及处理顺序匹配才恢复编辑，最终确认仍需用户操作。放弃仅清理本地草稿。编辑器另有一块只读 Rich Edit 用于对照三方原文，切换时保留当前文本、选区和撤销栈。仅文本和选区随草稿保存。Actions 在一个进程保存，在另一个进程验证基底变化后拒绝恢复，最后还原基底并在新进程中继续。
 
 [核心用例](../tests/rebase.cpp)覆盖快进、重复冲突、过期请求、引用锁和撤销保护。[原生窗口](../tests/windows_rebase.inc)走快捷键、预览取消、远程比较、编辑冲突和撤销。Actions 用 Git 读取中间引用日志，核对基底、作者、提交正文、文件内容及恢复后的工作区。
+
+## 外部变基
+
+对照 [Desktop 的变基状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/rebase.ts#L140)和 [Git 对两侧的定义](https://git-scm.com/docs/git-rebase#Documentation/git-rebase.txt---merge)。[Windows 核心](../core/rebase_state_win.hpp)读取当前工作树 Git 目录的 rebase-merge 状态，用 REBASE_HEAD、stopped-sha 和最后一个已执行的 pick 确定重放提交，校验原分支头和分离 HEAD。[详情窗口](../windows/merge_overview.inc)区分变基和合并，不显示合并提交或中止合并入口。
+
+[原生用例](../tests/windows_external_rebase.inc)覆盖中间步骤的文本与删除冲突、残缺状态、旧队列、冲突标记、文件内容、剪贴板和终端启动参数。Actions 独立校验队列校验和、索引和原分支未移动，再由 Git 执行后续步骤并核对作者、提交数量、已暂存与未跟踪文件。libgit2 [不支持打开交互式重放队列](https://github.com/libgit2/libgit2/blob/main/src/libgit2/rebase.c#L401)，应用只处理当前冲突，不代替发起工具完成或清理队列。
 
 ## 拖到分支拣选
 
@@ -511,4 +517,4 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补外部变基状态识别、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。
+后续优先补变基队列展示、签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。

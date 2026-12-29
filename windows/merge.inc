@@ -73,7 +73,8 @@ void displayConflict(HWND h,const Json& file) {
     }
     if(file.value("external",false)) {
         set(h,IDOK,L"保存并暂存");
-        set(h,INFO,writable?L"这里显示工作区的实际内容。移除冲突标记后保存，或选择一侧的完整版本。":
+        set(h,INFO,writable && file.value("externalRebase",false)?L"正在编辑工作区文件。新基底包含此前已重放的提交。采用任一版本会立即暂存。":
+            writable?L"这里显示工作区的实际内容。移除冲突标记后保存，或选择一侧的完整版本。":
             L"此文件不支持文本编辑。选择一侧将覆盖工作区并暂存，取消可保留现状。");
         return;
     }
@@ -96,12 +97,14 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,HEADING,wide(item->value("path","")));
         set(h,ROUTE_TITLE,wide(item->value("caption","")));
-        if(item->value("rebase",false)) {
-            SetWindowTextW(h,item->value("resumed",false)?L"继续解决变基冲突":L"解决变基冲突");
+        bool rebasing=item->value("rebase",false) || item->value("externalRebase",false);
+        if(rebasing) {
+            SetWindowTextW(h,item->value("externalRebase",false)?L"解决外部变基冲突":
+                item->value("resumed",false)?L"继续解决变基冲突":L"解决变基冲突");
             set(h,CHOOSE_OURS,item->value("ours",false)?L"使用新基底版本":L"保留基底删除");
             set(h,CHOOSE_THEIRS,item->value("theirs",false)?L"使用重放版本":L"保留提交删除");
         } else if(!item->value("ours",false))set(h,CHOOSE_OURS,L"当前侧已删除");
-        if(!item->value("rebase",false) && !item->value("theirs",false))set(h,CHOOSE_THEIRS,L"来源侧已删除");
+        if(!rebasing && !item->value("theirs",false))set(h,CHOOSE_THEIRS,L"来源侧已删除");
         // Keep the caret at the first conflict. The dialog manager would
         // otherwise select the whole file when assigning initial focus.
         SetFocus(GetDlgItem(h,CONFLICT_EDITOR));

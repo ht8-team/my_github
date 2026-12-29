@@ -1,5 +1,6 @@
 #include "merge.hpp"
 #include "worktree_win.hpp"
+#include "rebase_state_win.hpp"
 #include <sstream>
 #include <array>
 
@@ -130,6 +131,7 @@ Json finish(git_repository* repo,git_commit* tip,git_index* index,git_transactio
 
 Json pendingMerge(git_repository* repo,git_index* index,const Json& version,Json& rows) {
     if(git_repository_state(repo)==GIT_REPOSITORY_STATE_NONE && !git_index_has_conflicts(index))return nullptr;
+    bool rebasing=ExternalRebase::active(repo);
     std::set<std::string> paths;
     for(size_t i=0;i<git_index_entrycount(index);++i) {
         auto e=git_index_get_byindex(index,i);
@@ -139,15 +141,24 @@ Json pendingMerge(git_repository* repo,git_index* index,const Json& version,Json
         auto ours=git_index_get_bypath(index,name.c_str(),2);
         auto theirs=git_index_get_bypath(index,name.c_str(),3);
         auto base=git_index_get_bypath(index,name.c_str(),1);
-        auto detail=!ours && !theirs?"路径冲突":!ours?"当前分支已删除":!theirs?"来源分支已删除":
+        auto detail=!ours && !theirs?"路径冲突":!ours?(rebasing?"新基底已删除":"当前分支已删除"):
+            !theirs?(rebasing?"重放提交已删除":"来源分支已删除"):
             !base?"双方新增":"双方修改";
         rows.push_back({{"title",name},{"path",name},{"staged",false},{"kind","冲突"},
             {"conflict",true},{"next",nullptr},{"detail",detail}});
     }
     Json state={{"remaining",paths.size()}};
     try {
-        state["head"]=mergeHead(repo,version);
-        state["message"]=mergeMessage(repo);
+        if(rebasing) {
+            state["externalRebase"]=true;
+            ExternalRebase step;
+            step.read(repo,version);
+            state["head"]=step.metadata.at("source");
+            state["rebaseState"]=std::move(step.metadata);
+        } else {
+            state["head"]=mergeHead(repo,version);
+            state["message"]=mergeMessage(repo);
+        }
     } catch(const std::exception& e) {state["blocked"]=e.what();}
     return state;
 }
@@ -156,20 +167,32 @@ Json continueMerge(git_repository* repo,git_index* index,git_commit* tip,const J
     auto op=q.value("op","");
     bool apply=op=="resolveMergeFile" || op=="finishMerge" || op=="abortMerge";
     require(q.at("version")==version,"分支或暂存区已变化，请刷新");
+    ExternalRebase step;
+    bool rebasing=ExternalRebase::active(repo);
+    if(rebasing || q.contains("rebaseState")) {
+        require(rebasing && (op=="diff" || op=="mergeFilePreview" || op=="resolveMergeFile"),
+            "外部变基须由发起工具继续或中止");
+        step.read(repo,version);
+        require(q.contains("rebaseState") && step.metadata==q.at("rebaseState"),"变基步骤或队列已变化，请刷新");
+    }
+    auto verify=[&] {
+        if(rebasing)step.verify(repo,version);
+        else verifyHead(repo,version);
+    };
     Handle<git_transaction,git_transaction_free> tx;
     IndexLock lock;
     if(apply) {
         require(q.value("confirmed",false),"请先确认合并操作");
         check(git_transaction_new(tx.out(),repo));
-        auto branch="refs/heads/"+version.value("branch","");
-        for(const char* ref:{"HEAD",branch.c_str(),"MERGE_HEAD","ORIG_HEAD"})
-            check(git_transaction_lock_ref(tx,ref),"其他工具正在修改分支或合并状态");
-        verifyHead(repo,version);
+        auto branch=rebasing?step.branchRef:"refs/heads/"+version.value("branch","");
+        for(const char* ref:{"HEAD",branch.c_str(),rebasing?"REBASE_HEAD":"MERGE_HEAD","ORIG_HEAD"})
+            check(git_transaction_lock_ref(tx,ref),"其他工具正在修改分支或冲突状态");
+        verify();
         lock.acquire(index,version);
         require(lock.copy.ptr!=nullptr,"找不到合并索引");
     }
-    auto head=mergeHead(repo,version);
-    require(q.at("mergeHead")==head,"合并来源已变化，请刷新");
+    auto head=rebasing?step.metadata.value("source",""):mergeHead(repo,version);
+    require(q.at("mergeHead")==head,rebasing?"重放提交已变化，请刷新":"合并来源已变化，请刷新");
     if(op=="abortMergePreview" || op=="abortMerge") {
         require(q.at("originalMessage")==mergeMessage(repo),"合并说明已变化，请刷新后核对");
         MergeMetadata metadata(repo,head,apply);
@@ -191,6 +214,7 @@ Json continueMerge(git_repository* repo,git_index* index,git_commit* tip,const J
     size_t remaining=limit;
     auto before=disk(path,remaining);
     Json item={{"path",name},{"ours",bool(ours)},{"theirs",bool(theirs)},{"external",true},{"digest",digest(before)}};
+    if(rebasing)item["externalRebase"]=true;
     if(editable(before) && (!ours || !theirs || ours->mode==theirs->mode)) {
         auto& bytes=before.get_binary();
         item["content"]=std::string(bytes.begin(),bytes.end());
@@ -234,8 +258,8 @@ Json continueMerge(git_repository* repo,git_index* index,git_commit* tip,const J
         verifyOthers(index,lock.copy,name,target);
         check(git_index_write(lock.copy),"无法准备冲突解决结果");
         lock.dirty=true;
-        verifyHead(repo,version);
-        require(mergeHead(repo,version)==head,"合并来源已变化");
+        verify();
+        if(!rebasing)require(mergeHead(repo,version)==head,"合并来源已变化");
         lock.publish();
     } catch(...) {
         try {replace(root,name,after,before);}

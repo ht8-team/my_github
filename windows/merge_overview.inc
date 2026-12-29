@@ -7,12 +7,13 @@ struct MergeOverview {
     std::string root=desktop.path,owner=recentOwner();
     Json version=desktop.version,merge=localView.mergeState;
 
+    bool rebasing() const {return merge.value("externalRebase",false);}
     bool current() const {
         return localView.canContinue() && !desktop.task.valid() && root==desktop.path &&
             owner==recentOwner() && desktop.version==version && localView.mergeState==merge;
     }
     bool confirmAbort(HWND h) {
-        if(!current())return false;
+        if(!current() || rebasing())return false;
         DiscardForm form;
         form.aborting=true;
         form.query={{"op","abortMergePreview"},{"version",version},{"owner",owner},{"recovery",recoveryFolder()},
@@ -29,6 +30,11 @@ struct MergeOverview {
         bool conflict=selectedRow>=0 && rows.at(selectedRow).value("conflict",false);
         bool ready=!localView.remaining();
         enabled(h,FILE_EDITOR,selectedRow>=0 && fileTarget(ITEMS,selectedRow,true).available());
+        if(ready && rebasing()) {
+            set(h,IDOK,L"复制命令");
+            set(h,INFO,L"核对后在原工具中继续，或在仓库终端运行 git rebase --continue");
+            return;
+        }
         set(h,IDOK,ready?L"继续合并…":conflict?L"解决冲突…":L"查看差异");
         enabled(h,IDOK,ready || selectedRow>=0);
         set(h,INFO,sources.empty()?L"与当前提交的文件一致，仍可创建合并提交。":
@@ -71,6 +77,16 @@ struct MergeOverview {
                 L"    ·    来源  "+wide(self->merge.value("head","").substr(0,8)));
             set(h,MERGE_NOTE,(count?std::to_wstring(count)+L" 个文件待解决":std::wstring(L"没有待解决的冲突"))+
                 L"    ·    "+std::to_wstring(desktop.staged)+L" 项已暂存");
+            if(self->rebasing()) {
+                const auto& step=self->merge.at("rebaseState");
+                SetWindowTextW(h,L"变基详情");
+                set(h,HEADING,localView.rebaseProgress()+L"    ·    "+wide(step.value("branch","")));
+                set(h,ROUTE_TITLE,L"重放  "+wide(step.value("source","").substr(0,8))+L"    "+wide(step.value("title","")));
+                set(h,MERGE_NOTE,L"基底  "+wide(step.value("onto","").substr(0,8))+L"    ·    "+
+                    std::to_wstring(count)+L" 个冲突    ·    "+std::to_wstring(desktop.staged)+L" 项已暂存");
+                ShowWindow(GetDlgItem(h,MERGE_ABORT),SW_HIDE);
+                ShowWindow(GetDlgItem(h,TOOL_SHELL),SW_SHOW);
+            }
             int initial=0;
             for(auto i:self->sources) {
                 auto& row=rows.at(i);
@@ -92,6 +108,14 @@ struct MergeOverview {
         if(msg!=WM_COMMAND || !self)return FALSE;
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,id);return TRUE;}
+        if(self->rebasing()) {
+            if(id==TOOL_SHELL && self->current()){EndDialog(h,TOOL_SHELL);return TRUE;}
+            if(id==IDOK && !localView.remaining()) {
+                if(self->current())set(h,INFO,Reader::copyUnicode(h,L"git rebase --continue")?
+                    L"已复制 git rebase --continue。请在仓库终端中核对后执行。":L"无法复制命令，请重试。");
+                return TRUE;
+            }
+        }
         if(id==MERGE_ABORT) {
             if(self->confirmAbort(h))EndDialog(h,MERGE_ABORT);
             return TRUE;
@@ -118,7 +142,8 @@ void showMergeOverview(HWND h,int command) {
         DialogBoxParamW(app,MAKEINTRESOURCEW(MERGE_OVERVIEW_DIALOG),h,MergeOverview::proc,(LPARAM)&form);
     if(!form.current() || answer==IDCANCEL)return;
     int row=form.selectedRow;
-    if(answer==MERGE_ABORT)desktop.start(h,std::move(form.abortRequest));
+    if(answer==TOOL_SHELL && form.rebasing())openWorkspaceTool(h,TOOL_SHELL,form.root);
+    else if(answer==MERGE_ABORT)desktop.start(h,std::move(form.abortRequest));
     else if(answer==LOCAL_COMMIT)desktop.resumeMerge(h,false);
     else if(size_t(row)<rows.size()) {
         if(answer==FILE_EDITOR)fileTarget(ITEMS,row,true).perform(h,FILE_EDITOR);

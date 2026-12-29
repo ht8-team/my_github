@@ -163,8 +163,9 @@ HMENU backgroundFileMenu() {
     auto menu=CreatePopupMenu();
     if(localView.merging()) {
         auto flags=MF_STRING|(localView.canContinue()?MF_ENABLED:MF_GRAYED);
-        AppendMenuW(menu,flags,MERGE_OVERVIEW,L"合并详情…");
-        AppendMenuW(menu,flags,MERGE_ABORT,L"中止合并…");return menu;
+        AppendMenuW(menu,flags,MERGE_OVERVIEW,localView.externalRebase()?L"变基详情…":L"合并详情…");
+        if(!localView.externalRebase())AppendMenuW(menu,flags,MERGE_ABORT,L"中止合并…");
+        return menu;
     }
     if(localView.detached) {
         AppendMenuW(menu,MF_STRING,BRANCH_PICK,L"选择分支…\tCtrl+B");return menu;

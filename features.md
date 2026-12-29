@@ -10,10 +10,15 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.68 Windows 外部变基冲突处理 · implemented
+
+- core/rebase_state_win.hpp 读 Git 的 rebase-merge 进度、原分支及当前 pick，core/merge_continue.cpp 校验引用、索引、工作区内容和队列，按文件暂存。windows/merge_overview.inc 和 windows/desktop.inc 提供进度、详情、编辑与终端入口。仅复制固定的继续命令。
+- tests/windows_external_rebase.inc 与 Actions 通过真实 Git 构造第二步冲突，检查过期信息、删除、取消、手工编辑和暂存。原 Git 负责后续步骤与中止。暂不处理自动搁置、冲突复用或非 pick 指令。
+
 ### v0.67 Windows 暂停和继续变基 · implemented
 
 - windows/merge.inc 和 windows/rebase.inc 支持在冲突编辑时暂停、从干净工作区或分支菜单继续，以及确认放弃。windows/rebase_draft.inc 按账号、绝对路径和分支分隔 DPAPI 记录。恢复后重新预演，核对两端提交、索引、冲突基准和文件顺序。保存和清理时检查草稿版本。文字编辑可切换到独立的只读冲突原文，保留选区和编辑器撤销记录。
-- tests/windows_rebase.inc 和 Native CI 分进程验证保存、基底变化、取消、正式恢复及撤销。只处理明确保存的本应用预览，单条密文最多 1 MiB。外部变基和崩溃时未保存的编辑仍不支持。
+- tests/windows_rebase.inc 和 Native CI 分进程验证保存、基底变化、取消、正式恢复及撤销。只处理明确保存的本应用预览，单条密文最多 1 MiB。外部变基另见 v0.68，崩溃时未保存的编辑无法恢复。
 
 ### v0.66 Windows 拖到拉取请求拣选 · implemented
 
@@ -93,7 +98,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.51 Windows 继续外部合并 · implemented
 
 - Windows 变更页从真实索引恢复进度，支持检查工作区文本、逐文件暂存、确认整侧覆盖、继续提交及取消。保持其他未暂存文件和普通提交草稿。
-- core/merge_continue.cpp 与 core/worktree_win.hpp 复用索引锁和文件写入保护，核对分支、来源与原始内容。tests/windows_merge_continue.inc 和 Actions 通过 Git 创建冲突并检查双亲顺序与工作区。多来源、自动搁置、外部变基仍交给原工具，中止见 v0.52。
+- core/merge_continue.cpp 与 core/worktree_win.hpp 复用索引锁和文件写入保护，核对分支、来源与原始内容。tests/windows_merge_continue.inc 和 Actions 通过 Git 创建冲突并检查双亲顺序与工作区。多来源、自动搁置仍交给原工具，中止见 v0.52，外部变基见 v0.68。
 
 ### v0.50 Windows 变基当前分支 · implemented
 
@@ -430,7 +435,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 - deferred · [macOS](macos/README.md) 预留 mygh、Keychain、文件权限和界面接入边界，暂不构建。
 
 - planned · 增加行内评论回复、Actions 参数表单与 Release 发布。写操作需绑定目标账号、显式确认并处理权限不足。
-- planned · 增加外部变基状态识别和更多远程配置选项。Android 接入工作区前需验证存储权限和文件系统语义。
+- planned · 增加更多远程配置选项和变基队列展示。Android 接入工作区前需验证存储权限和文件系统语义。
 - in progress · 主分支具备 Android 条件签名步骤和递增版本号，尚未配置正式密钥。Windows 主窗口已支持启动时读取系统配色和按账号保留导航，后续完善弹窗配色。
 
 ## 技术原则
@@ -442,6 +447,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-29 v0.68.0 Windows 支持检查外部 Git 变基进度、解决冲突并暂存，由原工具继续重放。
 
 - 2026-12-29 v0.67.0 Windows 支持加密保存变基冲突草稿，重启后重新检查并继续预览。
 

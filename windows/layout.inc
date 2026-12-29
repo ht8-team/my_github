@@ -46,9 +46,30 @@ RECT inputBounds(HWND h,HWND field) {
     RECT rect{};GetWindowRect(field,&rect);
     MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&rect),2);
     InflateRect(&rect,px(h,6),px(h,4));
+    if(GetDlgCtrlID(field)==DIFF_QUERY){rect.left-=px(h,20);rect.right+=px(h,34);}
     if(GetDlgCtrlID(field)==LOCAL_BODY)rect.bottom+=px(h,28);
     if(GetDlgCtrlID(field)==LOCAL_SUMMARY && localView.longSummary)rect.right+=px(h,22);
     return rect;
+}
+void hideDiffSearch(HWND h) {
+    for(int id:{DIFF_QUERY,DIFF_CLEAR,DIFF_COUNT,DIFF_PREV,DIFF_NEXT,DIFF_CLOSE})ShowWindow(GetDlgItem(h,id),SW_HIDE);
+}
+// Reserve a row above the patch, so the finder never covers the current match.
+int placeDiffSearch(HWND h,int left,int top,int right) {
+    auto u=[&](int n){return px(h,n);};
+    auto place=[&](int id,int x,int y,int w,int height) {
+        auto field=GetDlgItem(h,id);
+        MoveWindow(field,x,y,std::max(1,w),height,TRUE);
+        ShowWindow(field,SW_SHOWNA);
+    };
+    int x=std::max(left+u(6),right-u(470)),end=right-u(187),y=top+u(4);
+    place(DIFF_QUERY,x+u(26),y+u(4),end-x-u(66),u(17));
+    place(DIFF_CLEAR,end-u(37),y+u(3),u(34),u(19));
+    place(DIFF_COUNT,end+u(2),y,u(94),u(25));
+    place(DIFF_PREV,right-u(90),y,u(27),u(25));
+    place(DIFF_NEXT,right-u(62),y,u(27),u(25));
+    place(DIFF_CLOSE,right-u(33),y,u(27),u(25));
+    return top+u(33);
 }
 RECT compareBounds(HWND h,int split) {
     auto top=contentTop(h)+px(h,6);
@@ -199,8 +220,7 @@ void arrange(HWND h) {
     if(!picture || !imageReview.pair.paired())for(int id=PIC_TWO;id<=PIC_DIFF;++id)hide(id);
     if(!picture || !imageReview.sliding())hide(PIC_RANGE);
     if(!diff || picture)hide(DIFF_OPTIONS);
-    if(!diff || picture || !localView.findDiff)
-        for(int id:{DIFF_QUERY,DIFF_COUNT,DIFF_PREV,DIFF_NEXT,DIFF_CLOSE})hide(id);
+    if(!diff || picture || !localView.findDiff)hideDiffSearch(h);
     auto placeFiles=[&](int inset=0) {
         localView.filesWidth=panes.fit(h,panes.files(),width-patchLeft);
         place(LOG_FILES,patchLeft,patchTop+inset,localView.filesWidth,bottom-patchTop-inset);
@@ -348,15 +368,7 @@ void arrange(HWND h) {
             set(h,DIFF_OPTIONS,localView.ignoreWhitespace()?L"差异选项，已隐藏空白变更":L"差异选项");
             int gear=u(diffButtonWidth(localView.ignoreWhitespace()));
             place(DIFF_OPTIONS,width-u(8)-gear,patchTop-u(27),gear,u(25));
-            if(localView.findDiff) {
-                int y=patchTop+u(4);
-                place(DIFF_QUERY,patchLeft+u(6),y,width-patchLeft-u(225),u(25));
-                place(DIFF_COUNT,width-u(217),y,u(73),u(25));
-                place(DIFF_PREV,width-u(142),y,u(46),u(25));
-                place(DIFF_NEXT,width-u(93),y,u(46),u(25));
-                place(DIFF_CLOSE,width-u(44),y,u(39),u(25));
-                patchTop+=u(33);
-            }
+            if(localView.findDiff)patchTop=placeDiffSearch(h,patchLeft,patchTop,width);
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
         } else if(multiple || emptyComparison || disjoint || (localView.merging() && rows.empty())) {
             hide(DETAIL);

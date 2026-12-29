@@ -11,6 +11,8 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+Windows 差异查找使用系统 Edit 和原生按钮，主窗与 PR 预览独立保存本次查询。共享 C++ 行内比较只读取展开制表符后的显示文本，每个补丁最多比较 2097152 个字符对，单次最多 65536 对，递归深度上限为 6。过长或超限时按公共首尾计算范围。保留 UTF-16 代理对边界，未针对组合字形分段。Git 补丁、行号与提交选择保持独立。
+
 Windows 差异选项采用原生子对话框、单选框和复选框。变更、历史、搁置和 PR 预览分别保存空白过滤偏好。沿用本机 DPAPI 选项记录，旧版本没有这些字段时显示所有差异。不会写入仓库配置，也不随账号备份同步。无新增依赖。
 
 Windows 提交候选使用 GitHub [仓库议题 REST 接口](https://docs.github.com/en/rest/issues/issues#list-repository-issues)和 [Repository.mentionableUsers](https://docs.github.com/en/graphql/reference/objects#repository)。仅传仓库所有者和仓库名及固定的分页、排序参数。应用只保留编号、标题、是否为 PR、登录名、显示名和用户数字 ID，不查询用户邮箱，议题响应的正文不进入候选缓存。共同作者窗口与 @ 提及共享同一份仓库用户列表，缺少有效数字 ID 的记录仍可用于提及。候选在本机生成 ID 格式的隐私邮箱，用户确认的署名会随提交写入 Git 历史。每类候选在当前账号、仓库和贡献目标内复用 60 秒，失败后 15 秒再试或手动刷新。表情直接插入 Unicode，显示依赖系统字体。没有新增第三方依赖。

@@ -81,21 +81,14 @@ void diffCommand(HWND h,int id,int notification) {
     if(!IsWindowVisible(GetDlgItem(h,PATCH_VIEW)))return;
     if(id==DIFF_OPTIONS) {
         diffPanel.toggle(h,localView.splitDiff,localView.ignoreWhitespace(),
-                         !localLog && !localView.stash && !localView.merging() && !localView.detached,true);
+                         !localLog && !localView.stash && !localView.merging() && !localView.detached);
         return;
     }
-    if(id==DIFF_FIND || id==DIFF_CLOSE) {
-        localView.findDiff=id==DIFF_FIND;
-        arrange(h);
-        patchView.search(h);
-        SetFocus(GetDlgItem(h,localView.findDiff?DIFF_QUERY:PATCH_VIEW));
-        if(localView.findDiff)send(h,DIFF_QUERY,EM_SETSEL,0,-1);
-    } else if(id==DIFF_QUERY) {
-        if(notification!=EN_CHANGE || !localView.findDiff)return;
-        patchView.search(h);
-    } else if(id==DIFF_PREV || id==DIFF_NEXT) {
-        patchView.locate(h,id==DIFF_PREV?-1:1);
-    } else if(id==DIFF_SPACE && !desktop.task.valid()) {
+    if(patchView.searchCommand(h,id,notification,[&]{arrange(h);})) {
+        if(id!=DIFF_QUERY || notification==EN_CHANGE)desktop.controls(h);
+        return;
+    }
+    if(id==DIFF_SPACE && !desktop.task.valid()) {
         auto page=localView.diffPage();
         localView.filters[page]=!localView.filters[page];
         diffPanel.remember(page);

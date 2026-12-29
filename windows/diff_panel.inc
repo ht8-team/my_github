@@ -3,7 +3,7 @@
 // owner's existing asynchronous preview path, never through an index operation.
 struct DiffPanel {
     HWND panel=nullptr,anchor=nullptr;
-    bool interactive=false,find=false,temporary=false;
+    bool interactive=false,temporary=false;
     bool open() const {return panel && IsWindowVisible(panel);}
     void close(bool restore=true) {
         if(!open())return;
@@ -61,7 +61,7 @@ struct DiffPanel {
             textRow(104,L"整文件操作仍会包含空白变更。",smallFont,muted);
         }
         textRow(displayTop(),L"差异显示方式",compactBold,ink);
-        if(find)line(displayTop()+78);
+        line(displayTop()+78);
     }
     static LRESULT CALLBACK key(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
         auto& self=*reinterpret_cast<DiffPanel*>(data);
@@ -70,14 +70,14 @@ struct DiffPanel {
         if(msg!=WM_GETDLGCODE && msg!=WM_KEYDOWN)return DefSubclassProc(item,msg,w,l);
         bool radio=id==DIFF_UNIFIED || id==DIFF_SPLIT;
         bool arrow=radio && (w==VK_LEFT || w==VK_RIGHT || w==VK_UP || w==VK_DOWN);
-        bool search=self.find && w=='F' && GetKeyState(VK_CONTROL)<0;
+        bool search= w=='F' && GetKeyState(VK_CONTROL)<0;
         if(!arrow && !search && w!=VK_TAB && w!=VK_ESCAPE && w!=VK_RETURN)
             return DefSubclassProc(item,msg,w,l);
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(w==VK_ESCAPE)self.close();
         else if(w==VK_TAB) {
             int checked=IsDlgButtonChecked(self.panel,DIFF_SPLIT)==BST_CHECKED?DIFF_SPLIT:DIFF_UNIFIED;
-            int group=id==DIFF_SPACE?0:radio?1:2,n=self.find?3:2;
+            int group=id==DIFF_SPACE?0:radio?1:2,n=3;
             group=(group+(GetKeyState(VK_SHIFT)<0?n-1:1))%n;
             SetFocus(GetDlgItem(self.panel,group==0?DIFF_SPACE:group==1?checked:DIFF_FIND));
         } else if(arrow) {
@@ -113,21 +113,21 @@ struct DiffPanel {
         if(msg!=WM_COMMAND || HIWORD(w)!=BN_CLICKED)return FALSE;
         int id=LOWORD(w);
         if(id==IDCANCEL){self->close();return TRUE;}
-        if(id==DIFF_FIND && self->find)self->close(false);
+        if(id==DIFF_FIND)self->close(false);
         else if(id!=DIFF_SPACE && id!=DIFF_SPLIT && id!=DIFF_UNIFIED)return FALSE;
         SendMessageW(GetParent(h),WM_COMMAND,id,0);
         return TRUE;
     }
-    void toggle(HWND h,bool split,bool hide,bool editable,bool searchable) {
+    void toggle(HWND h,bool split,bool hide,bool editable) {
         if(open()){close();return;}
         anchor=GetDlgItem(h,DIFF_OPTIONS);
         if(!IsWindowEnabled(anchor) || !IsWindowVisible(anchor))return;
         if(!panel && !CreateDialogParamW(app,MAKEINTRESOURCEW(DIFF_PANEL),h,proc,(LPARAM)this))return;
-        interactive=editable;find=searchable;
+        interactive=editable;
         auto u=[&](int n){return px(h,n);};
         RECT parent{},button{};GetClientRect(h,&parent);GetWindowRect(anchor,&button);
         MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&button),2);
-        int top=displayTop(),width=u(250),height=u(top+(find?114:82));
+        int top=displayTop(),width=u(250),height=u(top+114);
         int x=std::max(0,int(button.right)-width);
         int y=std::min<int>(button.bottom+u(5),parent.bottom-height-u(4));
         auto place=[&](int id,int at) {
@@ -135,7 +135,7 @@ struct DiffPanel {
             MoveWindow(GetDlgItem(panel,id),u(10),u(at),width-u(20),u(24),FALSE);
         };
         place(DIFF_SPACE,62);place(DIFF_UNIFIED,top+21);place(DIFF_SPLIT,top+46);
-        place(DIFF_FIND,top+83);ShowWindow(GetDlgItem(panel,DIFF_FIND),find?SW_SHOWNA:SW_HIDE);
+        place(DIFF_FIND,top+83);
         sync(split,hide);
         SetPropW(anchor,L"MyGitHub.DiffPanel",panel);
         SetWindowPos(panel,HWND_TOP,x,std::max(0,y),width,height,SWP_SHOWWINDOW|SWP_NOACTIVATE);

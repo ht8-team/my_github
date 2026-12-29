@@ -47,8 +47,11 @@ struct PullPreview {
         if(!content || picture || verifying)options.close(false);
         int gear=u(diffButtonWidth(ignore));
         place(DIFF_OPTIONS,width-u(18)-gear,u(93),gear,u(24),content && !picture);
-        for(int id:{PATCH_VIEW,PIC_VIEW})
-            place(id,middle+1,top,width-middle-u(13),bottom-top,content && (picture==(id==PIC_VIEW)));
+        int codeTop=top;
+        if(content && !picture && patch.finding())codeTop=placeDiffSearch(h,middle+1,top,width-u(12));
+        else hideDiffSearch(h);
+        place(PATCH_VIEW,middle+1,codeTop,width-middle-u(13),bottom-codeTop,content && !picture);
+        place(PIC_VIEW,middle+1,top,width-middle-u(13),bottom-top,content && picture);
         place(INFO,u(42),bottom+u(10),width-u(294),u(19));
         place(PR_FOOTNOTE,u(42),bottom+u(30),width-u(294),u(19));
         place(IDOK,width-u(237),bottom+u(14),u(137),u(30));
@@ -80,6 +83,7 @@ struct PullPreview {
             fill(dc,{u(12),u(87),w-u(12),u(123)},canvas);
             fill(dc,{edge,u(87),edge+1,end},border());
             label(dc,{u(15),u(87),edge-u(4),u(123)},std::to_wstring(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
+            drawDiffSearch(h,dc);
             int limit=w-u(pictures.pair.ready()?22:26+diffButtonWidth(ignore));
             int stop=lineCounts(h,dc,{edge+u(123),u(87),limit,u(123)},stats);
             if(size_t(index)<files.size())pathLabel(dc,{edge+u(10),u(87),stop,u(123)},
@@ -173,6 +177,33 @@ struct PullPreview {
         }
     }
 };
+// The preview is modal. Claim search keystrokes before the dialog manager
+// treats Enter as Create on GitHub or Escape as Cancel.
+LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
+    auto h=GetParent(item);
+    int id=GetDlgCtrlID(item);
+    if(id==DIFF_QUERY && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
+        auto rect=inputBounds(h,item);InflateRect(&rect,2,2);
+        InvalidateRect(h,&rect,TRUE);
+    }
+    if(id==DIFF_QUERY && msg==WM_CHAR && (w==VK_RETURN || w==VK_ESCAPE || w==6))return 0;
+    if((msg==WM_KEYDOWN || msg==WM_GETDLGCODE) && IsWindowVisible(GetDlgItem(h,PATCH_VIEW))) {
+        bool open=IsWindowVisible(GetDlgItem(h,DIFF_QUERY));
+        int cmd=0;
+        if(w=='F' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_SHIFT)>=0)cmd=DIFF_FIND;
+        if(w==VK_F3 || (id==DIFF_QUERY && w==VK_RETURN))
+            cmd=!open?DIFF_FIND:GetKeyState(VK_SHIFT)<0?DIFF_PREV:DIFF_NEXT;
+        if(open && w==VK_ESCAPE)cmd=DIFF_CLOSE;
+        if(cmd) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            SendMessageW(h,WM_COMMAND,cmd,0);
+            return 0;
+        }
+    }
+    auto result=DefSubclassProc(item,msg,w,l);
+    if(id==PATCH_VIEW && (msg==WM_HSCROLL || msg==WM_MOUSEHWHEEL))InvalidateRect(item,nullptr,FALSE);
+    return result;
+}
 INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_MEASUREITEM && (w==LOG_FILES || w==PATCH_VIEW)) {
@@ -181,6 +212,14 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         view=reinterpret_cast<PullPreview*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
+        for(HWND child=GetWindow(h,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
+            SetWindowLongPtrW(child,GWL_STYLE,GetWindowLongPtrW(child,GWL_STYLE)|WS_CLIPSIBLINGS);
+            SetWindowSubclass(child,previewKeys,4,0);
+        }
+        send(h,DIFF_QUERY,WM_SETFONT,(WPARAM)bodyFont,TRUE);
+        send(h,DIFF_COUNT,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        send(h,DIFF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"在差异中查找");
+        SetWindowSubclass(GetDlgItem(h,DIFF_QUERY),darkCue,1,0);
         send(h,INFO,WM_SETFONT,(WPARAM)compactBold,TRUE);
         for(int id:{PR_BASE,PR_REFRESH,IDOK,IDCANCEL,PR_FOOTNOTE})
             send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
@@ -207,10 +246,16 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto bounds=reinterpret_cast<MINMAXINFO*>(l);
         bounds->ptMinTrackSize={px(h,670),px(h,375)};return TRUE;
     }
+    if(msg==WM_LBUTTONDOWN && IsWindowVisible(GetDlgItem(h,DIFF_QUERY))) {
+        auto field=GetDlgItem(h,DIFF_QUERY);
+        auto rect=inputBounds(h,field);
+        if(PtInRect(&rect,POINT{short(LOWORD(l)),short(HIWORD(l))})){SetFocus(field);return TRUE;}
+    }
     if(msg==WM_SIZE && w!=SIZE_MINIMIZED){view->layout(h);return TRUE;}
     if(msg==WM_ERASEBKGND || msg==WM_PRINTCLIENT){view->paint(h,HDC(w));return TRUE;}
     if(msg==WM_DRAWITEM) {
         const auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
+        if(diffSearchButton(h,item))return TRUE;
         if(w==DIFF_OPTIONS)diffButton(h,item,view->ignore,canvas);
         else if(w==LOG_FILES)localRow(h,item,&view->files);
         else if(w==PATCH_VIEW)view->patch.draw(h,item);
@@ -218,8 +263,11 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         else return FALSE;
         return TRUE;
     }
+    if(msg==WM_CLOSE){EndDialog(h,IDCANCEL);return TRUE;}
     if(msg==WM_TIMER && w==1){view->poll(h);return TRUE;}
     if(msg!=WM_COMMAND)return FALSE;
+    if(IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) &&
+       view->patch.searchCommand(h,LOWORD(w),HIWORD(w),[&]{view->layout(h);}))return TRUE;
     switch(LOWORD(w)) {
         case PR_BASE:view->choose(h);return TRUE;
         case PR_REFRESH:view->request(h,true);return TRUE;
@@ -232,7 +280,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             }
             return TRUE;
         case DIFF_OPTIONS:
-            view->options.toggle(h,view->patch.split(),view->ignore,false,false);return TRUE;
+            view->options.toggle(h,view->patch.split(),view->ignore,false);return TRUE;
         case DIFF_UNIFIED:case DIFF_SPLIT:
             if(view->patch.sideBySide!=(LOWORD(w)==DIFF_SPLIT)) {
                 view->patch.sideBySide=LOWORD(w)==DIFF_SPLIT;
@@ -251,7 +299,11 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(view->upstream && !view->task.valid() && !pullCompareUrl().empty())EndDialog(h,PULL_COMPARE);
             else if(view->canCreate())view->request(h,false,true);
             return TRUE;
-        case IDCANCEL:EndDialog(h,IDCANCEL);return TRUE;
+        case IDCANCEL:
+            if(!l && view->patch.finding() && IsWindowVisible(GetDlgItem(h,DIFF_QUERY))) {
+                SendMessageW(h,WM_COMMAND,DIFF_CLOSE,0);return TRUE;
+            }
+            EndDialog(h,IDCANCEL);return TRUE;
     }
     return FALSE;
 }

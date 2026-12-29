@@ -26,6 +26,7 @@
 #include <string_view>
 #include "local.hpp"
 #include "completion.hpp"
+#include "inline_diff.hpp"
 #include "ignore.hpp"
 #include "new_repository.hpp"
 #include "remote.hpp"
@@ -1461,7 +1462,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && id==DIFF_REVEAL && localView.ignoreWhitespace()){diffCommand(h,DIFF_SPACE,0);return TRUE;}
-        if(localMode && id>=DIFF_OPTIONS && id<=DIFF_CLOSE){diffCommand(h,id,HIWORD(w));return TRUE;}
+        if(localMode && ((id>=DIFF_OPTIONS && id<=DIFF_CLOSE) || id==DIFF_CLEAR)){diffCommand(h,id,HIWORD(w));return TRUE;}
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==DAV_SYNC || id==ACCOUNT_CENTER))return TRUE;
         if(localMode && localView.detached && id==RETURN_BRANCH) {

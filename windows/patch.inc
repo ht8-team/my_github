@@ -2,12 +2,13 @@
 // Native, virtual list. The two columns count original and updated lines
 // independently across hunks. Binary, mode-only and truncated patches keep a label.
 struct PatchView {
-    bool independent=false,sideBySide=false;
+    bool independent=false,sideBySide=false,previewFind=false;
+    bool& finding(){return independent?previewFind:localView.findDiff;}
     bool split() const {return independent?sideBySide:localView.splitDiff;}
     struct Line {int oldLine,newLine;wchar_t kind;std::wstring value;
         int key=0;
         bool included=false;
-        int firstHit=0,hitCount=0,markStart=0,markEnd=0;
+        int firstHit=0,hitCount=0,firstMark=0,markCount=0;
         int firstSpan=0,spanCount=0;
     };
     std::vector<Line> lines;
@@ -45,7 +46,6 @@ struct PatchView {
     }
     void retab(HWND h) {
         for(auto& [i,raw]:tabbed)lines.at(i).value=expandTabs(raw);
-        for(auto& line:lines)line.markStart=line.markEnd=0;
         styleLines();measure(h);arrangeRows(h,true);
     }
     std::string preview;
@@ -197,16 +197,17 @@ struct PatchView {
         SelectObject(dc,mono);SetBkMode(dc,TRANSPARENT);
         int x=int(area.left)-scroll;
         std::vector<int> advances;
-        if(line.spanCount || line.markEnd>line.markStart || (matchSize && line.hitCount)) {
+        if(line.spanCount || line.markCount || (matchSize && line.hitCount)) {
             advances.resize(line.value.size());
             SIZE sz{};
             if(!GetTextExtentExPointW(dc,line.value.data(),int(line.value.size()),INT_MAX,nullptr,advances.data(),&sz))
                 advances.clear();
         }
         if(!advances.empty()) {
-            if(line.markEnd>line.markStart) {
-                int left=x+(line.markStart?advances[line.markStart-1]:0);
-                int end=x+advances[line.markEnd-1];
+            for(int i=line.firstMark;i<line.firstMark+line.markCount;++i) {
+                auto range=marks[i];
+                int left=x+(range.start?advances[range.start-1]:0);
+                int end=x+advances[range.end-1];
                 fill(dc,{left,area.top,end,area.bottom},line.kind==L'+'?
                     (dark?RGB(30,97,60):RGB(172,238,187)):(dark?RGB(128,43,48):RGB(255,192,189)));
             }

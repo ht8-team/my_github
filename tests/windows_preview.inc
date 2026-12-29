@@ -40,7 +40,7 @@ struct PreviewDriver {
             select(2);select(0);
             send(h,DIFF_OPTIONS,BM_CLICK);
             auto panel=state->options.panel;
-            require(state->options.open() && !IsWindowVisible(GetDlgItem(panel,DIFF_FIND)),__LINE__);
+            require(state->options.open() && IsWindowVisible(GetDlgItem(panel,DIFF_FIND)),__LINE__);
             send(panel,DIFF_SPLIT,BM_CLICK);send(panel,DIFF_SPACE,BM_CLICK);
             require(IsDlgButtonChecked(panel,DIFF_SPACE)==BST_CHECKED && state->patch.split(),__LINE__);
             require(!IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
@@ -54,6 +54,38 @@ struct PreviewDriver {
             for(auto& line:state->patch.lines)if(line.kind==L'+' && line.value.find(L"loadPinned")!=line.value.npos)found=true;
             require(found && state->patch.language==syntax::Language::Cpp && !state->patch.spans.empty() &&
                     snapshot(h,L"preview-pull-split"),__LINE__);
+            send(h,DIFF_OPTIONS,BM_CLICK);
+            send(state->options.panel,DIFF_FIND,BM_CLICK);
+            auto query=GetDlgItem(h,DIFF_QUERY);
+            require(!state->options.open() && state->patch.finding() && GetFocus()==query,__LINE__);
+            set(h,DIFF_QUERY,L"LOAD");
+            require(text(h,DIFF_COUNT)==L"1 / 2" && state->patch.rightSide &&
+                    (send(h,DIFF_QUERY,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE),__LINE__);
+            send(h,DIFF_QUERY,WM_KEYDOWN,VK_RETURN);
+            require(!state->verifying && text(h,DIFF_COUNT)==L"2 / 2" &&
+                    snapshot(h,L"preview-search-split"),__LINE__);
+            send(h,DIFF_QUERY,WM_KEYDOWN,VK_F3);
+            require(state->patch.currentHit==0,__LINE__);
+            BYTE original[256]{},keys[256]{};
+            keys[VK_SHIFT]=0x80;
+            require(GetKeyboardState(original) && SetKeyboardState(keys),__LINE__);
+            send(h,DIFF_QUERY,WM_KEYDOWN,VK_RETURN);
+            require(SetKeyboardState(original) && state->patch.currentHit==1,__LINE__);
+            send(h,DIFF_PREV,BM_CLICK);
+            require(state->patch.currentHit==0,__LINE__);
+            send(h,DIFF_NEXT,BM_CLICK);
+            send(h,DIFF_OPTIONS,BM_CLICK);
+            send(state->options.panel,DIFF_UNIFIED,BM_CLICK);
+            require(state->patch.currentHit==1 && !state->patch.split(),__LINE__);
+            send(state->options.panel,DIFF_FIND,BM_CLICK);
+            require(state->patch.currentHit==1 && GetFocus()==query,__LINE__);
+            send(h,DIFF_QUERY,WM_KEYDOWN,VK_ESCAPE);
+            require(!state->patch.finding() && GetFocus()==GetDlgItem(h,PATCH_VIEW) &&
+                    state->patch.hits.empty(),__LINE__);
+            keys[VK_SHIFT]=0;keys[VK_CONTROL]=0x80;
+            require(SetKeyboardState(keys),__LINE__);
+            send(h,PATCH_VIEW,WM_KEYDOWN,'F');
+            require(SetKeyboardState(original) && GetFocus()==query && text(h,DIFF_QUERY)==L"LOAD",__LINE__);
             ++step;send(h,PR_BASE,BM_CLICK);
         } else if(step==3) {
             require(state->base=="release/next" && ready && state->summary.at("commits")==1 &&
@@ -62,7 +94,15 @@ struct PreviewDriver {
             auto footnote=text(h,PR_FOOTNOTE);
             require(footnote.ends_with(L"origin/release/next") && text(h,INFO)==L"本地预检未发现冲突" &&
                     footnote.find(wide(state->summary.value("baseTip","").substr(0,8)))!=footnote.npos,__LINE__);
-            require(snapshot(h,L"preview-pull-small"),__LINE__);
+            require(state->patch.finding() && text(h,DIFF_COUNT)==L"无匹配" &&
+                    !IsWindowEnabled(GetDlgItem(h,DIFF_NEXT)) && snapshot(h,L"preview-search-empty"),__LINE__);
+            send(h,DIFF_CLEAR,BM_CLICK);
+            require(GetFocus()==GetDlgItem(h,DIFF_QUERY) && text(h,DIFF_QUERY).empty() &&
+                    text(h,DIFF_COUNT).empty() && !IsWindowEnabled(GetDlgItem(h,DIFF_CLEAR)),__LINE__);
+            set(h,DIFF_QUERY,L"pinned");
+            require(state->patch.hits.size()==1 && snapshot(h,L"preview-search-small"),__LINE__);
+            send(h,DIFF_CLOSE,BM_CLICK);
+            require(!state->patch.finding() && snapshot(h,L"preview-pull-small"),__LINE__);
             ++step;send(h,PR_BASE,BM_CLICK);
         } else if(step==5) {
             require(state->base=="release/current" && !ready && state->files.empty() &&
@@ -73,6 +113,8 @@ struct PreviewDriver {
 };
 int previewWindows(HWND h) {
     auto before=desktop.version;
+    auto query=text(h,DIFF_QUERY);
+    bool finding=localView.findDiff;
     bool split=localView.splitDiff,ignore=localView.ignoreWhitespace();
     if(!IsWindowVisible(GetDlgItem(h,EMPTY_ACTION)) || localView.suggestions.empty() ||
        localView.suggestions.front().command!=PR_PREVIEW)return 232;
@@ -81,7 +123,7 @@ int previewWindows(HWND h) {
     send(h,EMPTY_ACTION,BM_CLICK);
     KillTimer(h,94);RemovePropW(h,L"PreviewDriver");
     if(driver.step!=6 || desktop.task.valid() || desktop.version!=before || split!=localView.splitDiff ||
-       ignore!=localView.ignoreWhitespace() || !rows.empty())return 234;
+       ignore!=localView.ignoreWhitespace() || !rows.empty() || query!=text(h,DIFF_QUERY) || finding!=localView.findDiff)return 234;
     // Ctrl+Alt+P must not fall through to Ctrl+P (push).
     BYTE saved[256]{},keys[256]{};
     keys[VK_CONTROL]=keys[VK_MENU]=0x80;

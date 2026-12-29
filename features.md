@@ -10,9 +10,14 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.61 Windows PR 预览查找和行内高亮 · implemented
+
+- windows/diff_rows.inc 和 windows/pull_preview.inc 复用查找与定位，主窗和预览保持独立查询。tests/windows_preview.inc 覆盖键盘与按钮、分栏切换、换目标后无匹配和窄窗口。查找只读取已加载的文本差异。
+- core/inline_diff.hpp 为成对替换行标出多处改动，超出计算上限退回首尾比较。tests/inline_diff.cpp 与 tests/windows_reader.cpp 检查独立区间和代理对。仅按顺序配对相邻增删行，重新排序的代码可能无法对齐。
+
 ### v0.60 Windows 差异选项 · implemented
 
-- windows/diff_panel.inc 在四类文本预览共用原生齿轮面板，支持连续切换、键盘操作、返回焦点和当前补丁查找。单选项跟随明暗主题，文件操作按钮和行数统计随过滤提示宽度调整。PR 预览保留独立布局，不提供查找。
+- windows/diff_panel.inc 在四类文本预览共用原生齿轮面板，支持连续切换、键盘操作、返回焦点和当前补丁查找。单选项跟随明暗主题，文件操作按钮和行数统计随过滤提示宽度调整。PR 预览保留独立布局。
 - windows/preferences.hpp 兼容旧选项，四类空白过滤分别保存，主窗口分栏与外观选项同步。tests/windows_diff_options.inc、tests/windows_preview.inc 和 tests/windows_vault.cpp 覆盖实际窗口、跨页隔离、原始行选择、设置回读及并发写入保护。
 
 ### v0.59 Windows 共同作者选择 · implemented
@@ -408,6 +413,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.61.0 Windows PR 预览支持查找，四类预览共用紧凑查找栏和多段行内高亮。
 - 2026-12-29 v0.60.0 Windows 变更、历史、搁置和 PR 预览共用差异选项面板，分别记住空白过滤。
 - 2026-12-29 v0.59.0 Windows 可从 GitHub 仓库用户中选择共同作者，预览隐私邮箱后添加。
 - 2026-12-29 v0.58.0 Windows 提交信息支持按贡献目标补全议题、PR 和用户，并可离线插入常用表情。

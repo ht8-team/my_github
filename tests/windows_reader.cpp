@@ -92,8 +92,17 @@ int main(int argc,char** argv) {
        dashboard(accounts[0]).at("rows").size()!=5 || dashboard(accounts[1]).at("rows").size()!=4)return failure(3);
     {
         PatchView::Line before{1,0,L'-',L"状态😀完成"},after{0,1,L'+',L"状态😁完成"};
-        PatchView::markReplacement(before,after);
-        if(before.markStart!=2 || before.markEnd!=4 || after.markStart!=2 || after.markEnd!=4)return failure(60);
+        PatchView view;
+        view.lines={before,after};
+        view.alignRows();
+        if(view.marks!=std::vector<mygh::inline_diff::Range>{{2,4},{2,4}})return failure(60);
+        view.lines={{1,0,L'-',L"open(10, value, 20)"},{0,1,L'+',L"open(31, value, 45)"}};
+        view.independent=true;view.sideBySide=true;
+        view.alignRows();
+        if(view.lines[0].markCount!=2 || view.lines[1].firstMark!=2 || view.display.size()!=1 ||
+           view.marks!=std::vector<mygh::inline_diff::Range>{{5,7},{16,18},{5,7},{16,18}})return failure(88);
+        view.sideBySide=false;view.alignRows();
+        if(view.marks.size()!=4 || view.display.size()!=2)return failure(89);
     }
     {
         if(fileSummary({{"path","docs/新文件.md"},{"kind","新增"}})!=L"创建 新文件.md" ||

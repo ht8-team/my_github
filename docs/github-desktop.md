@@ -365,11 +365,11 @@
 
 ## 差异视图和查找
 
-[Win32 子窗口](../windows/diff_panel.inc)对照 [Desktop 的 250 像素面板](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_diff-options.scss)与[分页面设置](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L9467-L9510)。齿轮下方显示空白过滤和两种布局。仅在可编辑的工作区说明行操作限制。主窗口保留查找入口，PR 预览只显示过滤和布局。搁置也有独立的过滤偏好。主窗口与外观选项共享布局，PR 内切换布局只在当前预览生效。[窗口测试](../tests/windows_diff_options.inc)覆盖焦点、查找、按键、选中行和跨进程选项冲突。
+[Win32 子窗口](../windows/diff_panel.inc)对照 [Desktop 的 250 像素面板](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_diff-options.scss)与[分页面设置](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L9467-L9510)。齿轮下方显示空白过滤和两种布局。仅在可编辑的工作区说明行操作限制。主窗口和 PR 预览都提供查找入口。搁置也有独立的过滤偏好。主窗口与外观选项共享布局，PR 内切换布局只在当前预览生效。[窗口测试](../tests/windows_diff_options.inc)覆盖焦点、查找、按键、选中行和跨进程选项冲突。
 
-参照[差异选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-options.tsx)与[查找交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-search-input.tsx)，原生列表在[行映射](../windows/diff_rows.inc)中把连续删除和新增依次配对。缺失的一侧留空。相同行首和行尾之间的改动会加深底色，一个替换行内的多处修改可能连在一起。切换显示方式只更新行映射，不重建 Git 补丁。
+参照[差异选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-options.tsx)与[查找交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-search-input.tsx)，原生列表在[行映射](../windows/diff_rows.inc)中把连续删除和新增依次配对。缺失的一侧留空。[行内比较](../core/inline_diff.hpp)在共同前后缀之间寻找相同的连续片段，分别标记左右修改区间。多处改动可单独着色，原版的[首尾比较](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/changed-range.ts)在计算超限时仍作为回退行为。切换显示方式只更新行映射，不重建 Git 补丁。
 
-查找按显示顺序遍历增删和上下文行，圈定当前匹配，跳过差异块标题。切换文件重新定位，打开其他仓库时清空查找词。隐藏空白时，通过 libgit2 的 `GIT_DIFF_IGNORE_WHITESPACE` 重新生成预览，暂停行选择与块操作。已保留的部分提交仍按未过滤的原始补丁校验。预览上限和二进制限制保持不变。
+[PR 预览](../windows/pull_preview.inc)与主窗共用查找栏。输入框右侧可清空文字，箭头和回车前后移动，Esc 先关闭查找，保留预览。窗口之间的查询互相独立。为避免挡住首个匹配，查找栏在代码上方占一行，点击差异时继续保留。查找按显示顺序遍历增删和上下文行，圈定当前匹配，跳过差异块标题。切换文件重新定位，打开其他仓库时清空查找词。隐藏空白时，通过 libgit2 的 `GIT_DIFF_IGNORE_WHITESPACE` 重新生成预览，暂停行选择与块操作。已保留的部分提交仍按未过滤的原始补丁校验。预览上限和二进制限制保持不变。
 
 ### 代码着色
 

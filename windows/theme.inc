@@ -43,7 +43,12 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     Gdiplus::Pen p(rgb(color),1.8f);
     p.SetLineJoin(Gdiplus::LineJoinRound);p.SetStartCap(Gdiplus::LineCapRound);p.SetEndCap(Gdiplus::LineCapRound);
     auto line=[&](int x1,int y1,int x2,int y2){g.DrawLine(&p,x1,y1,x2,y2);};
-    if(id==DIFF_OPTIONS) {
+    if(id==DIFF_PREV || id==DIFF_NEXT) {
+        int y=id==DIFF_PREV?8:16;
+        line(5,24-y,12,y);line(12,y,19,24-y);
+    } else if(id==DIFF_CLOSE) {
+        line(5,5,19,19);line(5,19,19,5);
+    } else if(id==DIFF_OPTIONS) {
         g.DrawEllipse(&p,4,4,16,16);g.DrawEllipse(&p,9,9,6,6);
         g.TranslateTransform(12.f,12.f);
         Gdiplus::Pen tooth(rgb(color),3.5f);
@@ -152,8 +157,32 @@ void drawDirectory(HWND h,const Directory& directory,const DRAWITEMSTRUCT& item)
     fill(dc,badge,picked?surface:canvas);label(dc,badge,routeName(profile),compactBold,ink,DT_CENTER);
     fill(dc,{u(56),rect.bottom-1,rect.right,rect.bottom},border());
 }
+void drawDiffSearch(HWND h,HDC dc) {
+    auto field=GetDlgItem(h,DIFF_QUERY);
+    if(!IsWindowVisible(field))return;
+    auto r=inputBounds(h,field);
+    inputFrame(h,dc,r,GetFocus()==field);
+    glyph(dc,QUERY,r.left+px(h,6),(r.top+r.bottom)/2-px(h,8),px(h,16),muted);
+}
+bool diffSearchButton(HWND h,const DRAWITEMSTRUCT& d) {
+    int id=d.CtlID;
+    if(id!=DIFF_CLEAR && id!=DIFF_PREV && id!=DIFF_NEXT && id!=DIFF_CLOSE)return false;
+    bool hot=hovered==d.hwndItem || (d.itemState&ODS_SELECTED);
+    auto r=d.rcItem;
+    auto fg=(d.itemState&ODS_DISABLED)?border():hot || id==DIFF_CLEAR?accent:ink;
+    fill(d.hDC,r,hot?highlight:surface);
+    if(id==DIFF_CLEAR) {
+        if(!(d.itemState&ODS_DISABLED))label(d.hDC,r,L"清空",compactFont,fg,DT_CENTER);
+    } else {
+        int size=px(h,16);
+        glyph(d.hDC,id,(r.right-size)/2,(r.bottom-size)/2,size,fg);
+    }
+    if(d.itemState&ODS_FOCUS){InflateRect(&r,-1,-1);DrawFocusRect(d.hDC,&r);}
+    return true;
+}
 void drawWorkspaceInputs(HWND h,HDC dc) {
-    for(int id:{LOCAL_SUMMARY,LOCAL_BODY,CF_QUERY,DIFF_QUERY}) {
+    drawDiffSearch(h,dc);
+    for(int id:{LOCAL_SUMMARY,LOCAL_BODY,CF_QUERY}) {
         auto field=GetDlgItem(h,id);
         if(!IsWindowVisible(field))continue;
         auto rect=inputBounds(h,field);
@@ -210,6 +239,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
         return;
     }
+    if(diffSearchButton(h,d))return;
     if(id==DIFF_OPTIONS){diffButton(h,d,localView.ignoreWhitespace(),localLog || localView.stash?canvas:surface);return;}
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
     if(id==PIC_VIEW){paintPictures(h,d);return;}

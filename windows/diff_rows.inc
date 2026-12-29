@@ -10,22 +10,14 @@ int logical(int row,bool right,bool fallback=false) const {
     int id=right?pair.right:pair.left;
     return id>=0 || !fallback?id:right?pair.left:pair.right;
 }
-// Refine the color within a replacement, leaving shared text unmarked.
-// Keep surrogate pairs intact even when two emoji share a high surrogate.
-static void markReplacement(Line& old,Line& updated) {
-    const auto& a=old.value;
-    const auto& b=updated.value;
-    size_t first=0,last=0,shorter=std::min(a.size(),b.size());
-    while(first<shorter && a[first]==b[first])++first;
-    if(first && IS_HIGH_SURROGATE(a[first-1]))--first;
-    while(last<shorter-first && a[a.size()-1-last]==b[b.size()-1-last])++last;
-    if(last && IS_LOW_SURROGATE(a[a.size()-last]))--last;
-    if(!first && !last)return;
-    old.markStart=updated.markStart=int(first);
-    old.markEnd=int(a.size()-last);updated.markEnd=int(b.size()-last);
-}
+std::vector<mygh::inline_diff::Range> marks;
 void alignRows() {
-    display.clear();rowOf.resize(lines.size());
+    display.clear();rowOf.resize(lines.size());marks.clear();
+    mygh::inline_diff::Matcher matcher;
+    auto record=[&](Line& line,const auto& ranges) {
+        line.firstMark=int(marks.size());line.markCount=int(ranges.size());
+        marks.insert(marks.end(),ranges.begin(),ranges.end());
+    };
     auto add=[&](int left,int right) {
         if(left>=0)rowOf[left]=int(display.size());
         if(right>=0)rowOf[right]=int(display.size());
@@ -40,8 +32,12 @@ void alignRows() {
         while(i<n && lines[i].kind==L'-')++i;
         int updated=i;
         while(i<n && lines[i].kind==L'+')++i;
-        for(int j=0;j<std::min(updated-old,i-updated);++j)
-            markReplacement(lines[old+j],lines[updated+j]);
+        for(int j=0;j<std::min(updated-old,i-updated);++j) {
+            auto& before=lines[old+j];
+            auto& after=lines[updated+j];
+            matcher.compare(before.value,after.value);
+            record(before,matcher.removed);record(after,matcher.added);
+        }
         if(!split()) {
             for(int j=old;j<i;++j)add(j,j);
             continue;
@@ -97,13 +93,14 @@ void locate(HWND h,int step=0) {
             send(h,PATCH_VIEW,WM_HSCROLL,MAKEWPARAM(SB_THUMBPOSITION,dest));
         }
     }
-    set(h,DIFF_COUNT,matchSize?std::to_wstring(currentHit+1)+L" / "+std::to_wstring(hits.size()):L"");
+    set(h,DIFF_COUNT,!matchSize?L"":hits.empty()?L"无匹配":std::to_wstring(currentHit+1)+L" / "+std::to_wstring(hits.size()));
+    enabled(h,DIFF_CLEAR,matchSize!=0);
     enabled(h,DIFF_PREV,!hits.empty());enabled(h,DIFF_NEXT,!hits.empty());
     InvalidateRect(GetDlgItem(h,PATCH_VIEW),nullptr,FALSE);
 }
 void search(HWND h,int keep=-1,int offset=-1) {
     hits.clear();currentHit=-1;
-    auto term=(!independent && localView.findDiff)?text(h,DIFF_QUERY):std::wstring();
+    auto term=finding()?text(h,DIFF_QUERY):std::wstring();
     matchSize=int(term.size());
     if(matchSize)for(auto row:display) {
         auto visit=[&](int index) {
@@ -126,6 +123,27 @@ void search(HWND h,int keep=-1,int offset=-1) {
     }
     if(!hits.empty() && currentHit<0)currentHit=0;
     locate(h);
+}
+template<class Layout>
+bool searchCommand(HWND h,int id,int notification,Layout layout) {
+    if(id==DIFF_FIND || id==DIFF_CLOSE) {
+        bool opening=id==DIFF_FIND;
+        if(finding()!=opening) {
+            finding()=opening;
+            layout();
+            search(h);
+        }
+        SetFocus(GetDlgItem(h,opening?DIFF_QUERY:PATCH_VIEW));
+        if(opening)send(h,DIFF_QUERY,EM_SETSEL,0,-1);
+    } else if(id==DIFF_QUERY) {
+        if(notification==EN_CHANGE && finding())search(h);
+    } else if(id==DIFF_CLEAR && finding()) {
+        SetFocus(GetDlgItem(h,DIFF_QUERY));
+        set(h,DIFF_QUERY,L"");
+    } else if((id==DIFF_PREV || id==DIFF_NEXT) && finding()) {
+        locate(h,id==DIFF_PREV?-1:1);
+    } else return false;
+    return true;
 }
 void arrangeRows(HWND h,bool preserve) {
     auto caret=preserve?logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true):-1;

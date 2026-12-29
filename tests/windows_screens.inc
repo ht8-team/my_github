@@ -1045,8 +1045,11 @@ int captureWindows(bool night) {
     diffOptionsWindows(h);
     if(!localView.splitDiff || patchView.display.size()+2!=patchView.lines.size())return 148;
     for(const auto& line:patchView.lines) {
-        if(line.key==3 && line.value.substr(line.markStart,line.markEnd-line.markStart)!=L"Pinned")return 169;
-        if(line.key==-3 && line.value.substr(line.markStart,line.markEnd-line.markStart)!=L"All")return 170;
+        if(line.key==3 || line.key==-3) {
+            if(line.markCount!=1)return 169;
+            auto range=patchView.marks.at(line.firstMark);
+            if(line.value.substr(range.start,range.end-range.start)!=(line.key==3?L"Pinned":L"All"))return 170;
+        }
     }
     send(h,PICK_ALL,BM_CLICK);
     selectLines(-3,-3);
@@ -1068,6 +1071,9 @@ int captureWindows(bool night) {
     if(patchView.picked()!=replacement || patchView.currentHit!=2 || patchView.display.size()!=patchView.lines.size())return 155;
     set(h,DIFF_QUERY,L"notPresent");
     if(IsWindowEnabled(GetDlgItem(h,DIFF_NEXT)) || !patchView.hits.empty())return 156;
+    send(h,DIFF_CLEAR,BM_CLICK);
+    if(!text(h,DIFF_QUERY).empty() || !text(h,DIFF_COUNT).empty() || patchView.picked()!=replacement ||
+       GetFocus()!=GetDlgItem(h,DIFF_QUERY))return 388;
     set(h,DIFF_QUERY,L"load");diffAction(DIFF_OPTIONS);
     send(diffPanel.panel,DIFF_SPLIT,BM_CLICK);send(diffPanel.panel,DIFF_SPACE,BM_CLICK);
     if(!waitForGit() || !diffPanel.open() || !localView.ignoreWhitespace() || desktop.canPickLines() ||

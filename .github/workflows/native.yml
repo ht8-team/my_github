@@ -359,6 +359,10 @@ jobs:
               git config user.name "Lin Chen"
               git config user.email "fixture@example.invalid"
               git config core.autocrlf false
+              git config core.safecrlf warn
+              printf '*.cmd text eol=crlf\n*.sh text eol=lf\n' > .gitattributes
+              printf 'old\r\n' > build.cmd
+              printf 'old\n' > setup.sh
               printf 'theme = dark\neditor = code\nlayout = narrow' > settings.ini
               printf 'keep\nend' > added.txt
               printf 'keep\nend\r\n' > removed.txt
@@ -366,6 +370,8 @@ jobs:
               printf 'item\nlabel\n' > controls.txt
               git add .
               git commit -m '保留原始行尾'
+              printf 'echo first\necho second\r\necho third\nexit' > build.cmd
+              printf 'echo a\r\necho b\necho c\r\nexit' > setup.sh
               printf 'theme = dark\r\neditor = code\nlayout = expanded' > settings.ini
               printf 'keep\nend\n' > added.txt
               printf 'keep\nend' > removed.txt
@@ -1102,6 +1108,20 @@ jobs:
               printf 'theme = dark\r\neditor = code\nlayout = expanded' | cmp - settings.ini
               test ! -e .git/index.lock
               echo "PASS Git verified exact LF, CRLF and missing final newline after partial stage ($theme)"
+              printf 'echo first\necho second\r\necho third\nexit' | cmp - build.cmd
+              printf 'echo a\r\necho b\necho c\r\nexit' | cmp - setup.sh
+              # Compare previews against Git itself without altering the reviewed index or files.
+              expected=$(printf 'echo first\necho second\necho third\nexit' | git hash-object --stdin)
+              if git cat-file -e "$expected"; then echo 'Preview unexpectedly wrote a blob'; exit 1; fi
+              export GIT_INDEX_FILE=.git/verify-index
+              git read-tree HEAD
+              git add -- build.cmd setup.sh
+              git show :build.cmd | cmp - <(printf 'echo first\necho second\necho third\nexit')
+              git show :setup.sh | cmp - <(printf 'echo a\necho b\necho c\nexit')
+              git checkout-index --prefix=verify-checkout/ -- build.cmd setup.sh
+              printf 'echo first\r\necho second\r\necho third\r\nexit' | cmp - verify-checkout/build.cmd
+              printf 'echo a\necho b\necho c\nexit' | cmp - verify-checkout/setup.sh
+              echo "PASS Git verified both checkout conversions and unchanged preview files ($theme)"
             )
             (
               cd moves-desktop

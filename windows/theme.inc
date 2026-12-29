@@ -238,6 +238,7 @@ void paintFrame(HWND h,HDC dc) {
     }
 }
 #include "patch.inc"
+#include "checkout_notice.inc"
 #include "image_draw.inc"
 void diffButton(HWND h,const DRAWITEMSTRUCT& d,bool filtered,COLORREF background) {
     auto u=[&](int n){return px(h,n);};
@@ -304,6 +305,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     if(id==FILE_JUMP){fileJumpButton(h,d);return;}
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
     if(id==DIFF_NOTICE){patchView.drawNotice(h,d);return;}
+    if(id==DIFF_CHECKOUT){CheckoutNotice::draw(h,d,hot || hit);return;}
     if(id==MOVE_VIEW){drawMove(h,d,localView.files);return;}
     if(id==PIC_VIEW){paintPictures(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}

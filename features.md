@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.103 Windows 检出换行预测 · implemented
+
+- core/checkout_endings.cpp 使用 libgit2 在内存中模拟清理和检出，校验当前差异的对象 ID 与换行以外的字节。windows/checkout_notice.inc 提供提示和只读详情，按阶段展示换行数量、属性与配置。
+- tests/checkout_endings.cpp、tests/windows_patch_text.inc 和 Actions 的独立 Git 索引覆盖双向转换、混合换行、特殊文件跳过及预览不写入。预测针对完整工作区文件，部分暂存及未来规则变动不在预测范围内。
+
 ### v0.102 Windows 核对行尾与隐藏字符 · implemented
 
 - core/patch_text.hpp 按 Git 补丁行读取末尾换行注记，core/diff_context.cpp 保留可展开末行的换行状态。windows/diff_rows.inc 对齐旧版与新版，windows/diff_notice.inc 标明换行差异并提醒检查双向控制字符。
@@ -617,6 +622,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-30 v0.103.0 Windows 工作区差异新增下次检出换行转换提示和只读详情。
 
 - 2026-12-30 v0.102.0 Windows 差异视图增加行尾标记和双向控制字符提示，修复缺少末尾换行时替换行分离的问题。
 

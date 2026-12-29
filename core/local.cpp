@@ -18,6 +18,7 @@
 #include "tags.hpp"
 #include "image_diff.hpp"
 #include "diff_context.hpp"
+#include "checkout_endings.hpp"
 #include <git2.h>
 #include <algorithm>
 #include <chrono>
@@ -200,6 +201,10 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
             return "二进制文件，无法预览";
         }
         rc=git_patch_print(item,Patch::append,&result);
+        if(!rc && !managed && !edit && q.value("op","")=="diff" && !q.value("staged",false)) {
+            auto forecast=checkoutEndings(repo,git_patch_get_delta(item));
+            if(!forecast.is_null())metadata["checkoutEndings"]=std::move(forecast);
+        }
         if(!rc && context)readDiffContext(*context,repo,item,filtered || q.value("staged",false));
         if(!managed && !filtered && rc==0 && !result.keys.empty() && selectableLines(item,path)) {
             metadata["lineKeys"]=result.keys;

@@ -87,6 +87,7 @@ const Json* unchangedMove(HWND h,const Json& files) {
     return row.contains("oldPath") && !row.value("contentChanged",true)?&row:nullptr;
 }
 int mainDiffNoticeHeight(HWND h);
+bool hasCheckoutNotice();
 void arrange(HWND h) {
     panes.treeGrip=panes.branchGrip=panes.syncGrip={};panes.treeWidth=0;
     bool trees=localMode && (preferences.alwaysTrees || localView.showTrees || localView.worktrees.size()>1);
@@ -406,6 +407,8 @@ void arrange(HWND h) {
     if(!diff)hide(PATCH_VIEW);
     int notice=diff && !visual?mainDiffNoticeHeight(h):0;
     if(!notice)hide(DIFF_NOTICE);
+    bool checkoutNotice=diff && changes && !stash && !visual && hasCheckoutNotice();
+    if(!checkoutNotice)hide(DIFF_CHECKOUT);
     if(start){hide(ITEMS);hide(DETAIL);hide(GUTTER);}
     else {
         if(!reading) {
@@ -453,6 +456,10 @@ void arrange(HWND h) {
             if(notice) {
                 place(DIFF_NOTICE,patchLeft,patchTop,width-patchLeft,notice);
                 patchTop+=notice;
+            }
+            if(checkoutNotice) {
+                place(DIFF_CHECKOUT,patchLeft,patchTop,width-patchLeft,u(31));
+                patchTop+=u(31);
             }
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
         } else if(multiple || emptyComparison || disjoint || (localView.merging() && rows.empty())) {

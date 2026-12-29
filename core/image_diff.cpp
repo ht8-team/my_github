@@ -2,13 +2,11 @@
 #include "git_handles.hpp"
 #include "large_files.hpp"
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
+#include "preview_bytes.hpp"
 #include <string_view>
 
 namespace mygh::gitdetail {
 namespace {
-namespace fs=std::filesystem;
 constexpr size_t maxBytes=16*1024*1024;
 bool candidate(const char* path) {
     std::string_view name(path);
@@ -20,27 +18,9 @@ bool candidate(const char* path) {
            ext==".gif" || ext==".ico" || ext==".tif" || ext==".tiff" ||
            ext==".webp" || ext==".avif" || ext==".dds";
 }
-bool loadWorktree(std::vector<unsigned char>& bytes,git_repository* repo,const char* path,bool& oversized) {
-    auto relative=fs::u8path(path);
-    if(relative.empty() || relative.has_root_path())return false;
-    auto file=fs::u8path(git_repository_workdir(repo));
-    for(const auto& part:relative) {
-        if(part==".." || part==".")return false;
-        file/=part;
-        if(fs::is_symlink(fs::symlink_status(file)))return false;
-    }
-    if(!fs::is_regular_file(file) || fs::canonical(file)!=fs::canonical(fs::u8path(git_repository_workdir(repo)))/relative)
-        return false;
-    auto size=fs::file_size(file);
-    if(size>maxBytes){oversized=true;return false;}
-    if(!size)return false;
-    std::ifstream stream(file,std::ios::binary);
-    bytes.resize(static_cast<size_t>(size));
-    return stream.read(reinterpret_cast<char*>(bytes.data()),bytes.size()) && stream.peek()==std::char_traits<char>::eof();
-}
 bool load(std::vector<unsigned char>& bytes,git_repository* repo,const git_diff_file& file,bool disk,bool& oversized) {
     if(file.mode!=GIT_FILEMODE_BLOB && file.mode!=GIT_FILEMODE_BLOB_EXECUTABLE)return false;
-    if(disk)return loadWorktree(bytes,repo,file.path,oversized);
+    if(disk)return readPreviewBytes(bytes,repo,file.path,maxBytes,oversized);
     Handle<git_odb,git_odb_free> db;
     git_object_t type{};
     size_t size=0;

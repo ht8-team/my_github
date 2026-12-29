@@ -6,6 +6,7 @@ struct PatchView {
     bool& finding(){return independent?previewFind:localView.findDiff;}
     bool split() const {return independent?sideBySide:localView.splitDiff;}
     using Ending=mygh::patch_text::Ending;
+    Json checkout=nullptr;
     int changedEndings=0;
     bool bidi=false;
     struct Line {int oldLine,newLine;wchar_t kind;std::wstring value;
@@ -131,7 +132,8 @@ struct PatchView {
         if(line<0 || lines[line].gap>=0)return -1;
         return int(std::upper_bound(headers.begin(),headers.end(),line)-headers.begin())-1;
     }
-    void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array(),std::string_view path={},bool plain=false,const mygh::DiffContext& context={}) {
+    void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array(),std::string_view path={},bool plain=false,const mygh::DiffContext& context={},const Json& conversion=nullptr) {
+        checkout=conversion;
         if(dragStart>=0 && GetCapture()==GetDlgItem(h,PATCH_VIEW))ReleaseCapture();
         total=checked=0;anchor=dragStart=dragEnd=-1;
         ++revision;preview.clear();headers.clear();gaps.clear();
@@ -208,8 +210,13 @@ struct PatchView {
         language=syntax::language(path);
         styleLines();arrangeRows(h,false);
         set(h,DIFF_NOTICE,noticeText());
+        if(!independent)set(h,DIFF_CHECKOUT,checkout.is_object()?checkoutSummary()+L"    查看详情":L"");
     }
     #include "diff_notice.inc"
+    std::wstring checkoutSummary() const {
+        return (checkout.value("safecrlf","")=="true"?std::wstring(L"Git 可能拒绝暂存   "):std::wstring(L"预计下次检出   "))+
+            displayCount(checkout.value("count",0))+L" 处 "+wide(checkout.value("from",""))+L" → "+wide(checkout.value("to",""));
+    }
     void measure(HWND h) {
         auto dc=GetDC(h);
         auto old=SelectObject(dc,mono);
@@ -356,3 +363,4 @@ struct PatchView {
     }
 } patchView;
 int mainDiffNoticeHeight(HWND h){return patchView.warningHeight(h);}
+bool hasCheckoutNotice(){return patchView.checkout.is_object();}

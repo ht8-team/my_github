@@ -1,3 +1,34 @@
+struct CheckoutDetailsDriver {
+    bool done=false;
+    ULONGLONG deadline=GetTickCount64()+8000;
+    static void require(bool ok,int line) {
+        if(!ok){std::cerr<<"Checkout details failed at "<<line<<std::endl;std::exit(432);}
+    }
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto self=reinterpret_cast<CheckoutDetailsDriver*>(GetPropW(owner,L"CheckoutDetails"));
+        if(!self || self->done)return;
+        require(GetTickCount64()<self->deadline,__LINE__);
+        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!h || h==owner || !IsWindowVisible(h) || !GetDlgItem(h,EOL_TABLE))return;
+        self->done=true;
+        auto table=text(h,EOL_TABLE);
+        require(text(h,EOL_PATH)==L"build.cmd" && text(h,EOL_RULES).ends_with(L"text eol=crlf") &&
+            text(h,EOL_CONFIG).find(L"core.safecrlf=warn")!=std::wstring::npos &&
+            table.find(L"LF 2   CRLF 1")!=table.npos && table.find(L"LF 3   CRLF 0")!=table.npos &&
+            table.find(L"LF 0   CRLF 3")!=table.npos && snapshot(h,L"checkout-details"),__LINE__);
+        send(h,IDCANCEL,BM_CLICK);
+    }
+    void run(HWND owner) {
+        auto version=desktop.version;
+        auto checked=patchView.picked();
+        auto raw=patchView.preview;
+        require(SetPropW(owner,L"CheckoutDetails",this) && SetTimer(owner,204,40,tick),__LINE__);
+        send(owner,DIFF_CHECKOUT,BM_CLICK);
+        KillTimer(owner,204);RemovePropW(owner,L"CheckoutDetails");
+        require(done && desktop.version==version && !desktop.task.valid() && patchView.picked()==checked &&
+            raw==patchView.preview,__LINE__);
+    }
+};
 // The workflow reads the resulting index and worktree independently with Git.
 void patchTextWindows(HWND h,bool night,const auto& settle) {
     using Ending=PatchView::Ending;
@@ -27,12 +58,24 @@ void patchTextWindows(HWND h,bool night,const auto& settle) {
     };
     bool split=localView.splitDiff;
     desktop.open(h,night?"endings-dark":"endings-light");
-    require(settle() && rows.size()==5 && !localLog,__LINE__);
+    require(settle() && rows.size()==7 && !localLog,__LINE__);
     bool filtered=localView.ignoreWhitespace();
     if(filtered){action(DIFF_SPACE);require(settle(),__LINE__);}
     action(DIFF_UNIFIED);
     CodeDriver driver{h,view};
+    auto forecast=[&]{return IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT))!=FALSE;};
+    open("build.cmd");
+    require(forecast() && view.checkout.value("count",0)==2 && view.checkout.at("to")=="CRLF" &&
+            text(h,DIFF_CHECKOUT).find(L"LF → CRLF")!=std::wstring::npos && snapshot(h,L"checkout-crlf"),__LINE__);
+    CheckoutDetailsDriver{}.run(h);
+    action(DIFF_SPACE);
+    require(settle() && forecast() && view.total==0 && view.checkout.at("before").at("lf")==2,__LINE__);
+    action(DIFF_SPACE);require(settle(),__LINE__);
+    open("setup.sh");
+    require(forecast() && view.checkout.value("count",0)==2 && view.checkout.at("to")=="LF" &&
+            text(h,DIFF_CHECKOUT).find(L"CRLF → LF")!=std::wstring::npos && snapshot(h,L"checkout-lf"),__LINE__);
     open("added.txt");
+    require(!forecast() && view.checkout.is_null() && text(h,DIFF_CHECKOUT).empty(),__LINE__);
     require(notice() && view.changedEndings==1 && view.lines.at(driver.find(L"end",L'-')).ending==Ending::Missing &&
         view.lines.at(driver.find(L"end",L'+')).ending==Ending::LF && view.total==2,__LINE__);
     open("removed.txt");
@@ -78,5 +121,6 @@ void patchTextWindows(HWND h,bool night,const auto& settle) {
     require(settle() && desktop.staged==1,__LINE__);
     if(split)action(DIFF_SPLIT);
     if(filtered){action(DIFF_SPACE);require(settle(),__LINE__);}
+    std::cout<<"PASS checkout conversion details, filtered preview and file switching"<<std::endl;
     std::cout<<"PASS patch markers, bidirectional text warning, search, clipboard and exact line staging"<<std::endl;
 }

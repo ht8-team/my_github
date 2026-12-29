@@ -989,7 +989,7 @@ struct Desktop {
         auto q=rows.at(i);
         if(imageReview.pair.ready() || imageReview.module.ready()){imageReview.replace(h);arrange(h);}
         patchView.load(h,"");
-        if(IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)))arrange(h);
+        if(IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) || IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT)))arrange(h);
         if(localLog) {
             if(localView.commits.multiple()) {
                 q=rows.at(*localView.commits.rows.begin());
@@ -1241,7 +1241,7 @@ struct Desktop {
             if(localLog && size_t(fileIndex)<localView.files.size())sourcePath=localView.files.at(fileIndex).value("title","");
             if(!localLog && size_t(cursor)<rows.size())sourcePath=rows.at(cursor).value("path","");
             patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),localView.merging()?Json::array():result.value("lineKeys",Json::array()),sourcePath,
-                localView.merging() && size_t(cursor)<rows.size() && rows.at(cursor).value("conflict",false),context);
+                localView.merging() && size_t(cursor)<rows.size() && rows.at(cursor).value("conflict",false),context,result.value("checkoutEndings",Json(nullptr)));
             if(!localView.ignoreWhitespace() && !localLog && size_t(cursor)<rows.size()) {
                 const auto& row=rows.at(cursor);
                 bool forCommit=localView.selectable(row);
@@ -1258,6 +1258,7 @@ struct Desktop {
             }
             showLineCount(h);
             if(patchView.warningHeight(h) || IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) ||
+               hasCheckoutNotice() || IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT)) ||
                imageReview.pair.ready() || imageReview.module.ready() || IsWindowVisible(GetDlgItem(h,MOVE_VIEW)) ||
                (localLog && unchangedMove(h,localView.files)))arrange(h);
             controls(h);return;

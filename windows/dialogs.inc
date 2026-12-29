@@ -60,7 +60,9 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool resetting=GetDlgItem(GetParent(item),RESET_RANGE)!=nullptr;
     bool review=resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
     bool discard=review && id==IDOK && ((resetting && !forwardOnly) || caption==L"中止合并" || caption.starts_with(L"丢弃"));
-    bool primary=review?id==IDOK:(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
+    bool treeAction=GetDlgItem(GetParent(item),TREE_ARCHIVES) && !check;
+    if(treeAction && id==IDOK)discard=caption.starts_with(L"移除");
+    bool primary=(review || treeAction)?id==IDOK:(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
     if(!check && GetDlgItem(GetParent(item),IDENTITY_LOCAL))primary=id==IDOK;
     bool focus=GetFocus()==item;
     int unit=MulDiv(15,GetDpiForWindow(item),96);

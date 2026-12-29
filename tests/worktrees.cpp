@@ -212,6 +212,20 @@ int main() {
     fs::create_directory(checkout);std::ofstream(checkout/"other")<<"occupied";
     if(!reject(recover) || !fs::exists(checkout/"other") || !fs::exists(slot/"files"))return fail(__LINE__);
     fs::remove(checkout/"other");fs::remove(checkout);
+    {
+        Handle<git_repository,git_repository_free> repo;
+        check(git_repository_open(repo.out(),main.string().c_str()));
+        auto moveTip=[&](const std::string& sha) {
+            git_oid next{};Ref reference;
+            check(git_oid_fromstr(&next,sha.c_str()));
+            check(git_reference_create(reference.out(),repo,"refs/heads/feature/review",&next,1,"fixture: move archived branch"));
+        };
+        auto changed=call(linked,{{"op","changes"}}).at("version").value("head","");
+        if(changed==head)return fail(__LINE__);
+        moveTip(changed);
+        if(!reject(recover) || fs::exists(checkout) || !fs::exists(slot/"files"/"draft.txt"))return fail(__LINE__);
+        moveTip(head);
+    }
     auto commonRecord=slot/"registration"/"commondir";
     fs::rename(commonRecord,slot/"saved-common");
     std::ofstream(commonRecord)<<main.string()<<"\n";

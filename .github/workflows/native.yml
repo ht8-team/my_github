@@ -601,7 +601,7 @@ jobs:
               git config core.autocrlf false
               echo initial > README.md
               git add README.md
-              git commit -m "初始化"
+              git commit --author='Mina Park <mina@example.invalid>' -m "初始化"
               mkdir docs
               echo "# 快捷键" > docs/说明.md
             )
@@ -1027,6 +1027,7 @@ jobs:
               test -z "$(git status --porcelain)"
               test "$(git log -1 --format='%an <%ae> %s')" = 'Lin Chen <fixture@example.invalid> 创建 说明.md'
               test "$(git log -1 --format=%B | git interpret-trailers --parse)" = $'Co-authored-by: 李琳 <lin@example.invalid>\nCo-authored-by: Sam Lee <214+sam-lee@users.noreply.github.com>'
+              test "$(git log -1 --format='%an|%cn' HEAD^)" = 'Mina Park|Lin Chen'
               test "$(git show HEAD:docs/说明.md)" = '# 快捷键'
             )
             test "$(git -C "lines-$theme" rev-list --count HEAD)" = 2

@@ -904,6 +904,7 @@ struct Desktop {
         enabled(h,CF_CLEAR,ready && changeList.active());
         enabled(h,LOG_COPY,ready && localLog && !rows.empty());
         enabled(h,LOG_ACTIONS,ready && localLog && !rows.empty());
+        enabled(h,LOG_PEOPLE,ready && localLog && !rows.empty());
         enabled(h,LOG_TAGS,ready && localLog && !localView.tagTitle.empty());
         enabled(h,LOG_UNDO,ready && localView.undo.is_object() && localView.amendSha.empty());
         enabled(h,LOG_AMEND,ready && localView.undo.contains("message"));
@@ -924,6 +925,7 @@ struct Desktop {
         if(operation!="diff"){historyDrag.cancel(h);queuedDrop=nullptr;}
         if(operation!="diff")dismissCompareSearch(h);
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
+        if(operation=="history")request["attribution"]=true;
         if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
         if(operation=="rebase")finishingRebase=request.contains("draftRevision")?
             Json{{"revision",request.at("draftRevision")},{"scope",request.at("draftScope")}}:Json(nullptr);
@@ -977,10 +979,14 @@ struct Desktop {
         }
         if(localLog) {
             auto& summary=localView.summary;
-            if(summary.sha!=q.at("sha").get_ref<const std::string&>()) {
+            bool changed=summary.sha!=q.at("sha").get_ref<const std::string&>();
+            if(changed) {
                 summary={};
                 summary.sha=q.at("sha").get<std::string>();
-                summary.author=wide(q.value("author",""));
+                summary.people=q.value("people",Json::array());
+                summary.author=creditCaption(q);
+                set(h,LOG_PEOPLE,L"查看提交署名    "+summary.author);
+                InvalidateRect(GetDlgItem(h,LOG_PEOPLE),nullptr,FALSE);
                 set(h,LOG_MESSAGE,L"");
                 set(h,LOG_COPY,L"复制提交 ID "+wide(summary.sha.substr(0,8)));
             }
@@ -989,6 +995,7 @@ struct Desktop {
             } else summary.when=relativeTime(q);
             summary.file=nullptr;
             updateTagTitle(h);
+            if(changed)arrange(h);
             InvalidateRect(h,nullptr,FALSE);
             q["includeTotals"]=!summary.calculated;
             q["fileIndex"]=fileIndex;
@@ -1162,8 +1169,7 @@ struct Desktop {
                 if(result.value("truncatedMessage",false))message+=L"\r\n… 提交说明已截断";
                 if(size_t(cursor)<rows.size()) {
                     const auto& row=rows.at(cursor);
-                    message=wide(row.value("author",""))+L"  <"+wide(result.value("email",""))+
-                        L">    ·    "+wide(row.value("sha",""))+L"\r\n\r\n"+message;
+                    message=creditDetails(row,result.value("email",""))+L"\r\n\r\n"+message;
                 }
                 if(localView.commits.multiple()) {
                     if(result.contains("rangeInfo")) {
@@ -1181,6 +1187,7 @@ struct Desktop {
                 if(result.contains("totals")) {
                     summary.totals=result.at("totals");
                     summary.calculated=true;
+                    if(!localView.commits.multiple())arrange(h);
                 }
                 if(result.contains("added") && result.contains("removed"))
                     summary.file={{"added",result.at("added")},{"removed",result.at("removed")}};
@@ -1818,6 +1825,7 @@ HMENU commitMenu(size_t row) {
         AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
         auto label=L"复制 "+displayCount(localView.commits.rows.size())+L" 个提交 ID\tCtrl+C";
         add(LOG_COPY,label.c_str());
+        add(LOG_PEOPLE,L"查看所选提交的署名…");
         if(!localView.commits.contiguous())add(LOG_FILL,L"补齐中间提交");
         add(LOG_ONLY,L"仅选择此提交");return menu;
     }
@@ -1848,11 +1856,13 @@ HMENU commitMenu(size_t row) {
     add(LOG_PICK,own?L"拣选到其他分支…":L"拣选提交…",own?(desktop.branches.size()>1 || rows.at(row).value("parents",0)>0):
         localView.comparing() && desktop.branchTips.contains(desktop.version.value("branch","")));
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    add(LOG_PEOPLE,L"查看提交署名…");
     add(LOG_COPY,L"复制提交 ID\tCtrl+C");
     add(LOG_COPY_TAGS,tagged && group->second.size()>1?L"复制全部标签名":L"复制标签名",tagged);
     historyLinkMenu(menu,!mygh::historyUrl(desktop.origin.value("repo",""),rows.at(row)).empty(),false);
     return menu;
 }
+#include "contributors.inc"
 #include "file_menu.inc"
 #include "merge_overview.inc"
 void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
@@ -1873,7 +1883,8 @@ void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     if(!command || opened!=generation || !localLog || size_t(row)>=rows.size() || rows.at(row).at("sha")!=sha)return;
     if((command==LOG_WEB || command==LOG_COPY_WEB) && row!=desktop.cursor)return;
     if(command==LOG_SQUASH)desktop.squashAnchor=sha.get<std::string>();
-    if(command==LOG_COPY)desktop.copyCommits(h);
+    if(command==LOG_PEOPLE)showContributors(h,row);
+    else if(command==LOG_COPY)desktop.copyCommits(h);
     else if(command==LOG_ONLY)desktop.selectCommits(h,row,{},row);
     else if(command==LOG_FILL)desktop.fillCommitRange(h);
     else if(command==UNDO_REBASE)desktop.undoRebase(h);

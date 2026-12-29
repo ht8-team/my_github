@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.88 Windows 历史记录中的多人署名 · implemented
+
+- core/attribution.cpp 按需读取署名尾注及提交者。windows/people_draw.inc 绘制本地首字头像，windows/contributors.inc 支持搜索、复制、角色合并和多选次数汇总。目标是从历史列表识别参与者，保留原提交说明。
+- tests/attribution.cpp、tests/windows_commit.inc 和 tests/windows_screens.inc 覆盖正文误判、重复身份、GitHub 网页提交、分页、窄窗口、剪贴板和双主题截图。人数和消息长度有限制，未接入远程头像或身份核验。
+
 ### v0.87 Windows 按档案进行 SSH 提交签名 · implemented
 
 - windows/signing.inc 管理本机专用密钥与默认开关，windows/signing_key.cpp 通过 DPAPI 绑定档案。core/ssh_signature.cpp 和 core/signing.cpp 通过 OpenSSL 和 libgit2 签名选定的提交，保留未选暂存项及修改提交时的原作者与父提交。
@@ -543,6 +548,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.88.0 Windows 历史列表和详情展示多人署名，支持按角色搜索、复制和汇总所选提交。
 - 2026-12-29 v0.87.0 Windows 普通提交与修改未签名提交支持专用 SSH 密钥，按档案隔离并复核仓库签名设置。
 - 2026-12-29 v0.86.0 Windows 支持在推送分支、标签和发布仓库时核对并上传远端缺少的 LFS 原件。
 - 2026-12-29 v0.85.0 Windows 支持按账号代理下载缺失的 Git LFS 原件并检出。

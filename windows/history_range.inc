@@ -64,7 +64,7 @@ void rangeSummary(HWND h) const {
         const auto& row=rows.at(i);
         auto id=row.value("sha","");
         if(excluded.contains(id))detail+=L"[不在范围内]  ";
-        detail+=wide(id.substr(0,8))+L"    "+wide(row.value("author",""))+L"    "+wide(row.value("title",""))+L"\r\n";
+        detail+=wide(id.substr(0,8))+L"    "+creditCaption(row)+L"    "+wide(row.value("title",""))+L"\r\n";
     }
     set(h,LOG_MESSAGE,detail);
     InvalidateRect(GetDlgItem(h,LOG_COPY),nullptr,FALSE);

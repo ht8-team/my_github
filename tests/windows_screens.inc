@@ -1258,7 +1258,8 @@ int captureWindows(bool night,int rebasePhase=0) {
     send(h,COMPARE_QUERY,WM_KEYDOWN,VK_ESCAPE);
     if(compareSearch.picker || !IsWindowVisible(GetDlgItem(h,ITEMS)) || rows.size()!=205 || rows.back().at("title")!="Revision 1" ||
        IsWindowVisible(GetDlgItem(h,LOG_MORE)))return 120;
-    if(localView.tagLabel(rows.at(105))!=L"page-two")return 193;
+    if(localView.tagLabel(rows.at(105))!=L"page-two" || commitPeople(rows.at(105)).empty() ||
+       commitPeople(rows.at(204)).empty())return 193;
     if(!historyGapsWindows(h,waitForGit))return 314;
     localView.compare="base";send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || rows.size()!=100 || !localView.more || localView.commits.multiple())return 121;

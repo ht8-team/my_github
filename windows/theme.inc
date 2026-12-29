@@ -319,6 +319,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             if(merge){glyph(dc,BRANCH_MERGE,u(10),mid-u(8),u(16),fg);box.left+=u(30);box.right-=u(10);}
             label(dc,box,text(h,id),compactFont,fg,DT_CENTER);
         }
+    } else if(id==LOG_PEOPLE) {
+        drawPeopleLink(h,dc,r,hot,hit,disabled);
     } else if(id==LOG_COPY) {
         auto fg=disabled?muted:hot?accent:ink;
         fill(dc,r,hit?highlight:hot?canvas:surface);

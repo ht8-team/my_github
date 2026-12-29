@@ -748,6 +748,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
                 rows.push_back({{"title",summary?summary:""},{"detail",std::string(git_commit_author(commit)->name)+"   ·   "+oid(&id).substr(0,8)},
                     {"sha",oid(&id)},{"author",git_commit_author(commit)->name},{"parents",git_commit_parentcount(commit)},
                     {"time",git_commit_time(commit)},{"next",nullptr}});
+                if(q.value("attribution",false))readAttribution(rows.back(),commit,!repository.empty());
             }
             if(rows.size()==100) {
                 auto rc=git_revwalk_next(&id,walk);

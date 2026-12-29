@@ -16,7 +16,32 @@ struct CreditDriver {
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
         self->seen=true;
         auto active=[&](int id){return IsWindowEnabled(GetDlgItem(dlg,id))!=FALSE;};
-        if(self->pass==4) {
+        if(self->pass==8) {
+            check(GetDlgItem(dlg,PEOPLE_IDENTITY) && send(dlg,ITEMS,LB_GETCOUNT)==3 &&
+                text(dlg,PEOPLE_IDENTITY)==L"Lin Chen <fixture@example.invalid>" && snapshot(dlg,L"history-people"),__LINE__);
+            send(dlg,ITEMS,LB_SETCURSEL,1);
+            SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+            check(text(dlg,PEOPLE_IDENTITY)==L"李琳 <lin@example.invalid>",__LINE__);
+            auto verifyCopy=[&](int id,const wchar_t* expected) {
+                send(dlg,id,BM_CLICK);
+                check(OpenClipboard(dlg)!=FALSE,__LINE__);
+                auto data=GetClipboardData(CF_UNICODETEXT);
+                auto value=data?static_cast<const wchar_t*>(GlobalLock(data)):nullptr;
+                bool ok=value && std::wstring_view(value)==expected;
+                if(value)GlobalUnlock(data);
+                CloseClipboard();check(ok,__LINE__);
+            };
+            verifyCopy(PEOPLE_COPY,L"李琳 <lin@example.invalid>");
+            set(dlg,QUERY,L"SAM-LEE@");
+            check(send(dlg,ITEMS,LB_GETCOUNT)==1 && text(dlg,PEOPLE_IDENTITY)==
+                L"Sam Lee <214+sam-lee@users.noreply.github.com>" && snapshot(dlg,L"history-people-filter"),__LINE__);
+            verifyCopy(PEOPLE_EMAIL,L"214+sam-lee@users.noreply.github.com");
+            set(dlg,QUERY,L"missing");
+            check(!active(PEOPLE_COPY) && !active(PEOPLE_EMAIL) && text(dlg,PEOPLE_IDENTITY).empty(),__LINE__);
+            set(dlg,QUERY,L"共同作者");
+            check(send(dlg,ITEMS,LB_GETCOUNT)==2 && active(PEOPLE_COPY),__LINE__);
+            send(dlg,IDCANCEL,BM_CLICK);
+        } else if(self->pass==4) {
             check(text(dlg,AUTHOR_NAME)==L"Lin Chen" && text(dlg,AUTHOR_EMAIL)==L"fixture@example.invalid" &&
                 text(dlg,COMMIT_SOURCE).find(L"Git 配置")!=std::wstring::npos && snapshot(dlg,L"commit-identity"),__LINE__);
             self->pass=5;self->seen=false;
@@ -125,7 +150,7 @@ struct CreditDriver {
     void run(HWND h,int index) {
         pass=index;seen=false;deadline=GetTickCount64()+12000;
         check(SetPropW(h,L"CreditDriver",this) && SetTimer(h,97,40,tick),__LINE__);
-        send(h,index==4?COMMIT_IDENTITY:(index<2 || index==7)?CREDIT_EDIT:LOCAL_COMMIT,BM_CLICK);
+        send(h,index==8?LOG_PEOPLE:index==4?COMMIT_IDENTITY:(index<2 || index==7)?CREDIT_EDIT:LOCAL_COMMIT,BM_CLICK);
         KillTimer(h,97);RemovePropW(h,L"CreditDriver");
         check(seen,__LINE__);
     }
@@ -201,4 +226,34 @@ void commitWindows(HWND h,bool night,Settle settle) {
     driver.run(h,3);
     check(settle() && desktop.version.at("head")!=before.at("head") && rows.empty() &&
         desktop.draft(h).empty() && !IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    check(settle() && localLog && rows.size()==2 && localView.summary.people.size()==3 &&
+        text(h,LOG_PEOPLE)==L"查看提交署名    3 人" && creditCaption(rows.at(1))==L"Mina Park、Lin Chen",__LINE__);
+    SetFocus(GetDlgItem(h,ITEMS));
+    check(snapshot(h,L"history-coauthors"),__LINE__);
+    send(h,ITEMS,WM_KEYDOWN,VK_F1);
+    check(listTips.visible && listTips.content.find(L"共同作者    李琳")!=std::wstring::npos &&
+        listTips.content.find(L"Sam Lee")!=std::wstring::npos,__LINE__);
+    send(h,ITEMS,WM_KEYDOWN,VK_ESCAPE);
+    driver.run(h,8);
+    check(historyClick(h,1,MK_SHIFT) && settle() && localView.commits.multiple() &&
+        !IsWindowVisible(GetDlgItem(h,LOG_PEOPLE)),__LINE__);
+    auto menu=commitMenu(1);
+    check(GetMenuState(menu,LOG_PEOPLE,MF_BYCOMMAND)==MF_ENABLED,__LINE__);
+    DestroyMenu(menu);
+    Contributors group(1);
+    check(group.people.size()==4 && group.people.at(0).value("count",0)==2,__LINE__);
+    auto preview=CreateDialogParamW(app,MAKEINTRESOURCEW(PEOPLE_DIALOG),h,Contributors::window,(LPARAM)&group);
+    check(preview && snapshot(preview,L"history-people-range"),__LINE__);
+    DestroyWindow(preview);
+    desktop.selectCommits(h,1,{},1);
+    check(settle() && localView.summary.author==L"Mina Park、Lin Chen" &&
+        text(h,LOG_MESSAGE).find(L"提交者    Lin Chen <fixture@example.invalid>")!=std::wstring::npos,__LINE__);
+    send(h,LOG_EXPAND,BM_CLICK);
+    SetWindowPos(h,nullptr,0,0,820,530,SWP_NOZORDER);
+    check(snapshot(h,L"history-committer"),__LINE__);
+    SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
+    send(h,LOCAL_CHANGES,BM_CLICK);
+    check(settle() && !IsWindowVisible(GetDlgItem(h,LOG_PEOPLE)),__LINE__);
+    std::cout<<"PASS history attribution, coauthors, distinct committer, filtering, clipboard and range"<<std::endl;
 }

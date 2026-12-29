@@ -440,7 +440,12 @@ void refreshDisplayFormats(HWND h) {
     else if(localLog) {
         if(localView.comparing()){desktop.comparisonLabels(h);desktop.compareStatus(h);}
         if(localView.commits.multiple())desktop.rangeSummary(h);
-        else if(size_t(desktop.cursor)<rows.size())localView.summary.when=relativeTime(rows.at(desktop.cursor));
+        else if(size_t(desktop.cursor)<rows.size()) {
+            const auto& row=rows.at(desktop.cursor);
+            localView.summary.when=relativeTime(row);
+            localView.summary.author=creditCaption(row);
+            set(h,LOG_PEOPLE,L"查看提交署名    "+localView.summary.author);
+        }
     } else {
         desktop.commitLabels(h);
         changeList.rebuild(h,false);

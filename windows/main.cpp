@@ -927,7 +927,7 @@ struct LocalView {
     bool comparing() const {return localMode && localLog && !compare.empty();}
     bool mergeOffer() const {return !detached && comparing() && incoming && behind>0;}
     Json historyRequest() const {
-        return {{"op","history"},{"compare",compare},{"incoming",incoming},{"compareRemote",compareRemote}};
+        return {{"op","history"},{"attribution",true},{"compare",compare},{"incoming",incoming},{"compareRemote",compareRemote}};
     }
     void clearCompare() {
         compare.clear();compareHead.clear();mergeStatus.clear();incoming=false;compareRemote=false;ahead=behind=0;
@@ -944,10 +944,10 @@ struct LocalView {
         std::string sha;
         Json rangeInfo;
         std::wstring author,when;
-        Json totals,file;
+        Json totals,file,people;
         bool calculated=false;
     } summary;
-    int tagWidth=0;
+    int tagWidth=0,peopleWidth=0;
     std::map<std::string,Json> byCommit;
     std::set<std::string> tagNames;
     void addTag(const Json& tag) {
@@ -988,6 +988,7 @@ struct LocalView {
     bool chosen(const Json& row) const {return row.value("included",false);}
 } localView;
 #include "formatting.inc"
+#include "attribution.inc"
 #include "history_drag.inc"
 #include "change_filter.inc"
 int tagWidth(HWND h,HDC dc,const std::wstring& value);
@@ -1534,6 +1535,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && localLog && ((id>=COMPARE_END && id<=COMPARE_SQUASH) || id==COMPARE_REBASE)) {
             desktop.compareAction(h,id);return TRUE;
         }
+        if(localMode && localLog && id==LOG_PEOPLE){showContributors(h,desktop.cursor);return TRUE;}
         if(localMode && localLog && id==LOG_FILL){desktop.fillCommitRange(h);return TRUE;}
         if(localMode && localLog && id==LOG_MORE){desktop.loadOlder(h,true);return TRUE;}
         if(localMode && localLog && id==LOG_EXPAND) {

@@ -7,7 +7,7 @@ struct SigningForm {
         bool ready=!profile.key.empty();
         bool saved=ready && profile.key==preferences.forAccount(owner).key;
         set(h,HEADING,L"SSH 提交签名    ·    "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected)))));
-        set(h,SIGN_DESCRIPTION,L"为此档案的普通提交和修改提交签名。专用密钥仅限本机 Windows 用户使用，不随账号备份或同步。");
+        set(h,SIGN_DESCRIPTION,L"为此档案创建或修改的提交签名。\r\n密钥仅限本机 Windows 用户使用，不随账号备份或同步。");
         set(h,SIGN_FINGERPRINT,ready?wide(mygh::sshsig::fingerprint(profile.key.publicKey)):L"尚未创建签名密钥");
         set(h,BODY_INPUT,saved?wide(profile.key.publicKey):ready?L"保存选项后可在这里查看并复制公钥。":L"创建后会显示本机密钥的 SHA-256 指纹。");
         enabled(h,SIGN_ENABLED,ready);
@@ -15,7 +15,7 @@ struct SigningForm {
         enabled(h,SIGN_COPY,saved);
         enabled(h,SIGN_CREATE,!ready);
         set(h,SIGN_CREATE,ready?L"已创建密钥":L"创建专用密钥");
-        set(h,INFO,saved?L"复制公钥，在 GitHub 的 SSH and GPG keys 中添加 Signing Key。请使用已验证的提交邮箱。":
+        set(h,INFO,saved?L"在 GitHub 的 SSH and GPG keys 中添加 Signing Key。\r\n提交时请使用该账号已验证的邮箱。":
             ready?L"点击「完成」并保存选项，然后重新打开此页复制公钥。":L"密钥使用 Ed25519，不会更改 Git 配置或复用 SSH 登录密钥。");
     }
     static INT_PTR CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l) {

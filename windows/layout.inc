@@ -116,7 +116,7 @@ void arrange(HWND h) {
     if(!localMode || !localLog || rows.empty() || localView.tagTitle.empty())hide(LOG_TAGS);
     fileDivider={};
     if(!localMode || !localLog || rows.empty()) {
-        hide(LOG_ACTIONS);hide(LOG_EXPAND);hide(LOG_MESSAGE);
+        hide(LOG_ACTIONS);hide(LOG_EXPAND);hide(LOG_MESSAGE);hide(LOG_PEOPLE);
     }
     if(!localMode || !localLog || !localView.more || choosing)hide(LOG_MORE);
     for(int id:{STASH_VIEW,STASH_RESTORE,STASH_DROP,STASH_PREV,STASH_NEXT})hide(id);
@@ -284,6 +284,23 @@ void arrange(HWND h) {
                 ReleaseDC(h,dc);
                 place(LOG_TAGS,width-u(12)-localView.tagWidth,patchTop-u(30),localView.tagWidth,u(22));
             }
+            localView.peopleWidth=0;
+            if(!rows.empty() && !localView.commits.multiple()) {
+                int left=split+u(115),room=width-left-u(15)-localView.tagWidth-(localView.tagWidth?u(5):0);
+                auto dc=GetDC(h);
+                auto& meta=localView.summary;
+                int stack=u(31+18*std::max(0,std::min(3,int(meta.people.size()))-1));
+                int wanted=stack+labelWidth(dc,meta.author,compactFont)+u(10)+labelWidth(dc,meta.when,smallFont);
+                int counts=u(24);
+                if(meta.totals.is_object()) {
+                    counts+=labelWidth(dc,L"+"+displayCount(meta.totals.value("added",0ULL)),compactBold);
+                    counts+=labelWidth(dc,L"−"+displayCount(meta.totals.value("removed",0ULL)),compactBold);
+                }
+                ReleaseDC(h,dc);
+                localView.peopleWidth=std::min(wanted,room>=counts+u(78)?room-counts:room);
+                if(localView.peopleWidth>=u(20))place(LOG_PEOPLE,left,patchTop-u(30),localView.peopleWidth,u(22));
+                else hide(LOG_PEOPLE);
+            } else hide(LOG_PEOPLE);
             if(emptyComparison){hide(LOG_FILES);hide(HEADING);}
             else if(disjoint) {
                 hide(LOG_FILES);

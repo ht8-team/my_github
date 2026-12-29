@@ -73,6 +73,7 @@ int labelWidth(HDC dc,const std::wstring& text,HFONT font) {
     SelectObject(dc,previous);
     return extent.cx;
 }
+#include "people_draw.inc"
 // Keep the right-hand indicators centered as a group. Both text rows use
 // the same remaining width, including when the sidebar is dragged narrower.
 int historyIndicators(HWND h,HDC dc,RECT row,const Json& commit,bool picked,bool focused) {
@@ -139,7 +140,7 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     auto& row=data.at(index);
     if(!selected)fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
     if(localLog && !files) {
-        auto author=wide(row.value("author",""));
+        auto author=creditCaption(row);
         bool combine=moving && historyDrag.target==index;
         int right=combine?r.right-u(58):historyIndicators(h,dc,r,row,picked,selected);
         if(combine) {
@@ -151,17 +152,18 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
             label(dc,{right,r.top,r.right-u(4),r.bottom},L"压缩",compactBold,accent,DT_CENTER);
         }
         label(dc,{u(10),r.top+u(4),right,mid},wide(row.value("title","")),compactBold,fg);
-        avatar(h,dc,u(10),mid+u(2),u(16),author);
+        int left=drawPeople(h,dc,u(10),mid+u(2),right,commitPeople(row),author,
+            combine?highlight:selected?blue:picked?highlight:hot?canvas:surface,hot && !moving);
         auto when=relativeTime(row);
-        int room=right-u(31);
+        int room=right-left;
         auto stamp=L" · "+when;
         if(labelWidth(dc,stamp,smallFont)>room-u(42))stamp=L" · "+commitTime(row,false);
         int split=right-labelWidth(dc,stamp,smallFont);
-        if(split>=u(58)) {
-            split=std::min(split,u(31)+labelWidth(dc,author,smallFont));
-            label(dc,{u(31),mid,split,r.bottom-u(4)},author,smallFont,secondary);
+        if(split>=left+u(27)) {
+            split=std::min(split,left+labelWidth(dc,author,smallFont));
+            label(dc,{left,mid,split,r.bottom-u(4)},author,smallFont,secondary);
             label(dc,{split,mid,right,r.bottom-u(4)},stamp,smallFont,secondary);
-        } else label(dc,{u(31),mid,right,r.bottom-u(4)},author,smallFont,secondary);
+        } else if(room>0)label(dc,{left,mid,right,r.bottom-u(4)},author,smallFont,secondary);
         if(moving && (historyDrag.slot==index || historyDrag.slot==index+1)) {
             bool top=historyDrag.slot==index;
             int y=top?r.top:r.bottom-u(2);
@@ -242,10 +244,12 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         auto& summary=localView.summary;
         if(localView.expanded)
             fill(dc,{split+u(11),bar+u(35),r.right-u(11),bar+u(136)},canvas);
-        if(!summary.sha.empty()) {
+        if(!summary.sha.empty() && !localView.commits.multiple()) {
+            int right=r.right-u(15)-localView.tagWidth-(localView.tagWidth?u(5):0);
+            lineCounts(h,dc,{split+u(115)+localView.peopleWidth+u(6),bottom-u(30),right,bottom-u(8)},summary.totals);
+        } else if(!summary.sha.empty()) {
             int left=split+u(119),mid=bottom-u(19);
-            if(localView.commits.multiple())glyph(dc,LOCAL_HISTORY,left,mid-u(8),u(16),muted);
-            else avatar(h,dc,left,mid-u(8),u(16),summary.author);
+            glyph(dc,LOCAL_HISTORY,left,mid-u(8),u(16),muted);
             left+=u(21);
             int right=r.right-u(15)-localView.tagWidth;
             int top=bottom-u(30),end=bottom-u(8);

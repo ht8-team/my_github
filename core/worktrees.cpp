@@ -1,5 +1,6 @@
 #include "worktrees.hpp"
 #include "local.hpp"
+#include "git_http.hpp"
 #include "new_repository.hpp"
 #include <fstream>
 #include <cwchar>
@@ -160,7 +161,10 @@ Json addWorktree(git_repository* repo,const Json& q) {
     Ref local,remote;
     int rc=git_branch_lookup(local.out(),repo,target.c_str(),GIT_BRANCH_LOCAL);
     std::string tip=source.value("head","");
-    if(mode=="local") {
+    bool review=mode=="pull";
+    bool reuse=mode=="local" || (review && rc==0);
+    if(review!=q.contains("pullBase"))throw std::runtime_error("请重新选择拉取请求");
+    if(reuse) {
         check(rc,"本地分支已变化，请刷新");
         if(git_branch_is_checked_out(local)!=0)throw std::runtime_error("所选分支已在其他工作树中检出");
         auto id=git_reference_target(local);
@@ -173,7 +177,27 @@ Json addWorktree(git_repository* repo,const Json& q) {
             auto id=git_reference_target(remote);
             if(!id)throw std::runtime_error("请选择指向提交的远程跟踪分支");
             tip=oid(id);
-        } else if(mode!="new")throw std::runtime_error("请选择分支来源");
+        } else if(mode!="new" && !review)throw std::runtime_error("请选择分支来源");
+    }
+    // PRs are resolved by the reviewed base repository and number. A branch
+    // of the same name on origin or in a fork is not a checkout source.
+    Handle<git_transaction,git_transaction_free> cacheLock;
+    if(review) {
+        const auto& pr=q.at("pullBase");
+        auto origin=pr.value("repo","");
+        if(origin.empty() || originState(repo,source.value("branch",""),"").value("repo","")!=origin)
+            throw std::runtime_error("origin 已改变，请重新选择拉取请求");
+        auto cache=pullCacheRef(pr);
+        if(q.value("confirmed",false)) {
+            check(git_transaction_new(cacheLock.out(),repo));
+            check(git_transaction_lock_ref(cacheLock,cache.c_str()),"PR 正在更新，请刷新后重试");
+        }
+        Ref cached;
+        check(git_reference_lookup(cached.out(),repo,cache.c_str()),"请重新抓取拉取请求");
+        auto id=git_reference_target(cached);
+        if(!id || oid(id)!=pr.value("sha",""))throw std::runtime_error("PR 缓存已变化，请重新抓取");
+        if(reuse && tip!=oid(id))throw std::runtime_error("同名本地分支指向其他提交，请换一个名称");
+        tip=oid(id);
     }
     if(q.value("expectedTip","")!=tip)throw std::runtime_error("起点提交已变化，请刷新分支列表");
     git_oid id{};
@@ -187,9 +211,10 @@ Json addWorktree(git_repository* repo,const Json& q) {
     }
     auto path=pathText(dest);
     Json plan={{"source",source},{"path",path},{"admin",admin},{"branch",target},{"mode",mode},{"tip",tip}};
+    if(review){plan["pullBase"]=q.at("pullBase");plan["reuse"]=reuse;}
     if(!q.value("confirmed",false))return {{"plan",plan}};
     if(!q.contains("plan") || q.at("plan")!=plan)throw std::runtime_error("工作树或起点已变化，请重新预览");
-    if(mode!="local")
+    if(!reuse)
         check(git_branch_create(local.out(),repo,target.c_str(),commit,0),"无法新建本地分支，请检查名称冲突和写入权限");
     // Prevent a concurrent ref update while libgit2 materializes the files.
     // Never delete a partially created directory or a ref another tool may use.

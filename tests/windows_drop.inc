@@ -27,7 +27,7 @@ struct PullDropDriver {
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
         if(self->step==0 && GetDlgItem(dlg,PULL_CHECKS)) {
             ++self->step;
-            check(text(dlg,NEW_BRANCH)==L"pr-42" && text(dlg,IDOK)==L"抓取并预览" &&
+            check(!IsWindowVisible(GetDlgItem(dlg,PULL_TREE)) && text(dlg,NEW_BRANCH)==L"pr-42" && text(dlg,IDOK)==L"抓取并预览" &&
                 text(dlg,PULL_ROUTE).find(L"octo-lab/desktop")!=std::wstring::npos &&
                 text(dlg,PULL_ROUTE).find(L"SOCKS5")!=std::wstring::npos,__LINE__);
             set(dlg,NEW_BRANCH,L"main");check(!IsWindowEnabled(GetDlgItem(dlg,IDOK)),__LINE__);

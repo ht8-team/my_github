@@ -32,7 +32,7 @@
 
 参考 [Desktop 工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/worktree-dropdown.tsx)、[主工作树和关联工作树分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/worktrees/worktree-list.tsx)与[快捷键](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L206)。[Win32 面板](../windows/picker_list.inc)沿用仓库与分支列表的键盘、鼠标和悬停交互。多工作树时在仓库和分支之间显示目录名。单个工作树可从查看菜单或 Ctrl+Alt+W 进入。对照 [Desktop 外观选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/appearance.tsx#L287)和[宽度约束](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L3027)，支持常驻入口、拖动调宽、双击重置与键盘微调。改名和移除仍未提供。
 
-对照 [Desktop 新建工作树](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/worktrees/add-worktree-dialog.tsx)、[分支预填](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L407)与[仓库菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L398)。[Win32 对话框](../windows/new_worktree.inc)支持 Ctrl+Shift+W、分支右键预填、工作树名称推导、已有分支筛选与后台路径预览。支持本地与已抓取的 origin 引用，尚未集成拉取请求直接检出。
+对照 [Desktop 新建工作树](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/worktrees/add-worktree-dialog.tsx)、[分支预填](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L407)与[仓库菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L398)。[Win32 对话框](../windows/new_worktree.inc)支持 Ctrl+Shift+W、分支右键预填、工作树名称推导、已有分支筛选与后台路径预览。支持本地、已抓取的 origin 引用和已核对的拉取请求。
 
 [核心测试](../tests/worktrees.cpp)在两个实际目录间核对分支和提交，覆盖目录被移动和替换。[窗口回归](../tests/windows_worktrees.inc)使用中文路径、分离 HEAD、失效目录与两份独立的提交草稿。Native CI 通过 Git 核对切换前后的工作树注册信息、分支、索引和磁盘文件。
 
@@ -322,7 +322,13 @@
 
 [详情窗口](screenshots/dark-pull-detail.png)先显示 Markdown 和目标分支，需要明确确认才检出。[传输层](../core/remote.cpp)从所选贡献目标的 `refs/pull/<编号>/head` 下载，核对 Git 公布的提交、最新 API 状态、工作区和 origin。成功后更新本仓库的 `refs/mygithub/pulls/<编号>`，上游请求另存于 `refs/mygithub/pulls/parents/<来源 ID>-<上游 ID>/<编号>`，不写 FETCH_HEAD。缓存引用不随删除本地分支自动清理，同一 PR 再次成功抓取时会更新它。
 
-[本地切换](../core/local.cpp)复查缓存与仓库，创建新分支或复用已指向同一提交的本地分支。不会增加 fork 远程。暂不支持在独立工作树检出。窗口操作使用[模拟响应](../tests/windows_pulls.inc)，HTTP 和 SOCKS5 的 [Git 检出测试](../tests/remote.cpp)使用临时仓库。
+[本地切换](../core/local.cpp)复查缓存与仓库，创建新分支或复用已指向同一提交的本地分支。不会增加 fork 远程。窗口操作使用[模拟响应](../tests/windows_pulls.inc)，HTTP 和 SOCKS5 的 [Git 检出测试](../tests/remote.cpp)使用临时仓库。
+
+### 在新工作树中检出拉取请求
+
+参照 [Desktop 拉取请求右键菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-list-item-context-menu.tsx)和[工作树名称预填](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L417)。Win32 还支持在列表按 Ctrl+Shift+W，或在详情页勾选独立检出。沿用 pr-编号 和 upstream-pr-编号 的审查分支命名，用户可修改。新目录默认使用当前目录名和请求编号，上游另加 upstream。
+
+[窗口测试](../tests/windows_pull_worktree.inc)通过模拟响应核对筛选、详情、快捷键、取消、切换和 Fork 贡献目标，实际读写 Git 临时仓库。[代理集成](../tests/proxies.py)核对两个账号各自的同号 PR，检查提交、索引内容和远程列表。
 
 ### 快速预览与提交检查
 

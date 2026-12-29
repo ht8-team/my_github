@@ -121,6 +121,7 @@ std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) 
 // Read-only history prefetch runs separately and never receives an account.
 struct Desktop {
     std::string path,pendingPath,relocating,operation,author,email,gitAuthor,gitEmail;
+    bool openingNewTree=false;
     void applyIdentity() {
         auto profile=gitSettings();
         author=profile.custom()?profile.name:gitAuthor;
@@ -1189,6 +1190,7 @@ struct Desktop {
                 notice=wide(result.value("error","操作失败"));
                 start(h,{{"op","changes"}});return;
             }
+            openingNewTree=false;
             auto attempted=std::exchange(pendingPath,{});
             auto old=std::exchange(relocating,{});
             notice.clear();
@@ -1339,9 +1341,15 @@ struct Desktop {
                 auto target=std::exchange(pendingPath,{});
                 auto old=std::exchange(relocating,{});
                 auto source=result.value("origin",Json::object());
+                bool created=std::exchange(openingNewTree,false);
                 if(!editLibrary(h,[&](auto& list){
-                    if(!old.empty())list.relocate(old,target,source);
-                    else list.remember(target,source);
+                    if(!old.empty()){list.relocate(old,target,source);return;}
+                    // A new checkout shares origin. Inherit only this account's
+                    // contribution choice, never replace a saved destination.
+                    auto repo=source.value("repo","");
+                    auto parent=created && !list.contains(target)?list.parent(path,repo):Json(nullptr);
+                    list.remember(target,source);
+                    if(parent.is_object())list.setParent(target,repo,nullptr,parent);
                 })) {
                     if(!old.empty()){controls(h);if(!localMode)syncToolbar(h);return;}
                     notice=L"已打开仓库，但无法保存本机仓库列表。原记录已保留。";
@@ -1479,7 +1487,7 @@ struct Desktop {
         pendingPath=std::move(folder);
         start(h,{{"op","changes"}});
     }
-    void switchTree(HWND h,const Json& tree) {
+    void switchTree(HWND h,const Json& tree,bool created=false) {
         if(task.valid() || !tree.contains("identity") || tree.value("current",false))return;
         if(!localView.amendSha.empty()){set(h,STATUS,L"请先完成或取消修改最近提交，再切换工作树");return;}
         auto target=tree.value("path","");
@@ -1490,7 +1498,7 @@ struct Desktop {
             auto absolute=std::filesystem::absolute(wide(path),ec);
             if(!ec && absolute.lexically_normal()==std::filesystem::path(wide(target))) {target=path;break;}
         }
-        relocating.clear();pendingPath=target;
+        relocating.clear();pendingPath=target;openingNewTree=created;
         start(h,{{"op","changes"},{"worktreeTarget",tree.at("identity")}});
     }
     void resumeMerge(HWND h,bool selectedOnly) {

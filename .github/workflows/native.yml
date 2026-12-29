@@ -284,6 +284,29 @@ jobs:
           )
           for theme in light dark; do
             (
+              git init -b main "review-$theme"
+              cd "review-$theme"
+              git config user.name "PR Fixture"
+              git config user.email "review@example.invalid"
+              git config core.autocrlf false
+              git remote add origin https://github.com/octo-lab/desktop.git
+              echo main > review.txt
+              git add review.txt
+              git commit -m '准备 PR 工作树'
+              git switch -c incoming
+              echo origin-42 > review.txt
+              git commit -am '原仓库 PR'
+              git update-ref refs/mygithub/pulls/42 HEAD
+              git switch -c upstream main
+              echo upstream-42 > review.txt
+              git commit -am '上游仓库同号 PR'
+              git update-ref refs/mygithub/pulls/parents/101-202/42 HEAD
+              git switch main
+              echo staged > review.txt
+              git add review.txt
+              echo unstaged > review.txt
+            )
+            (
               git init -b main "grove-$theme"
               cd "grove-$theme"
               git config user.name "Worktree Fixture"
@@ -938,6 +961,31 @@ jobs:
                 test ! -e theme.txt
                 test "$(git status --porcelain)" = "$(printf ' M notes.txt\n?? draft.md')"
               fi
+            )
+            (
+              cd "review-$theme"
+              test "$(git worktree list --porcelain | grep -c '^worktree ')" = 3
+              test "$(git branch --show-current)" = main
+              test "$(git show HEAD:review.txt)" = main
+              test "$(git show :review.txt)" = staged
+              test "$(cat review.txt)" = unstaged
+              test "$(git remote)" = origin
+              for source in origin upstream; do
+                folder="../review-$theme-42"
+                ref=refs/mygithub/pulls/42
+                branch=pr-42
+                if [[ "$source" = upstream ]]; then
+                  folder="../review-$theme-upstream-42"
+                  ref=refs/mygithub/pulls/parents/101-202/42
+                  branch=upstream-pr-42
+                fi
+                test "$(git -C "$folder" branch --show-current)" = "$branch"
+                test "$(git -C "$folder" rev-parse HEAD)" = "$(git rev-parse "$ref")"
+                test "$(git -C "$folder" show :review.txt)" = "$source-42"
+                test "$(cat "$folder/review.txt")" = "$source-42"
+                test -z "$(git -C "$folder" status --porcelain)"
+                test -z "$(git for-each-ref --format='%(upstream)' "refs/heads/$branch")"
+              done
             )
             (
               cd "grove-$theme"

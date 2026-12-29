@@ -10,10 +10,15 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.72 Windows 在新工作树中检出 PR · implemented
+
+- windows/picker.inc 和 windows/pull_dialog.inc 增加右键、Ctrl+Shift+W 与详情复选框。windows/new_worktree.inc 预填目录与本地分支，core/worktrees.cpp 核对并锁定原仓库或 Fork 上游的 PR 引用。打开新目录后保留原目录的草稿和索引。
+- tests/windows_pull_worktree.inc、tests/remote.cpp 和 tests/proxies.py 覆盖同号 PR、两类代理、过期引用、锁冲突、取消和目录切换。远端在抓取完成后仍可能变化，重新审查需重新抓取。工作树改名和移除待补。
+
 ### v0.71 Windows 新建工作树 · implemented
 
 - windows/new_worktree.inc 提供仓库菜单、Ctrl+Shift+W、工作树列表与分支右键入口，预览新目录和分支起点。core/worktrees.cpp 复核后用 libgit2 检出并切换，支持新分支、本地分支和 origin 跟踪分支。
-- tests/worktrees.cpp 覆盖三种起点、占用、过期预览和目标冲突。tests/windows_worktrees.inc 与 Actions 核对预填、取消、中文目录、草稿、暂存内容和磁盘文件。检出失败保留现场，后续补充移除、移动和 PR 直接检出。
+- tests/worktrees.cpp 覆盖三种起点、占用、过期预览和目标冲突。tests/windows_worktrees.inc 与 Actions 核对预填、取消、中文目录、草稿、暂存内容和磁盘文件。检出失败保留现场，PR 独立检出见 v0.72，移除和移动待补。
 
 ### v0.70 Windows 工作树列表与切换 · implemented
 
@@ -462,6 +467,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-29 v0.72.0 Windows 可在新工作树中检出原仓库或上游拉取请求，按缓存提交隔离审查内容。
 
 - 2026-12-29 v0.71.0 Windows 支持预览和创建独立工作树，保留原目录的工作区、暂存和草稿。
 

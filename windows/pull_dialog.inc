@@ -6,6 +6,7 @@ struct PullReview {
     PullChecks* checks;
     bool showChecks=false;
     size_t pickCount=0;
+    bool worktree=false;
     void watch(HWND h) const {
         // A previous page may still be in flight when this PR is opened.
         checks->ensure(pr,repo,accountId);
@@ -47,10 +48,20 @@ struct PullReview {
         name=readField(h,NEW_BRANCH);
         bool exists=desktop.branchTips.contains(name);
         const wchar_t* problem=nullptr;
-        if(!mygh::validBranchName(name))problem=L"请填写有效的本地分支名称。";
-        else if(!desktop.branchTips.contains(desktop.version.value("branch","")))problem=L"请先切换到有提交的本地分支。";
+        if(!mygh::validBranchName(name) || name=="@" || name.starts_with("refs/"))problem=L"请填写有效的本地分支名称。";
+        else if(!worktree && !desktop.branchTips.contains(desktop.version.value("branch","")))problem=L"请先切换到有提交的本地分支。";
         else if(exists && desktop.branchTips.at(name)!=pr.at("sha"))problem=L"该分支包含不同的提交，请换一个名称。不会覆盖本地分支。";
         else if(name==desktop.version.value("branch",""))problem=L"当前分支已在此提交。";
+        if(worktree && !pickCount) {
+            if(!canAddWorktree())problem=L"请先完成当前 Git 操作。";
+            if(!problem && !exists)problem=branchNameProblem(name);
+            if(!problem && exists)for(const auto& row:localView.worktrees)
+                if(row.contains("identity") && row.at("identity").value("branch","")==name)
+                    problem=L"该分支已在工作树中打开，请换一个名称。";
+            set(h,INFO,problem?problem:L"抓取后选择新目录。原工作树的修改和暂存内容会保留。");
+            set(h,IDOK,L"抓取并继续…");enabled(h,IDOK,!problem);
+            return !problem;
+        }
         if(pickCount) {
             set(h,INFO,problem?std::wstring(problem):L"抓取后预览 "+displayCount(pickCount)+L" 个提交。最终确认后"+
                 (exists?L"更新":L"创建")+L"本地分支，不会推送。");
@@ -71,7 +82,16 @@ INT_PTR CALLBACK pullProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         form=reinterpret_cast<PullReview*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
         const auto& pr=form->pr;
-        if(form->pickCount)SetWindowTextW(h,L"拣选到拉取请求");
+        if(form->pickCount) {
+            SetWindowTextW(h,L"拣选到拉取请求");
+            ShowWindow(GetDlgItem(h,PULL_TREE),SW_HIDE);
+            RECT field{},box{};
+            GetWindowRect(GetDlgItem(h,NEW_BRANCH),&field);GetWindowRect(GetDlgItem(h,PULL_TREE),&box);
+            SetWindowPos(GetDlgItem(h,NEW_BRANCH),nullptr,0,0,box.right-field.left-px(h,8),field.bottom-field.top,
+                         SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        }
+        CheckDlgButton(h,PULL_TREE,form->worktree?BST_CHECKED:BST_UNCHECKED);
+        enabled(h,PULL_TREE,!form->pickCount && canAddWorktree());
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         set(h,HEADING,L"#"+wide(pr.value("number",""))+L"   "+wide(pr.value("title","")));
         send(h,PULL_META,WM_SETFONT,(WPARAM)compactFont,TRUE);
@@ -94,6 +114,12 @@ INT_PTR CALLBACK pullProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(!form || msg!=WM_COMMAND)return FALSE;
     switch(LOWORD(w)) {
+        case PULL_TREE:
+            if(!form->pickCount) {
+                form->worktree=IsDlgButtonChecked(h,PULL_TREE)==BST_CHECKED;
+                form->validate(h);
+            }
+            return TRUE;
         case NEW_BRANCH:if(HIWORD(w)==EN_CHANGE)form->validate(h);return TRUE;
         case PULL_CHECKS:
             form->showChecks=!form->showChecks;form->showBody(h);return TRUE;
@@ -147,6 +173,9 @@ bool fetchReviewedPull(HWND h,PullReview& form,Json& base) {
 void reviewPull(HWND h,PullReview& form) {
     Json checkout;
     if(!fetchReviewedPull(h,form,checkout))return;
+    if(form.worktree) {
+        newWorktree(h,wide(form.name),std::move(checkout),form.accountId);return;
+    }
     checkout.erase("sha");
     checkout.update({{"op","checkout"},{"target",form.name},{"version",desktop.version},{"confirmed",true},
         {"pullTip",form.pr.at("sha")},{"reuseBranch",desktop.branchTips.contains(form.name)}});

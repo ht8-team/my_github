@@ -263,6 +263,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             } else {
                 menu=CreatePopupMenu();
                 AppendMenuW(menu,MF_STRING,IDOK,L"查看详情并检出…");
+                AppendMenuW(menu,MF_STRING|(canAddWorktree()?0:MF_GRAYED),PULL_TREE,L"在新工作树中检出…\tCtrl+Shift+W");
                 AppendMenuW(menu,MF_STRING,PICKER_EXTRA,L"在 GitHub 查看");
                 AppendMenuW(menu,MF_STRING,PULL_COPY,L"复制链接");
             }
@@ -399,11 +400,13 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(id==PICKER_ADD || state->more)state->loadPulls(h,id==PICKER_ADD?1:state->loadedPage+1);
             return TRUE;
         }
-        if(id==IDOK || id==PICKER_EXTRA || id==PULL_COPY) {
+        if(id==TREE_NEW)id=PULL_TREE;
+        if(id==PULL_TREE && !canAddWorktree())return TRUE;
+        if(id==IDOK || id==PICKER_EXTRA || id==PULL_COPY || id==PULL_TREE) {
             int index=state->selectedRow(h);
             if(size_t(index)>=state->pulls.size())return TRUE;
             state->choice=index;
-            EndDialog(h,id==IDOK?PULL_OPEN:id==PICKER_EXTRA?PULL_WEB:PULL_COPY);return TRUE;
+            EndDialog(h,id==IDOK?PULL_OPEN:id==PICKER_EXTRA?PULL_WEB:id);return TRUE;
         }
     }
     if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE){state->selectSource(h);return TRUE;}
@@ -547,12 +550,13 @@ void pickLocal(HWND h,int id) {
         else browser(h,"https://github.com/"+picker.repo+"/pulls");
         return;
     }
-    if(answer==PULL_OPEN || answer==PULL_WEB || answer==PULL_COPY) {
+    if(answer==PULL_OPEN || answer==PULL_WEB || answer==PULL_COPY || answer==PULL_TREE) {
         if(size_t(picker.choice)>=picker.pulls.size())return;
         GitJob identity;
         if(selected>=0)identity.account=accounts.at(selected);
         if(identity.account.value("id","")!=picker.accountId || desktop.contributionRepo()!=picker.repo)return;
         PullReview form{picker.pulls.at(picker.choice).data,picker.repo,{},picker.accountId,identity.route(),&picker.checks};
+        form.worktree=answer==PULL_TREE;
         if(answer==PULL_WEB)browser(h,form.url());
         else if(answer==PULL_COPY){Reader link;link.original=form.url();link.copy(h,L"已复制拉取请求链接");}
         else reviewPull(h,form);

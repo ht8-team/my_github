@@ -232,10 +232,40 @@ int main(int argc,char** argv) {
                 else stale["pullBase"][field]=field=="number"?"41":field=="repo"?"another/project":"changed";
                 if(local(path,stale).value("ok",false))return 57;
             }
+            // Both accounts have a #42 in the fork and its parent. The same
+            // transport cache must resolve to two different checkout tips.
+            auto directory=fs::path(path).filename().string()+(fromParent?"-parent-42":"-origin-42");
+            std::string branch=fromParent?"tree-upstream-42":"from-parent";
+            Json tree={{"op","addWorktree"},{"mode","pull"},{"version",source},{"target",branch},
+                {"parent",argv[4]},{"name",directory},{"pullBase",binding},{"expectedTip",sha}};
+            auto planned=local(path,tree);
+            if(!planned.at("ok") || planned.at("plan").at("tip")!=sha ||
+               planned.at("plan").at("reuse")==fromParent)return 61;
+            tree["plan"]=planned.at("plan");tree["confirmed"]=true;
+            auto dest=fs::path(argv[4])/directory;
+            for(std::string field:{"number","repo","sha","parent","mode","plan","differentBranch","tip","absent"}) {
+                auto stale=tree;
+                if(field=="parent") {
+                    if(fromParent)stale["pullBase"].erase("parent");
+                    else stale["pullBase"]["parent"]=parent;
+                } else if(field=="mode")stale["mode"]="new";
+                else if(field=="absent")stale.erase("pullBase");
+                else if(field=="plan")stale["plan"]["pullBase"]["number"]="43";
+                else if(field=="differentBranch")stale["target"]="main";
+                else if(field=="tip")stale["expectedTip"]=main.at("head");
+                else stale["pullBase"][field]=field=="number"?"41":field=="repo"?"another/project":"changed";
+                if(local(path,stale).value("ok",false) || fs::exists(dest))return 62;
+            }
             auto lock=fs::path(path)/".git/refs/mygithub/pulls"/(fromParent?"parents/101-202/42.lock":"42.lock");
             std::ofstream(lock)<<"locked";
             if(!fs::exists(lock) || local(path,pick).value("ok",false) || status(path).at("branchTips").contains(name))return 58;
+            if(local(path,tree).value("ok",false) || fs::exists(dest) ||
+               (fromParent && status(path).at("branchTips").contains(branch)))return 63;
             fs::remove(lock);
+            auto added=local(path,tree);
+            if(!added.at("ok") || status(dest.string()).at("version").at("head")!=sha ||
+               status(dest.string()).at("version").at("branch")!=branch || status(path).at("version")!=source ||
+               local(path,tree).at("ok"))return 64;
             if(!local(path,pick).at("ok") || local(path,pick).at("ok") || status(path).at("version")!=source)return 59;
         }
         if(!local(path,{{"op","checkout"},{"version",source},{"target","main"},{"expectedTip",main.at("head")}}).at("ok"))return 60;

@@ -203,7 +203,7 @@ void switchTab(HWND h,bool showPulls) {
     if(!tabs() || pullTab==showPulls)return;
     if(pullTab){pullQuery=text(h,QUERY);rememberPull(h);}
     else {branchQuery=text(h,QUERY);branchSelection=selectedRow(h);}
-    quick.hide();pullTab=showPulls;
+    quick.hide();repoTips.clear();pullTab=showPulls;
     CheckRadioButton(h,PICKER_BRANCHES,PICKER_PULLS,pullTab?PICKER_PULLS:PICKER_BRANCHES);
     settingQuery=true;set(h,QUERY,pullTab?pullQuery:branchQuery);settingQuery=false;
     send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(pullTab?L"筛选标题、编号、作者或分支":L"筛选分支"));

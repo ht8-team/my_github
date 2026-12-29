@@ -153,10 +153,12 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         }
     }
     if(state->branchPanel() && (list || search) && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
-        if(w==VK_F1 || (w==VK_ESCAPE && state->repoTips.visible)) {
+        bool copy=list && w=='C' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0;
+        if(copy || w==VK_F1 || (w==VK_ESCAPE && state->repoTips.visible)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
             state->repoTips.clear();
-            if(w==VK_F1)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)));
+            if(copy)SendMessageW(dialog,WM_COMMAND,BRANCH_COPY_NAME,0);
+            else if(w==VK_F1)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)));
             return 0;
         }
         if(msg==WM_KEYDOWN)state->repoTips.clear();
@@ -279,6 +281,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
                 bool bound=!entry.worktreePath.empty();
                 AppendMenuW(menu,MF_STRING|(index==state->current?MF_GRAYED:0),IDOK,
                     !bound?L"切换到此分支":entry.unavailable?L"检查工作树记录…":L"切换到已有工作树");
+                AppendMenuW(menu,MF_STRING,BRANCH_COPY_NAME,L"复制分支名\tCtrl+C");
                 AppendMenuW(menu,MF_STRING|(canAddWorktree() && !bound && index!=state->current?0:MF_GRAYED),TREE_NEW,L"在新工作树中检出…");
             } else {
                 menu=CreatePopupMenu();
@@ -431,6 +434,11 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE){state->selectSource(h);return TRUE;}
     if(id==IDCANCEL || (id==PICKER_ADD && (state->deleting || state->anchor==PR_BASE))){EndDialog(h,IDCANCEL);return TRUE;}
+    if(id==BRANCH_COPY_NAME && state->branchPanel()) {
+        auto index=state->selectedRow(h);
+        if(size_t(index)<state->entries.size()){state->choice=index;EndDialog(h,id);}
+        return TRUE;
+    }
     if(id==TREE_NEW && state->toolbar()) {
         if(canAddWorktree()) {
             if(state->branchPanel()) {
@@ -555,6 +563,11 @@ void pickLocal(HWND h,int id) {
     if(picker.trees()){localView.showTrees=false;arrange(h);}
     if(picker.toolbar() && (answer==REPOSITORY || answer==BRANCH_PICK || answer==WORKTREE_PICK)) {
         PostMessageW(h,WM_COMMAND,answer,0);return;
+    }
+    if(answer==BRANCH_COPY_NAME && picker.branchPanel() && size_t(picker.choice)<picker.entries.size()) {
+        const auto& name=picker.entries.at(picker.choice);
+        set(h,STATUS,Reader::copyUnicode(h,name)?L"已复制分支名  "+name:L"无法写入剪贴板，请重试");
+        return;
     }
     if(answer==TREE_NEW) {
         newWorktree(h,picker.branchPanel() && size_t(picker.choice)<picker.entries.size()?picker.entries[picker.choice]:L"");

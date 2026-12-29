@@ -22,8 +22,14 @@ void describeRepository(HWND h,int row) {
     if(size_t(index)>=items.size() || send(h,PICKER_LIST,LB_GETITEMRECT,row,(LPARAM)&r)==LB_ERR)return;
     auto& item=items[index];
     if(branchPanel()) {
-        if(item.worktreePath.empty())return;
-        auto tip=entries[index]+L"    ·    "+(item.unavailable?L"目录不可用":L"切换到已有工作树")+L"\r\n"+item.worktreePath;
+        auto tip=L"分支全名    "+entries[index];
+        const auto& tips=hasRemote && size_t(index)>=localCount?desktop.trackingTips:desktop.branchTips;
+        auto sha=tips.value(toUtf8(entries[index]),"");
+        if(desktop.tipDates.contains(sha))tip+=L"\r\n最后提交    "+commitTime(Json{{"time",desktop.tipDates.at(sha)}});
+        if(!item.worktreePath.empty()) {
+            tip+=item.unavailable?L"\r\n目录不可用    ":L"\r\n切换到工作树    ";
+            tip+=item.worktreePath;
+        }
         repoTips.clear();
         repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
         return;

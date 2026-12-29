@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.75 Windows 通过本地分支切换工作树 · implemented
 
-- 对照 Desktop 选择已检出分支的逻辑，分支列表显示目录、缺失状态和路径提示。core/worktrees.cpp 在询问更改处理策略前核对占用，windows/desktop.inc 直接打开已有工作树。缺失记录经明确确认后移除，继续原分支切换。
+- 对照 Desktop 选择已检出分支的逻辑，分支列表显示目录、缺失状态、完整分支名和已加载的提交时间，支持复制本地与 origin 分支名。core/worktrees.cpp 在询问更改处理策略前核对占用，windows/desktop.inc 直接打开已有工作树。缺失记录经明确确认后移除，继续原分支切换。
 - tests/worktrees.cpp 和 tests/windows_branch_worktree.inc 覆盖锁、替换目录、过期分支、保留草稿、两处取消和恢复。移除与切换是两个操作，后一步失败不自动恢复前一步。跨目录移动仍待补。
 
 ### v0.74 Windows 移除与恢复工作树 · implemented

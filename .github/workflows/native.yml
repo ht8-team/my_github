@@ -331,6 +331,7 @@ jobs:
               echo base > layout.txt
               git add layout.txt
               git commit -m '初始化布局'
+              git update-ref refs/remotes/origin/demo/remote HEAD
               git worktree add -b feature/sidebar "../侧栏预览-$theme"
               git worktree add --detach "../inspect-copy-$theme" HEAD
               git worktree lock --reason "review in progress" "../inspect-copy-$theme"
@@ -1031,6 +1032,8 @@ jobs:
               test ! -e "../offline-$theme"
               test -f "../away-$theme/layout.txt"
               test -z "$(git stash list)"
+              test "$(git rev-parse origin/demo/remote)" = "$(git rev-parse main)"
+              test -z "$(git branch --list demo/remote)"
               git reflog --format=%gs HEAD | grep -Fx 'checkout: moving from main to archive'
               git reflog --format=%gs HEAD | grep -Fx 'checkout: moving from archive to main'
             )

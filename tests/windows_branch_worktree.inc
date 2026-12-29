@@ -1,5 +1,5 @@
 struct BranchTreeDriver {
-    enum Route { Linked, Main, CancelRemoval, CancelSwitch, Checkout, Return } route;
+    enum Route { Linked, Main, CancelRemoval, CancelSwitch, Checkout, Return, CopyLinked, CopyRemote } route;
     int step=0;
     ULONGLONG deadline=GetTickCount64()+16000;
     static void CALLBACK tick(HWND h,UINT,UINT_PTR,DWORD) {
@@ -15,7 +15,8 @@ struct BranchTreeDriver {
         check(GetTickCount64()<self->deadline,__LINE__);
         if(!dlg || dlg==h || !IsWindowVisible(dlg))return;
         auto route=self->route;
-        auto branch=route==Linked?L"feature/sidebar":route==Main || route==Return?L"main":L"archive";
+        auto branch=route==CopyRemote?L"origin/demo/remote":route==Linked || route==CopyLinked?L"feature/sidebar":
+            route==Main || route==Return?L"main":L"archive";
         if(!self->step && GetDlgItem(dlg,PICKER_LIST)) {
             auto picker=reinterpret_cast<Picker*>(GetWindowLongPtrW(dlg,DWLP_USER));
             check(picker && picker->branchPanel(),__LINE__);
@@ -25,6 +26,23 @@ struct BranchTreeDriver {
             check(send(dlg,PICKER_LIST,LB_GETCOUNT)==1 && size_t(pos)<picker->items.size() &&
                 picker->entries.at(pos)==branch,__LINE__);
             const auto& item=picker->items.at(pos);
+            if(route==CopyLinked || route==CopyRemote) {
+                send(dlg,QUERY,WM_KEYDOWN,VK_F1);
+                auto date=commitTime(Json{{"time",desktop.tipDates.at(desktop.version.value("head",""))}});
+                check(picker->repoTips.visible && picker->repoTips.content.find(branch)!=std::wstring::npos &&
+                    picker->repoTips.content.find(date)!=std::wstring::npos,__LINE__);
+                ++self->step;
+                if(route==CopyRemote)SendMessageW(dlg,WM_COMMAND,BRANCH_COPY_NAME,0);
+                else {
+                    send(dlg,QUERY,WM_KEYDOWN,VK_DOWN);
+                    check(GetFocus()==GetDlgItem(dlg,PICKER_LIST),__LINE__);
+                    BYTE saved[256]{},keys[256]{};keys[VK_CONTROL]=0x80;
+                    check(GetKeyboardState(saved) && SetKeyboardState(keys),__LINE__);
+                    send(dlg,PICKER_LIST,WM_KEYDOWN,'C');
+                    check(SetKeyboardState(saved),__LINE__);
+                }
+                return;
+            }
             if(route==Return)check(item.worktreePath.empty(),__LINE__);
             else {
                 check(!item.worktreePath.empty() && item.unavailable==(route!=Linked && route!=Main),__LINE__);
@@ -78,6 +96,15 @@ bool branchTreeWindows(HWND h,const auto& settle) {
     auto original=desktop.version;
     auto back=[&] {return desktop.path==main && desktop.version==original &&
         text(h,LOCAL_SUMMARY)==L"主工作树的草稿" && rows.size()==1 && localView.stashes.empty();};
+    for(auto route:{Driver::CopyLinked,Driver::CopyRemote}) {
+        if(!run(route,1) || !back() || !OpenClipboard(h))return fail(__LINE__);
+        auto memory=GetClipboardData(CF_UNICODETEXT);
+        auto value=memory?static_cast<const wchar_t*>(GlobalLock(memory)):nullptr;
+        bool exact=value && std::wstring_view(value)==(route==Driver::CopyLinked?L"feature/sidebar":L"origin/demo/remote");
+        if(value)GlobalUnlock(memory);
+        EmptyClipboard();CloseClipboard();
+        if(!exact)return fail(__LINE__);
+    }
     if(!run(Driver::Linked,1) || desktop.path==main || desktop.version.at("branch")!="feature/sidebar" ||
        desktop.staged!=1 || text(h,LOCAL_SUMMARY)!=L"仅留在侧栏分支" || !run(Driver::Main,1) || !back())return fail(__LINE__);
     if(!run(Driver::CancelRemoval,2) || !back() || hasTreeArchives() || localView.worktrees.size()!=4)return fail(__LINE__);
@@ -85,6 +112,6 @@ bool branchTreeWindows(HWND h,const auto& settle) {
        !restore() || !back())return fail(__LINE__);
     if(!run(Driver::Checkout,3) || desktop.path!=main || desktop.version.at("branch")!="archive" ||
        rows.size()!=1 || !hasTreeArchives() || !run(Driver::Return,2) || !back() || !restore() || !back())return fail(__LINE__);
-    std::cout<<"PASS branch worktree routing, isolated edits, missing confirmation, cancellation and resumed checkout"<<std::endl;
+    std::cout<<"PASS branch worktree routing, copy local and remote names, isolated edits, missing confirmation, cancellation and resumed checkout"<<std::endl;
     return true;
 }

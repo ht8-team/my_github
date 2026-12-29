@@ -53,7 +53,7 @@ int main() {
     set("user.signingkey","key::"+other.publicKey);
     reject(&signer,__LINE__);
     set("user.signingkey","key::"+first.publicKey+" local fixture");
-    expect(state().at("signingPolicy").at("expected")==first.publicKey,__LINE__);
+    expect(state().at("signingPolicy").value("expected","")==first.publicKey,__LINE__);
     auto root=call(q,&signer);
     expect(root.value("signed",false) && !state().at("undo").contains("message"),__LINE__);
     std::ofstream("pending.txt")<<"keep staged\n";

@@ -247,7 +247,7 @@ void commitWithLock(git_oid& updated,git_repository* repo,git_commit* tip,git_tr
         Handle<git_index,git_index_free> disk;
         check(git_repository_open(fresh.out(),git_repository_workdir(repo)));
         check(git_repository_index(disk.out(),fresh));
-        if(oid(git_index_checksum(disk))!=version.at("index") || git_repository_state(fresh)!=GIT_REPOSITORY_STATE_NONE)
+        if(oid(git_index_checksum(disk))!=version.value("index","") || git_repository_state(fresh)!=GIT_REPOSITORY_STATE_NONE)
             throw std::runtime_error("签名期间暂存区或仓库状态已改变，请刷新后重试");
         checkSigning(fresh,q,signer);
     }

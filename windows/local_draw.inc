@@ -31,7 +31,8 @@ void tickBox(HWND h,HDC dc,int x,int mid,bool on,bool mixed,bool active) {
 void fileStatus(HWND h,HDC dc,int x,int mid,const std::string& kind,bool selected) {
     using namespace Gdiplus;
     bool add=kind=="新增",del=kind=="删除",conflict=kind=="冲突";
-    auto color=selected?white:add?(dark?RGB(86,211,100):RGB(26,127,55)):
+    bool rename=kind=="重命名",copy=kind=="复制";
+    auto color=selected?white:rename || copy?accent:add?(dark?RGB(86,211,100):RGB(26,127,55)):
         del || conflict?(dark?RGB(255,123,114):RGB(207,34,46)):dark?RGB(227,179,65):RGB(154,103,0);
     Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.TranslateTransform(float(x),float(mid-px(h,8)));
@@ -44,7 +45,15 @@ void fileStatus(HWND h,HDC dc,int x,int mid,const std::string& kind,bool selecte
         g.DrawPolygon(&pen,diamond,4);g.DrawLine(&pen,8,4,8,8);g.FillEllipse(&dot,7,10,2,2);
         return;
     }
+    if(copy) {
+        g.DrawRectangle(&pen,5,5,10,10);
+        Point source[]={{2,10},{1,10},{1,1},{10,1},{10,2}};g.DrawLines(&pen,source,5);
+        return;
+    }
     fileBox(g,pen);
+    if(rename) {
+        g.DrawLine(&pen,4,8,12,8);g.DrawLine(&pen,9,5,12,8);g.DrawLine(&pen,9,11,12,8);return;
+    }
     if(add || del)g.DrawLine(&pen,5,8,11,8);
     if(add)g.DrawLine(&pen,8,5,8,11);
     if(!add && !del)g.FillEllipse(&dot,5,5,6,6);
@@ -107,6 +116,7 @@ int historyIndicators(HWND h,HDC dc,RECT row,const Json& commit,bool picked,bool
 }
 #include "clean_view.inc"
 #include "path_label.inc"
+#include "move_preview.inc"
 // Return the remaining right edge so the path and metadata never overlap
 // a large line count. Omit zero-only totals for binary and empty changes.
 int lineCounts(HWND h,HDC dc,RECT area,const Json& counts) {
@@ -198,7 +208,8 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
         label(dc,{box.left,box.top,box.left+width,box.bottom},group,compactFont,secondary);
         box.left+=width;
     }
-    pathLabel(dc,box,name,fg,secondary,compactFont,files?nullptr:h,index,selected);
+    if(files)previewPath(h,dc,box,row,fg,secondary,compactFont);
+    else pathLabel(dc,box,name,fg,secondary,compactFont,h,index,selected);
     fileStatus(h,dc,r.right-u(26),mid,row.value("kind",""),selected);
 }
 void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
@@ -283,7 +294,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         auto i=send(h,LOG_FILES,LB_GETCURSEL);
         if(i>=0 && size_t(i)<localView.files.size()) {
             int edge=lineCounts(h,dc,{x+u(140),bottom,r.right-u(16+diffButtonWidth(localView.ignoreWhitespace())),bottom+u(29)},summary.file);
-            pathLabel(dc,{x+u(10),bottom,edge,bottom+u(29)},wide(localView.files.at(i).value("title","")),ink,muted,compactBold);
+            previewPath(h,dc,{x+u(10),bottom,edge,bottom+u(29)},localView.files.at(i),ink,muted,compactBold);
         }
     } else {
         int composeBottom=ft-(localView.undo.is_object()?u(47):0);
@@ -319,7 +330,11 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             fill(dc,{edge,bar+u(43),edge+1,ft},border());
             label(dc,{split+u(12),bar+u(43),edge-u(30),bar+u(73)},
                 displayCount(localView.files.size())+L" 项更改",compactBold,ink);
-            label(dc,{edge+u(10),bar+u(43),r.right-u(16+diffButtonWidth(localView.ignoreWhitespace())),bar+u(73)},localView.meta,compactFont,ink);
+            RECT header{edge+u(10),bar+u(43),r.right-u(16+diffButtonWidth(localView.ignoreWhitespace())),bar+u(73)};
+            auto i=size_t(send(h,LOG_FILES,LB_GETCURSEL));
+            if(i<localView.files.size() && localView.files.at(i).contains("oldPath"))
+                previewPath(h,dc,header,localView.files.at(i),ink,muted,compactBold);
+            else label(dc,header,localView.meta,compactFont,ink);
         } else if(changeList.multiple()) {
             drawSelectedFiles(h,dc,{split+u(2),bar,r.right,ft});
         } else if(changeList.emptyResult()) {

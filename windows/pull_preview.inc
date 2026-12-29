@@ -54,7 +54,8 @@ struct PullPreview {
         RECT r{};GetClientRect(h,&r);
         int width=r.right,bottom=r.bottom-u(58),middle=split(h,width),top=u(124);
         bool content=!files.empty(),picture=content && pictures.pair.ready();
-        bool code=content && !picture && !pictures.module.ready();
+        auto move=content && !picture && !pictures.module.ready()?unchangedMove(h,files):nullptr;
+        bool code=content && !picture && !pictures.module.ready() && !move;
         auto place=[&](int id,int x,int y,int w,int height,bool visible=true) {
             auto item=GetDlgItem(h,id);
             if(visible)MoveWindow(item,x,y,std::max(1,w),std::max(1,height),TRUE);
@@ -76,6 +77,9 @@ struct PullPreview {
         place(PATCH_VIEW,middle+1,codeTop,width-middle-u(13),bottom-codeTop,code);
         pictures.module.layout(h,middle+1,top,content?width-middle-u(13):0,bottom-top,false);
         place(PIC_VIEW,middle+1,top,width-middle-u(13),bottom-top,content && picture);
+        if(move)set(h,MOVE_VIEW,previewName(*move)+L"    内容未变");
+        place(MOVE_VIEW,middle+1,top,width-middle-u(13),bottom-top,move!=nullptr);
+        if(move)InvalidateRect(GetDlgItem(h,MOVE_VIEW),nullptr,FALSE);
         place(INFO,u(42),bottom+u(10),width-u(294),u(19));
         place(PR_FOOTNOTE,u(42),bottom+u(30),width-u(294),u(19));
         place(IDOK,width-u(237),bottom+u(14),u(137),u(30));
@@ -130,8 +134,8 @@ struct PullPreview {
             }
             int limit=w-u(pictures.pair.ready() || pictures.module.ready()?22:26+diffButtonWidth(ignore));
             int stop=lineCounts(h,dc,{edge+u(123),u(87),limit,u(123)},stats);
-            if(size_t(index)<files.size())pathLabel(dc,{edge+u(10),u(87),stop,u(123)},
-                wide(files.at(index).value("title","")),ink,muted,compactBold);
+            if(size_t(index)<files.size())previewPath(h,dc,{edge+u(10),u(87),stop,u(123)},
+                files.at(index),ink,muted,compactBold);
         } else {
             int y=(end+u(86))/2;
             glyph(dc,icon,(w-u(40))/2,y-u(63),u(40),muted);
@@ -194,7 +198,7 @@ struct PullPreview {
                      {"totals",data.at("totals")},{"common",data.at("common")}};
             send(h,LOG_FILES,WM_SETREDRAW,FALSE);send(h,LOG_FILES,LB_RESETCONTENT);
             for(const auto& file:files) {
-                auto title=wide(file.value("title",""));
+                auto title=previewName(file);
                 send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)title.c_str());
             }
             if(!files.empty())send(h,LOG_FILES,LB_SETCURSEL,index);
@@ -340,6 +344,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         else if(w==LOG_FILES)localRow(h,item,&view->files);
         else if(w==PATCH_VIEW)view->patch.draw(h,item);
         else if(w==MODULE_VIEW)view->pictures.module.draw(h,item);
+        else if(w==MOVE_VIEW)drawMove(h,item,view->files);
         else if(w==PIC_VIEW)paintPictures(h,item,view->pictures);
         else return FALSE;
         return TRUE;

@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.100 Windows 识别文件重命名和复制 · implemented
+
+- core/preview_files.cpp 用 libgit2 配对树差异中的变动路径，统一历史、合计范围、PR、同步和搁置分层预览。按 Git 对象 ID 判断内容是否相同。工作区暂存和提交仍使用各自的原始条目。
+- windows/move_preview.inc 展示原路径、新路径与未修改说明。定位窗口按两侧名称查找，右键可复制旧路径。tests/preview_files.cpp、tests/windows_move_preview.inc 与 Actions 的 Git 回读覆盖复制、改名后编辑、统计及大文件降级。
+
 ### v0.99 Windows 核对比较范围 · implemented
 
 - windows/history_range.inc 和 windows/range_details.inc 让用户在历史页高亮或查看计入与未计入的提交，区分额外计入的提交。可按作者、摘要和 ID 筛选已读取的记录，复制单个完整 ID。
@@ -603,6 +608,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.100.0 Windows 文件预览合并重命名和复制记录，支持按新旧路径定位。
 - 2026-12-30 v0.99.0 Windows 新增历史比较范围详情与悬停高亮。
 - 2026-12-30 v0.98.0 Windows 新增跨本地差异视图的文件定位与双击编辑。
 - 2026-12-30 v0.97.0 Windows 新增双向同步文件预览，确认同步时复核预览的远程提交。

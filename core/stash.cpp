@@ -1,4 +1,5 @@
 #include "stash.hpp"
+#include "preview_files.hpp"
 #include "large_files.hpp"
 #include "worktrees.hpp"
 #include "git_handles.hpp"
@@ -133,16 +134,19 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
         git_diff_options opts=GIT_DIFF_OPTIONS_INIT;
         opts.max_size=2*1024*1024;
         if(q.value("ignoreWhitespace",false))opts.flags|=GIT_DIFF_IGNORE_WHITESPACE;
-        check(git_diff_tree_to_tree(diff.out(),repo,from,to,&opts));
+        check(previewTreeDiff(diff.out(),repo,from,to,opts));
         for(size_t i=0;i<git_diff_num_deltas(diff);++i) {
             auto d=git_diff_get_delta(diff,i);
-            std::string path=d->new_file.path;
+            if(files.size()==selectedFile)text=unchangedFileNote(d);
             if(files.size()==selectedFile && gitlink(d))text=moduleText(module=moduleDiff(repo,d,false));
-            else if(files.size()==selectedFile && !readImageDiff(images,repo,d,false)) {
+            else if(files.size()==selectedFile && text.empty() && !readImageDiff(images,repo,d,false)) {
                 Handle<git_patch,git_patch_free> patch;
                 check(git_patch_from_diff(patch.out(),diff,i));
                 if(!patch.ptr || (git_patch_get_delta(patch)->flags&GIT_DIFF_FLAG_BINARY))
                     text="二进制文件或文件过大，无法显示文字差异";
+                else if(q.value("ignoreWhitespace",false) && !git_patch_num_hunks(patch) &&
+                        (d->status==GIT_DELTA_RENAMED || d->status==GIT_DELTA_COPIED) &&
+                        d->new_file.mode==d->old_file.mode)text="隐藏空白变更后没有可显示的差异";
                 else if(git_patch_size(patch,1,1,1)>256*1024)text="差异超过 256 KiB，已跳过预览";
                 else {
                     git_buf buf=GIT_BUF_INIT;
@@ -152,8 +156,8 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
                     if(context)readDiffContext(*context,repo,patch,true);
                 }
             }
-            files.push_back({{"title",path},{"group",group},{"kind",d->status==GIT_DELTA_ADDED?"新增":
-                d->status==GIT_DELTA_DELETED?"删除":"修改"}});
+            files.push_back(previewFile(d));
+            files.back()["group"]=group;
         }
     };
     append(base,staged,"已暂存");append(staged,work,"工作区");

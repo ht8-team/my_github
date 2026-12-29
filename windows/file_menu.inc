@@ -30,7 +30,7 @@ bool fileList(int id) {
 struct FileTarget {
     std::filesystem::path relative,root;
     bool deleted=false;
-    std::string web;
+    std::string web,oldPath;
     bool operator==(const FileTarget&) const=default;
     bool valid() const {return !relative.empty() && !root.empty();}
     bool available() const {
@@ -54,6 +54,7 @@ struct FileTarget {
         }
         AppendMenuW(result,MF_STRING,FILE_COPY_FULL,L"复制完整路径");
         AppendMenuW(result,MF_STRING,FILE_COPY_RELATIVE,L"复制相对路径\tCtrl+C");
+        if(!oldPath.empty())AppendMenuW(result,MF_STRING,FILE_COPY_OLD,L"复制原相对路径");
         AppendMenuW(result,MF_SEPARATOR,0,nullptr);
         const auto option=MF_STRING|(available()?MF_ENABLED:MF_GRAYED);
         const auto current=localLog || localView.stash?L"工作区文件 · ":L"";
@@ -70,6 +71,11 @@ struct FileTarget {
         if(!valid()){set(h,STATUS,L"无法将该文件名转换为 Windows 路径");return;}
         if(command==LOG_WEB || command==LOG_COPY_WEB){useHistoryLink(h,command,web);return;}
         if(command==DISCARD_SELECTED){SendMessageW(h,WM_COMMAND,command,0);return;}
+        if(command==FILE_COPY_OLD && !oldPath.empty()) {
+            Reader copy;copy.original=oldPath;
+            std::replace(copy.original.begin(),copy.original.end(),'/','\\');
+            copy.copy(h,L"已复制原相对路径");return;
+        }
         if(command==FILE_COPY_FULL || command==FILE_COPY_RELATIVE) {
             Reader copy;
             copy.original=utfPath(command==FILE_COPY_FULL?root/relative:relative);
@@ -104,7 +110,7 @@ FileTarget fileTarget(int id,int row,bool sourceRow=false) {
     std::error_code error;
     auto root=std::filesystem::absolute(wide(desktop.path),error);
     if(error)return {};
-    FileTarget target{relative.make_preferred(),root.lexically_normal(),entry.value("kind","")=="删除",{}};
+    FileTarget target{relative.make_preferred(),root.lexically_normal(),entry.value("kind","")=="删除",{},entry.value("oldPath","")};
     if(id==LOG_FILES && localLog && !localView.stash && !localView.commits.multiple() &&
        size_t(desktop.cursor)<rows.size() && localView.summary.sha==rows.at(desktop.cursor).value("sha",""))
         target.web=mygh::historyUrl(desktop.origin.value("repo",""),rows.at(desktop.cursor),name);

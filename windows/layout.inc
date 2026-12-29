@@ -76,6 +76,16 @@ RECT compareBounds(HWND h,int split) {
     auto top=contentTop(h)+px(h,6);
     return {px(h,8),top,split-px(h,8),top+px(h,26)};
 }
+std::wstring previewName(const Json& row) {
+    auto name=wide(row.value("title",""));
+    return row.contains("oldPath")?wide(row.value("oldPath",""))+L"  →  "+name:name;
+}
+const Json* unchangedMove(HWND h,const Json& files) {
+    auto i=size_t(send(h,LOG_FILES,LB_GETCURSEL));
+    if(i>=files.size())return nullptr;
+    const auto& row=files.at(i);
+    return row.contains("oldPath") && !row.value("contentChanged",true)?&row:nullptr;
+}
 void arrange(HWND h) {
     panes.treeGrip=panes.branchGrip=panes.syncGrip={};panes.treeWidth=0;
     bool trees=localMode && (preferences.alwaysTrees || localView.showTrees || localView.worktrees.size()>1);
@@ -245,7 +255,9 @@ void arrange(HWND h) {
     else hide(CF_REVIEW);
     bool picture=diff && imageReview.pair.ready();
     bool module=diff && imageReview.module.ready();
-    bool visual=picture || module;
+    auto move=diff && (localLog || stash) && !picture && !module?unchangedMove(h,localView.files):nullptr;
+    if(!move)hide(MOVE_VIEW);
+    bool visual=picture || module || move;
     if(!module)imageReview.module.layout(h);
     if(!picture)hide(PIC_VIEW);
     if(!picture || !imageReview.pair.paired())for(int id=PIC_TWO;id<=PIC_DIFF;++id)hide(id);
@@ -400,7 +412,12 @@ void arrange(HWND h) {
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);
-        if(module) {
+        if(move) {
+            hide(DETAIL);hide(PATCH_VIEW);
+            set(h,MOVE_VIEW,previewName(*move)+L"    内容未变");
+            place(MOVE_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
+            InvalidateRect(GetDlgItem(h,MOVE_VIEW),nullptr,FALSE);
+        } else if(module) {
             hide(DETAIL);hide(PATCH_VIEW);
             imageReview.module.layout(h,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
         } else if(picture) {

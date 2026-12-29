@@ -2,18 +2,20 @@
 // the same path appears in several stash layers or the ranking changes.
 struct FileJump {
     struct Entry {
-        std::wstring path,group;
+        std::wstring path,group,oldPath;
         std::string kind;
     };
     std::vector<Entry> entries;
-    ChangeList search;
+    ChangeList search,previous;
     int current,choice=-1;
     explicit FileJump(const Json& files,int index):current(index) {
-        entries.reserve(files.size());search.paths.reserve(files.size());
+        entries.reserve(files.size());search.paths.reserve(files.size());previous.paths.reserve(files.size());
         for(const auto& row:files) {
             auto path=wide(row.value("title",""));
             search.paths.push_back(ChangeList::fold(path));
-            entries.push_back({std::move(path),wide(row.value("group","")),row.value("kind","")});
+            auto oldPath=wide(row.value("oldPath",""));
+            previous.paths.push_back(ChangeList::fold(oldPath));
+            entries.push_back({std::move(path),wide(row.value("group","")),std::move(oldPath),row.value("kind","")});
         }
     }
     int selectedIndex(HWND h) const {
@@ -21,14 +23,17 @@ struct FileJump {
         return size_t(row)<search.indices.size()?search.indices[row]:-1;
     }
     void filter(HWND h) {
-        search.query=ChangeList::fold(text(h,QUERY));
+        previous.query=search.query=ChangeList::fold(text(h,QUERY));
         auto& order=search.indices;
         send(h,ITEMS,WM_SETREDRAW,FALSE);
         send(h,ITEMS,LB_RESETCONTENT);
         order.clear();
         std::vector<int> scores(entries.size());
         for(int i=0;i<int(entries.size());++i) {
-            scores[i]=search.rank(search.paths[i]);
+            // Prefer a destination over an equally good source match.
+            scores[i]=2*search.rank(search.paths[i]);
+            if(!previous.paths[i].empty() && !search.query.empty())
+                scores[i]=std::max(scores[i],2*previous.rank(previous.paths[i])-1);
             if(scores[i])order.push_back(i);
         }
         if(!search.query.empty())std::stable_sort(order.begin(),order.end(),
@@ -40,6 +45,7 @@ struct FileJump {
             if(search.query.empty() && i==current)focus=row;
             auto& file=entries[i];
             auto name=file.path+L"    "+file.group+L"  "+wide(file.kind);
+            if(!file.oldPath.empty())name=file.oldPath+L"  →  "+name;
             if(send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)name.c_str())!=row) {
                 order.resize(row);break;
             }
@@ -68,8 +74,8 @@ struct FileJump {
         int right=r.right-u(12);
         int edge=right-labelWidth(dc,detail,compactFont);
         label(dc,{edge,r.top,right,r.bottom},detail,compactFont,focused?white:muted);
-        pathLabel(dc,{u(35),r.top,edge-u(14),r.bottom},file.path,focused?white:ink,
-            focused?white:muted,compactBold,h,i,focused,search);
+        previewPaths(h,dc,{u(35),r.top,edge-u(14),r.bottom},file.oldPath,file.path,focused?white:ink,
+            focused?white:muted,compactBold,i,focused,search,previous);
         if(!picked)fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
     }
     static LRESULT CALLBACK keys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
@@ -110,7 +116,7 @@ struct FileJump {
             for(int id:{QUERY,ITEMS})SetWindowSubclass(GetDlgItem(h,id),keys,1,0);
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
             send(h,QUERY,WM_SETFONT,(WPARAM)bodyFont,TRUE);
-            send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入文件名或路径");
+            send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入文件名、新路径或原路径");
             for(int id:{FILE_JUMP_COUNT,INFO,OPT_EMPTY})send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
             fitDialogRows(h,ITEMS,std::max<size_t>(4,self->entries.size()));
             RECT r{};GetWindowRect(GetDlgItem(h,ITEMS),&r);
@@ -154,7 +160,7 @@ void jumpToFile(HWND h,const Json& files) {
     const auto& row=files.at(index);
     const auto& match=picker.entries[index];
     if(wide(row.value("title",""))!=match.path || wide(row.value("group",""))!=match.group ||
-       row.value("kind","")!=match.kind)return;
+       wide(row.value("oldPath",""))!=match.oldPath || row.value("kind","")!=match.kind)return;
     auto item=GetDlgItem(h,LOG_FILES);
     SetFocus(item);
     if(index!=send(h,LOG_FILES,LB_GETCURSEL) && send(h,LOG_FILES,LB_SETCURSEL,index)!=LB_ERR)

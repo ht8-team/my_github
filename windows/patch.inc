@@ -154,6 +154,10 @@ struct PatchView {
                     appendGap(context,headers.size(),false);
                     inHunk=true;kind=L'@';headers.push_back(int(lines.size()));
                 }
+            } else if(!inHunk && (value.starts_with(L"similarity index ") || value.starts_with(L"rename from ") ||
+                     value.starts_with(L"rename to ") || value.starts_with(L"copy from ") || value.starts_with(L"copy to "))) {
+                // The file header already renders both paths, including non-ASCII names.
+                continue;
             } else if(!inHunk && (value.starts_with(L"index ") || value.starts_with(L"--- ") ||
                      value.starts_with(L"+++ ")))continue;
             else if(inHunk && !value.empty() && wcschr(L"+- ",value[0])) {

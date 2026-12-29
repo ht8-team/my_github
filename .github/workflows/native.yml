@@ -253,6 +253,27 @@ jobs:
             git update-ref refs/remotes/origin/release/next HEAD^
           )
           (
+            git init -b main moves-desktop
+            cd moves-desktop
+            git config user.name "Lin Chen"
+            git config user.email "fixture@example.invalid"
+            git config core.autocrlf false
+            mkdir -p docs src 文档
+            echo '# Start here' > docs/guide.md
+            printf 'void registerPanel%d();\n' {1..60} > src/panel.cpp
+            echo 'Pinned repositories' > source.txt
+            git add .
+            git commit -m "创建仓库面板"
+            git mv docs/guide.md 文档/指南.md
+            git mv src/panel.cpp src/workspace.cpp
+            sed -i '30s/registerPanel30/registerWorkspace/' src/workspace.cpp
+            cp source.txt backup.txt
+            echo 'Recent repositories' > source.txt
+            git add .
+            git commit -m "调整工作区文件名并整理文档"
+            git rev-parse HEAD > .git/prior-head
+          )
+          (
             git init -b main range-desktop
             cd range-desktop
             git config user.name "Lin Chen"
@@ -1053,6 +1074,17 @@ jobs:
               git show :.gitignore | cmp - <(printf '# staged\r\n')
               test "$(git config --local user.name)" = 'Lin Chen'
               test ! -e .git/config.lock && test ! -e .git/index.lock
+            )
+            (
+              cd moves-desktop
+              test -z "$(git status --porcelain)"
+              test "$(git rev-parse HEAD)" = "$(cat .git/prior-head)"
+              git -c core.quotePath=false diff -C -M --name-status HEAD^ HEAD > .git/moves
+              grep -Fx $'R100\tdocs/guide.md\t文档/指南.md' .git/moves
+              grep -Fx $'C100\tsource.txt\tbackup.txt' .git/moves
+              grep -E $'^R0[5-9][0-9]\tsrc/panel.cpp\tsrc/workspace.cpp$' .git/moves
+              test "$(git diff -C -M --numstat HEAD^ HEAD | awk '{a+=$1;d+=$2} END {print a,d,NR}')" = '2 2 4'
+              echo "PASS Git verified exact, edited and copied file paths and net totals ($theme)"
             )
             (
               cd range-desktop

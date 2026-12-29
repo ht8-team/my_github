@@ -10,7 +10,8 @@ namespace mygh::gitdetail {
 void readDiffContext(DiffContext& output,git_repository* repo,git_patch* patch,bool useNew) {
     const auto* delta=git_patch_get_delta(patch);
     auto count=git_patch_num_hunks(patch);
-    if(!count || !delta || delta->status!=GIT_DELTA_MODIFIED || (delta->flags&GIT_DIFF_FLAG_BINARY))return;
+    if(!count || !delta || (delta->flags&GIT_DIFF_FLAG_BINARY))return;
+    if(delta->status!=GIT_DELTA_MODIFIED && delta->status!=GIT_DELTA_RENAMED && delta->status!=GIT_DELTA_COPIED)return;
     auto regular=[](auto mode){return mode==GIT_FILEMODE_BLOB || mode==GIT_FILEMODE_BLOB_EXECUTABLE;};
     if(!regular(delta->old_file.mode) || !regular(delta->new_file.mode))return;
     const auto& id=useNew?delta->new_file.id:delta->old_file.id;

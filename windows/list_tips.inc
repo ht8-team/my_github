@@ -31,7 +31,7 @@ struct ListTips {
         const auto& data=id==ITEMS?rows:localView.files;
         if(size_t(source)>=data.size())return {};
         const auto& row=data.at(source);
-        auto value=wide(row.value("title",""));
+        auto value=previewName(row);
         if(id==ITEMS && localLog) {
             value+=L"\r\n"+creditTip(row)+L"\r\n"+commitTime(row)+L"    "+wide(row.value("sha",""));
             if(row.contains("onOrigin"))value+=row.at("onOrigin").get<bool>()?
@@ -42,6 +42,11 @@ struct ListTips {
             auto group=row.value("group","");
             if(id==ITEMS)group=row.value("staged",false)?"已暂存":"工作区";
             value+=L"\r\n"+wide(row.value("kind",""));
+            if(row.contains("oldPath")) {
+                value+=L"    ·    相似度 "+displayCount(row.value("similarity",0))+L"%";
+                value+=row.value("contentChanged",true)?L"    ·    内容已修改":L"    ·    内容未变";
+                if(row.value("modeChanged",false))value+=L"    ·    文件模式已更改";
+            }
             if(!group.empty())value+=L"    ·    "+wide(group);
         }
         if(value.size()>2048) {

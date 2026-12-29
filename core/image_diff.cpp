@@ -57,7 +57,8 @@ bool readImageDiff(ImageDiff* output,git_repository* repo,const git_diff_delta* 
     if(!output || !delta || !delta->new_file.path || !candidate(delta->new_file.path))return false;
     bool added=delta->status==GIT_DELTA_ADDED || delta->status==GIT_DELTA_UNTRACKED;
     bool deleted=delta->status==GIT_DELTA_DELETED;
-    if(!added && !deleted && delta->status!=GIT_DELTA_MODIFIED)return false;
+    if(!added && !deleted && delta->status!=GIT_DELTA_MODIFIED &&
+       delta->status!=GIT_DELTA_RENAMED && delta->status!=GIT_DELTA_COPIED)return false;
     ImageDiff pair;
     try {
         if(!added && !load(pair.before,repo,delta->old_file,false,output->oversized))return output->oversized;

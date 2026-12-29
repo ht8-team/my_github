@@ -13,6 +13,7 @@
 #include "stash.hpp"
 #include "merge.hpp"
 #include "pull_preview.hpp"
+#include "preview_files.hpp"
 #include "history.hpp"
 #include "tags.hpp"
 #include "image_diff.hpp"
@@ -50,14 +51,6 @@ struct Patch {
         } catch(...){return -1;}
     }
 };
-const char* changeKind(git_delta_t status) {
-    switch(status) {
-        case GIT_DELTA_ADDED:case GIT_DELTA_UNTRACKED:return "新增";
-        case GIT_DELTA_DELETED:return "删除";
-        case GIT_DELTA_CONFLICTED:return "冲突";
-        default:return "修改";
-    }
-}
 // Read the unfiltered changeset once per selection. A large or unavailable
 // sibling blob must never prevent opening the selected file.
 void commitTotals(git_repository* repo,git_tree* previous,git_tree* tree,git_diff* diff,Json& metadata) {
@@ -66,7 +59,7 @@ void commitTotals(git_repository* repo,git_tree* previous,git_tree* tree,git_dif
     if(!diff) {
         git_diff_options options=GIT_DIFF_OPTIONS_INIT;
         options.max_size=2*1024*1024;
-        if(git_diff_tree_to_tree(original.out(),repo,previous,tree,&options)<0)return;
+        if(previewTreeDiff(original.out(),repo,previous,tree,options)<0)return;
         diff=original;
     }
     auto count=git_diff_num_deltas(diff);
@@ -151,7 +144,8 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
             check(git_commit_tree(previous.out(),parent));
         }
         check(git_commit_tree(tree.out(),commit));
-        check(git_diff_tree_to_tree(diff.out(),repo,previous,tree,&options));
+        if(q.contains("fileIndex"))check(previewTreeDiff(diff.out(),repo,previous,tree,options));
+        else check(git_diff_tree_to_tree(diff.out(),repo,previous,tree,&options));
     } else {
         pathDiff(diff.out(),repo,base,index,options,path,q.value("staged",false));
     }
@@ -162,7 +156,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         auto files=Json::array();
         for(size_t i=0;i<count;++i) {
             auto delta=git_diff_get_delta(diff,i);
-            files.push_back({{"title",delta->new_file.path},{"kind",changeKind(delta->status)}});
+            files.push_back(previewFile(delta));
         }
         metadata["files"]=std::move(files);
         if(q.value("includeTotals",false))
@@ -173,6 +167,10 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         if(i>=count)throw std::runtime_error("文件不存在");
         auto delta=git_diff_get_delta(diff,i);
         if(gitlink(delta))return moduleText(metadata["module"]=moduleDiff(repo,delta,false));
+        if(auto note=unchangedFileNote(delta);!note.empty()) {
+            metadata["added"]=0;metadata["removed"]=0;
+            return note;
+        }
         if(readImageDiff(images,repo,delta,false))return {};
         Handle<git_patch,git_patch_free> item;
         check(git_patch_from_diff(item.out(),diff,i));
@@ -180,6 +178,9 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         size_t added=0,removed=0;
         check(git_patch_line_stats(nullptr,&added,&removed,item));
         metadata["added"]=added;metadata["removed"]=removed;
+        if(filtered && !git_patch_num_hunks(item) && !(delta->flags&GIT_DIFF_FLAG_BINARY) &&
+           (delta->status==GIT_DELTA_RENAMED || delta->status==GIT_DELTA_COPIED) &&
+           delta->new_file.mode==delta->old_file.mode)return "隐藏空白变更后没有可显示的差异";
         rc=git_patch_print(item,Patch::append,&result);
         if(!rc && context)readDiffContext(*context,repo,item,true);
     } else if(!q.contains("sha") && git_diff_num_deltas(diff)==1) {

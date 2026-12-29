@@ -625,10 +625,10 @@ struct Desktop {
         stashLabels(h);
         localView.files=result.at("files");
         send(h,LOG_FILES,LB_RESETCONTENT);
-        for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)wide(file.value("title","")).c_str());
+        for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)previewName(file).c_str());
         send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
         auto& file=localView.files.at(fileIndex);
-        localView.meta=wide(file.value("group",""))+L"   ·   "+wide(file.value("title",""));
+        localView.meta=wide(file.value("group",""))+L"   ·   "+previewName(file);
         patchView.load(h,result.value("text",""),0,Json::array(),file.value("title",""),false,context);
         controls(h);arrange(h);
         RedrawWindow(h,nullptr,nullptr,RDW_ALLCHILDREN|RDW_INVALIDATE);
@@ -1223,7 +1223,7 @@ struct Desktop {
                 auto files=result.value("files",Json::array());
                 if(files!=localView.files) {
                     send(h,LOG_FILES,LB_RESETCONTENT);localView.files=std::move(files);
-                    for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)wide(file.value("title","")).c_str());
+                    for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)previewName(file).c_str());
                 }
                 send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
                 auto& summary=localView.summary;
@@ -1256,7 +1256,8 @@ struct Desktop {
                 patchView.restore(forCommit && localView.chosen(row),part==saved.end()?nullptr:&part->second);
             }
             showLineCount(h);
-            if(imageReview.pair.ready() || imageReview.module.ready())arrange(h);
+            if(imageReview.pair.ready() || imageReview.module.ready() || IsWindowVisible(GetDlgItem(h,MOVE_VIEW)) ||
+               (localLog && unchangedMove(h,localView.files)))arrange(h);
             controls(h);return;
         }
         if(operation=="checkout" && result.contains("branchWorktree")) {

@@ -78,6 +78,7 @@ std::string repoPath(const std::string& repo) {
         throw std::runtime_error("仓库名称无效");
     return "/repos"+path(repo);
 }
+} // namespace
 // GitHub filters by owner:ref. Verify the complete repository as well,
 // since more than one fork from an owner can share the same branch name.
 std::string pullHead(const Json& q) {
@@ -92,6 +93,7 @@ bool sameRepo(const std::string& a,const std::string& b) {
     auto lower=[](char c){return c>='A' && c<='Z'?c+'a'-'A':int(c);};
     return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),[&](char x,char y){return lower(x)==lower(y);});
 }
+namespace {
 std::string author(const Json& obj) {
     return "@"+field(obj.value("user",Json{}),"login","ghost");
 }

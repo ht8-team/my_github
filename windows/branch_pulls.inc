@@ -70,6 +70,10 @@ struct BranchPullIndex {
             if(badge.count==1 && checks.contains(badge.sha))badge.state=checks.at(badge.sha).value("state","");
         invalidate(h);
     }
+    bool canInspect() const {
+        auto badge=current();
+        return badge && badge->count==1 && selected>=0 && !accounts.at(selected).contains("sshRepo");
+    }
     bool input(HWND item,UINT msg,LPARAM l) {
         if(msg==WM_CAPTURECHANGED || msg==WM_CANCELMODE)pressed=false;
         if(msg!=WM_LBUTTONDOWN && msg!=WM_LBUTTONUP && msg!=WM_LBUTTONDBLCLK)return false;
@@ -78,7 +82,7 @@ struct BranchPullIndex {
         if(msg==WM_LBUTTONUP && pressed) {
             pressed=false;
             if(GetCapture()==item)ReleaseCapture();
-            if(inside)PostMessageW(GetParent(item),WM_COMMAND,BRANCH_PULLS,0);
+            if(inside)PostMessageW(GetParent(item),WM_COMMAND,canInspect()?BRANCH_CHECKS:BRANCH_PULLS,0);
             return true;
         }
         return false;

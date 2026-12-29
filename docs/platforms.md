@@ -47,6 +47,8 @@ Windows 关联工作树改名只支持普通目录和绝对路径 Git 记录。C
 
 Windows 移除工作树时仅作同卷、不覆盖的移动。应用先用 DPAPI 保存当前账号的恢复记录，再独占创建 index.lock、HEAD.lock、gitdir.lock，核对目录、分支、提交、索引和状态统计。工作区文件、原 .git 文件与独立管理目录分别保存在公共 Git 目录 mygithub-removed 下的 files、gitlink、registration 中。缺失目录只保留 registration。恢复时复核原目录、分支占用和索引对象可用性。操作不递归删除文件，不修改分支，不创建远端引用。部分移动失败时反向尝试回退，文件系统操作与仓库列表写入没有跨步骤原子性。文件仍为明文，账户隔离限于应用记录。无新增依赖。
 
+Windows 检查浮窗通过当前账号的 HTTP 或 SOCKS5 配置访问 GitHub GraphQL，直连档案仍直连。共享核心 [checks.cpp](../core/checks.cpp) 按贡献目标与 PR 编号查询最新提交和 [CheckRun](https://docs.github.com/en/graphql/reference/objects#checkrun) 步骤，核对来源仓库、精确分支名及提交 ID。列表批量摘要仍取每个提交的前 12 项。浮窗独立读取前 100 项检查及每项前 100 步，并提示截断。仅读取状态、标识、名称与用时，不请求日志。整体状态来自 GitHub。失败后停止轮询并标记上次结果，新提交重置展开状态。关闭浮窗后不再发起请求，未完成的请求由主窗口回收。没有新增依赖。
+
 Windows 从分支查询时使用 GitHub [拉取请求列表接口](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests)的 head 参数。core/views.cpp 编码来源所有者和远程分支名，逐条匹配完整来源仓库及大小写精确的分支名。来源仓库已删除的请求仍可在普通列表查看。每页最多 30 项，翻页依据过滤前的页长。windows/branch_pulls.inc 仅在内存中按当前账号、工作树目录、origin 与贡献目标保存最多 512 条分支关联，记录编号、数量、提交 ID 和检查状态，不保存正文。有效期最多五分钟。仅显式查询联网，复用当前档案的 libcurl 连接设置，未新增运行库。
 
 Windows 的 PR 工作树复用抓取确认窗口和账号代理。创建时检查当前账号、origin、贡献目标和本地 PR 缓存，锁定缓存引用后核对完整提交 ID。不会按贡献者提供的分支名猜测起点，不新增远程或推送。抓取完成后远端可能继续更新，此时检出的是已确认的本地版本。首次登记新工作树时沿用当前账号在同一 origin 上的 Fork 贡献目标，已登记目录保留原设置。取消创建不会删除抓取缓存。无新增依赖。

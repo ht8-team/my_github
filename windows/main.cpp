@@ -1542,6 +1542,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 browser(h,"https://github.com/"+desktop.contributionRepo());
             return TRUE;
         }
+        if(localMode && id==BRANCH_CHECKS){showBranchChecks(h);return TRUE;}
         if(localMode && (id==BRANCH_WEB || id==BRANCH_PULLS || id==BRANCH_PULL_WEB)) {
             BranchTarget target{desktop.version.value("branch","")};
             if(desktop.busy())set(h,STATUS,L"请等待仓库操作完成后重试");

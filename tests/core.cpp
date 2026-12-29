@@ -90,6 +90,38 @@ int main(int argc, char** argv) {
         reply["errors"]=Json::array({{{"path",Json::array({"repository","c0","statusCheckRollup"})}}});
         require(checkResults(q,reply)["checks"][a]["state"]=="unknown","partial GraphQL error is not an empty rollup");
     }
+    {
+        Json q={{"op","pullChecks"},{"repo","studio/parent"},{"number","42"},{"headRepo","example/testing"},{"headRef","topic/nav"}};
+        for(auto bad:{"","0","-1","04","2147483648","1+"}) {
+            auto invalid=q;invalid["number"]=bad;
+            bool rejected=false;
+            try {checkQuery(invalid);} catch(const std::runtime_error&){rejected=true;}
+            require(rejected,"invalid PR check number");
+        }
+        Json reply=Json::parse(R"({"data":{"repository":{"pullRequest":{"number":42,"state":"OPEN","headRepository":{"nameWithOwner":"Example/Testing"},
+            "headRefName":"topic/nav","commits":{"nodes":[{"commit":{"statusCheckRollup":null}}]}}}}})");
+        auto& pr=reply["data"]["repository"]["pullRequest"];
+        auto& commit=pr["commits"]["nodes"][0]["commit"];
+        commit["oid"]=pr["headRefOid"]=std::string(40,'a');
+        require(checkResults(q,reply)["state"]=="none","no CI contexts");
+        for(auto key:{"headRepo","headRef"}) {
+            Json other=q;other[key]=std::string(key)=="headRepo"?"example/other":"topic/Nav";
+            require(checkResults(other,reply).at("retired")==true,"fork and case-sensitive branch");
+        }
+        pr["state"]="MERGED";
+        require(checkResults(q,reply).at("retired")==true,"retired PR");
+        pr["state"]="OPEN";
+        auto rejects=[&] {
+            try {checkResults(q,reply);} catch(const std::runtime_error&){return true;}
+            return false;
+        };
+        commit["oid"]=std::string(40,'b');
+        require(rejects(),"inconsistent latest PR commit");
+        pr["headRefOid"]=commit["oid"];
+        require(checkResults(q,reply)["sha"]==commit["oid"],"new head picked up");
+        reply["errors"]=Json::array({{{"message","partial response"}}});
+        require(rejects(),"partial response cannot indicate success");
+    }
     if (argc == 2 && std::string(argv[1]) == "--readme") {
         const char* token = std::getenv("MYGH_CI_READ_TOKEN");
         require(token != nullptr, "missing Actions read-only token");
@@ -98,7 +130,7 @@ int main(int argc, char** argv) {
         require(r.value("verified",false) && r.value("text","").starts_with("# MyGitHub"), "GitHub README");
         const char* sha=std::getenv("GITHUB_SHA");
         require(sha!=nullptr,"missing build SHA");
-        auto ci=execute(profile,{{"op","reviewChecks"},{"repo","ht8-team/my_github"},{"shas",Json::array({sha})}});
+        auto ci=execute(profile,{{"op","reviewChecks"},{"repo","ht8-team/my_github"},{"shas",Json::array({sha})},{"detailed",true}});
         require(ci.value("ok",false) && ci.at("checks").at(sha).value("state","unknown")!="unknown","GitHub commit rollup");
         return 0;
     }
@@ -123,6 +155,13 @@ int main(int argc, char** argv) {
                 statuses["checks"][sha]["total"]==17 && statuses["checks"][sha]["items"][0]["state"]=="success" &&
                 statuses["checks"][sha]["items"][1]["state"]=="pending" &&
                 statuses["checks"][other]["state"]=="unknown","batched checks through account proxy");
+            Json detail={{"op","pullChecks"},{"repo","studio/parent"},{"number","42"},{"headRepo","example/testing"},{"headRef","topic/nav"}};
+            auto result=execute(p,detail,argv[3]);
+            require(result.value("ok",false) && result["sha"]==sha && result["total"]==103 &&
+                result["items"][0]["stepCount"]==102 && result["items"][0]["steps"][0]["seconds"]==63 &&
+                result["items"][0]["steps"][1]["state"]=="failure" && !result["items"][0]["steps"][1].contains("seconds") &&
+                result["items"][1]["state"]=="pending" && result.dump().find("ignored")==std::string::npos,
+                "PR check steps through profile proxy");
             Json draft = {{"op","createIssue"},{"repo","example/testing"},{"title","Fixture"},{"body","UI test"}};
             require(!execute(p,draft,argv[3]).at("ok").get<bool>(), "missing confirmation");
             draft["confirmedId"] = p["id"];

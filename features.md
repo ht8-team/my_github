@@ -10,10 +10,15 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.78 Windows 拉取请求检查浮窗 · implemented
+
+- windows/check_popover.inc 从当前分支编号或分支菜单打开，显示检查状态、步骤、耗时和最新提交。支持键盘、手动刷新、进行中自动更新和失败重试。
+- core/checks.cpp 与 core/views.cpp 复用来源校验。tests/core.cpp、tests/proxies.py 和 tests/windows_check_popover.inc 覆盖提交更新、来源不符、代理、展开、过期和重试。详情限前 100 项及每项前 100 步，重跑需在 GitHub 操作。
+
 ### v0.77 Windows 分支关联拉取请求 · implemented
 
 - core/views.cpp 支持按来源仓库和真实上游分支筛选。windows/branch_pulls.inc、pull_list.inc 和 picker.inc 提供工具栏 PR 编号、CI 状态、分支右键查询、链接复制、Ctrl+R 和 Ctrl+Alt+B。沿用现有网络与原生窗口，支持 Fork 贡献目标。
-- tests/proxies.py、tests/remote.cpp 和 tests/windows_branch_pulls.inc 覆盖编码、跨仓库同名分支、多个目标、延迟响应及主题。标记依赖主动加载的页面，最长五分钟。独立检查浮窗仍待补。
+- tests/proxies.py、tests/remote.cpp 和 tests/windows_branch_pulls.inc 覆盖编码、跨仓库同名分支、多个目标、延迟响应及主题。标记依赖主动加载的页面，最长五分钟。
 
 ### v0.76 Windows 分支右键操作 · implemented
 
@@ -492,6 +497,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-29 v0.78.0 Windows 当前分支的 PR 编号可打开检查浮窗，展开步骤并跟进运行结果。
 
 - 2026-12-29 v0.77.0 Windows 可从分支查看相关拉取请求，工具栏显示 PR 编号和检查状态。
 - 2026-12-29 v0.76.0 Windows 可从分支列表重命名、复制上游链接，并在删除前核对未合入提交。

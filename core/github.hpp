@@ -8,6 +8,8 @@ namespace mygh {
 using Json = nlohmann::json;
 // Profiles are passed by value from a platform vault. No global active account.
 Json execute(const Json& profile, const Json& request, const std::string& caFile = {});
+std::string pullHead(const Json& request);
+bool sameRepo(const std::string& a,const std::string& b);
 Json checkQuery(const Json& request);
 Json checkResults(const Json& request,const Json& response);
 Json markdown(const std::string& source);

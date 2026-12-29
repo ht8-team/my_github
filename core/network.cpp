@@ -363,7 +363,7 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             std::sort(orgs.begin(),orgs.end(),[](const Json& a,const Json& b){return a.at("login")<b.at("login");});
             return {{"ok",true},{"orgs",orgs}};
         }
-        if(op=="reviewChecks") {
+        if(op=="reviewChecks" || op=="pullChecks") {
             auto result=fetch(p,"/graphql",caFile,checkQuery(q).dump());
             auto out=checkResults(q,result.data);
             out["ok"]=true;out["ms"]=result.ms;

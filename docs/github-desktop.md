@@ -350,7 +350,13 @@
 
 ### 从分支查看 PR
 
-对照 [Desktop 分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branch-list-item-context-menu.tsx)、[当前分支工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L500)与 [PR 编号和 CI 状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-badge.tsx)。[Win32 实现](../windows/branch_pulls.inc)使用用户主动查询得到的开放请求，在工具栏和分支行显示关联。点击编号打开按分支筛选的原生列表，按 F1 查看请求预览，检查详情沿用原生对话框。上游的独立检查浮窗及后台轮询暂未接入。
+对照 [Desktop 分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branch-list-item-context-menu.tsx)、[当前分支工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L500)与 [PR 编号和 CI 状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-badge.tsx)。[Win32 实现](../windows/branch_pulls.inc)使用用户主动查询得到的开放请求，在工具栏和分支行显示关联。匿名或多个关联时，点击编号打开按分支筛选的原生列表，按 F1 查看请求预览。
+
+### 当前分支的检查浮窗
+
+对照 [Desktop CI 浮窗](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/check-runs/ci-check-run-popover.tsx)，[Win32 浮窗](../windows/check_popover.inc)从工具栏的单个 PR 编号打开。按显示器可用空间定位，宽度最多 440 逻辑像素。圆环和数量展示已读取的结果，标题采用 GitHub 的整体状态。失败项优先显示。单击、空格、回车或左右键控制展开，Esc 或点到外面可关闭。
+
+[窗口用例](../tests/windows_check_popover.inc)模拟 GitHub 响应，操作真实控件，检查刷新、保留选择、错误后重试和新提交替换。只有浮窗打开且有待完成的检查时才自动更新。完整列表和日志可在 GitHub 查看。暂未提供直接重跑。
 
 [窗口回归](../tests/windows_branch_pulls.inc)覆盖异名跟踪、同名 Fork、多个目标分支、搜索恢复、检查状态、快捷键、链接复制和过期结果。Ctrl+R 已知一个关联时查看该请求，多个时打开筛选列表，未加载到关联时保留创建入口。Ctrl+Alt+B 打开远程分支网页。
 

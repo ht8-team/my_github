@@ -1856,6 +1856,7 @@ void branchFromHistory(HWND h,const Json& row) {
 #include "pull_checks.inc"
 #include "branch_pulls.inc"
 #include "branch_actions.inc"
+#include "check_popover.inc"
 #include "picker.inc"
 #include "pick_destination.inc"
 #include "pull_preview.inc"
@@ -2004,6 +2005,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
                 BranchTarget current{desktop.version.value("branch","")};
                 auto badge=branchPulls.current();
                 add(BRANCH_WEB,L"在 GitHub 上查看分支\tCtrl+Alt+B",current.allows(BRANCH_WEB));
+                if(branchPulls.canInspect())add(BRANCH_CHECKS,L"查看拉取请求检查…");
                 if(badge && badge->count==1)add(BRANCH_PULL_WEB,L"在 GitHub 查看拉取请求 "+badge->caption()+L"\tCtrl+R");
                 add(BRANCH_PULLS,badge && badge->count>1?L"查看此分支的拉取请求…\tCtrl+R":L"查看此分支的拉取请求…",
                     current.allows(BRANCH_PULLS));

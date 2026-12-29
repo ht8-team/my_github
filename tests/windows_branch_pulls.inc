@@ -108,14 +108,7 @@ bool branchPullWindows(HWND h) {
     auto run=[&](Driver::Route route) {
         Driver driver{route};
         if(!SetPropW(h,L"BranchPullDriver",&driver) || !SetTimer(h,132,40,Driver::tick))return false;
-        if(route==Driver::Badge) {
-            RECT r=branchPulls.hit;
-            auto point=MAKELPARAM((r.left+r.right)/2,(r.top+r.bottom)/2);
-            send(h,BRANCH_PICK,WM_LBUTTONDOWN,MK_LBUTTON,point);
-            send(h,BRANCH_PICK,WM_LBUTTONUP,0,point);
-            MSG cmd{};
-            if(PeekMessageW(&cmd,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) && LOWORD(cmd.wParam)==BRANCH_PULLS)DispatchMessageW(&cmd);
-        } else SendMessageW(h,WM_COMMAND,route==Driver::Parent?BRANCH_PULLS:BRANCH_PICK,0);
+        SendMessageW(h,WM_COMMAND,route==Driver::Parent || route==Driver::Badge?BRANCH_PULLS:BRANCH_PICK,0);
         KillTimer(h,132);RemovePropW(h,L"BranchPullDriver");
         return driver.seen && before==desktop.version && desktop.staged==1 && text(h,LOCAL_SUMMARY)==L"当前分支草稿";
     };
@@ -136,7 +129,7 @@ bool branchPullWindows(HWND h) {
     MSG cmd{};
     if(!SetKeyboardState(saved) || !PeekMessageW(&cmd,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) ||
        LOWORD(cmd.wParam)!=BRANCH_PULL_WEB)return fail(__LINE__);
-    if(!run(Driver::Badge))return fail(__LINE__);
+    if(!checkPopoverWindows(h) || !run(Driver::Badge))return fail(__LINE__);
     auto parents=repoLibrary.parents;
     repoLibrary.parents[desktop.path]={{"repo","team/desktop-notes"},{"branch","main"},{"id","202"},{"originId","101"}};
     if(branchPulls.find("team/sidebar") || !run(Driver::Parent))return fail(__LINE__);

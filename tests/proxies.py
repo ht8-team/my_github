@@ -155,7 +155,19 @@ class Proxy(socketserver.BaseRequestHandler):
             elif request[0].startswith(b"POST /graphql "):
                 length=next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
                 query=json.loads(exact(tls,length))
-                if "CommitMentions" in query["query"]:
+                if "query PullChecks" in query["query"]:
+                    assert query["variables"]==dict(owner="studio",name="parent",number=42)
+                    assert "steps(first:100)" in query["query"] and "mutation" not in query["query"]
+                    steps=[dict(name="Checkout",number=1,status="COMPLETED",conclusion="SUCCESS",secondsToCompletion=63),
+                           dict(name="Build",number=2,status="COMPLETED",conclusion="FAILURE",secondsToCompletion=None)]
+                    nodes=[dict(id="A",name="Native",status="COMPLETED",conclusion="FAILURE",url="ignored",
+                                steps=dict(totalCount=102,nodes=steps)),dict(id="B",context="lint",state="PENDING")]
+                    checks=dict(state="FAILURE",contexts=dict(totalCount=103,nodes=nodes))
+                    head=dict(oid="a"*40,statusCheckRollup=checks)
+                    pr=dict(number=42,state="OPEN",headRepository=dict(nameWithOwner="Example/Testing"),headRefName="topic/nav",
+                            headRefOid=head["oid"],commits=dict(nodes=[dict(commit=head)]))
+                    body=json.dumps(dict(data=dict(repository=dict(pullRequest=pr)))).encode()
+                elif "CommitMentions" in query["query"]:
                     assert query["variables"]==dict(owner="studio",name="parent")
                     assert "mentionableUsers(first:100)" in query["query"] and "private-draft" not in str(query)
                     assert "nodes{login name databaseId}" in query["query"] and "email" not in query["query"]

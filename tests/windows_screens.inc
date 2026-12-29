@@ -420,6 +420,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_branch_actions.inc"
 #include "windows_merge_abort.inc"
 #include "windows_picker.inc"
+#include "windows_check_popover.inc"
 #include "windows_branch_pulls.inc"
 #include "windows_pull_worktree.inc"
 #include "windows_drop.inc"

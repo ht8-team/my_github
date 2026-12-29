@@ -110,6 +110,22 @@ FileTarget fileTarget(int id,int row,bool sourceRow=false) {
         target.web=mygh::historyUrl(desktop.origin.value("repo",""),rows.at(desktop.cursor),name);
     return target;
 }
+// A listbox double-click below the last row can otherwise activate the
+// previous selection. Resolve only a hit on the selected file's name area.
+void editClickedFile(HWND h,int id,WPARAM keys,LPARAM point) {
+    if(desktop.busy() || (keys&(MK_CONTROL|MK_SHIFT)) ||
+       (id==ITEMS && (changeList.multiple() || short(LOWORD(point))<px(h,30))))return;
+    auto hit=send(h,id,LB_ITEMFROMPOINT,0,point);
+    int row=LOWORD(hit);
+    RECT r{};
+    if(HIWORD(hit) || row!=send(h,id,LB_GETCURSEL) || send(h,id,LB_GETITEMRECT,row,(LPARAM)&r)==LB_ERR ||
+       !PtInRect(&r,POINT{short(LOWORD(point)),short(HIWORD(point))}))return;
+    auto target=fileTarget(id,row);
+    if(!target.available() || (GetFileAttributesW((target.root/target.relative).c_str())&FILE_ATTRIBUTE_DIRECTORY)) {
+        set(h,STATUS,L"当前工作区中没有可打开的文件");return;
+    }
+    target.perform(h,FILE_EDITOR);
+}
 // A staged/worktree pair has two rows but only one Windows path. Keep the
 // displayed order when copying, including under a ranked path filter.
 struct FileBatch {

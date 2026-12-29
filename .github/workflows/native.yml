@@ -252,6 +252,25 @@ jobs:
             git update-ref refs/remotes/origin/release/current HEAD
             git update-ref refs/remotes/origin/release/next HEAD^
           )
+          (
+            git init -b main jump-desktop
+            cd jump-desktop
+            git config user.name "Lin Chen"
+            git config user.email "fixture@example.invalid"
+            git config core.autocrlf false
+            mkdir -p docs src tests desktop packages/ui 文档
+            for n in {1..600}; do echo "Document $n" > "docs/page-$n.md"; done
+            echo 'void loadRepository();' > src/workspace.cpp
+            echo 'void loadWorkspace();' > src/workspace.hpp
+            echo 'void testPinnedOrder();' > tests/workspace.cpp
+            echo 'draft' > desktop/workspace.cpp.bak
+            echo 'export type Workspace = string' > packages/ui/workspace.ts
+            echo 'Workspaces' > docs/workspaces.md
+            echo '工作区' > 文档/工作区.md
+            git add .
+            git -c commit.gpgsign=false commit -q -m "添加工作区文档和源码"
+            git rev-parse HEAD > .git/prior-head
+          )
           git init -b main long-history
           for i in {1..205}; do
             title="Revision $i"
@@ -1007,6 +1026,10 @@ jobs:
               test "$(git config --local user.name)" = 'Lin Chen'
               test ! -e .git/config.lock && test ! -e .git/index.lock
             )
+            test -z "$(git -C jump-desktop status --porcelain)"
+            test "$(git -C jump-desktop rev-parse HEAD)" = "$(cat jump-desktop/.git/prior-head)"
+            test ! -e jump-desktop/.git/FETCH_HEAD
+            echo "PASS Git verified 607-file history navigation ($theme)"
             for direction in incoming outgoing; do
               (
                 cd "sync-$direction-$theme"

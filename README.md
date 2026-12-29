@@ -168,7 +168,7 @@ Git、外观和集成选项点「保存」后生效，保存在这台电脑的 W
 
 - 按 `Ctrl+Shift+A` 打开整个仓库。要临时换一个编辑器，按 `Ctrl+Alt+Shift+A`，在[打开方式](docs/screenshots/dark-open-with.png)中选择程序。要更改默认值，点编辑器旁的「选项」。
 - 自动检测常见安装位置中的 Visual Studio Code、VS Code Insiders、Cursor、Sublime Text、Zed 和 Notepad++。如果[未找到编辑器](docs/screenshots/light-open-with-missing.png)，可浏览选择可信的本机 `.exe`。打开整个仓库需要编辑器支持文件夹参数。
-- 右键单击变更、历史或搁置列表中的文件可单独打开。**打开的是工作区磁盘上的当前文件**，历史版本和搁置内容仍在应用中预览。已删除或路径不可用的文件无法打开。
+- 双击变更、历史或搁置列表中的文件名，用外部编辑器打开。也可以右击文件选择「打开方式…」。双击冲突文件仍进入冲突处理。**打开的是工作区磁盘上的当前文件**，历史版本和搁置内容仍在应用中预览。已删除或路径不可用的文件无法打开。
 - 按 Ctrl + 反引号，在仓库根目录启动 Windows PowerShell 或命令提示符。从变更页打开编辑器或终端后，切回原工作区会自动刷新一次。也可以按 `F5` 手动刷新。
 
 从旧版本升级时请留意，`Ctrl+Shift+F` 现在打开资源管理器，抓取改用 `Ctrl+Shift+T`。差异页改用 `Ctrl+Shift+Space` 清空行选择。
@@ -411,6 +411,12 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 - 在筛选框中按回车转到文件列表。按 `Esc` 清除条件，再按一次收起筛选栏。查看历史后返回变更页会保留筛选，打开其他仓库会清空条件。
 
 [路径筛选](docs/screenshots/light-filter-path.png) · [模糊匹配](docs/screenshots/dark-filter-fuzzy.png) · [紧凑窗口](docs/screenshots/dark-filter-compact.png) · [无匹配文件](docs/screenshots/light-filter-empty.png) · [提交确认](docs/screenshots/dark-filter-confirm.png) · [复核已勾选的文件](docs/screenshots/light-filter-included.png)
+
+### 在提交和预览中定位文件
+
+在历史记录、连续多条提交、搁置、PR 预览或同步预览中，按 `Ctrl+L` 或点文件数旁边的放大镜。输入 `workspace.cpp` 可找出不同目录中的同名文件，输入 `tests/wsp` 可进一步缩小范围。支持中文、大小写混合、正反斜杠和按顺序匹配的缩写。
+
+用上下键选择，按回车或双击结果跳转到文件差异。`Esc` 取消并保留当前文件。搁置结果会标出已暂存、工作区或未跟踪版本。定位范围仅限当前列表，不搜索仓库中其他文件。要在补丁正文中查找请用 `Ctrl+F`。
 
 ### 查看多次提交的合计差异
 
@@ -696,7 +702,7 @@ Windows 默认在切换分支、检出历史提交、快进拉取和合并等操
 | 合并 / 压缩合并 | `Ctrl+Shift+M` / `Ctrl+Shift+H` |
 | 复制提交 ID 或文件相对路径，取决于焦点所在列表 | `Ctrl+C` |
 | 查看当前提交或文件提示 / 关闭提示 | `F1` / `Esc` |
-| 显示或隐藏变更筛选栏 | `Ctrl+L` |
+| 显示或隐藏变更筛选栏，在历史、搁置和预览中定位文件 | `Ctrl+L` |
 | 查找当前文件的差异 | `Ctrl+F` |
 | 下一处 / 上一处匹配 | `F3` / `Shift+F3` |
 | 缩窄或加宽当前栏 | `Ctrl+8` / `Ctrl+9` |

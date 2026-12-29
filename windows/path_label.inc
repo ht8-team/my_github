@@ -33,12 +33,12 @@ PathLabel fitPath(HDC dc,std::wstring name,HFONT font,int room) {
     return candidate(lo);
 }
 void pathLabel(HDC dc,RECT box,const std::wstring& name,COLORREF fg,COLORREF secondary,HFONT font,
-               HWND h=nullptr,int index=-1,bool selected=false) {
+               HWND h=nullptr,int index=-1,bool selected=false,const ChangeList& matches=changeList) {
     auto path=fitPath(dc,name,font,int(box.right-box.left));
     if(path.text.empty())return;
-    if(h && !changeList.query.empty() && size_t(index)<changeList.paths.size()) {
+    if(h && !matches.query.empty() && size_t(index)<matches.paths.size()) {
         ChangeList::Spans hits;
-        changeList.rank(changeList.paths[index],&hits);
+        matches.rank(matches.paths[index],&hits);
         auto bg=selected?RGB(8,70,145):dark?RGB(109,83,25):RGB(255,231,153);
         std::vector<int> ends(path.text.size());
         auto previous=SelectObject(dc,font);

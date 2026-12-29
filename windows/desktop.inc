@@ -903,6 +903,7 @@ struct Desktop {
         for(int id:{EMPTY_ACTION,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
         enabled(h,LOG_FILES,ready);enabled(h,LOG_FILL,ready);
+        enabled(h,FILE_JUMP,ready && !localView.files.empty());
         enabled(h,MERGE_OVERVIEW,ready && localView.canContinue());
         enabled(h,STASH_VIEW,ready && !localView.merging());
         enabled(h,STASH_RESTORE,ready && rows.empty());
@@ -1919,6 +1920,7 @@ HMENU commitMenu(size_t row) {
 }
 #include "contributors.inc"
 #include "file_menu.inc"
+#include "file_jump.inc"
 #include "merge_overview.inc"
 void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     if(!localLog || !localMode || desktop.busy() || rows.empty())return;
@@ -2136,7 +2138,8 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(LOCAL_TOGGLE,L"切换选中项的勾选状态\tSpace",!localLog && !localView.stash && !localView.merging() && !changeList.indices.empty());
             add(PICK_ALL,L"切换全部可见文件",IsWindowEnabled(GetDlgItem(h,PICK_ALL)));break;
         case MENU_VIEW:
-            add(CF_TOGGLE_BAR,changeList.open?L"隐藏变更筛选栏\tCtrl+L":L"显示变更筛选栏\tCtrl+L",!localLog && !localView.stash);
+            if(localLog || localView.stash)add(FILE_JUMP,L"定位变更文件…\tCtrl+L",canJumpToFile(h));
+            else add(CF_TOGGLE_BAR,changeList.open?L"隐藏变更筛选栏\tCtrl+L":L"显示变更筛选栏\tCtrl+L");
             add(DIFF_OPTIONS,L"差异选项…",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
             add(DIFF_FIND,L"在差异中查找\tCtrl+F",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
             separator();

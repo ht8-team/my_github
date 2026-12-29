@@ -452,6 +452,12 @@
 - 按块操作只更新索引。工作区暂存按最新完整差异和预览逐字核对，取消暂存用反向差异。仅接受同路径、同文件模式的普通文本修改。按行操作还支持普通文件的新增和删除。
 - 对照[官方差异行与拖动选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff.tsx)，[原生行号栏](../windows/line_input.inc)可跨块勾选增删行。[行选择核心](../core/lines.cpp)按原始行号处理补丁，旧行使用负数，新行使用正数。选择状态与原始补丁绑定，提交时只对勾选版本构造新树，撤回暂存则从 HEAD 重建未撤回的内容。[回归](../tests/lines.cpp)直接比较 Git 对象、索引与磁盘版本。
 
+## 文件定位与双击编辑
+
+对照 Desktop [历史文件](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/selected-commits.tsx#L113)、[搁置文件](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stashing/stash-diff-viewer.tsx#L68)和[变更列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx#L1261)的双击操作。[Win32 文件操作](../windows/file_menu.inc)沿用外部编辑器设置，打开磁盘上当前版本。勾选框、Ctrl 或 Shift 多选、空白区域和冲突处理均不触发此操作。
+
+MyGitHub 另在历史、搁置、PR 和同步预览中提供[快速定位](../windows/file_jump.inc)。列表按文件名和路径打分，同分保持原序。显示变更类型、搁置分组和匹配片段。按 Ctrl+L 进入，回车接受，Esc 取消。[原生窗口回归](../tests/windows_file_jump.inc)和 Actions 的独立 Git 回读覆盖大提交与取消。编辑器用测试启动参数核对，未启动第三方编辑器。
+
 ## 差异视图和查找
 
 [Win32 子窗口](../windows/diff_panel.inc)对照 [Desktop 的 250 像素面板](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_diff-options.scss)与[分页面设置](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L9467-L9510)。齿轮下方显示空白过滤和两种布局。仅在可编辑的工作区说明行操作限制。主窗口和 PR 预览都提供查找入口。搁置也有独立的过滤偏好。主窗口与外观选项共享布局，PR 内切换布局只在当前预览生效。[窗口测试](../tests/windows_diff_options.inc)覆盖焦点、查找、按键、选中行和跨进程选项冲突。

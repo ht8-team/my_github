@@ -1106,6 +1106,11 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
     if(id==ITEMS && localMode && localLog && historyInput(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    if(msg==WM_LBUTTONDBLCLK && fileList(id) && !(id==ITEMS && localView.merging())) {
+        editClickedFile(h,id,w,l);return 0;
+    }
+    if(localMode && (localLog || localView.stash) && fileJumpKey(h,id,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==ITEMS && fileList(id) && changeInput(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(localMode && !localLog && !localView.stash && !localView.merging() && id==ITEMS && msg==WM_LBUTTONDOWN && LOWORD(l)<px(h,30)) {
@@ -1530,6 +1535,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
         if(localMode && (id==CREDIT_EDIT || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}
+        if(id==FILE_JUMP) {
+            if(fileList(LOG_FILES) && !desktop.busy())jumpToFile(h,localView.files);
+            return TRUE;
+        }
         if(id==FILE_SELECT_ALL){selectVisibleChanges(h);return TRUE;}
         if(id==DISCARD_SELECTED || id==DISCARD_ALL || id==DISCARD_RESTORE){discardCommand(h,id);return TRUE;}
         if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}

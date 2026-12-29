@@ -13,7 +13,7 @@ struct SyncPreviewDriver {
         if(!self)return;
         require(GetTickCount64()<self->deadline,__LINE__);
         auto h=GetWindow(owner,GW_ENABLEDPOPUP);
-        if(!h || h==owner || !IsWindowVisible(h))return;
+        if(!h || h==owner || !IsWindowVisible(h) || !IsWindowEnabled(h))return;
         auto& step=self->step;
         bool incoming=self->incoming;
         if(GetDlgItem(h,SYNC_FROM)) {
@@ -60,8 +60,8 @@ struct SyncPreviewDriver {
             ++step;send(h,active,WM_KEYDOWN,VK_LEFT);return;
         }
         if(step==2) {
-            ++step;send(h,LOG_FILES,LB_SETCURSEL,2);
-            SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);return;
+            ++step;
+            FileJumpDriver{L"tests/",L"jump-sync",2,incoming}.run(h);return;
         }
         require(step==3 && view->index==2 && view->files.at(2).at("title")=="tests/workspace.cpp" &&
             view->syncCommand()==(incoming?GIT_PULL:GIT_PUSH),__LINE__);

@@ -406,6 +406,7 @@ bool snapshot(HWND window,const wchar_t* name) {
     return ok;
 }
 
+#include "windows_file_jump.inc"
 #include "windows_history_range.inc"
 #include "windows_pick_series.inc"
 #include "windows_squash.inc"
@@ -702,9 +703,9 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!settle() || !localView.stash || localView.files.size()!=4 || !IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) ||
        patchView.lines.empty() || !snapshot(h,L"stash"))return 67;
     if(!paneWindows(h))return 252;
-    send(h,LOG_FILES,LB_SETCURSEL,3);
-    SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);
+    FileJumpDriver{L"workspace.cpp",L"jump-stash",3,false}.run(h);
     if(!settle() || desktop.fileIndex!=3 || localView.meta.find(L"未跟踪")==std::wstring::npos)return 68;
+    fileActivationWindows(h,LOG_FILES,false);
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"stash-small"))return 69;
     send(h,DIFF_OPTIONS,BM_CLICK);
@@ -785,9 +786,9 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(panes.history!=255 || panes.stash!=250 || localView.filesWidth!=px(h,255))return 253;
     panes.step(h,Pane::history,0);
     if(localView.files.size()!=2 || send(h,ITEMS,LB_GETITEMHEIGHT)!=px(h,50))return 40;
-    send(h,LOG_FILES,LB_SETCURSEL,1);
-    SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);
+    FileJumpDriver{L"SRC\\wshpp",L"jump-history",1,true}.run(h);
     if(!waitForGit() || desktop.fileIndex!=1 || patchView.lines.empty())return 41;
+    fileActivationWindows(h,LOG_FILES,true);
     SetFocus(GetDlgItem(h,LOG_FILES));
     if(localView.summary.totals!=Json{{"added",8},{"removed",0}} ||
        localView.summary.file!=Json{{"added",1},{"removed",0}} || !snapshot(h,L"history-file"))return 202;
@@ -1296,6 +1297,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(auto error=publishWindows(h))return error;
     accountWorktreeWindows(h,night,settle);
     repositoryStatusWindows(h,night);
+    largeFileJumpWindows(h,settle);
     for(bool incoming:{true,false}) {
         std::wstring name=incoming?L"sync-incoming-":L"sync-outgoing-";
         desktop.open(h,utfPath(std::filesystem::absolute(name+(night?L"dark":L"light"))));

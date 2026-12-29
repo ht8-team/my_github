@@ -18,6 +18,7 @@ struct PreviewDriver {
         }
         auto h=driver->preview;
         auto& step=driver->step;
+        if(GetPropW(h,L"FileJumpTest"))return;
         if(step==2 || step==4) {
             auto picker=GetWindow(h,GW_ENABLEDPOPUP);
             if(!picker || picker==h || !IsWindowVisible(picker))return;
@@ -37,7 +38,7 @@ struct PreviewDriver {
                 SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);
             };
             ++step;
-            select(2);select(0);
+            FileJumpDriver{L"workspace.cpp",L"jump-pr",2,true}.run(h);select(0);
             send(h,DIFF_OPTIONS,BM_CLICK);
             auto panel=state->options.panel;
             require(state->options.open() && IsWindowVisible(GetDlgItem(panel,DIFF_FIND)),__LINE__);

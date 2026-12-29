@@ -47,8 +47,7 @@ bool historyRangeWindows(HWND h,const auto& wait) {
     if(!IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)) ||
        text(h,LOG_MESSAGE).find(wide(root.substr(0,8)))==std::wstring::npos ||
        text(h,LOG_MESSAGE).find(wide(head.substr(0,8)))==std::wstring::npos)return fail(__LINE__);
-    send(h,LOG_FILES,LB_SETCURSEL,1);
-    SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);
+    FileJumpDriver{L"src/wspcpp",L"jump-range",1,false}.run(h);
     if(!wait() || desktop.fileIndex!=1 || localView.summary.file!=Json{{"added",7},{"removed",0}} ||
        localView.summary.totals.value("added",0)!=9 || !snapshot(h,L"history-range-files"))return fail(__LINE__);
     SendMessageW(h,WM_COMMAND,DIFF_SPACE,0);

@@ -249,8 +249,10 @@ void arrange(HWND h) {
     if(!picture || !imageReview.sliding())hide(PIC_RANGE);
     if(!diff || visual)hide(DIFF_OPTIONS);
     if(!diff || visual || !localView.findDiff)hideDiffSearch(h);
+    if(!localMode || (!localLog && !stash) || emptyComparison || disjoint)hide(FILE_JUMP);
     auto placeFiles=[&](int inset=0) {
         localView.filesWidth=panes.fit(h,panes.files(),width-patchLeft);
+        place(FILE_JUMP,patchLeft+localView.filesWidth-u(29),patchTop+inset-u(27),u(27),u(25));
         place(LOG_FILES,patchLeft,patchTop+inset,localView.filesWidth,bottom-patchTop-inset);
         patchLeft+=localView.filesWidth;
         fileDivider={patchLeft,patchTop,patchLeft+u(4),bottom};

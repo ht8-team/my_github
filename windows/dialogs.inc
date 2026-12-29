@@ -156,7 +156,7 @@ void styleDialog(HWND h,bool forwardOnly=false) {
     SetWindowSubclass(h,dialogColors,1,0);
     bool decorate=GetDlgItem(h,IDENTITY_LOCAL) || GetDlgItem(h,AUTH_TARGET) || (GetDlgItem(h,MERGE_NOTE) && GetDlgItem(h,BODY_INPUT)) || GetDlgItem(h,DISCARD_LIST) || GetDlgItem(h,IGNORE_RULES) || GetDlgItem(h,CREDIT_COUNT) || (GetDlgItem(h,CF_REVIEW) && GetDlgItem(h,AUTHOR_NAME)) || GetDlgItem(h,LIB_TITLE) || GetDlgItem(h,ACCOUNT_MORE) || GetDlgItem(h,CLONE_GITHUB) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
         GetDlgItem(h,NEW_BRANCH) || GetDlgItem(h,REPO_NAME) || (GetDlgItem(h,PICKER_LIST) && GetDlgItem(h,HEADING));
-    decorate=decorate || GetDlgItem(h,SYNC_FROM) || GetDlgItem(h,REPO_ACCOUNT_ROUTE) || GetDlgItem(h,SERIES_LIST) || GetDlgItem(h,LFS_HASH) || GetDlgItem(h,PEOPLE_IDENTITY) || GetDlgItem(h,SIGN_FINGERPRINT);
+    decorate=decorate || GetDlgItem(h,FILE_JUMP_COUNT) || GetDlgItem(h,SYNC_FROM) || GetDlgItem(h,REPO_ACCOUNT_ROUTE) || GetDlgItem(h,SERIES_LIST) || GetDlgItem(h,LFS_HASH) || GetDlgItem(h,PEOPLE_IDENTITY) || GetDlgItem(h,SIGN_FINGERPRINT);
     if(decorate) {
         SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);
         SetWindowSubclass(h,dialogFields,2,0);

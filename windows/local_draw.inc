@@ -274,7 +274,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,{split+u(2),bottom,r.right,bottom+u(29)},canvas);
         fill(dc,{split+u(2),bottom+u(29)-1,r.right,bottom+u(29)},border());
         fill(dc,{fileDivider.left,bottom,fileDivider.left+1,bottom+u(29)},border());
-        if(!summary.sha.empty())label(dc,{split+u(2),bottom,fileDivider.left,bottom+u(29)},
+        if(!summary.sha.empty())label(dc,{split+u(2),bottom,fileDivider.left-u(29),bottom+u(29)},
             displayCount(localView.files.size())+L" 个变更文件",compactFont,ink,DT_CENTER);
         auto i=send(h,LOG_FILES,LB_GETCURSEL);
         if(i>=0 && size_t(i)<localView.files.size()) {
@@ -313,7 +313,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             fill(dc,{split+u(2),bar+u(73)-1,r.right,bar+u(73)},border());
             fill(dc,fileDivider,canvas);
             fill(dc,{edge,bar+u(43),edge+1,ft},border());
-            label(dc,{split+u(12),bar+u(43),edge-u(6),bar+u(73)},
+            label(dc,{split+u(12),bar+u(43),edge-u(30),bar+u(73)},
                 displayCount(localView.files.size())+L" 项更改",compactBold,ink);
             label(dc,{edge+u(10),bar+u(43),r.right-u(16+diffButtonWidth(localView.ignoreWhitespace())),bar+u(73)},localView.meta,compactFont,ink);
         } else if(changeList.multiple()) {

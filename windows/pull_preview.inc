@@ -64,6 +64,8 @@ struct PullPreview {
         place(SYNC_INCOMING,u(12),u(46),u(105),u(28),syncing);
         place(SYNC_OUTGOING,u(117),u(46),u(105),u(28),syncing);
         place(PR_REFRESH,width-u(syncing?100:78),u(12),u(syncing?82:60),u(26));
+        place(FILE_JUMP,middle-u(30),u(92),u(26),u(26),content);
+        enabled(h,FILE_JUMP,!verifying);
         place(LOG_FILES,u(12),top,middle-u(12),bottom-top,content);
         if(!code || verifying)options.close(false);
         int gear=u(diffButtonWidth(ignore));
@@ -121,7 +123,7 @@ struct PullPreview {
             fill(dc,{u(11),u(86),w-u(11),end+1},border());
             fill(dc,{u(12),u(87),w-u(12),u(123)},canvas);
             fill(dc,{edge,u(87),edge+1,end},border());
-            label(dc,{u(15),u(87),edge-u(4),u(123)},displayCount(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
+            label(dc,{u(15),u(87),edge-u(31),u(123)},displayCount(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
             if(IsWindowVisible(GetDlgItem(h,DIFF_QUERY))) {
                 fill(dc,{edge+1,u(124),w-u(12),u(124)+u(33)},surface);
                 drawDiffSearch(h,dc);
@@ -241,6 +243,8 @@ LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
+    if(fileJumpKey(h,id,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==SYNC_INCOMING || id==SYNC_OUTGOING) {
         if(msg==WM_CHAR && w==VK_RETURN)return 0;
         if((msg==WM_GETDLGCODE || msg==WM_KEYDOWN) && (w==VK_LEFT || w==VK_RIGHT || w==VK_RETURN)) {
@@ -331,7 +335,8 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_DRAWITEM) {
         const auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
         if(diffSearchButton(h,item))return TRUE;
-        if(w==DIFF_OPTIONS)diffButton(h,item,view->ignore,canvas);
+        if(w==FILE_JUMP)fileJumpButton(h,item);
+        else if(w==DIFF_OPTIONS)diffButton(h,item,view->ignore,canvas);
         else if(w==LOG_FILES)localRow(h,item,&view->files);
         else if(w==PATCH_VIEW)view->patch.draw(h,item);
         else if(w==MODULE_VIEW)view->pictures.module.draw(h,item);
@@ -347,6 +352,9 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     switch(LOWORD(w)) {
         case MODULE_BEFORE:case MODULE_AFTER:case MODULE_WEB:
             view->pictures.module.command(h,LOWORD(w),INFO);return TRUE;
+        case FILE_JUMP:
+            if(!view->verifying)jumpToFile(h,view->files);
+            return TRUE;
         case PR_BASE:view->choose(h);return TRUE;
         case PR_REFRESH:view->reviewedTip.clear();view->request(h,true);return TRUE;
         case SYNC_INCOMING:case SYNC_OUTGOING:

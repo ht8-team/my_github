@@ -73,6 +73,7 @@ void toolsWindows(HWND h,Settle settle) {
         !externalTools.returning && !externalTools.launched,__LINE__);
     auto target=fileTarget(ITEMS,0);
     require(target.valid() && target.available(),__LINE__);
+    fileActivationWindows(h,ITEMS,true);
     target.perform(h,FILE_EDITOR);
     require(externalTools.captured.command.ends_with(integrations::quotedPath(marker)),__LINE__);
     require(std::filesystem::remove(marker),__LINE__);

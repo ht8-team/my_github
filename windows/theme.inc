@@ -94,6 +94,8 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     } else if(id==BRANCH_MERGE) {
         g.DrawEllipse(&p,3,2,5,5);g.DrawEllipse(&p,3,17,5,5);g.DrawEllipse(&p,16,13,5,5);
         line(5,7,5,17);g.DrawBezier(&p,5,7,5,14,10,15,16,15);
+    } else if(id==FILE_JUMP) {
+        g.DrawEllipse(&p,3,3,13,13);line(14,14,21,21);
     } else if(id==CF_TOGGLE_BAR) {
         line(2,5,22,5);line(6,12,18,12);line(10,19,14,19);
     } else if(id==LOG_COPY) {
@@ -273,6 +275,16 @@ void countTab(HWND h,HDC dc,RECT r,const std::wstring& title,const std::wstring&
     SelectObject(dc,pen);SelectObject(dc,brush);
     label(dc,badge,number,smallFont,ink,DT_CENTER);
 }
+void fileJumpButton(HWND h,const DRAWITEMSTRUCT& d) {
+    auto r=d.rcItem;
+    bool active=!(d.itemState&ODS_DISABLED) && (hovered==d.hwndItem || (d.itemState&(ODS_SELECTED|ODS_FOCUS)));
+    fill(d.hDC,r,active?highlight:canvas);
+    int size=px(h,16);
+    glyph(d.hDC,FILE_JUMP,(r.right-size)/2,(r.bottom-size)/2,size,active?accent:muted);
+    if((d.itemState&ODS_FOCUS) && !(d.itemState&ODS_NOFOCUSRECT)) {
+        InflateRect(&r,-2,-2);DrawFocusRect(d.hDC,&r);
+    }
+}
 void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     int id=d.CtlID;auto dc=d.hDC;RECT r=d.rcItem;
     auto u=[&](int n){return px(h,n);};
@@ -289,6 +301,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     }
     if(diffSearchButton(h,d))return;
     if(id==DIFF_OPTIONS){diffButton(h,d,localView.ignoreWhitespace(),localLog || localView.stash?canvas:surface);return;}
+    if(id==FILE_JUMP){fileJumpButton(h,d);return;}
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
     if(id==PIC_VIEW){paintPictures(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}

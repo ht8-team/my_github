@@ -29,6 +29,11 @@ int main(int argc,char** argv) {
         q.update(extra);
         Transfer progress;
         auto r=remote(path,p,q,progress,argv[3]);
+        if(ok && op=="fetch") {
+            progress.stopFetch();
+            if(progress.fetchPhase!=Transfer::FetchPhase::Updating || progress.cancel)
+                throw std::runtime_error("fetch cancellation accepted after ref update");
+        }
         if(ok && op=="clone" && (!progress.objects || progress.received.load()!=progress.objects.load() ||
             !progress.files || progress.checkedOut.load()!=progress.files.load()))
             throw std::runtime_error("missing clone progress counters");
@@ -104,9 +109,18 @@ int main(int argc,char** argv) {
     if(!fs::create_directory(linked) || !local(linked,{{"op","init"}}).at("ok"))return 41;
     auto review=local(linked,{{"op","repositoryOrigin"}}).at("review");
     if(!local(linked,{{"op","saveRepositoryOrigin"},{"review",review},{"url","example/testing"},{"confirmed",true}}).at("ok"))return 42;
+    std::ofstream(std::string(argv[4])+"/switch-origin")<<"switch";
+    auto switched=run(linked,"fetch",false);
+    if(switched.value("error","").find("origin")==std::string::npos ||
+       fs::exists(fs::path(linked)/".git"/"FETCH_HEAD") || !status(linked).at("trackingNames").empty())return 96;
+    review=local(linked,{{"op","repositoryOrigin"}}).at("review");
+    if(!local(linked,{{"op","saveRepositoryOrigin"},{"review",review},{"url","example/testing"},{"confirmed",true}}).at("ok"))return 97;
     run(linked,"fetch");
     auto fetched=local(linked,{{"op","changes"},{"branchActivity",true}});
     if(fetched.value("lastFetched",0LL)<=0 || !fs::file_size(fs::path(linked)/".git"/"FETCH_HEAD"))return 95;
+    auto sync=local(linked,{{"op","syncStatus"}});
+    for(auto field:{"trackingNames","trackingTips","origin","version","lastFetched","undo"})
+        if(sync.at(field)!=fetched.at(field))return 98;
     if(status(linked).at("trackingNames")!=Json::array({"origin/main"}))return 43;
     run(a,"clone");run(b,"clone");run(a,"clone",false);
     run(a,"fetch",false,{{"repo","other/project"}});

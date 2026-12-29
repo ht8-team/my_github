@@ -402,6 +402,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         sub.resize(std::min(sub.size(),sub.find_first_of(L"\r\n")));
         label(dc,{u(43),r.top+u(4),r.right-u(10),sub.empty()?r.bottom:mid+u(1)},wide(row.value("title","")),bodyFont,hit?accent:ink);
         label(dc,{u(43),mid,r.right-u(10),r.bottom-u(5)},sub,smallFont,muted);
+    } else if(localMode && fetching.visible() && (id==RELOAD || id==SYNC_MORE)) {
+        fetching.draw(h,dc,r,id,hit,hot,disabled);
     } else if(id==SYNC_MORE) {
         bool open=GetPropW(d.hwndItem,L"MyGitHub.SyncPanel")!=nullptr;
         fill(dc,r,open?surface:hit?RGB(20,24,29):hot && !disabled?RGB(52,60,70):toolbar);

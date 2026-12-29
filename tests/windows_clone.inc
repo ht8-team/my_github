@@ -222,11 +222,29 @@ int publicClone() {
         Sleep(20);
     }
     bool opened=!cloning.job && !desktop.task.valid() && localMode && desktop.path==path && selected<0;
+    bool fetched=false;
+    if(opened) {
+        auto version=desktop.version;
+        set(h,LOCAL_SUMMARY,L"抓取中保留的草稿");
+        SendMessageW(h,WM_COMMAND,GIT_FETCH,0);
+        bool started=fetching.visible() && fetching.job->account.empty() && fetching.job->path==path;
+        auto finish=GetTickCount64()+90000;
+        while((fetching.job || desktop.task.valid()) && GetTickCount64()<finish) {
+            pumpFixturePaint();SendMessageW(h,WM_TIMER,1,0);Sleep(20);
+        }
+        fetched=started && !fetching.job && !desktop.task.valid() && desktop.version==version &&
+            rows.empty() && localView.lastFetched>0 && text(h,STATUS).starts_with(L"抓取完成") &&
+            text(h,LOCAL_SUMMARY)==L"抓取中保留的草稿";
+        if(!fetched)std::cerr<<"Fetch failed: "<<toUtf8(text(h,STATUS))<<std::endl;
+        fetching.shutdown();
+    }
     if(cloning.job){cloning.job->progress.cancel=true;cloning.job.reset();}
     if(desktop.task.valid())desktop.task.wait();
     DestroyWindow(h);
     Gdiplus::GdiplusShutdown(token);
     if(!opened)return 64;
+    if(!fetched)return 66;
+    std::cout<<"PASS anonymous native fetch: public repository, nonblocking toolbar and preserved draft"<<std::endl;
     auto state=mygh::local(path,{{"op","changes"}});
     return state.value("ok",false) && state.at("origin").value("repo","")=="octocat/Hello-World" &&
         state.at("rows").empty()?0:65;

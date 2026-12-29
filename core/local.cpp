@@ -571,6 +571,12 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
     if(detached)version["detached"]=true;
+    if(op=="syncStatus") {
+        Json result={{"version",version},{"origin",originState(repo,branch,sha)}};
+        readBranches(repo,result,true);
+        result["undo"]=git_repository_state(repo)==GIT_REPOSITORY_STATE_NONE?undoCandidate(repo,tip,index):Json(nullptr);
+        return result;
+    }
     if(op=="branchCounts") {
         // One bounded batch per visible slice. Count each immutable tip only
         // once, including local and remote refs pointing at the same commit.

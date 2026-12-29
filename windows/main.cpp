@@ -772,7 +772,9 @@ void rememberAccount(HWND h,int i) {
     try {vault::rememberSelection(i<0?"":profileId(i),sessionFolder());}
     catch(...) {MessageBoxW(h,L"已切换账号，但无法记住本次选择。请检查本机存储。",L"MyGitHub",MB_ICONWARNING);}
 }
+void retireFetch(HWND h);
 void selectAccount(HWND h,int i,bool persist=true) {
+    retireFetch(h);
     clearBranchPulls();
     imageReview.replace(h);
     localMode=false;selected=i;
@@ -1002,6 +1004,7 @@ std::wstring LocalView::fetchLabel(bool absolute) const {
 int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "sync.inc"
 #include "clone_progress.inc"
+#include "fetch_progress.inc"
 #include "layout.inc"
 #include "list_tips.inc"
 bool canDiscardLines();
@@ -1013,6 +1016,7 @@ bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
 #include "sync_panel.inc"
+#include "fetch_progress_view.inc"
 #include "compare_search.inc"
 #include "completion.inc"
 #include "credit_picker.inc"
@@ -1046,7 +1050,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
        (w==VK_DOWN || w==VK_UP || (id==SYNC_MORE && w==VK_RETURN))) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
-            if(!(l&(1L<<30)))syncPanel.toggle(h,w==VK_UP);
+            if(!(l&(1L<<30))) {
+                if(fetching.visible() && w==VK_RETURN)fetching.stop(h);
+                else syncPanel.toggle(h,w==VK_UP);
+            }
             return 0;
         }
     }
@@ -1471,6 +1478,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     case WM_TIMER:
         desktop.poll(h);
+        fetching.poll(h);
         syncPanel.tick(h);
         branchPulls.expire(h);
         compareSearch.poll(h);
@@ -1506,7 +1514,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     case WM_COMMAND: {
         int id=LOWORD(w);
-        if(id==SYNC_MORE && HIWORD(w)==BN_CLICKED){syncPanel.toggle(h);return TRUE;}
+        if(id==SYNC_MORE && HIWORD(w)==BN_CLICKED) {
+            if(fetching.visible())fetching.stop(h);else syncPanel.toggle(h);
+            return TRUE;
+        }
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
         if(localMode && (id==CREDIT_EDIT || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}
@@ -1611,7 +1622,13 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             else chooseBranchToDelete(h);
             return TRUE;
         }
-        if(localMode && id==RELOAD && l && HIWORD(w)==BN_CLICKED)id=desktop.syncAction();
+        if(localMode && id==RELOAD && l && HIWORD(w)==BN_CLICKED) {
+            if(fetching.visible())return TRUE;
+            id=desktop.syncAction();
+        }
+        if(fetching.job && ((id>=GIT_CLONE && id<=GIT_PUSH) || id==PUBLISH_REPO)) {
+            set(h,STATUS,L"请等待抓取结束，或先取消抓取");return TRUE;
+        }
         if(localView.merging() && (id==BRANCH_MERGE || id==BRANCH_REBASE || id==BRANCH_SQUASH || id==MERGE_ORIGIN)) {
             showMergeOverview(h,MERGE_OVERVIEW);return TRUE;
         }
@@ -1823,6 +1840,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     if(Gdiplus::GdiplusStartup(&graphics,&options,nullptr)!=Gdiplus::Ok)return 1;
     auto com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     auto result=DialogBoxW(instance,MAKEINTRESOURCEW(MAIN),nullptr,mainProc);
+    fetching.shutdown();
     if(cloning.job){cloning.job->progress.cancel=true;cloning.job.reset();}
     transfer.cancel=true;
     if(transfer.task.valid())transfer.task.wait();

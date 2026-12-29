@@ -181,7 +181,7 @@ jobs:
           name: windows-migration-sample
           path: windows-sample.zip
           if-no-files-found: error
-      - name: Clone a small public GitHub repository through the native transport
+      - name: Clone and fetch a public repository through the native Windows toolbar
         if: runner.os == 'Windows' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: build/Release/windows_reader_tests.exe --public-clone
       - name: Apply the executable size threshold

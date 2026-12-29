@@ -14,7 +14,7 @@ struct SyncPanel {
     ULONGLONG nextUpdate=0;
     bool open() const {return panel && IsWindowVisible(panel);}
     bool current() const {
-        return localMode && !cloning.job && !desktop.busy() && localView.syncMenu &&
+        return localMode && !fetching.job && !cloning.job && !desktop.busy() && localView.syncMenu &&
             folder==desktop.path && owner==recentOwner() && version==desktop.version && origin==desktop.origin;
     }
     void close(bool restore=true) {
@@ -38,7 +38,7 @@ struct SyncPanel {
     void tick(HWND h) {
         if(open() && !current())close(false);
         auto now=GetTickCount64();
-        if(now<nextUpdate)return;
+        if(fetching.visible() || now<nextUpdate)return;
         nextUpdate=now+15000;
         if(!localMode || !localView.syncMenu || !localView.lastFetched ||
            desktop.origin.contains("branch") || desktop.origin.value("syncBlocked",false))return;
@@ -158,6 +158,7 @@ struct SyncPanel {
         return FALSE;
     }
     void toggle(HWND h,bool last=false) {
+        if(fetching.visible())return;
         if(open()){close();return;}
         anchor=GetDlgItem(h,SYNC_MORE);
         if(!localMode || desktop.busy() || !localView.syncMenu || !IsWindowVisible(anchor) || !IsWindowEnabled(anchor))return;

@@ -311,6 +311,7 @@ INT_PTR CALLBACK repositorySettingsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return TRUE;
 }
 void openRepositorySettings(HWND h,RepositorySettings::Page initial=RepositorySettings::Remote) {
+    if(fetching.job){set(h,STATUS,L"请等待抓取结束再更改仓库设置");return;}
     RepositorySettings form;
     form.active=initial;
     auto action=DialogBoxParamW(app,MAKEINTRESOURCEW(REPOSITORY_SETTINGS_DIALOG),h,repositorySettingsProc,(LPARAM)&form);

@@ -13,6 +13,8 @@
 
 Windows 历史页显式请求署名。core/attribution.cpp 使用已有 libgit2 的 `git_message_trailers` 读取末尾的 [Co-authored-by](https://docs.github.com/en/pull-requests/committing-changes-to-your-project/creating-and-editing-commits/creating-a-commit-with-multiple-authors)，不调用外部命令、不远程查询身份，不改变 Linux 默认历史输出。单人姓名或邮箱上限各为 512 字节，过长时提示名单不完整。多条提交按姓名、邮箱原文合并并累计参与次数。GitHub.com 仓库的 GitHub 网页提交者单独标注。
 
+Windows 手动抓取由 C++ 异步任务持有目录、账号与代理快照，界面线程通过原子计数刷新工具栏。libgit2 下载后重新打开工作树核对 origin，开始更新引用前与取消请求互斥。外部工具仍可能在复核之后并发修改仓库。成功后读取分支、可撤销状态和抓取时间，避免重载文件补丁。拉取、推送与 LFS 仍走各自的确认和进度窗口。
+
 Windows 同步工具栏使用 Win32 原生按钮和子对话框。C++ 核心通过 libgit2 定位每棵工作树自己的 Git 管理目录，读取普通非空 `FETCH_HEAD` 的修改时间，忽略目录、符号链接和不可用记录，不解析文件正文。时间描述该工作树最近一次有记录的抓取，不能区分发起工具、账号或远程。切换到提交比较时使用本机缓存的引用，面板打开后会复核当前账号、路径、版本和远程状态。未新增依赖。
 
 Windows 仓库列表用现有 libgit2 异步读取本地状态。只对固定磁盘上的可见行发起查询，一次读取一个仓库，不请求远端。C++ 核心按路径统计工作区和索引改动，复用 LFS 原件判断，只返回分支、计数和状态标志。优先使用实际跟踪的引用。若明确配置的上游已不存在，则不显示提交差距。未配置时可与本机同名 GitHub origin 分支对比。列表结果仅用于展示。未增加依赖。

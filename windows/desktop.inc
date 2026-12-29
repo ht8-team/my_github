@@ -290,6 +290,7 @@ struct Desktop {
     }
     void syncLabel(HWND h) {
         suggest(h);
+        if(fetching.visible()){fetching.update(h);return;}
         auto action=syncAction();
         auto ahead=origin.value("ahead",0),behind=origin.value("behind",0);
         localView.syncMenu=action!=RELOAD && origin.contains("repo");
@@ -308,7 +309,7 @@ struct Desktop {
         InvalidateRect(GetDlgItem(h,RELOAD),nullptr,FALSE);
     }
     void sync(HWND h,int id) {
-        if(task.valid())return;
+        if(task.valid() || fetching.job)return;
         GitJob job;
         if(selected>=0)job.account=accounts.at(selected);
         if(id!=GIT_CLONE && job.account.contains("sshRepo")){
@@ -335,6 +336,7 @@ struct Desktop {
                 if(id==GIT_PUSH)job.query["confirmedId"]=job.account.value("id","");
             }
         }
+        if(id==GIT_FETCH){fetching.begin(h,job);return;}
         auto rc=DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job);
         if(rc!=IDOK){set(h,STATUS,L"无法打开同步窗口");return;}
         if(!job.result.value("ok",false)) {
@@ -892,6 +894,7 @@ struct Desktop {
         bool ready=!busy();
         for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,SYNC_MORE,LOCAL_OPEN,CREATE_REPO})
             enabled(h,id,ready);
+        if(fetching.visible())fetching.controls(h);
         enabled(h,BRANCH_PICK,ready);enabled(h,WORKTREE_PICK,ready);
         if(localView.detached)for(int id:{LOCAL_SUMMARY,LOCAL_BODY})enabled(h,id,false);
         for(int id:{EMPTY_ACTION,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
@@ -935,6 +938,7 @@ struct Desktop {
             !trimCommitField(summary(h)).empty())));
     }
     void start(HWND h,Json request) {
+        if(!pendingPath.empty() && (pendingPath!=path || accountChange))retireFetch(h);
         operation=request.at("op").get<std::string>();
         if(localView.externalRebase() && localView.canContinue() &&
            (operation=="mergeFilePreview" || operation=="resolveMergeFile" || (operation=="diff" && request.value("conflict",false))))
@@ -1026,6 +1030,27 @@ struct Desktop {
         q["op"]="diff";q["ignoreWhitespace"]=localView.ignoreWhitespace();
         start(h,std::move(q));
     }
+    void updateSyncStatus(HWND h,const Json& result) {
+        if(result.contains("branches")) {
+            localView.worktrees=result.value("worktrees",Json::array());
+            trackingNames=result.at("trackingNames");
+            trackingTips=result.value("trackingTips",Json::object());
+            originBranches=result.value("originBranches",Json::object());
+            remoteBranches=result.at("remoteBranches");
+            branches=result.at("branches");
+            branchTips=result.at("branchTips");defaultBranch=result.value("defaultBranch","");
+            tipDates=result.value("tipDates",Json::object());recentBranches=result.value("recentBranches",Json::array());
+            displayDefault=result.value("displayDefault","");
+        }
+        origin=result.value("origin",Json::object());
+        if(fetching.visible() && !fetching.current())retireFetch(h);
+        localView.lastFetched=result.value("lastFetched",0LL);
+        localView.undo=result.at("undo");
+        if(!localView.undo.contains("message") || localView.undo.value("sha","")!=localView.amendSha)stopAmend(h);
+        localView.canCompare=!version.value("head","").empty() && (!trackingNames.empty() ||
+            branches.size()>(branchTips.contains(version.value("branch",""))?1u:0u));
+        send(h,COMPARE_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(localView.canCompare?L"选择要比较的分支…":L"没有可比较的分支"));
+    }
     void render(HWND h,const Json& result,bool log) {
         if(!localMode)remember(h);
         if(!log && version.is_object() && version.value("branch","")!=result.at("version").value("branch",""))
@@ -1074,25 +1099,13 @@ struct Desktop {
         localView.detached=version.value("detached",false);
         checkPausedRebase();
         returnBranch=result.value("returnBranch","");
-        localView.undo=result.at("undo");
-        if(!localView.undo.contains("message") || localView.undo.value("sha","")!=localView.amendSha)stopAmend(h);
+        updateSyncStatus(h,result);
         changeDraft(h,version);
         send(h,HEADING,WM_SETFONT,(WPARAM)compactBold,TRUE);
         if(!log) {
             localView.stashes=localView.merging()?Json::array():result.at("stashes");
             set(h,STASH_VIEW,L"已搁置的更改    "+displayCount(localView.stashes.size()));
             staged=result.value("staged",0);
-        }
-        if(result.contains("branches")) {
-            localView.worktrees=result.value("worktrees",Json::array());
-            trackingNames=result.at("trackingNames");
-            trackingTips=result.value("trackingTips",Json::object());
-            originBranches=result.value("originBranches",Json::object());
-            remoteBranches=result.at("remoteBranches");
-            branches=result.at("branches");
-            branchTips=result.at("branchTips");defaultBranch=result.value("defaultBranch","");
-            tipDates=result.value("tipDates",Json::object());recentBranches=result.value("recentBranches",Json::array());
-            displayDefault=result.value("displayDefault","");
         }
         gitAuthor=result.value("author","");gitEmail=result.value("email","");
         signingPolicy=result.value("signingPolicy",Json::object());
@@ -1108,16 +1121,11 @@ struct Desktop {
         set(h,BRANCH_PICK,wide(localView.externalRebase() && localView.canContinue()?
             localView.mergeState.at("rebaseState").value("branch",""):
             localView.detached?version.value("head","").substr(0,8):version.value("branch","")));
-        origin=result.value("origin",Json::object());
-        localView.lastFetched=result.value("lastFetched",0LL);
         syncLabel(h);
         set(h,ACCOUNTS,selected<0?L"登录与设置":wide(display(accounts.at(selected))));
         set(h,LOCAL_CHANGES,L"变更  "+displayCount(log?changeCount:rows.size()));
         if(!log)changeCount=rows.size();
         commitLabels(h);
-        localView.canCompare=!version.value("head","").empty() && (!trackingNames.empty() ||
-            branches.size()>(branchTips.contains(version.value("branch",""))?1u:0u));
-        send(h,COMPARE_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(localView.canCompare?L"选择要比较的分支…":L"没有可比较的分支"));
         set(h,COMPARE_QUERY,log?wide(localView.compare):L"");
         if(localView.comparing()) {
             comparisonLabels(h);

@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.95 Windows 在工具栏显示抓取进度 · implemented
+
+- windows/fetch_progress_view.inc 让用户能在手动抓取期间看差异、浏览历史、编辑草稿和取消下载。切换目录或账号后丢弃旧界面结果。同步写操作和仓库设置等到抓取结束。
+- core/remote.cpp 在下载后复核 origin，core/local.cpp 提供单独读取跟踪状态的入口。tests/remote.cpp 与 tests/proxies.py 覆盖下载期间改地址，tests/windows_clone.inc 和 tests/windows_fetch_progress.inc 覆盖公开仓库与原生窗口。未启用定时联网。
+
 ### v0.94 Windows 同步菜单与双向提交比较 · implemented
 
 - windows/sync_panel.inc 将抓取、查看远程或本地新增提交和本地刷新放在同步按钮旁。按当前账号、目录、版本和 origin 校验菜单上下文。windows/desktop.inc 沿用已有历史比较，优先标明异名跟踪目标。
@@ -578,6 +583,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.95.0 Windows 手动抓取移入工具栏，支持取消和继续浏览，下载后复核 origin。
 - 2026-12-30 v0.94.0 Windows 同步菜单新增独立抓取、双向提交历史和本地刷新，按工作树显示抓取时间。
 
 - 2026-12-30 v0.93.0 Windows 工具栏、同步和 PR 比较沿用实际跟踪的 origin 分支，推送及异名拉取时核对来源和目标。

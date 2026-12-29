@@ -133,6 +133,10 @@ class Proxy(socketserver.BaseRequestHandler):
                            CONTENT_TYPE=fields.get("Content-Type", ""))
                 reply = subprocess.run(["git", "http-backend"], env=env, input=exact(tls, int(length)),
                                        stdout=subprocess.PIPE, check=True).stdout
+                marker = tmp + "/switch-origin"
+                if path.endswith("/git-upload-pack") and os.path.exists(marker):
+                    os.unlink(marker)
+                    git("remote","set-url","origin","https://github.com/example/changed.git",cwd=tmp+"/linked")
                 head, body = reply.split(b"\r\n\r\n", 1)
                 tls.sendall(b"HTTP/1.1 200 OK\r\n"+head+b"\r\nConnection: close\r\nContent-Length: "
                             + str(len(body)).encode() + b"\r\n\r\n" + body)

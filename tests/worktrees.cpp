@@ -69,6 +69,19 @@ int main() {
     auto occupied=create;occupied["mode"]="local";occupied["target"]="topic";
     occupied["expectedTip"]=list(main)[1].at("identity").at("head");
     if(!reject(occupied))return fail(__LINE__);
+    // Route before asking to stash changes, even when both directories have edits.
+    Json follow={{"op","checkout"},{"version",version},{"target","topic"},{"expectedTip",occupied.at("expectedTip")},
+                 {"followWorktree",true}};
+    auto other=call(main,follow).at("branchWorktree");
+    if(!other.value("locked",false) || other.at("identity")!=list(linked)[1].at("identity"))return fail(__LINE__);
+    auto outdated=follow;outdated["expectedTip"]=head;
+    if(!reject(outdated))return fail(__LINE__);
+    auto reverse=follow;reverse["version"]=call(linked,{{"op","changes"}}).at("version");
+    reverse["target"]=version.at("branch");reverse["expectedTip"]=head;
+    if(!call(linked,reverse).at("branchWorktree").value("main",false))return fail(__LINE__);
+    auto untouched=call(main,{{"op","changes"}});
+    if(untouched.at("rows").size()!=1 || untouched.at("version")!=version || !untouched.at("stashes").empty())
+        return fail(__LINE__);
     auto plan=call(main,create).at("plan");
     auto checkout=root/"review copy";
     if(fs::exists(checkout) || call(main,{{"op","changes"}}).at("branchTips").contains("feature/review"))return fail(__LINE__);
@@ -248,12 +261,26 @@ int main() {
     Json offline;
     for(const auto& row:list(main))if(row.contains("missingTree"))offline=row.at("missingTree");
     if(!offline.is_object())return fail(__LINE__);
-    removal["tree"]=offline;previewRemoval();
+    auto missingBranch=follow;missingBranch["target"]="feature/review";missingBranch["expectedTip"]=head;
+    auto missingRow=call(main,missingBranch).at("branchWorktree");
+    if(missingRow.at("missingTree")!=offline || missingRow.at("reservedBranch")!="feature/review")return fail(__LINE__);
+    fs::create_directory(checkout);std::ofstream(checkout/"replacement")<<"keep";
+    if(!reject(missingBranch) || !fs::exists(checkout/"replacement"))return fail(__LINE__);
+    fs::remove(checkout/"replacement");fs::remove(checkout);
+    removal["tree"]=offline;removal["checkoutBranch"]="feature/review";removal["checkoutTip"]=head;
+    previewRemoval();
+    auto different=removal;different["checkoutBranch"]="spare";
+    if(!reject(different) || !fs::exists(admin))return fail(__LINE__);
+    different=removal;different["checkoutTip"]=occupied.at("expectedTip");
+    if(!reject(different) || !fs::exists(admin))return fail(__LINE__);
     fs::rename(root/"elsewhere",checkout);
-    if(!reject(removal) || !fs::exists(checkout/"draft.txt"))return fail(__LINE__);
+    if(!reject(removal) || !fs::exists(checkout/"draft.txt") ||
+       call(main,missingBranch).at("branchWorktree").at("identity")!=restored.at("identity"))return fail(__LINE__);
     fs::rename(checkout,root/"elsewhere");
     previewRemoval();auto pruned=call(main,removal);
     if(fs::exists(admin) || !fs::exists(root/"elsewhere"/"layout.txt") || list(main).size()!=4)return fail(__LINE__);
+    auto freeBranch=local(main.string(),missingBranch);
+    if(!freeBranch.value("chooseStrategy",false) || freeBranch.contains("branchWorktree"))return fail(__LINE__);
     auto undoMissing=Json{{"op","restoreWorktree"},{"version",version},{"receipt",pruned.at("receipt")}};
     undoMissing["plan"]=call(main,undoMissing).at("plan");undoMissing["confirmed"]=true;
     call(main,undoMissing);
@@ -271,7 +298,7 @@ int main() {
             return row.value("unavailable",false) && !row.contains("identity");
         return false;
     };
-    if(trees.size()!=5 || !unavailable())return fail(__LINE__);
+    if(trees.size()!=5 || !unavailable() || !reject(follow))return fail(__LINE__);
     if(!reject(occupied))return fail(__LINE__);
     auto reserved=create;reserved.erase("plan");reserved.erase("confirmed");
     reserved["name"]="second checkout";reserved["target"]="new-review";

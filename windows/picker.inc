@@ -89,7 +89,7 @@ struct Picker {
                     if(row<0)quick.leave();else quick.hide();
                 }
                 if(row>=0) {
-                    TRACKMOUSEEVENT track{sizeof track,DWORD(TME_LEAVE|((pullTab || directories() || anchor==LOG_COMPARE)?TME_HOVER:0)),item,250};
+                    TRACKMOUSEEVENT track{sizeof track,DWORD(TME_LEAVE|((pullTab || directories() || branchPanel() || anchor==LOG_COMPARE)?TME_HOVER:0)),item,250};
                     TrackMouseEvent(&track);
                 }
             }
@@ -152,7 +152,16 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             }
         }
     }
-    if(state->directories() && search && msg==WM_CONTEXTMENU && l==-1) {
+    if(state->branchPanel() && (list || search) && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
+        if(w==VK_F1 || (w==VK_ESCAPE && state->repoTips.visible)) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            state->repoTips.clear();
+            if(w==VK_F1)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)));
+            return 0;
+        }
+        if(msg==WM_KEYDOWN)state->repoTips.clear();
+    }
+    if((state->directories() || state->branchPanel()) && search && msg==WM_CONTEXTMENU && l==-1) {
         return send(dialog,PICKER_LIST,WM_CONTEXTMENU,(WPARAM)GetDlgItem(dialog,PICKER_LIST),-1);
     }
     if(state->trees() && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
@@ -218,14 +227,14 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         InvalidateRect(GetDlgItem(dialog,PICKER_LIST),nullptr,FALSE);
     }
     if(GetDlgCtrlID(item)==PICKER_LIST && !state->merge) {
-        if((state->pullTab || state->directories()) && (msg==WM_VSCROLL || msg==WM_MOUSEWHEEL || msg==LB_SETTOPINDEX ||
+        if((state->pullTab || state->directories() || state->branchPanel()) && (msg==WM_VSCROLL || msg==WM_MOUSEWHEEL || msg==LB_SETTOPINDEX ||
            msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || msg==WM_CONTEXTMENU)) {
             state->quick.hide();state->repoTips.clear();state->hot=-1;
         }
-        if((state->pullTab || state->directories()) && msg==WM_MOUSEHOVER) {
+        if((state->pullTab || state->directories() || state->branchPanel()) && msg==WM_MOUSEHOVER) {
             int row=state->hitRow(dialog,l);
             if(row>=0 && row==state->hot && !(w&MK_LBUTTON)) {
-                if(state->directories())state->describeRepository(dialog,row);
+                if(state->directories() || state->branchPanel())state->describeRepository(dialog,row);
                 else state->showQuick(dialog,row,false);
             }
             return 0;
@@ -266,8 +275,11 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
                 int index=state->selectedRow(dialog);
                 if(size_t(index)>=state->entries.size())return 0;
                 menu=CreatePopupMenu();
-                AppendMenuW(menu,MF_STRING|(index==state->current?MF_GRAYED:0),IDOK,L"切换到此分支");
-                AppendMenuW(menu,MF_STRING|(canAddWorktree() && index!=state->current?0:MF_GRAYED),TREE_NEW,L"在新工作树中检出…");
+                const auto& entry=state->items.at(index);
+                bool bound=!entry.worktreePath.empty();
+                AppendMenuW(menu,MF_STRING|(index==state->current?MF_GRAYED:0),IDOK,
+                    !bound?L"切换到此分支":entry.unavailable?L"检查工作树记录…":L"切换到已有工作树");
+                AppendMenuW(menu,MF_STRING|(canAddWorktree() && !bound && index!=state->current?0:MF_GRAYED),TREE_NEW,L"在新工作树中检出…");
             } else {
                 menu=CreatePopupMenu();
                 AppendMenuW(menu,MF_STRING,IDOK,L"查看详情并检出…");
@@ -326,7 +338,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 for(int id:{PICKER_BRANCHES,PICKER_PULLS,PICKER_ADD,PICKER_EXTRA,IDOK,PULL_MORE})
                     SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
             }
-            if(state->directories()) {
+            if(state->directories() || state->branchPanel()) {
                 state->repoTips.init(h);
                 if(!state->toolbar())SetWindowSubclass(GetDlgItem(h,PICKER_ADD),pickerKeys,1,0);
             }
@@ -421,7 +433,13 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(id==IDCANCEL || (id==PICKER_ADD && (state->deleting || state->anchor==PR_BASE))){EndDialog(h,IDCANCEL);return TRUE;}
     if(id==TREE_NEW && state->toolbar()) {
         if(canAddWorktree()) {
-            if(state->branchPanel())state->choice=state->selectedRow(h);
+            if(state->branchPanel()) {
+                auto index=state->selectedRow(h);
+                if(size_t(index)<state->items.size() && !state->items.at(index).worktreePath.empty()) {
+                    state->describeRepository(h,int(send(h,PICKER_LIST,LB_GETCURSEL)));return TRUE;
+                }
+                state->choice=index;
+            }
             EndDialog(h,TREE_NEW);
         }
         return TRUE;
@@ -598,7 +616,7 @@ void pickLocal(HWND h,int id) {
     } else if(picker.choice!=picker.current) {
         auto target=desktop.branches.at(picker.choice).get<std::string>();
         if(!desktop.branchTips.contains(target)){set(h,STATUS,L"请刷新分支列表后重试");return;}
-        desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",target},{"expectedTip",desktop.branchTips.at(target)}});
+        desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",target},{"expectedTip",desktop.branchTips.at(target)},{"followWorktree",true}});
     }
 }
 void chooseMerge(HWND h,int id) {

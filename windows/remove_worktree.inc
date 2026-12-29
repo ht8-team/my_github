@@ -39,7 +39,7 @@ LRESULT CALLBACK archiveChoice(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWO
     return 0;
 }
 struct ArchiveTreeForm : WorktreeForm {
-    Json row;
+    Json row,checkout;
     std::vector<Json> choices;
     std::string owner=recentOwner(),registered;
     bool restore=false,dirty=false;
@@ -62,7 +62,11 @@ struct ArchiveTreeForm : WorktreeForm {
             registered=registeredTreePath(row);
             set(h,REPO_LOCATION,wide(row.value("path","")));
             set(h,REPO_GUIDE,folderName(row.value("path","")));
-            if(row.contains("missingTree"))set(h,IDOK,L"移除记录");
+            if(checkout.is_object()) {
+                request["checkoutBranch"]=checkout.at("target");
+                request["checkoutTip"]=checkout.at("expectedTip");
+                set(h,IDOK,L"移除并切换");
+            } else if(row.contains("missingTree"))set(h,IDOK,L"移除记录");
         }
         set(h,TREE_STATE,L"");message(h,L"正在核对工作树和分支…");
         enabled(h,TREE_ARCHIVES,false);task=readLocalAsync(folder,request);
@@ -99,6 +103,7 @@ struct ArchiveTreeForm : WorktreeForm {
         set(h,TREE_STATE,label);
         if(restore)message(h,missing?L"仅恢复 Git 登记记录。原目录仍然缺失，不会重建文件。":
             L"将文件和 Git 记录移回原位置。不会覆盖现有目录，也不会自动切换工作树。");
+        else if(checkout.is_object())message(h,L"移除登记后将在当前目录切换到该分支。若目录已搬走，请取消并先修复工作树。\r\n之后取消切换不会撤销移除，可从「仓库」菜单恢复记录。");
         else if(missing)message(h,L"原目录不存在。只将登记记录移入本机恢复目录，保留分支。请先确认目录没有被移走。");
         else message(h,std::wstring(row.value("current",false)?L"移除后将切回主工作树。":L"当前工作树保持打开。")+
             L"本地分支保留。文件移到本机恢复目录后仍占用磁盘空间。\r\n可从「仓库」菜单恢复。");
@@ -151,6 +156,9 @@ INT_PTR CALLBACK archiveTreeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 if(send(h,TREE_ARCHIVES,CB_ADDSTRING,0,(LPARAM)label.c_str())<0){EndDialog(h,IDCANCEL);return TRUE;}
             }
             send(h,TREE_ARCHIVES,CB_SETCURSEL,0);
+        } else if(form->checkout.is_object()) {
+            SetWindowTextW(h,L"切换分支");
+            set(h,HEADING,L"分支所在的工作树已缺失");
         } else if(form->row.contains("missingTree"))set(h,HEADING,L"移除缺失的工作树记录");
         SetWindowLongPtrW(h,DWLP_USER,l);
         if(!SetTimer(h,1,40,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
@@ -183,7 +191,7 @@ INT_PTR CALLBACK archiveTreeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(LOWORD(w)==IDOK){form->submit(h);return TRUE;}
     return FALSE;
 }
-void archiveTree(HWND h,Json row) {
+void archiveTree(HWND h,Json row,Json checkout) {
     if(desktop.task.valid() || localView.merging() || !localView.amendSha.empty())return;
     ArchiveTreeForm form;
     form.restore=row.is_null();
@@ -193,10 +201,13 @@ void archiveTree(HWND h,Json row) {
             if(item.at("receipt").at("tree").at("common")==common)form.choices.push_back(item);
         if(form.choices.empty())return;
     } else if(!canRemoveTree(row))return;
-    form.row=row;
+    form.row=row;form.checkout=checkout;
     auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(TREE_ARCHIVE_DIALOG),h,archiveTreeProc,(LPARAM)&form);
     if(form.task.valid()){desktop.operation="discardPreview";desktop.task=std::move(form.task);desktop.controls(h);}
-    if(answer!=IDOK || !form.created.contains("receipt"))return;
+    if(answer!=IDOK || !form.created.contains("receipt")) {
+        if(checkout.is_object())set(h,STATUS,L"已取消切换，未移除工作树记录");
+        return;
+    }
     auto& receipt=form.created.at("receipt");
     bool saved=editLibrary(h,[&](auto& list){list.finishRemoval(receipt,form.restore);});
     auto from=form.owner+"|"+form.registered,to=form.owner+"|archive:"+receipt.value("id","");
@@ -208,7 +219,11 @@ void archiveTree(HWND h,Json row) {
     if(desktop.draftKey.first==from)desktop.draftKey.first=to;
     desktop.notice=!saved?L"已更新工作树，本机仓库列表未能保存，请核对目录":
         form.restore?L"已恢复工作树记录    ·    "+folderName(form.registered):L"已移除工作树    ·    可从「仓库」菜单恢复";
-    if(!form.restore && form.request.at("plan").contains("fallback"))
+    if(checkout.is_object() && saved) {
+        checkout["removedRegistration"]=true;
+        desktop.notice=L"已移除缺失记录并切换到  "+wide(checkout.value("target",""));
+        desktop.start(h,std::move(checkout));
+    } else if(!form.restore && form.request.at("plan").contains("fallback"))
         desktop.switchTree(h,form.request.at("plan").at("fallback"));
     else desktop.start(h,{{"op",localLog?"history":"changes"}});
 }

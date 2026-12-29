@@ -4,6 +4,8 @@ struct Item {
     std::wstring group,folded,description;
     std::wstring title,sortName,remote,remoteKey,context;
     bool alias=false;
+    std::wstring worktreePath;
+    bool unavailable=false;
 };
 std::vector<Item> items;
 std::vector<int> order,lastUsed;
@@ -19,6 +21,13 @@ void describeRepository(HWND h,int row) {
     RECT r{};
     if(size_t(index)>=items.size() || send(h,PICKER_LIST,LB_GETITEMRECT,row,(LPARAM)&r)==LB_ERR)return;
     auto& item=items[index];
+    if(branchPanel()) {
+        if(item.worktreePath.empty())return;
+        auto tip=entries[index]+L"    ·    "+(item.unavailable?L"目录不可用":L"切换到已有工作树")+L"\r\n"+item.worktreePath;
+        repoTips.clear();
+        repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
+        return;
+    }
     std::wstring tip=item.title;
     if(!item.remote.empty())tip+=L"    ·    "+item.remote;
     tip+=L"\r\n"+entries[index];
@@ -48,6 +57,12 @@ void prepare() {
     std::map<std::wstring,int> duplicates;
     std::map<std::string,int> byPath;
     std::map<std::pair<std::string,std::wstring>,int> perOwner;
+    std::map<std::string,const Json*> occupied;
+    if(branchPanel())for(const auto& tree:localView.worktrees) {
+        if(tree.value("current",false))continue;
+        auto name=tree.contains("identity")?tree.at("identity").value("branch",""):tree.value("reservedBranch","");
+        if(!name.empty())occupied.emplace(name,&tree);
+    }
     items.resize(entries.size());
     for(int i=0;i<int(entries.size());++i) {
         auto& item=items[i];
@@ -57,7 +72,10 @@ void prepare() {
             item.title=folderName(tree.value("path",""));
             item.sortName=ChangeList::fold(item.title);
             item.group=tree.value("main",false)?L"主工作树":L"关联工作树";
-            if(tree.value("unavailable",false))item.description=L"目录不可用";
+            if(tree.value("unavailable",false)) {
+                item.description=L"目录不可用";
+                if(tree.contains("reservedBranch"))item.description+=L"  ·  "+wide(tree.value("reservedBranch",""));
+            }
             else {
                 auto& key=tree.at("identity");
                 auto branch=key.value("branch","");
@@ -104,7 +122,14 @@ void prepare() {
             else if(it!=desktop.recentBranches.end())recent[size_t(it-desktop.recentBranches.begin())]=i;
             else other.push_back(i);
         }
-        if(anchor!=PR_BASE && anchor!=LOG_COMPARE && desktop.tipDates.contains(tip))
+        auto found=occupied.find(name);
+        if(!tracking && found!=occupied.end()) {
+            const auto& tree=*found->second;
+            item.worktreePath=wide(tree.value("path",""));
+            item.unavailable=tree.value("unavailable",false);
+            item.description=item.unavailable?(tree.value("locked",false)?L"工作树已锁定":
+                tree.contains("missingTree")?L"工作树缺失":L"工作树不可用"):folderName(tree.value("path",""));
+        } else if(anchor!=PR_BASE && anchor!=LOG_COMPARE && desktop.tipDates.contains(tip))
             item.description=relativeTime(Json{{"time",desktop.tipDates.at(tip)}});
     }
     auto append=[&](const std::vector<int>& group,const std::wstring& caption){
@@ -289,6 +314,7 @@ void filter(HWND h) {
     std::wstring group;
     auto insert=[&](int i,const std::wstring& section) {
         auto accessible=trees()?items[i].title+L"    "+items[i].description+L"    "+entries[i]:entries[i];
+        if(!items[i].worktreePath.empty())accessible+=L"    "+items[i].description+L"    "+items[i].worktreePath;
         auto pos=send(h,PICKER_LIST,LB_ADDSTRING,0,(LPARAM)accessible.c_str());
         if(pos<0)return;
         bool header=!merge && group!=section;
@@ -349,7 +375,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     auto fg=active?white:ink,secondary=active?white:muted;
     fill(dc,r,active?blue:picked?highlight:int(d.itemID)==hot?canvas:surface);
     int mid=(r.top+r.bottom)/2;
-    int icon=checked?PICKER_LIST:trees()?WORKTREE_PICK:!repository()?BRANCH_PICK:item.remote.empty()?LOCAL_OPEN:REPOSITORY;
+    int icon=checked?PICKER_LIST:(trees() || !item.worktreePath.empty())?WORKTREE_PICK:!repository()?BRANCH_PICK:item.remote.empty()?LOCAL_OPEN:REPOSITORY;
     glyph(dc,icon,u(10),mid-u(8),u(16),checked && !active?accent:secondary);
     r.left=u(31);r.right-=u(10);
     const auto& value=directories()?item.title:entries[d.itemData];
@@ -381,7 +407,10 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     }
     if(!item.description.empty()) {
         int w=labelWidth(dc,item.description,smallFont);
-        if(trees()) {
+        if(!item.worktreePath.empty()) {
+            w=std::min(w,int(r.right-r.left)*2/5);
+            if(item.unavailable && !active)secondary=dark?RGB(255,183,86):RGB(146,84,0);
+        } else if(trees()) {
             int room=int(r.right-r.left);
             int name=labelWidth(dc,item.title,checked?compactBold:compactFont)+u(12);
             w=std::min(w,std::max(room/2,room-name));

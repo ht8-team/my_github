@@ -1030,6 +1030,9 @@ jobs:
               test "$(cat "../侧栏校对-$theme/layout.txt")" = linked-edit
               test ! -e "../offline-$theme"
               test -f "../away-$theme/layout.txt"
+              test -z "$(git stash list)"
+              git reflog --format=%gs HEAD | grep -Fx 'checkout: moving from main to archive'
+              git reflog --format=%gs HEAD | grep -Fx 'checkout: moving from archive to main'
             )
             (
               cd "external-rebase-$theme"

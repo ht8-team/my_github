@@ -117,6 +117,7 @@ std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) 
         return result;
     });
 }
+void archiveTree(HWND h,Json row,Json checkout=nullptr);
 // Serialize worktree operations and coalesce file selections during previews.
 // Read-only history prefetch runs separately and never receives an account.
 struct Desktop {
@@ -310,7 +311,7 @@ struct Desktop {
             return;
         }
         start(h,{{"op","checkout"},{"version",version},{"target",returnBranch},
-            {"expectedTip",branchTips.at(returnBranch)}});
+            {"expectedTip",branchTips.at(returnBranch)},{"followWorktree",true}});
     }
     std::string defaultBranch;
     int staged=0,cursor=0,deferred=0,fileIndex=0;
@@ -1169,11 +1170,27 @@ struct Desktop {
             if(imageReview.pair.ready())arrange(h);
             controls(h);return;
         }
+        if(operation=="checkout" && result.contains("branchWorktree")) {
+            auto& tree=result.at("branchWorktree");
+            controls(h);
+            if(!localView.amendSha.empty() || localView.merging()) {
+                set(h,STATUS,L"请先结束修改提交或合并，再切换工作树");return;
+            }
+            if(tree.contains("missingTree"))archiveTree(h,tree,pendingCheckout);
+            else {
+                notice=L"已切换到工作树  "+folderName(tree.value("path",""))+L"    ·    "+wide(pendingCheckout.value("target",""));
+                switchTree(h,tree);
+            }
+            return;
+        }
         if((operation=="checkout" || operation=="checkoutCommit") && result.value("chooseStrategy",false)) {
             auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(SWITCH_DIALOG),h,switchProc,(LPARAM)&pendingCheckout);
             if(answer==SWITCH_LEAVE || answer==SWITCH_BRING) {
                 auto request=pendingCheckout;request["strategy"]=answer==SWITCH_LEAVE?"leave":"bring";
                 start(h,std::move(request));
+            } else if(pendingCheckout.value("removedRegistration",false)) {
+                notice=L"已取消切换，缺失记录已移除，可从「仓库」菜单恢复";
+                start(h,{{"op","changes"}});
             } else {set(h,STATUS,L"已取消切换，工作区保持不变");controls(h);}
             return;
         }
@@ -1188,6 +1205,8 @@ struct Desktop {
                operation=="renameBranch" || operation=="deleteBranch" || operation=="reset" || operation=="undo" || operation=="replay" ||
                operation=="squash" || operation=="undoSquash" || operation=="reorder" || operation=="undoReorder") {
                 notice=wide(result.value("error","操作失败"));
+                if(operation=="checkout" && pendingCheckout.value("removedRegistration",false))
+                    notice+=L"    ·    缺失记录已移除，可从「仓库」菜单恢复";
                 start(h,{{"op","changes"}});return;
             }
             openingNewTree=false;

@@ -19,6 +19,7 @@ namespace mygh::gitdetail {
 namespace {
 namespace fs=std::filesystem;
 using Repository=Handle<git_repository,git_repository_free>;
+std::string archiveHead(const fs::path& admin);
 struct Names {
     git_strarray values{};
     ~Names(){git_strarray_dispose(&values);}
@@ -63,7 +64,7 @@ Json identity(git_repository* repo) {
 void checkWorktree(git_repository* repo,const Json& expected) {
     if(identity(repo)!=expected)throw std::runtime_error("工作树目录、分支或提交已变化，请刷新后再切换");
 }
-Json worktreeList(git_repository* repo) {
+static Json readWorktrees(git_repository* repo,bool checkingBranch) {
     auto current=fs::u8path(git_repository_path(repo));
     auto common=fs::u8path(git_repository_commondir(repo));
     Json rows=Json::array();
@@ -84,14 +85,17 @@ Json worktreeList(git_repository* repo) {
     for(size_t i=0;i<names.values.count;++i) {
         auto name=names.values.strings[i];
         Handle<git_worktree,git_worktree_free> tree;
-        if(git_worktree_lookup(tree.out(),repo,name)<0)continue;
+        if(git_worktree_lookup(tree.out(),repo,name)<0) {
+            if(checkingBranch)throw std::runtime_error("无法核对工作树登记，请刷新后再试");
+            continue;
+        }
         auto path=fs::u8path(git_worktree_path(tree));
-        if(!localPath(path))continue;
+        if(!localPath(path) && !checkingBranch)continue;
         bool locked=git_worktree_is_locked(nullptr,tree)>0;
         Repository linked;
         // A moved checkout can leave an unrelated repository at the old
         // path. Verify both links before showing it as a switch destination.
-        if(!git_worktree_validate(tree) && !git_repository_open_from_worktree(linked.out(),tree) &&
+        if(localPath(path) && !git_worktree_validate(tree) && !git_repository_open_from_worktree(linked.out(),tree) &&
            git_repository_is_worktree(linked) && git_repository_workdir(linked) &&
            same(path,fs::u8path(git_repository_workdir(linked))) &&
            same(common,fs::u8path(git_repository_commondir(linked))) &&
@@ -100,10 +104,18 @@ Json worktreeList(git_repository* repo) {
         }
         path=fs::u8path(pathText(path));
         Json unavailable={{"path",pathText(path)},{"current",false},{"main",false},{"locked",locked},{"unavailable",true}};
+        // An offline checkout still reserves its symbolic HEAD. Never read
+        // the replacement directory's HEAD to infer the original branch.
+        try {
+            auto ref=archiveHead(common/"worktrees"/fs::u8path(name));
+            if(ref.starts_with("ref: "))unavailable["reservedBranch"]=ref.substr(16);
+        } catch(const std::exception&) {
+            if(checkingBranch)throw std::runtime_error("无法核对工作树分支，请先检查 Git 工作树记录");
+        }
         // Only a known missing leaf on an accessible volume may be unregistered.
         // A broken link or an unrelated replacement directory must stay untouched.
         std::error_code ec;
-        if(fs::symlink_status(path,ec).type()==fs::file_type::not_found &&
+        if(localPath(path) && fs::symlink_status(path,ec).type()==fs::file_type::not_found &&
            fs::is_directory(path.parent_path(),ec) && !ec)
             unavailable["missingTree"]={{"path",pathText(path)},{"common",pathText(common)},
                 {"gitDir",pathText(common/"worktrees"/fs::u8path(name))},{"missingOnly",true}};
@@ -114,6 +126,30 @@ Json worktreeList(git_repository* repo) {
         return a.at("path")<b.at("path");
     });
     return rows;
+}
+Json worktreeList(git_repository* repo) {return readWorktrees(repo,false);}
+Json branchWorktree(git_repository* repo,const std::string& name,const std::string& expectedTip) {
+    if(!validBranchName(name))throw std::runtime_error("请选择有效的本地分支");
+    Json selected=nullptr;
+    for(const auto& row:readWorktrees(repo,true)) {
+        auto branch=row.contains("identity")?row.at("identity").value("branch",""):row.value("reservedBranch","");
+        if(branch!=name)continue;
+        if(row.value("current",false) || !selected.is_null())
+            throw std::runtime_error("分支已在当前或多个工作树中打开，请核对工作树列表");
+        if(row.contains("identity")) {
+            if(row.at("identity").value("head","")!=expectedTip)
+                throw std::runtime_error("工作树分支已更新，请刷新后再试");
+        } else if(!row.contains("missingTree") || row.value("locked",true))
+            throw std::runtime_error("分支所在的工作树不可用或已锁定，请先检查目录与登记记录");
+        selected=row;
+    }
+    Ref target;
+    check(git_branch_lookup(target.out(),repo,name.c_str(),GIT_BRANCH_LOCAL),"本地分支不存在");
+    auto tip=git_reference_target(target);
+    if(!tip || oid(tip)!=expectedTip)throw std::runtime_error("目标分支已更新，请刷新后再试");
+    if(selected.is_null() && git_branch_is_checked_out(target)!=0)
+        throw std::runtime_error("无法确定分支所在的工作树，请核对工作树列表");
+    return selected;
 }
 namespace {
 // Git can leave an administrative HEAD behind when a drive is offline.

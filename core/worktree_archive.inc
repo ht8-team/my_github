@@ -162,6 +162,9 @@ Json changeWorktreeRegistration(git_repository* repo,const Json& q) {
                 throw std::runtime_error("目录下还有其他工作树");
             receipt["state"]=archiveState(repo,admin,path,false);
             if(missing) {
+                if(q.contains("checkoutBranch") && (receipt.at("state").at("branch")!=q.at("checkoutBranch") ||
+                   receipt.at("state").at("head")!=q.at("checkoutTip")))
+                    throw std::runtime_error("分支或提交已变化，未移除登记记录，请重新选择分支");
                 if(!absentTreePath(path))throw std::runtime_error("目录已重新出现，请刷新");
             } else receipt["details"]=checkoutSummary(key,path,admin);
         }

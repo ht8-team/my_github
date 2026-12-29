@@ -762,6 +762,13 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         if(historical && (!q.value("confirmed",false) || q.contains("startPoint") ||
            q.contains("remoteTip") || q.contains("pullTip")))
             throw std::runtime_error("请确认要检出的历史提交");
+        // A switch to an existing checkout must never move or stash edits
+        // from the source. Resolve again after any modal confirmation.
+        if(!historical && q.value("followWorktree",false) && !q.contains("pullTip") &&
+           !q.contains("remoteTip") && !q.contains("startPoint")) {
+            auto row=branchWorktree(repo,q.value("target",""),q.value("expectedTip",""));
+            if(!row.is_null())return {{"branchWorktree",std::move(row)}};
+        }
         auto strategy=q.value("strategy","");
         if(count && strategy!="leave" && strategy!="bring")
             return {{"chooseStrategy",true},{"count",count},{"target",q.at("target")}};

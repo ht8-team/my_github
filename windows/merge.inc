@@ -238,6 +238,22 @@ INT_PTR CALLBACK mergeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             set(h,SUBJECT_INPUT,(squash?L"Squash ":L"Merge ")+from+L" into "+to);
             set(h,AUTHOR_NAME,wide(q->value("author","")));set(h,AUTHOR_EMAIL,wide(q->value("email","")));
         }
+        if(q->contains("defaultUpdate")) {
+            const auto& source=q->at("defaultUpdate");
+            auto kind=source.value("kind","");
+            set(h,HEADING,ff?L"快进当前分支":L"创建合并提交");
+            set(h,SYNC_FROM,from);set(h,SYNC_TO,to);
+            std::wstring note;
+            if(kind=="parent")note=L"直接上游    ·    已抓取并核对上游默认分支";
+            else if(kind=="origin")note=L"远程跟踪分支    ·    使用上次抓取的版本，本次未联网";
+            else if(source.value("tracked",false))note=L"本地分支    ·    跟踪 origin/"+wide(source.value("defaultBranch",""));
+            else note=source.value("known",false)?L"本地分支    ·    与 origin 默认分支同名":L"本地默认分支    ·    未设置 origin/HEAD";
+            set(h,MERGE_NOTE,note);
+            set(h,INFO,ff?L"只更新当前分支和工作区，不创建新提交，也不推送。":
+                L"保留双方的提交历史。仅写入当前本地分支，不会推送。");
+            set(h,IDOK,ff?L"快进更新":L"合并并更新");
+            SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
+        }
         return TRUE;
     }
     if(msg!=WM_COMMAND || !q)return FALSE;
@@ -300,6 +316,8 @@ bool confirmMerge(HWND h,Json& request,Json& plan) {
     request["mode"]=plan.at("mode");request["targetHead"]=plan.at("targetHead");
     request["commits"]=plan.at("commits");
     if(!resolveFiles(h,request,plan))return false;
-    int dialog=plan.at("mode")=="fastForward"?MERGE_FAST_DIALOG:MERGE_DIALOG;
+    bool ff=plan.at("mode")=="fastForward";
+    int dialog=request.contains("defaultUpdate")?(ff?UPDATE_FAST_DIALOG:UPDATE_MERGE_DIALOG):
+        (ff?MERGE_FAST_DIALOG:MERGE_DIALOG);
     return DialogBoxParamW(app,MAKEINTRESOURCEW(dialog),h,mergeProc,(LPARAM)&request)==IDOK;
 }

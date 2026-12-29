@@ -216,7 +216,7 @@ struct OptionsForm {
         set(h,HEADING,names[page]);
         const std::wstring help[]={L"下次打开时自动恢复上次使用的账号。",
             L"提交身份   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected)))),
-            L"选择配色即时预览，取消后恢复。   Ctrl+Shift+U",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。"};
+            L"选择配色即时预览，取消后恢复。   Ctrl+Shift+Y",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。"};
         set(h,OPT_ABOUT,help[page]);
         InvalidateRect(h,nullptr,TRUE);
     }

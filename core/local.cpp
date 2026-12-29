@@ -322,6 +322,13 @@ std::string defaultBranch(git_repository* repo) {
 // commit objects must not prevent reading the worktree or switching branches.
 void branchActivity(git_repository* repo,const std::set<std::string>& names,Json& result) {
     auto fallback=result.value("defaultBranch","");
+    if(fallback.empty()) {
+        Handle<git_config,git_config_free> config;
+        const char* preferred=nullptr;
+        if(!git_repository_config_snapshot(config.out(),repo) &&
+           !git_config_get_string(&preferred,config,"init.defaultbranch") && preferred && names.contains(preferred))
+            fallback=preferred;
+    }
     if(fallback.empty())for(auto name:{"main","master"})if(names.contains(name)){fallback=name;break;}
     result["displayDefault"]=fallback;
     auto& recent=result["recentBranches"]=Json::array();
@@ -450,6 +457,27 @@ void readBranches(git_repository* repo,Json& result,bool activity) {
         try {result["worktrees"]=worktreeList(repo);}
         catch(const std::exception&) {result["worktrees"]=Json::array();}
     }
+}
+// Resolve only direct refs in the snapshot. A renamed local branch can
+// track origin/HEAD even when another local branch has the default name.
+Json defaultUpdateSource(const Json& state) {
+    auto name=state.value("displayDefault","");
+    if(!validBranchName(name))return nullptr;
+    const auto& local=state.at("branchTips");
+    const auto& remote=state.at("trackingTips");
+    auto key="origin/"+name;
+    bool known=!state.value("defaultBranch","").empty();
+    std::string tracking;
+    if(known)for(const auto& [branch,upstream]:state.at("originBranches").items()) {
+        if(upstream!=name || !local.contains(branch))continue;
+        if(tracking.empty() || branch==name)tracking=branch;
+    }
+    bool useRemote=tracking.empty() && !local.contains(name);
+    if(useRemote && (!known || !remote.contains(key)))return nullptr;
+    auto target=useRemote?key:tracking.empty()?name:tracking;
+    return {{"kind",useRemote?"origin":"local"},{"target",target},{"defaultBranch",name},
+            {"tracked",!tracking.empty()},{"known",known},{"repo",state.at("origin").value("repo","")},
+            {"tip",(useRemote?remote:local).at(target)}};
 }
 void readIdentity(git_repository* repo,Json& result) {
     result["signingPolicy"]=signingPolicy(repo);
@@ -1132,6 +1160,7 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
     if(images)*images={};
     try {
         auto result=run(folder,request,images,context,signer);
+        if(result.contains("displayDefault"))result["updateSource"]=defaultUpdateSource(result);
         result["ok"]=!result.value("missing",false) && !result.value("chooseStrategy",false);
         if(result.value("missing",false))result["error"]="请选择包含 .git 的仓库根目录";
         return result;

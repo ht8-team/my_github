@@ -189,6 +189,15 @@ int main(int argc,char** argv) {
         auto base=run(path,"fetchParentBase",true,{{"parent",parent},{"confirmed",true}});
         if(base.at("sha")!=pr.at("sha") || status(path).at("version")!=old ||
            status(path).at("origin").value("ahead",-1)!=0)return 48;
+        auto qualified=parent.value("repo","")+":"+parent.value("branch","");
+        Json parentSource={{"kind","parent"},{"target",qualified},{"tip",base.at("sha")},{"parent",parent},{"repo","example/testing"}};
+        Json update={{"op","mergePreview"},{"version",old},{"defaultUpdate",parentSource},{"target",qualified},{"targetHead",base.at("sha")}};
+        auto parentPlan=local(path,update);
+        if(!parentPlan.value("ok",false) || parentPlan.value("targetHead","")!=base.at("sha") || status(path).at("version")!=old)return 101;
+        for(auto key:{"id","originId","branch","repo"}) {
+            auto invalid=update;invalid["defaultUpdate"]["parent"][key]=std::string(key)=="repo"?"other/project":"444";
+            if(local(path,invalid).value("ok",false))return 102;
+        }
         Json start={{"kind","parent"},{"name","main"},{"tip",base.at("sha")},{"parent",parent},{"repo","example/testing"}};
         Json make={{"op","checkout"},{"target","from-parent"},{"version",old},{"confirmed",true},{"branchBase",start}};
         for(auto key:{"repo","name","tip"}) {

@@ -68,6 +68,15 @@ INT_PTR CALLBACK syncTargetProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                       L"远程提交变化时仅抓取，工作区干净时才会快进。"));
         }
         set(h,IDOK,push?L"推送":L"快进拉取");
+        if(job.query.at("op")=="fetchParentBase") {
+            const auto& parent=job.query.at("parent");
+            SetWindowTextW(h,L"核对上游默认分支");
+            set(h,HEADING,wide(parent.value("repo","")));
+            set(h,SYNC_FROM_LABEL,L"上游来源");
+            set(h,SYNC_FROM,wide(parent.value("repo","")+":"+parent.value("branch","")));
+            set(h,INFO,L"仅抓取上游默认分支到独立缓存。预览后再确认是否合并，不会推送。");
+            set(h,IDOK,L"抓取并预览");
+        }
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,SYNC_HEAD,WM_SETFONT,(WPARAM)mono,TRUE);
         styleDialog(h);

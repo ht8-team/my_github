@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.105 Windows 从默认分支更新 · implemented
+
+- windows/default_update.inc 和 windows/merge.inc 在「分支」菜单及 Ctrl+Shift+U 提供更新预览，区分本地跟踪分支、上次抓取的远程版本与 Fork 直接上游。确认前可取消，外观快捷键改为 Ctrl+Shift+Y。
+- core/local.cpp 和 core/merge.cpp 解析来源并在写入前复核。tests/merge.cpp、tests/remote.cpp、tests/windows_default_update.inc 及 Actions 的独立 Git 检查覆盖引用迁移、上游隔离、取消、快进和双亲合并。
+
 ### v0.104 Windows 按连续修改分组勾选 · implemented
 
 - core/patch_text.hpp 对核验过的增删行分组。windows/diff_groups.inc 和 windows/line_input.inc 支持单栏、分栏及键盘三态选择。右键或 Shift+Delete 可对一组未暂存修改发起丢弃确认。windows/whitespace_hint.inc 提供恢复空白变更的提示，恢复后不代选。
@@ -333,7 +338,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.40 便携存储、跨端登录与外观 · implemented
 
 - Windows 新安装优先使用程序旁的 MyGitHub.data，保留旧用户目录和 DPAPI。两端恢复 ZIP 或 WebDAV 档案时核对原账号 ID。Android 增加代理摘要与「验证并登录」。
-- Windows 与 Android 设备码页可复制短码。core/appearance.hpp 定义 15 套明暗配色，Windows 支持 Ctrl+Shift+U、预览与回退，Android 切换后保留账号和标签页。
+- Windows 与 Android 设备码页可复制短码。core/appearance.hpp 定义 15 套明暗配色，Windows 支持 Ctrl+Shift+Y、预览与回退，Android 切换后保留账号和标签页。
 - tests/windows_vault.cpp、windows_preferences.inc、windows_screens.inc、windows_signin.inc 和 DeviceChecks.java 覆盖存储路径、主题、剪贴板标记与导入身份检查。Actions 使用 Windows 临时 DPAPI 档案生成双账号 ZIP，Android 手机和平板模拟器校验密码、代理、中文备注和 Keystore 回读。跨设备仅迁移有效档案，不迁移浏览器会话。
 
 ### v0.39 第三方应用授权 · implemented
@@ -628,6 +633,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.105.0 Windows 新增从默认分支更新，支持异名跟踪、远程缓存和 Fork 直接上游。
 - 2026-12-30 v0.104.0 Windows 支持按连续增删行勾选、按组丢弃和就近恢复空白显示。
 - 2026-12-30 v0.103.0 Windows 工作区差异新增下次检出换行转换提示和只读详情。
 

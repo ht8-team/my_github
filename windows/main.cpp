@@ -1173,8 +1173,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
         bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
-        if(ctrl && shift && w=='U' && GetKeyState(VK_MENU)>=0) {
-            if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,APP_APPEARANCE,0);
+        if(ctrl && shift && (w=='U' || w=='Y') && GetKeyState(VK_MENU)>=0) {
+            if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,w=='U' && localMode?BRANCH_UPDATE:APP_APPEARANCE,0);
             return 0;
         }
         if(ctrl && !shift && w==VK_OEM_COMMA && GetKeyState(VK_MENU)>=0) {
@@ -1602,7 +1602,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(!desktop.task.valid())createBranch(h);
             return TRUE;
         }
-        if(localMode && localView.detached && (id==BRANCH_RENAME || id==BRANCH_DELETE || id==BRANCH_MERGE ||
+        if(localMode && localView.detached && (id==BRANCH_RENAME || id==BRANCH_DELETE || id==BRANCH_MERGE || id==BRANCH_UPDATE ||
            id==BRANCH_SQUASH || id==BRANCH_REBASE || id==UNDO_REBASE || id==STASH_SAVE || id==GIT_PULL || id==GIT_PUSH)) {
             set(h,STATUS,L"正在查看历史版本，请先切换或新建分支");return TRUE;
         }
@@ -1680,10 +1680,15 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(fetching.job && ((id>=GIT_CLONE && id<=GIT_PUSH) || id==PUBLISH_REPO)) {
             set(h,STATUS,L"请等待抓取结束，或先取消抓取");return TRUE;
         }
-        if(localView.merging() && (id==BRANCH_MERGE || id==BRANCH_REBASE || id==BRANCH_SQUASH || id==MERGE_ORIGIN)) {
+        if(localView.merging() && (id==BRANCH_UPDATE || id==BRANCH_MERGE || id==BRANCH_REBASE || id==BRANCH_SQUASH || id==MERGE_ORIGIN)) {
             showMergeOverview(h,MERGE_OVERVIEW);return TRUE;
         }
         if(localMode && (id==REBASE_RESUME || id==REBASE_FORGET)){desktop.draftCommand(h,id);return TRUE;}
+        if(localMode && id==BRANCH_UPDATE) {
+            if(desktop.operation=="diff" && desktop.task.valid())desktop.deferred=id;
+            else updateFromDefault(h);
+            return TRUE;
+        }
         if(localMode && id==UNDO_REBASE){desktop.undoRebase(h);return TRUE;}
         if(localMode && (id==BRANCH_MERGE || id==BRANCH_SQUASH || id==BRANCH_REBASE || id==MERGE_ORIGIN)){
             if(desktop.operation=="diff" && desktop.task.valid())desktop.deferred=id;

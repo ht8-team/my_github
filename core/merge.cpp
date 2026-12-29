@@ -4,6 +4,7 @@
 #include "git_http.hpp"
 #include "git_handles.hpp"
 #include "local.hpp"
+#include "fork.hpp"
 #include <git2/sys/mempack.h>
 #include <git2/sys/odb_backend.h>
 
@@ -125,6 +126,23 @@ void lockSource(git_repository* repo,git_transaction* tx,git_reference* source) 
        !git_oid_equal(git_reference_target(latest),git_reference_target(source)))
         throw std::runtime_error("来源分支已变化，请重新比较");
 }
+// Re-evaluate the default at preview, apply, and under the source lock.
+void checkDefaultUpdate(const Json& state,const Json& q) {
+    const auto& source=q.at("defaultUpdate");
+    auto kind=source.value("kind","");
+    if(q.contains("originBranch") || q.value("squash",false) || state.at("version")!=q.at("version") ||
+       q.at("target")!=source.at("target") || q.at("targetHead")!=source.at("tip") ||
+       (kind=="origin")!=q.value("remote",false) || state.at("origin").value("repo","")!=source.at("repo"))
+        throw std::runtime_error("默认分支更新信息已变化，请刷新后重试");
+    if(kind=="parent") {
+        const auto& parent=source.at("parent");
+        checkParent(source.value("repo",""),parent);
+        if(source.at("target")!=parent.value("repo","")+":"+parent.value("branch",""))
+            throw std::runtime_error("请重新核对上游默认分支");
+    } else if(state.at("updateSource")!=source ||
+              (kind=="local" && source.at("target")==state.at("version").at("branch")))
+        throw std::runtime_error("默认分支或跟踪关系已变化，请刷新后重新预览");
+}
 void checkMergeOrigin(const Json& origin,const Json& request) {
     if(!request.contains("originBranch"))return;
     auto branch=origin.value("branch",request.at("version").value("branch",""));
@@ -142,10 +160,11 @@ void installWorktree(Json& result,git_repository* repo,const Json& request,const
     check(git_transaction_lock_ref(tx,"HEAD"),"无法锁定 HEAD，请稍后重试");
     check(git_transaction_lock_ref(tx,ref.c_str()),"当前分支正在被其他程序使用");
     lockSource(repo,tx,source);
-    auto now=local(git_repository_workdir(repo),{{"op","changes"}});
+    auto now=local(git_repository_workdir(repo),{{"op","changes"},{"branchActivity",request.contains("defaultUpdate")}});
     if(!now.value("ok",false) || now.at("version")!=version || !now.at("rows").empty() ||
        git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE || git_repository_head_detached(repo)!=0)
         throw std::runtime_error("工作区已变化，已停止写入");
+    if(request.contains("defaultUpdate"))checkDefaultUpdate(now,request);
     if(request.contains("originBranch"))checkMergeOrigin(now.at("origin"),request);
     if(prepare)prepare(tx);
     Commit dest;
@@ -184,7 +203,15 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
         throw std::runtime_error("请选择有效的合并来源");
     if(q.contains("originBranch"))checkMergeOrigin(originState(repo,version.value("branch",""),version.value("head","")),q);
     Ref target;
-    check(git_branch_lookup(target.out(),repo,name.c_str(),remote?GIT_BRANCH_REMOTE:GIT_BRANCH_LOCAL),"合并来源不存在");
+    if(q.contains("defaultUpdate")) {
+        auto state=local(git_repository_workdir(repo),{{"op","syncStatus"}});
+        if(!state.value("ok",false))throw std::runtime_error("无法核对默认分支，请刷新仓库");
+        checkDefaultUpdate(state,q);
+        const auto& source=q.at("defaultUpdate");
+        auto ref=source.at("kind")=="parent"?parentBaseRef(source.value("repo",""),source.at("parent")):
+            (remote?"refs/remotes/":"refs/heads/")+name;
+        check(git_reference_lookup(target.out(),repo,ref.c_str()),"默认分支来源已移除，请刷新仓库");
+    } else check(git_branch_lookup(target.out(),repo,name.c_str(),remote?GIT_BRANCH_REMOTE:GIT_BRANCH_LOCAL),"合并来源不存在");
     auto src=git_reference_target(target);
     if(!src)throw std::runtime_error("无法读取合并来源");
     auto dst=git_commit_id(tip);
@@ -224,6 +251,7 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
     }
     installWorktree(result,repo,q,"refs/heads/"+version.value("branch",""),&id,"MyGitHub: merge branch",target);
     result["commit"]=oid(&id);
+    if(q.contains("defaultUpdate"))result["updatedFrom"]=name;
     return result;
 }
 namespace {

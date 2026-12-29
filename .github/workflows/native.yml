@@ -712,6 +712,35 @@ jobs:
               sed -i '/updateView/i\    loadPinned();\n    loadRecent();\n    debugWorkspace();' workspace.cpp
             )
             (
+              git init -b stable "update-$theme"
+              cd "update-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              git remote add origin https://github.com/example/testing.git
+              echo base > shared.txt
+              git add shared.txt
+              git commit -m "建立共同起点"
+              git branch topic/navigation
+              echo ready > default.txt
+              git add default.txt
+              git commit -m "更新默认分支"
+              git update-ref refs/remotes/origin/trunk HEAD
+              git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+              git switch topic/navigation
+              if [[ "$theme" == light ]]; then
+                git branch trunk
+                git branch --set-upstream-to=origin/trunk stable
+              else
+                git branch -D stable
+                echo local > topic.txt
+                git add topic.txt
+                git commit -m "保留当前分支的工作"
+              fi
+              git rev-parse HEAD > .git/before-update
+              git rev-parse origin/trunk > .git/default-tip
+            )
+            (
               git init -b main "groups-$theme"
               cd "groups-$theme"
               git config user.name "Lin Chen"
@@ -1262,6 +1291,25 @@ jobs:
             test "$(git -C "pictures-$theme" rev-parse HEAD:assets/lake.png)" != "$(git -C "pictures-$theme" rev-parse HEAD^:assets/lake.png)"
             test "$(git -C "pictures-$theme" diff --name-status HEAD 'stash@{0}')" = $'D\tassets/lake.png'
             test -z "$(git -C "pictures-$theme" status --porcelain)"
+            (
+              cd "update-$theme"
+              test "$(git branch --show-current)" = topic/navigation
+              test "$(git rev-parse origin/trunk)" = "$(cat .git/default-tip)"
+              test "$(git rev-parse HEAD^1)" = "$(cat .git/before-update)"
+              if [[ "$theme" == light ]]; then
+                test "$(git rev-parse HEAD)" = "$(git rev-parse stable)"
+                test "$(git rev-parse stable)" = "$(cat .git/default-tip)"
+                test "$(git rev-parse trunk)" = "$(cat .git/before-update)"
+              else
+                test "$(git rev-parse HEAD^2)" = "$(cat .git/default-tip)"
+                test "$(cat topic.txt)" = local
+                test "$(git branch --list stable trunk)" = ""
+              fi
+              test "$(cat default.txt)" = ready
+              test -z "$(git status --porcelain)"
+              test ! -e .git/FETCH_HEAD
+              echo "PASS Git verified default branch update, source isolation and clean checkout ($theme)"
+            )
             (
               cd "groups-$theme"
               git show :panel.cpp | cmp - <(printf '%s\n' 'void refresh() {' '    prepare();' '    updated();' '    layout();' '    draw();' '    focus();' '    obsolete();' '    finish();' '}')

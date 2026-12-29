@@ -367,7 +367,15 @@ struct Desktop {
     }
     std::string defaultBranch;
     int staged=0,cursor=0,deferred=0,fileIndex=0;
-    Json pendingCheckout,pendingMerge,trackingNames=Json::array();
+    Json pendingCheckout,pendingMerge,updateSource,trackingNames=Json::array();
+    bool sameUpdateContext() const {
+        if(!pendingMerge.contains("defaultUpdate"))return true;
+        const auto& source=pendingMerge.at("defaultUpdate");
+        return localMode && !task.valid() && pendingPath.empty() && pendingMerge.at("updatePath")==path &&
+            pendingMerge.at("updateOwner")==recentOwner() && pendingMerge.at("version")==version &&
+            source.at("repo")==origin.value("repo","") && source.value("parent",Json(nullptr))==forkParent() &&
+            !localView.merging() && localView.amendSha.empty() && !fetching.job;
+    }
     Json pendingReplay,rewriteReceipt,queuedDrop;
     unsigned dropGeneration=0;
     std::string squashAnchor;
@@ -957,7 +965,9 @@ struct Desktop {
             Json{{"revision",request.at("draftRevision")},{"scope",request.at("draftScope")}}:Json(nullptr);
         if(operation=="checkout" || operation=="checkoutCommit")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
-        if(operation=="lfsPreview")set(h,STATUS,L"正在核对 LFS 原件和本地缓存…");
+        if(request.contains("defaultUpdate"))set(h,STATUS,operation=="mergePreview"?
+            L"正在核对默认分支与合并结果…":L"正在更新当前本地分支…");
+        else if(operation=="lfsPreview")set(h,STATUS,L"正在核对 LFS 原件和本地缓存…");
         else if(operation=="checkoutLfsPreview")set(h,STATUS,L"正在查找工作区指针和本机 LFS 缓存…");
         else if(operation=="checkoutLfs")set(h,STATUS,L"正在校验并检出 LFS 原件…");
         else if(operation=="stageLfs")set(h,STATUS,L"正在校验原件并暂存 LFS 指针…");
@@ -1048,6 +1058,7 @@ struct Desktop {
             branchTips=result.at("branchTips");defaultBranch=result.value("defaultBranch","");
             tipDates=result.value("tipDates",Json::object());recentBranches=result.value("recentBranches",Json::array());
             displayDefault=result.value("displayDefault","");
+            updateSource=result.value("updateSource",Json(nullptr));
         }
         origin=result.value("origin",Json::object());
         if(fetching.visible() && !fetching.current())retireFetch(h);
@@ -1443,9 +1454,11 @@ struct Desktop {
             start(h,{{"op","history"}});return;
         }
         if(operation=="mergePreview") {
-            if(result.value("mode","")=="current")set(h,STATUS,L"当前分支已经包含所有来源提交");
+            if(!sameUpdateContext())set(h,STATUS,L"仓库、账号或上游已变化，请重新预览");
+            else if(result.value("mode","")=="current")set(h,STATUS,L"当前分支已经包含 "+wide(pendingMerge.value("target",""))+L" 的所有提交");
             else if(confirmMerge(h,pendingMerge,result)) {
-                start(h,std::move(pendingMerge));return;
+                if(sameUpdateContext()){start(h,std::move(pendingMerge));return;}
+                set(h,STATUS,L"仓库、账号或上游已变化，请重新预览");
             } else set(h,STATUS,L"已取消合并，工作区没有改动");
             pendingMerge=nullptr;controls(h);return;
         }
@@ -1578,6 +1591,7 @@ struct Desktop {
             if(operation=="merge") {
                 localView.clearCompare();cursor=0;
                 notice=result.value("mode","")=="current"?L"已是最新":L"合并完成    ·    "+wide(result.value("commit","").substr(0,8));
+                if(result.contains("updatedFrom"))notice=L"已从 "+wide(result.value("updatedFrom",""))+L" 更新当前分支    ·    "+wide(result.value("commit","").substr(0,8));
             }
             if(operation=="stash")notice=L"已搁置全部更改，按 Ctrl+H 查看";
             if(operation=="restoreStash")notice=wide(result.value("warning","已恢复工作区和暂存区"));
@@ -2062,6 +2076,7 @@ void branchFromHistory(HWND h,const Json& row) {
 #include "branch_actions.inc"
 #include "check_popover.inc"
 #include "picker.inc"
+#include "default_update.inc"
 #include "pick_destination.inc"
 #include "pull_preview.inc"
 #include "repository_account_picker.inc"
@@ -2098,7 +2113,7 @@ void toolbarMenu(HWND h,int id) {
         if(localMode && !accounts.empty())add(REPO_ACCOUNT,L"切换仓库账号…\tCtrl+Shift+K");
         add(QUICK_LOGIN,L"登录 GitHub…");add(NEW_ACCOUNT,L"添加 Token 或 SSH…");
         if(selected>=0)add(EDIT_ACCOUNT,L"当前账号设置…");
-        add(APP_OPTIONS,L"选项…\tCtrl+,");add(APP_APPEARANCE,L"外观…\tCtrl+Shift+U");add(ACCOUNT_CENTER,L"账号管理…");add(ROUTE_CENTER,L"代理管理…");separator();
+        add(APP_OPTIONS,L"选项…\tCtrl+,");add(APP_APPEARANCE,L"外观…\tCtrl+Shift+Y");add(ACCOUNT_CENTER,L"账号管理…");add(ROUTE_CENTER,L"代理管理…");separator();
         if(selected>=0 && !accounts.at(selected).contains("sshRepo"))add(AUTHORIZE,L"授权其他应用…");
         if(selected>=0)add(EXPORT_ZIP,L"导出加密 ZIP…");
         add(IMPORT_ZIP,L"从加密备份恢复…");
@@ -2138,7 +2153,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(LOCAL_OPEN,L"添加本地仓库…\tCtrl+O");add(REPOSITORY,L"切换仓库…\tCtrl+T");
             add(LIB_CLEAR,L"清空最近记录",!repoLibrary.recent.empty());
             separator();add(WORKBENCH,selected<0?L"返回欢迎页":L"GitHub 工作台");
-            add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…\tCtrl+,");add(APP_APPEARANCE,L"外观…\tCtrl+Shift+U");separator();add(IDCANCEL,L"退出");break;
+            add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…\tCtrl+,");add(APP_APPEARANCE,L"外观…\tCtrl+Shift+Y");separator();add(IDCANCEL,L"退出");break;
         case MENU_EDIT:
             add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
             add(diff?DIFF_COPY_TEXT:WM_COPY,L"复制\tCtrl+C",diff?patchView.hasTextSelection():input);
@@ -2210,6 +2225,12 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(BRANCH_DELETE,L"删除已合并的本地分支…\tCtrl+Shift+D",!localView.detached && desktop.branches.size()>1);
             separator();
             add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
+            {
+                auto source=defaultUpdateChoice();
+                auto label=source.is_object()?wide(source.value("target","")):std::wstring(L"默认分支");
+                if(source.is_object() && source.at("kind")=="parent")label=L"上游 "+label;
+                add(BRANCH_UPDATE,L"从 "+label+L" 更新…\tCtrl+Shift+U",!defaultUpdateProblem(source));
+            }
             add(LOG_COMPARE,L"选择比较分支…\tCtrl+Shift+B",localView.canCompare);
             add(PR_PREVIEW,desktop.forkParent().is_object()?L"预览 origin 分支差异…\tCtrl+Alt+P":L"预览拉取请求…\tCtrl+Alt+P",canPreviewPull());
             {

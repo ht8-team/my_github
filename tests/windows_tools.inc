@@ -49,6 +49,7 @@ void toolsWindows(HWND h,Settle settle) {
         require(PeekMessageW(&message,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) && message.wParam==expected,__LINE__);
         if(expected==TOOL_EDITOR || expected==TOOL_ONCE || expected==TOOL_SHELL)DispatchMessageW(&message);
     };
+    key('U',true,false,BRANCH_UPDATE);key('Y',true,false,APP_APPEARANCE);
     key('T',true,false,GIT_FETCH);key('F',true,false,LIB_REVEAL);
     key('P',true,false,GIT_PULL);key('P',false,false,GIT_PUSH);
     key(VK_OEM_3,false,false,TOOL_SHELL);

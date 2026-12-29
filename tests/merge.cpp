@@ -68,6 +68,53 @@ int main() {
         check(git_config_set_string(config,"remote.origin.fetch","+refs/heads/*:refs/remotes/origin/*"));
         check(git_config_set_string(config,"branch.main.remote","origin"));
         check(git_config_set_string(config,"branch.main.merge","refs/heads/trunk"));
+        auto source=[&] {return call({{"op","syncStatus"}}).at("updateSource");};
+        auto update=[&](const Json& from) {
+            return Json{{"op","mergePreview"},{"version",changes().at("version")},{"defaultUpdate",from},
+                {"target",from.at("target")},{"targetHead",from.at("tip")},{"remote",from.at("kind")=="origin"}};
+        };
+        check(git_config_set_string(config,"init.defaultbranch","feature"));
+        if(source().at("target")!="feature" || source().at("known")!=false)return 83;
+        Ref symbolic;
+        check(git_reference_symbolic_create(symbolic.out(),repo,"refs/remotes/origin/HEAD","refs/remotes/origin/trunk",1,nullptr));
+        auto current=source();
+        if(current.at("target")!="main" || current.at("tracked")!=true)return 84;
+        call(update(current),false);
+        check(git_config_set_string(config,"branch.main.merge","refs/heads/other"));
+        auto fallback=source();
+        if(fallback.at("target")!="origin/trunk" || fallback.at("tip")!=feature)return 85;
+        auto fromRemote=update(fallback);
+        if(call(fromRemote).at("mode")!="fastForward")return 86;
+        fromRemote["op"]="merge";fromRemote["confirmed"]=true;
+        Ref same;
+        check(git_reference_create(same.out(),repo,"refs/heads/trunk",&id,1,nullptr));
+        call(fromRemote,false); // Same commit but different source.
+        if(source().at("target")!="trunk" || source().at("tracked")!=false)return 87;
+        check(git_config_set_string(config,"branch.feature.remote","origin"));
+        check(git_config_set_string(config,"branch.feature.merge","refs/heads/trunk"));
+        auto renamed=update(source());
+        if(renamed.at("target")!="feature" || call(renamed).at("mode")!="fastForward")return 88;
+        for(auto field:{"squash","remote","originBranch"}) {
+            auto invalid=renamed;invalid[field]=true;call(invalid,false);
+        }
+        renamed["op"]="merge";renamed["confirmed"]=true;
+        check(git_config_set_string(config,"branch.trunk.remote","origin"));
+        check(git_config_set_string(config,"branch.trunk.merge","refs/heads/trunk"));
+        if(source().at("target")!="trunk" || source().at("tracked")!=true)return 89;
+        call(renamed,false);
+        auto chosen=update(source());
+        git_oid earlier{};check(git_oid_fromstr(&earlier,base.c_str()));
+        Ref moved;
+        check(git_reference_set_target(moved.out(),same,&earlier,nullptr));
+        call(chosen,false);
+        auto beforeRemoval=update(source());
+        check(git_reference_delete(symbolic));
+        call(beforeRemoval,false);
+        call(chosen,false);
+        check(git_reference_delete(moved));
+        for(auto key:{"branch.trunk.remote","branch.trunk.merge","branch.feature.remote","branch.feature.merge","init.defaultbranch"})
+            check(git_config_delete_entry(config,key));
+        check(git_config_set_string(config,"branch.main.merge","refs/heads/trunk"));
         Json request={{"op","mergePreview"},{"target","origin/trunk"},{"remote",true},{"repo","example/testing"},
             {"originBranch","trunk"},{"version",changes().at("version")}};
         auto plan=call(request);

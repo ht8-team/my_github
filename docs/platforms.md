@@ -11,6 +11,8 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+Windows 的「从默认分支更新」使用现有 libgit2 和 Win32 对话框。在预览、执行和持有来源引用锁时复核默认分支、来源提交和本地状态。普通仓库只读本地引用，Fork 直接上游经确认后通过已有 libcurl 账号代理抓取到独立引用。未增加外部 Git 依赖。Linux 仅复用核心实现和回归测试，Android 未开放此本地仓库功能。
+
 Windows 历史页显式请求署名。core/attribution.cpp 使用已有 libgit2 的 `git_message_trailers` 读取末尾的 [Co-authored-by](https://docs.github.com/en/pull-requests/committing-changes-to-your-project/creating-and-editing-commits/creating-a-commit-with-multiple-authors)，不调用外部命令、不远程查询身份，不改变 Linux 默认历史输出。单人姓名或邮箱上限各为 512 字节，过长时提示名单不完整。多条提交按姓名、邮箱原文合并并累计参与次数。GitHub.com 仓库的 GitHub 网页提交者单独标注。
 
 Windows 只读文件比较复用 libgit2 的 `git_diff_find_similar`。重命名和复制的相似度门槛均为 50%，只从本次变化的旧版本中寻找来源。搁置的已暂存、工作区和未跟踪层分别处理。每层原始差异超过 1024 项时保留原始路径。新增数乘其余条目数超过 16384、候选对象超过 2 MiB、合计超过 32 MiB 或无法读取对象头时，仅按对象 ID 精确匹配。检测失败时重新生成原始差异。相似度用于配对，内容是否一致另按对象 ID 核对。统计继续使用未过滤的差异，无新依赖。

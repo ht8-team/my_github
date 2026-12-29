@@ -139,7 +139,7 @@ bool fetchReviewedPull(HWND h,PullReview& form,Json& base) {
         auto error=wide(job.result.value("error","抓取失败"));
         set(h,STATUS,error);MessageBoxW(h,error.c_str(),job.title.c_str(),MB_ICONWARNING);return false;
     }
-    if(!current() || job.result.value("sha","")!=pr.at("sha")) {
+    if(!current() || job.result.value("sha","")!=pr.value("sha","")) {
         set(h,STATUS,L"账号、仓库或 PR 已变化，请重新选择");return false;
     }
     return true;

@@ -455,7 +455,7 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
         lockSource(repo,tx,pull);
         auto now=local(git_repository_workdir(repo),{{"op","changes"}});
         if(!now.value("ok",false) || now.at("version")!=version ||
-           (pull && now.at("origin").value("repo","")!=q.at("pullBase").at("repo")) ||
+           (pull && now.at("origin").value("repo","")!=q.at("pullBase").value("repo","")) ||
            (!baseName.empty() && now.at("branchTips").value(baseName,"")!=oid(before)) ||
            (!creating && git_branch_is_checked_out(target)!=0) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
             throw std::runtime_error("分支或工作区状态已变化，已停止拣选");

@@ -381,6 +381,16 @@ with tempfile.TemporaryDirectory() as tmp:
         assert git("remote", cwd=checkout).strip()==b"origin"
     assert git("show", "main:test.txt", cwd=tmp+"/example/testing.git") == b"second\n"
     assert git("rev-parse", "feature/topic", cwd=tmp+"/example/testing.git") == git("rev-parse", "HEAD", cwd=tmp+"/alice")
+    remote = tmp+"/example/testing.git"
+    assert not git("branch", "--list", "work/*", "missing", cwd=remote)
+    assert git("show", "feature/topic:test.txt", cwd=remote) == b"from bob\n"
+    for folder in ("alice", "bob"):
+        path = tmp+"/"+folder
+        assert git("branch", "--show-current", cwd=path).strip() == ("work/"+folder).encode()
+        assert git("rev-parse", "--abbrev-ref", "@{upstream}", cwd=path).strip() == b"origin/feature/topic"
+        assert git("rev-parse", "HEAD", cwd=path) == git("rev-parse", "feature/topic", cwd=remote)
+        assert git("rev-parse", "feature/topic", cwd=path) == git("rev-parse", "main", cwd=remote)
+        assert not git("status", "--porcelain", cwd=path)
     assert not git("branch", "--list", "protected", cwd=tmp+"/example/testing.git")
     assert git("show", "refs/tags/release/v1:test.txt", cwd=tmp+"/example/testing.git") == b"first\n"
     release = "refs/tags/release/v1"

@@ -6,6 +6,7 @@
 #include "tags.hpp"
 #include "new_repository.hpp"
 #include <filesystem>
+#include <string_view>
 
 namespace mygh {
 using namespace gitdetail;
@@ -116,6 +117,17 @@ Json fetchContribution(git_repository* repo,git_remote* server,git_fetch_options
     check(git_reference_create(ref.out(),repo,cache.c_str(),&expected,1,base?"fetch parent base":"fetch pull request"),"无法保存本地引用");
     return {{"ok",true},{"sha",sha}};
 }
+// Re-open after the network round trip. The original handle can cache the
+// branch config even if another client retargeted it while we were waiting.
+void verifyDestination(const std::string& folder,const Json& request,bool push) {
+    Handle<git_repository,git_repository_free> fresh;
+    check(git_repository_open_ext(fresh.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
+    auto branch=request.at("version").value("branch","");
+    auto target=originBranch(fresh,branch);
+    if(originName(fresh,push)!=request.value("repo","") || target.empty() ||
+       target!=request.value("originBranch",branch) || git_repository_state(fresh)!=GIT_REPOSITORY_STATE_NONE)
+        throw std::runtime_error("仓库或跟踪分支已变化，请刷新后重新核对");
+}
 Json fastForward(git_repository* repo,const std::string& folder,const Json& request,GitHttp& http,git_remote* remote) {
     // Use only a tip advertised by this fetch, never a stale tracking ref.
     const git_remote_head** heads=nullptr;
@@ -123,7 +135,9 @@ Json fastForward(git_repository* repo,const std::string& folder,const Json& requ
     check(git_remote_ls(&heads,&n,remote));
     const git_oid* target=nullptr;
     for(size_t i=0;i<n;++i)if(http.ref==heads[i]->name)target=&heads[i]->oid;
-    if(!target)throw std::runtime_error("远程没有同名分支，无法拉取");
+    if(!target)throw std::runtime_error("远程没有所选分支，无法拉取");
+    auto localRef="refs/heads/"+request.at("version").value("branch","");
+    verifyDestination(folder,request,false);
     git_oid original{};
     check(git_oid_fromstr(&original,http.head.c_str()));
     if(git_oid_equal(target,&original) || git_graph_descendant_of(repo,&original,target)==1)return {{"ok",true}};
@@ -132,13 +146,14 @@ Json fastForward(git_repository* repo,const std::string& folder,const Json& requ
     Handle<git_transaction,git_transaction_free> tx;
     check(git_transaction_new(tx.out(),repo));
     check(git_transaction_lock_ref(tx,"HEAD"),"无法锁定 HEAD");
-    check(git_transaction_lock_ref(tx,http.ref.c_str()),"分支正被其他 Git 操作使用");
+    check(git_transaction_lock_ref(tx,localRef.c_str()),"分支正被其他 Git 操作使用");
     verify(folder,request.at("version"),true);
+    verifyDestination(folder,request,false);
     if(git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE || git_repository_head_detached(repo)!=0)
         throw std::runtime_error("当前仓库状态无法快进拉取");
     Commit dest;
     check(git_commit_lookup(dest.out(),repo,target));
-    check(git_transaction_set_target(tx,http.ref.c_str(),target,nullptr,"pull origin: fast-forward"));
+    check(git_transaction_set_target(tx,localRef.c_str(),target,nullptr,"pull origin: fast-forward"));
     git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
     options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
     http.check(0,"");
@@ -150,6 +165,38 @@ Json fastForward(git_repository* repo,const std::string& folder,const Json& requ
     return result;
 }
 }
+// Only accept the standard origin mapping. An absent upstream means the
+// local branch name, but a partial or ambiguous upstream must not imply one.
+std::string originBranch(git_repository* repo,const std::string& localBranch) {
+    if(!validBranchName(localBranch))return {};
+    Handle<git_config,git_config_free> config;
+    Handle<git_config_iterator,git_config_iterator_free> options;
+    if(git_repository_config_snapshot(config.out(),repo) || git_config_iterator_new(options.out(),config))return {};
+    auto prefix="branch."+localBranch+".";
+    auto remoteKey=prefix+"remote",mergeKey=prefix+"merge",pushKey=prefix+"pushremote";
+    bool remote=false,fetch=false;
+    std::string target;
+    git_config_entry* entry=nullptr;
+    int rc;
+    while(!(rc=git_config_next(&entry,options))) {
+        std::string_view key=entry->name;
+        std::string_view value=entry->value?entry->value:"";
+        if(key==remoteKey) {
+            if(remote || value!="origin")return {};
+            remote=true;
+        } else if(key==mergeKey) {
+            if(!target.empty() || !value.starts_with("refs/heads/"))return {};
+            target=value.substr(11);
+            if(!validBranchName(target))return {};
+        } else if(key=="remote.origin.fetch") {
+            if(fetch || (value!="+refs/heads/*:refs/remotes/origin/*" && value!="refs/heads/*:refs/remotes/origin/*"))return {};
+            fetch=true;
+        } else if((key==pushKey || key=="remote.pushdefault") && value!="origin")return {};
+        else if(key=="remote.origin.push")return {};
+    }
+    if(rc!=GIT_ITEROVER || (remote ? target.empty() || !fetch : !target.empty()))return {};
+    return remote?target:localBranch;
+}
 Json originState(git_repository* repo,const std::string& branch,const std::string& head) {
     Json result=Json::object();
     try {result["repo"]=originName(repo,false);}
@@ -159,16 +206,19 @@ Json originState(git_repository* repo,const std::string& branch,const std::strin
         return result;
     }
     if(head.empty() || git_repository_head_detached(repo)!=0)return result;
+    auto destination=originBranch(repo,branch);
+    if(destination.empty()){result["syncBlocked"]=true;return result;}
+    if(destination!=branch)result["branch"]=destination;
     git_oid localId{},other{};
     size_t ahead=0,behind=0;
-    auto lookup=git_reference_name_to_id(&other,repo,("refs/remotes/origin/"+branch).c_str());
+    auto lookup=git_reference_name_to_id(&other,repo,("refs/remotes/origin/"+destination).c_str());
     if(!git_oid_fromstr(&localId,head.c_str()) && !lookup &&
        !git_graph_ahead_behind(&ahead,&behind,repo,&localId,&other)) {
         result["ahead"]=ahead;result["behind"]=behind;
     }
     // A known default remote branch distinguishes a fresh local topic from
     // an origin that has never been fetched in this checkout.
-    if(lookup==GIT_ENOTFOUND && !git_reference_name_to_id(&other,repo,"refs/remotes/origin/HEAD"))
+    if(destination==branch && lookup==GIT_ENOTFOUND && !git_reference_name_to_id(&other,repo,"refs/remotes/origin/HEAD"))
         result["publish"]=true;
     return result;
 }
@@ -197,6 +247,7 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
         GitHttp http{p,caFile,progress,"https://github.com/"+name+".git"};
         http.check(0,"");
         Handle<git_repository,git_repository_free> repo;
+        std::string localRef;
         if(!clone) {
             check(git_repository_open_ext(repo.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
             if(publish && !noOrigin(repo))throw std::runtime_error("已有 origin 配置或跟踪引用，无法发布新仓库");
@@ -212,7 +263,14 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 http.url="https://github.com/"+verifiedContributionRepo(q,http)+".git";
             }
             http.head=version.at("head").get<std::string>();
-            http.ref="refs/heads/"+version.at("branch").get<std::string>();
+            auto branch=version.at("branch").get<std::string>();
+            localRef=http.ref="refs/heads/"+branch;
+            if(op=="push" || pull) {
+                auto destination=originBranch(repo,branch);
+                if(destination.empty() || destination!=q.value("originBranch",branch))
+                    throw std::runtime_error("请刷新并核对 origin 跟踪分支，当前设置已改变或不受支持");
+                http.ref="refs/heads/"+destination;
+            }
             if((push || pull) && (http.head.empty() || git_repository_head_detached(repo)!=0 ||
                git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE))
                 throw std::runtime_error("请在正常分支上完成首次提交或处理未完成的 Git 操作");
@@ -301,22 +359,26 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             check(git_remote_create_with_opts(server.out(),http.url.c_str(),&opts));
             if(review)return fetchContribution(repo,server,fetch,http,folder,q);
             if(push) {
-#ifdef _WIN32
                 http.beforePush=[&](const git_oid& oldTip) {
+                    if(!tag && localRef!=http.ref && git_oid_is_zero(&oldTip))
+                        throw std::runtime_error("远程跟踪的分支已不存在，未创建新分支");
                     auto recheck=[&] {
                         verify(folder,q.at("version"),false);
+                        if(op=="push"){verifyDestination(folder,q,true);return;}
                         Handle<git_repository,git_repository_free> fresh;
                         check(git_repository_open_ext(fresh.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
                         if(originName(fresh,true)!=name || git_repository_state(fresh)!=GIT_REPOSITORY_STATE_NONE)
                             throw std::runtime_error("仓库状态或推送地址已变化，请重新核对");
                         if(tag)verifyTag(fresh,q);
                     };
+                    recheck();
+#ifdef _WIN32
                     uploadLfs(repo,server,http,oldTip,tag?q.value("sha",""):http.head,recheck);
-                };
 #endif
+                };
                 git_push_options options=GIT_PUSH_OPTIONS_INIT;
                 options.callbacks=http.callbacks();
-                auto spec=http.ref+":"+http.ref;
+                auto spec=(tag?http.ref:localRef)+":"+http.ref;
                 char* raw=spec.data();git_strarray specs{&raw,1};
                 http.check(git_remote_push(server,&specs,&options),tag?"未确认标签发布，请核对远程同名标签和权限":"推送未确认，请抓取并核对远程分支");
                 if(tag) {
@@ -325,7 +387,8 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 }
                 if(!http.accepted)throw std::runtime_error("未收到远程确认，请抓取并核对分支");
                 // Publish new branches without changing any existing upstream configuration.
-                auto branch=http.ref.substr(11);
+                if(localRef!=http.ref)return {{"ok",true}};
+                auto branch=localRef.substr(11);
                 Handle<git_config,git_config_free> config;
                 const char* existing=nullptr;
                 if(!git_repository_config_snapshot(config.out(),repo) &&

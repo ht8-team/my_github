@@ -1,4 +1,5 @@
 #include "remote.hpp"
+#include "git_handles.hpp"
 #include "local.hpp"
 #include <filesystem>
 #include <fstream>
@@ -325,5 +326,44 @@ int main(int argc,char** argv) {
        !status(b).at("remoteBranches").empty() || !status(b).at("rows").empty())return 14;
     if(!local(b,{{"op","createBranch"},{"version",status(b).at("version")},{"target","protected"}}).at("ok"))return 15;
     run(b,"push",false);
+    // Both checkouts retain a local feature/topic. Neither pull may move it.
+    auto track=[&](const std::string& path,const std::string& name,const char* target) {
+        using namespace mygh::gitdetail;
+        Handle<git_repository,git_repository_free> repo;
+        check(git_repository_open(repo.out(),path.c_str()));
+        Handle<git_config,git_config_free> config;
+        check(git_repository_config(config.out(),repo));
+        auto prefix="branch."+name+".";
+        check(git_config_set_string(config,(prefix+"remote").c_str(),"origin"));
+        check(git_config_set_string(config,(prefix+"merge").c_str(),target));
+    };
+    for(auto& path:{a,b}) {
+        std::string name=path==a?"work/alice":"work/bob";
+        if(!local(path,{{"op","createBranch"},{"version",status(path).at("version")},{"target",name}}).at("ok"))return 90;
+        track(path,name,"refs/heads/feature/topic");
+    }
+    Json destination={{"originBranch","feature/topic"}};
+    for(auto& sender:{a,b}) {
+        auto& receiver=sender==a?b:a;
+        commit(sender,sender==a?"from alice":"from bob");
+        auto from=status(sender).at("origin");
+        if(from.value("branch","")!="feature/topic" || from.value("ahead",0)!=1)return 91;
+        run(sender,"push",false);
+        run(sender,"push",false,{{"originBranch","main"}});
+        run(sender,"push",true,destination);
+        if(status(sender).at("origin").value("ahead",-1)!=0)return 92;
+        run(receiver,"fetch");
+        if(status(receiver).at("origin").value("behind",0)!=1)return 93;
+        run(receiver,"pull",false);
+        run(receiver,"pull",true,destination);
+        if(status(sender).at("version").at("head")!=status(receiver).at("version").at("head") ||
+           !status(receiver).at("rows").empty())return 94;
+    }
+    track(a,"work/alice","refs/heads/missing");
+    run(a,"push",false,destination);
+    run(a,"push",false,{{"originBranch","missing"}});
+    run(a,"pull",false,{{"originBranch","missing"}});
+    track(a,"work/alice","refs/heads/feature/topic");
+    std::cout<<"PASS tracked branch push and fast-forward over HTTP and SOCKS5"<<std::endl;
     return 0;
 }

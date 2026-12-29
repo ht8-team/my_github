@@ -43,6 +43,35 @@ struct GitJob {
             L"    ·    "+(mode=="http"?L"HTTP 代理":mode=="socks5"?L"SOCKS5 代理":L"直连");
     }
 };
+INT_PTR CALLBACK syncTargetProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_INITDIALOG) {
+        auto& job=*reinterpret_cast<GitJob*>(l);
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        const auto& version=job.query.at("version");
+        bool push=job.query.at("op")=="push";
+        auto local=wide(version.value("branch",""));
+        auto remote=L"origin/"+wide(job.query.value("originBranch",""));
+        SetWindowTextW(h,push?L"确认推送":L"确认快进拉取");
+        set(h,HEADING,wide(job.query.value("repo","")));
+        set(h,ROUTE_TITLE,job.route());
+        set(h,SYNC_FROM_LABEL,push?L"本地来源":L"远程来源");
+        set(h,SYNC_TO_LABEL,push?L"远程目标":L"本地目标");
+        set(h,SYNC_FROM,push?local:remote);
+        set(h,SYNC_TO,push?remote:local);
+        set(h,SYNC_HEAD,wide(version.value("head","")));
+        set(h,INFO,push?L"只推送已提交的更改，不会强制推送。上传 Git LFS 原件前会另行确认。":
+            L"先抓取远程提交。仅当工作区干净且可以快进时更新本地分支。");
+        set(h,IDOK,push?L"推送":L"快进拉取");
+        send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        send(h,SYNC_HEAD,WM_SETFONT,(WPARAM)mono,TRUE);
+        styleDialog(h);
+        SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
+    }
+    if(msg==WM_CLOSE || (msg==WM_COMMAND && (LOWORD(w)==IDCANCEL || LOWORD(w)==IDOK))) {
+        EndDialog(h,msg==WM_CLOSE?IDCANCEL:LOWORD(w));return TRUE;
+    }
+    return FALSE;
+}
 INT_PTR CALLBACK lfsUploadProc(HWND,UINT,WPARAM,LPARAM);
 bool pollUpload(HWND h,GitJob& job) {
     if(!job.reviewPending.exchange(false))return false;

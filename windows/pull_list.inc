@@ -73,7 +73,7 @@ Empty emptyAction() const {
     if(!search.query.empty())return Empty::clear;
     if(!scopeRef.empty())return Empty::all;
     if(desktop.forkParent().is_object() && !pullCompareUrl().empty())return Empty::compare;
-    if(canCreate() && desktop.version.value("branch","")==desktop.displayDefault)return Empty::branch;
+    if(canCreate() && !desktop.syncBranch().empty() && desktop.syncBranch()==desktop.displayDefault)return Empty::branch;
     return pullCompareUrl().empty()?Empty::web:Empty::compare;
 }
 void pullActions(HWND h) const {

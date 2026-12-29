@@ -229,10 +229,15 @@ struct Desktop {
     Json forkParent() const {return repoLibrary.parent(path,origin.value("repo",""));}
     std::string contributionRepo() const {return repoLibrary.target(path,origin.value("repo",""));}
     std::wstring notice;
+    std::string syncBranch() const {
+        if(!version.is_object() || origin.value("syncBlocked",false))return {};
+        return origin.value("branch",version.value("branch",""));
+    }
     int syncAction() const {
         if(localView.merging())return RELOAD;
         if(origin.value("canPublish",false))return PUBLISH_REPO;
         if(!origin.contains("repo"))return RELOAD;
+        if(origin.value("syncBlocked",false))return GIT_FETCH;
         if(origin.value("behind",0) && origin.value("ahead",0))return MERGE_ORIGIN;
         if(origin.value("behind",0))return GIT_PULL;
         if(origin.value("ahead",0) || origin.value("publish",false))return GIT_PUSH;
@@ -256,6 +261,8 @@ struct Desktop {
                 displayCount(pausedRebase.value("total",0))+L" 个",L"继续变基…");
         } else if(!localView.stashes.empty())
             suggest(STASH_VIEW,REPOSITORY,L"查看此分支上搁置的更改",L"分支  ›  查看已搁置的更改    Ctrl+H",L"查看搁置");
+        else if(onBranch && origin.value("syncBlocked",false))
+            suggest(GIT_FETCH,RELOAD,L"请检查跟踪分支设置",L"仅支持标准 origin 映射。仍可抓取远程提交。",L"抓取 origin");
         else if(onBranch && syncAction()==MERGE_ORIGIN)
             suggest(MERGE_ORIGIN,BRANCH_PICK,L"本地和远程分支各有新提交",L"先预览差异和冲突，再决定是否合并。",L"预览合并");
         else if(onBranch && syncAction()==PUBLISH_REPO)
@@ -268,8 +275,8 @@ struct Desktop {
                 L"仓库  ›  快进拉取    Ctrl+Shift+P",L"拉取 origin");
         else if(github && onBranch && forkParent().is_object() && origin.value("ahead",-1)==0 && origin.value("behind",-1)==0)
             suggest(PULL_COMPARE,PICKER_PULLS,L"向上游发起拉取请求",wide(contributionRepo())+L"    ·    Ctrl+R",L"在 GitHub 比较");
-        else if(github && onBranch && branch!=defaultBranch &&
-                (trackingNames.size()>1 || (trackingNames.size()==1 && trackingNames.front()!="origin/"+branch)))
+        else if(github && onBranch && syncBranch()!=defaultBranch &&
+                (trackingNames.size()>1 || (trackingNames.size()==1 && trackingNames.front()!="origin/"+syncBranch())))
             suggest(PR_PREVIEW,PICKER_PULLS,L"预览当前分支的拉取请求",L"分支  ›  预览拉取请求    Ctrl+Alt+P",L"预览拉取请求");
         else if(github && onBranch && trackingNames.empty())
             suggest(GIT_FETCH,RELOAD,L"获取 origin 的分支和提交",L"仓库  ›  抓取 origin    Ctrl+Shift+T",L"抓取 origin");
@@ -286,6 +293,8 @@ struct Desktop {
         auto action=syncAction();
         auto ahead=origin.value("ahead",0),behind=origin.value("behind",0);
         localView.syncTitle=action==RELOAD?L"本地 Git    ·    F5":wide(origin.value("repo",""));
+        if(action!=RELOAD && origin.contains("branch"))localView.syncTitle=L"origin/"+wide(syncBranch());
+        if(action==GIT_FETCH && origin.value("syncBlocked",false))localView.syncTitle=L"请检查跟踪分支设置";
         auto value=action==GIT_FETCH?std::wstring(L"抓取 origin"):action==GIT_PUSH?L"推送 origin":action==GIT_PULL?L"拉取 origin":L"刷新工作区";
         localView.syncIcon=action==PUBLISH_REPO || action==GIT_PUSH || action==GIT_PULL?action:RELOAD;
         if(action==PUBLISH_REPO){localView.syncTitle=L"GitHub.com";value=L"发布仓库";}
@@ -316,12 +325,13 @@ struct Desktop {
             job.title=id==GIT_PUSH?L"推送":id==GIT_PULL?L"快进拉取":L"抓取";
             job.query={{"op",id==GIT_PUSH?"push":id==GIT_PULL?"pull":"fetch"},{"repo",origin.at("repo")},{"version",version}};
             if(id==GIT_PULL)job.query["autoLfs"]=preferences.autoLfs;
-            if(id==GIT_PUSH) {
-                if(selected<0){MessageBoxW(h,L"请先登录有仓库写权限的 GitHub 账号。",L"推送",MB_ICONINFORMATION);return;}
-                auto prompt=job.route()+L"\n\n"+wide(origin.value("repo",""))+L"    →    "+wide(version.value("branch",""))+
-                    L"\n提交    "+wide(version.value("head",""))+L"\n\n推送当前分支的提交到 origin 同名分支？\n不会上传未提交的文件，也不会强制推送。\n如需上传 Git LFS 原件，将另行确认。";
-                if(MessageBoxW(h,prompt.c_str(),L"确认推送",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)return;
-                job.query["confirmedId"]=job.account.value("id","");
+            if(id==GIT_PULL || id==GIT_PUSH) {
+                if(syncBranch().empty()){set(h,STATUS,L"请检查当前分支与 origin 的跟踪设置，仅支持标准映射");return;}
+                if(id==GIT_PUSH && selected<0){MessageBoxW(h,L"请先登录有仓库写权限的 GitHub 账号。",L"推送",MB_ICONINFORMATION);return;}
+                job.query["originBranch"]=syncBranch();
+                if((id==GIT_PUSH || origin.contains("branch")) &&
+                   DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_TARGET_DIALOG),h,syncTargetProc,(LPARAM)&job)!=IDOK)return;
+                if(id==GIT_PUSH)job.query["confirmedId"]=job.account.value("id","");
             }
         }
         auto rc=DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job);
@@ -2125,9 +2135,9 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             separator();add(RELOAD,L"刷新\tF5");break;
         case MENU_REPO:
             add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+T",desktop.origin.contains("repo"));
-            add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+P",!localView.merging() && !localView.detached && desktop.origin.contains("repo"));
+            add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+P",!desktop.syncBranch().empty() && !localView.merging() && !localView.detached && desktop.origin.contains("repo"));
             if(desktop.syncAction()==PUBLISH_REPO)add(PUBLISH_REPO,L"发布仓库…\tCtrl+P");
-            else add(GIT_PUSH,L"推送当前分支…\tCtrl+P",!localView.merging() && !localView.detached && desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
+            else add(GIT_PUSH,L"推送当前分支…\tCtrl+P",!desktop.syncBranch().empty() && !localView.merging() && !localView.detached && desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
             separator();
             add(LIB_ALIAS,repoLibrary.aliases.contains(desktop.path)?L"更改仓库别名…":L"创建仓库别名…");
             if(repoLibrary.aliases.contains(desktop.path))add(LIB_RESET,L"移除别名");

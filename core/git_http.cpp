@@ -182,12 +182,10 @@ git_remote_callbacks GitHttp::callbacks() {
             h.failure="远程已有同名标签，未覆盖";
             return -1;
         }
-#ifdef _WIN32
         // Do not unwind through libgit2. Preserve the original reason so an
         // aborted upload cannot be mistaken for a failed Git ref update.
         try {if(h.beforePush)h.beforePush(updates[0]->src);}
         catch(...) {h.rejected=std::current_exception();return -1;}
-#endif
         return 0;
     };
     cb.push_update_reference=[](const char* name,const char* status,void* data){
@@ -199,9 +197,7 @@ git_remote_callbacks GitHttp::callbacks() {
     return cb;
 }
 void GitHttp::check(int rc,const char* fallback) const {
-#ifdef _WIN32
     if(rejected)std::rethrow_exception(rejected);
-#endif
     if(progress.cancel)throw std::runtime_error("传输已取消。如果正在推送，请重新抓取确认远程状态");
     if(failure)throw std::runtime_error(failure);
     if(rc==GIT_ENONFASTFORWARD && ref.starts_with("refs/tags/"))throw std::runtime_error("远程已有同名标签，未覆盖");

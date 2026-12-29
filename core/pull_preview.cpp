@@ -10,8 +10,11 @@ Json pullRange(git_repository* repo,git_commit* head,const Json& version,const J
     if(!head || git_repository_head_detached(repo)!=0 || version.at("head")!=q.at("version").at("head") ||
        version.at("branch")!=q.at("version").at("branch"))
         throw std::runtime_error("当前分支或提交已改变，请刷新工作区");
-    if(!validBranchName(base) || base==branch)throw std::runtime_error("请选择不同的目标分支");
     auto origin=originState(repo,branch,version.value("head",""));
+    auto source=origin.value("branch",branch);
+    if(origin.value("syncBlocked",false) || source!=q.value("originBranch",branch))
+        throw std::runtime_error("跟踪分支已变化或不受支持，请重新核对");
+    if(!validBranchName(base) || base==source)throw std::runtime_error("请选择不同的目标分支");
     auto name=origin.value("repo","");
     if(name.empty() || q.value("repo","")!=name)throw std::runtime_error("origin 已改变，请刷新工作区");
     Ref target;
@@ -28,10 +31,10 @@ Json pullRange(git_repository* repo,git_commit* head,const Json& version,const J
     size_t ahead=0,behind=0;
     check(git_graph_ahead_behind(&ahead,&behind,repo,current,id));
     Json result={{"base",base},{"baseTip",baseTip},{"common",oid(&common)},{"commits",ahead},
-        {"behind",behind},{"synced",synced},{"branch",branch},{"sha",oid(current)}};
+        {"behind",behind},{"synced",synced},{"branch",source},{"sha",oid(current)}};
     if(q.value("verifyOnly",false)) {
         if(!q.contains("baseTip") || !synced || !ahead)throw std::runtime_error("请先同步当前分支，再重新预览");
-        result["url"]="https://github.com/"+name+"/compare/"+encode(base)+"..."+encode(branch)+"?expand=1";
+        result["url"]="https://github.com/"+name+"/compare/"+encode(base)+"..."+encode(source)+"?expand=1";
     } else if(q.value("summary",true)) {
         Commit destination;
         check(git_commit_lookup(destination.out(),repo,id));

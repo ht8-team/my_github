@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.93 Windows 按实际跟踪分支同步 · implemented
+
+- core/remote.cpp、core/merge.cpp 和 core/pull_preview.cpp 核对本地分支及 origin 目标。windows/sync.inc 分开显示来源、目标、本地提交和账号线路。分叉合并、PR 预览与比较链接沿用远程分支名。
+- tests/remote.cpp 和 tests/proxies.py 通过 HTTP 与 SOCKS5 双向验证异名推拉。tests/merge.cpp、tests/pull_preview.cpp 和 tests/windows_tracking_sync.inc 覆盖目标变更、来源选择与取消。暂限标准 origin 映射，异名目标删除后需手动处理。
+
 ### v0.92 Windows 仓库列表显示各工作区状态 · implemented
 
 - core/local.cpp 提供轻量状态摘要，按路径统计文件并计算本地跟踪分支差距。windows/repository_status.inc 在后台优先读取选中仓库和其他可见行，按档案和本次面板请求匹配结果。windows/picker_list.inc 显示变更圆点、提交数量和不可用状态，支持 F1 详情和 F5 刷新。
@@ -567,6 +572,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-30 v0.93.0 Windows 工具栏、同步和 PR 比较沿用实际跟踪的 origin 分支，推送及异名拉取时核对来源和目标。
 
 - 2026-12-30 v0.92.0 Windows 仓库列表按可见行显示各自的未提交改动和分支差距，支持 F5 刷新。
 - 2026-12-30 v0.91.0 Windows 切换仓库账号时可新建工作树，或返回该档案已登记的关联目录。

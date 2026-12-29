@@ -5,7 +5,7 @@
 | 官方模块 | MyGitHub 的对应实现 | 当前差异 |
 | --- | --- | --- |
 | [工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx) | [布局](../windows/layout.inc)、[绘制](../windows/theme.inc)、[菜单](../windows/desktop.inc) | 仓库、分支、抓取、拉取、推送与账号。F5 单独刷新本地状态。 |
-| Git 同步 | [原生对话框](../windows/sync.inc)、[Git 操作](../core/remote.cpp)、[HTTPS 传输](../core/git_http.cpp) | 支持 GitHub HTTPS、origin 同名分支、快进拉取和非强制推送。暂不支持自定义远程、SSH 传输和自动合并。 |
+| Git 同步 | [原生对话框](../windows/sync.inc)、[Git 操作](../core/remote.cpp)、[HTTPS 传输](../core/git_http.cpp) | 支持 GitHub HTTPS、origin 同名和异名跟踪分支、快进拉取和非强制推送。暂不支持自定义远程、SSH 传输和自动合并。 |
 | [状态与索引](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git) | [本地接口](../core/local.cpp) | 通过 libgit2 直接读取 Git 数据。同一文件的已暂存和未暂存差异分开显示，普通文本修改可按块或按行暂存和撤回。 |
 | [子模块变更](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/submodule-diff.tsx) | [子模块预览](../windows/module_preview.inc)、[工作树核验](../core/worktrees.cpp) | 可复制前后 SHA、查看内部文件状态及打开本机子仓库。PR 比较窗口只读，不切换仓库。暂不提供初始化与递归更新。 |
 | [差异文字选择和复制](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff.tsx#L305-L398) | [选区和剪贴板](../windows/diff_text.inc)、[绘制](../windows/patch.inc)、[窗口测试](../tests/windows_diff_text.inc) | 分栏选择锁定起始列。统一视图按显示顺序复制代码，排除 Git 标记、标题和折叠行。点击正文后 Ctrl+A 全选文字，行号区域继续用于提交勾选。 |
@@ -328,7 +328,7 @@
 
 - [本地比较](../core/pull_preview.cpp)只接受当前 GitHub HTTPS 仓库的 origin 跟踪分支。独有提交数来自提交图，文件列表和差异比较共同祖先与 HEAD。目标分支自己的改动不会被误列为本次删除。已分叉时在该请求的专用对象库上添加内存后端，避免合并预检留下临时对象。
 - [Win32 对话框](../windows/pull_preview.inc)复用原生文件列表、补丁和图片绘制。预览窗口沿用主窗口初始分栏，独立切换布局，空白过滤记在单独的 PR 偏好中。连续选择时只继续处理最新请求。取消后由主窗口回收在途任务。文件切换和打开网页前都核对当前提交、目标提交及 origin。
-- 本地预检不检查 GitHub 权限、分支保护、必需检查和已存在的 PR。仅支持同一仓库的分支。未配置 origin/HEAD 时可以手动选择目标。当前分支未发布或未同步时可先查看差异。打开浏览器需要当前分支与本地同名远程跟踪分支一致，最终由 GitHub 处理创建或查看已有 PR。
+- 本地预检不检查 GitHub 权限、分支保护、必需检查和已存在的 PR。仅支持同一仓库的分支。未配置 origin/HEAD 时可以手动选择目标。当前分支未发布或未同步时可先查看差异。打开浏览器需要当前分支与实际跟踪的 origin 分支一致，最终由 GitHub 处理创建或查看已有 PR。
 - [核心回归](../tests/pull_preview.cpp)覆盖分叉、冲突、过期引用、工作区隔离与磁盘对象数量。[窗口回归](../tests/windows_preview.inc)使用临时仓库，核对快捷键、快速切换文件、筛选目标分支、缩放窗口和取消操作。
 - 两节截图均来自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52232307183)。测试从 `main` 切换比较目标到 `release/next` 和 `release/current`，独有提交数依次为 2、1、0。退出后用 Git 复核当前分支、HEAD 和工作区，没有创建线上 PR。
 
@@ -382,7 +382,7 @@
 | --- | --- |
 | ![新建分支](screenshots/light-pulls-empty.png) | ![在浏览器比较](screenshots/dark-pulls-compare.png) |
 
-对照 [Desktop 空列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/no-pull-requests.tsx)。[筛选无结果](screenshots/light-pulls-missing.png)时可以清除条件。加载错误时可以重试。默认分支上的新建入口会打开对话框。通过 Ctrl+R 创建 PR 时需要本地已有 origin/HEAD，且非默认分支与同名远程跟踪分支既不领先也不落后。浏览器打开带有两个分支名的比较页，实际账号、远程状态及创建操作均由用户在 GitHub 核对。
+对照 [Desktop 空列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/no-pull-requests.tsx)。[筛选无结果](screenshots/light-pulls-missing.png)时可以清除条件。加载错误时可以重试。默认分支上的新建入口会打开对话框。通过 Ctrl+R 创建 PR 时需要本地已有 origin/HEAD，且实际跟踪的 origin 分支不是默认分支，双方既不领先也不落后。浏览器打开带有两个分支名的比较页，实际账号、远程状态及创建操作均由用户在 GitHub 核对。
 
 以上 PR 窗口来自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52227383726)，使用虚构账号和请求。另有[真实 API 用例](../tests/core.cpp)使用 Actions 只读令牌查询本仓库当前构建提交，以及[代理用例](../tests/proxies.py)验证 HTTP 和 SOCKS5 下的批量响应。
 
@@ -429,7 +429,7 @@
 ## 分支、搁置与合并
 
 - 对照 Desktop 的[分支右键菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branch-list-item-context-menu.tsx)、[工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L295)、[改名](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/rename-branch/rename-branch-dialog.tsx)和[删除窗口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/delete-branch/delete-branch-dialog.tsx)。[原生窗口测试](../tests/windows_branch_actions.inc)覆盖 F2、Del、改名后复制上游链接、草稿重名、取消与未合入保护。未配置 origin 上游的本地分支不推测网页地址。
-- 重命名会保留当前提交、工作区、现有上游配置和窗口内的提交草稿。同步仍遵循 origin 同名分支规则。重命名和删除都会检查分支搁置记录。删除前复核所选提交必须是当前提交或其祖先，保护当前分支、main、master、已知的 origin 默认分支及其他工作区正在使用的分支。
+- 重命名会保留当前提交、工作区、现有上游配置和窗口内的提交草稿。同步沿用已有的 origin 跟踪分支。重命名和删除都会检查分支搁置记录。删除前复核所选提交必须是当前提交或其祖先，保护当前分支、main、master、已知的 origin 默认分支及其他工作区正在使用的分支。
 - 搁置保存在仓库的 `refs/stash`。只展示有当前分支 MyGitHub 标记的记录。没有配置 Git 姓名和邮箱时，仅为搁置使用 `MyGitHub <local@mygithub.invalid>`，不修改 Git 配置。恢复与丢弃按对象 ID 定位，恢复会预检两层内容和未跟踪路径。写入遇到磁盘或权限错误时，请先检查工作区再重试。
 - 合并选择器在选中分支后显示新提交数及冲突文件数，筛选切换后忽略过期结果。预览不会自动抓取。确认时再次检查分支、来源提交、工作区和索引。选择完整文件会保留该侧原始内容，选择删除会从合并结果中移除对应路径。
 - 普通文本三方编辑要求每侧不超过 256 KiB，合成预览不超过 512 KiB，编辑结果不超过 1 MiB。二进制、非 UTF-8、过大的文件和修改与删除冲突可选择一侧。子模块冲突或涉及不同路径的复杂重命名请交给其他 Git 工具处理。外部普通合并使用独立的[继续合并流程](#继续外部合并)。
@@ -437,7 +437,7 @@
 ## 远程操作与差异块
 
 - libgit2 处理协议协商和 Git 对象。每次 Git Smart HTTP 请求单独创建 libcurl 连接，复用账号代理策略，显式验证 TLS，禁用跨地址重定向。仅允许 github.com 的标准仓库路径。令牌与代理密码不会进入仓库配置或命令行。传输数据写入临时文件，关闭时删除。
-- 远程操作与本地读取分开。工具栏依据上次抓取的同名分支计算领先和落后数。推送前调用 GitHub 用户接口复核账号 ID，再由 libgit2 协商回调确认目标引用和提交 ID。服务器拒绝更新时不得报告成功。
+- 远程操作与本地读取分开。工具栏按上次抓取的实际跟踪分支计算领先和落后数。对照 [Desktop 推送目标](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/push.ts#L111)，本地来源与远程目标可异名。未设置上游时使用同名目标。快进拉取只移动当前本地分支。推送前调用 GitHub 用户接口复核账号 ID，再由 libgit2 协商回调确认目标引用和提交 ID。服务器拒绝更新时不得报告成功。
 - 拉取只用本次抓取实际公布的分支，锁定 HEAD 和当前分支后复核本地状态，再安全检出并快进。抓取不会自动清理远程已删除的跟踪引用。切换未在本地创建的 origin 分支会核对所选提交，再设置上游。
 - 按块操作只更新索引。工作区暂存按最新完整差异和预览逐字核对，取消暂存用反向差异。仅接受同路径、同文件模式的普通文本修改。按行操作还支持普通文件的新增和删除。
 - 对照[官方差异行与拖动选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff.tsx)，[原生行号栏](../windows/line_input.inc)可跨块勾选增删行。[行选择核心](../core/lines.cpp)按原始行号处理补丁，旧行使用负数，新行使用正数。选择状态与原始补丁绑定，提交时只对勾选版本构造新树，撤回暂存则从 HEAD 重建未撤回的内容。[回归](../tests/lines.cpp)直接比较 Git 对象、索引与磁盘版本。

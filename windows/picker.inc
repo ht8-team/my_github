@@ -6,6 +6,8 @@ std::string pullCompareUrl() {
     auto branch=desktop.version.value("branch","");
     if(!origin.contains("repo") || !desktop.branchTips.contains(branch) ||
        origin.value("ahead",-1)!=0 || origin.value("behind",-1)!=0)return {};
+    branch=desktop.syncBranch();
+    if(branch.empty())return {};
     auto parent=desktop.forkParent();
     if(parent.is_object())return mygh::parentPullUrl(origin.value("repo",""),parent,branch);
     if(desktop.defaultBranch.empty() || branch==desktop.defaultBranch)return {};
@@ -645,7 +647,7 @@ void chooseMerge(HWND h,int id) {
     bool squash=id==BRANCH_SQUASH,rebase=id==BRANCH_REBASE;
     if(rebase && !localView.amendSha.empty()){set(h,STATUS,L"请先结束修改提交");return;}
     auto current=desktop.version.value("branch","");
-    std::string target="origin/"+current;
+    std::string target="origin/"+desktop.syncBranch();
     bool remote=id==MERGE_ORIGIN;
     if(!remote) {
         Picker picker{BRANCH_PICK};
@@ -672,6 +674,7 @@ void chooseMerge(HWND h,int id) {
         else set(h,STATUS,L"已取消合并，工作区没有改动");
         return;
     }
-    desktop.start(h,{{"op","mergePreview"},{"target",target},{"remote",remote},{"squash",squash},
+    if(desktop.syncBranch().empty() || !desktop.origin.contains("repo")){set(h,STATUS,L"请检查 origin 和跟踪分支设置");return;}
+    desktop.start(h,{{"op","mergePreview"},{"originBranch",desktop.syncBranch()},{"repo",desktop.origin.at("repo")},{"target",target},{"remote",remote},{"squash",squash},
         {"version",desktop.version},{"author",desktop.author},{"email",desktop.email}});
 }

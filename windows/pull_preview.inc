@@ -1,11 +1,11 @@
 // Preview a proposed PR without checking out its destination. Neither the
 // working copy nor the selected account is passed to the comparison renderer.
 bool canPreviewPull() {
-    return desktop.origin.contains("repo") && desktop.version.is_object() &&
+    return !desktop.syncBranch().empty() && desktop.origin.contains("repo") && desktop.version.is_object() &&
         desktop.branchTips.contains(desktop.version.value("branch",""));
 }
 struct PullPreview {
-    std::string folder=desktop.path,repo=desktop.origin.value("repo",""),base,url;
+    std::string folder=desktop.path,repo=desktop.origin.value("repo",""),source=desktop.syncBranch(),base,url;
     Json version=desktop.version,summary=Json::object(),files=Json::array(),stats=Json::object();
     std::vector<std::string> targets;
     PatchView patch;
@@ -22,7 +22,7 @@ struct PullPreview {
             auto name=item.get<std::string>();
             if(!name.starts_with("origin/"))continue;
             name.erase(0,7);
-            if(name==version.value("branch","") || name=="HEAD")continue;
+            if(name==source || name=="HEAD")continue;
             targets.push_back(name);
             if(name==desktop.defaultBranch)base=name;
         }
@@ -79,7 +79,7 @@ struct PullPreview {
         label(dc,{u(17),u(43),u(97),u(76)},ready?count+L" 个提交":L"目标分支",compactFont,muted);
         int left=u(110)+std::min(u(225),w/3);
         int right=lineCounts(h,dc,{left+u(95),u(43),w-u(19),u(76)},summary.value("totals",Json(nullptr)));
-        label(dc,{left,u(43),right,u(76)},L"←   "+wide(version.value("branch","")),compactBold,accent);
+        label(dc,{left,u(43),right,u(76)},L"←   "+wide(source),compactBold,accent);
         if(!files.empty()) {
             fill(dc,{u(11),u(86),w-u(11),end+1},border());
             fill(dc,{u(12),u(87),w-u(12),u(123)},canvas);
@@ -116,7 +116,7 @@ struct PullPreview {
             pictures.pair={};pictures.module.data=nullptr;stats=Json::object();
             patch.load(h,reset?"":"正在读取文件差异…");
         }
-        pending={{"op","pullPreview"},{"version",version},{"base",base},{"repo",repo},
+        pending={{"op","pullPreview"},{"originBranch",source},{"version",version},{"base",base},{"repo",repo},
                  {"fileIndex",index},{"summary",reset},{"ignoreWhitespace",ignore},{"verifyOnly",verify}};
         if(!reset)pending["baseTip"]=summary.at("baseTip");
         message=verify?L"正在复核分支…":L"正在比较已提交的更改…";

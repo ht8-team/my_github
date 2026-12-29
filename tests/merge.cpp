@@ -61,6 +61,28 @@ int main() {
     action("createBranch",{{"target","feature"}});
     auto feature=commit("feature version");
     action("checkout",{{"target","main"}});
+    {
+        Ref ref;git_oid id{};check(git_oid_fromstr(&id,feature.c_str()));
+        check(git_reference_create(ref.out(),repo,"refs/remotes/origin/trunk",&id,1,nullptr));
+        check(git_config_set_string(config,"remote.origin.url","https://github.com/example/testing.git"));
+        check(git_config_set_string(config,"remote.origin.fetch","+refs/heads/*:refs/remotes/origin/*"));
+        check(git_config_set_string(config,"branch.main.remote","origin"));
+        check(git_config_set_string(config,"branch.main.merge","refs/heads/trunk"));
+        Json request={{"op","mergePreview"},{"target","origin/trunk"},{"remote",true},{"repo","example/testing"},
+            {"originBranch","trunk"},{"version",changes().at("version")}};
+        auto plan=call(request);
+        if(plan.at("targetHead")!=feature || plan.at("mode")!="fastForward")return 81;
+        check(git_config_set_string(config,"branch.main.merge","refs/heads/main"));
+        call(request,false);
+        request.update({{"op","merge"},{"targetHead",feature},{"confirmed",true}});
+        call(request,false);
+        if(content()!="base" || changes().at("version").at("head")!=base)return 82;
+        check(git_config_delete_entry(config,"branch.main.remote"));
+        check(git_config_delete_entry(config,"branch.main.merge"));
+        check(git_config_delete_entry(config,"remote.origin.url"));
+        check(git_config_delete_entry(config,"remote.origin.fetch"));
+        check(git_reference_delete(ref));
+    }
     auto ff=preview("feature");
     if(ff.at("mode")!="fastForward" || content()!="base" || changes().at("version").at("head").get<std::string>()!=base)return 1;
     auto stale=merge("feature",ff);stale["targetHead"]=base;

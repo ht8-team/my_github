@@ -125,6 +125,14 @@ void lockSource(git_repository* repo,git_transaction* tx,git_reference* source) 
        !git_oid_equal(git_reference_target(latest),git_reference_target(source)))
         throw std::runtime_error("来源分支已变化，请重新比较");
 }
+void checkMergeOrigin(const Json& origin,const Json& request) {
+    if(!request.contains("originBranch"))return;
+    auto branch=origin.value("branch",request.at("version").value("branch",""));
+    if(!request.value("remote",false) || origin.value("syncBlocked",false) ||
+       !origin.contains("repo") || origin.at("repo")!=request.at("repo") ||
+       request.at("originBranch")!=branch || request.at("target")!="origin/"+branch)
+        throw std::runtime_error("跟踪分支已变化，请刷新后重新预览合并");
+}
 }
 void installWorktree(Json& result,git_repository* repo,const Json& request,const std::string& ref,const git_oid* updated,
              const char* log,git_reference* source,const std::function<void(git_transaction*)>& prepare) {
@@ -138,6 +146,7 @@ void installWorktree(Json& result,git_repository* repo,const Json& request,const
     if(!now.value("ok",false) || now.at("version")!=version || !now.at("rows").empty() ||
        git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE || git_repository_head_detached(repo)!=0)
         throw std::runtime_error("工作区已变化，已停止写入");
+    if(request.contains("originBranch"))checkMergeOrigin(now.at("origin"),request);
     if(prepare)prepare(tx);
     Commit dest;
     check(git_commit_lookup(dest.out(),repo,updated));
@@ -173,6 +182,7 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
     auto name=q.at("target").get<std::string>();
     if(name.empty() || name.find('\0')!=std::string::npos || (remote && !name.starts_with("origin/")))
         throw std::runtime_error("请选择有效的合并来源");
+    if(q.contains("originBranch"))checkMergeOrigin(originState(repo,version.value("branch",""),version.value("head","")),q);
     Ref target;
     check(git_branch_lookup(target.out(),repo,name.c_str(),remote?GIT_BRANCH_REMOTE:GIT_BRANCH_LOCAL),"合并来源不存在");
     auto src=git_reference_target(target);

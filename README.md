@@ -98,9 +98,9 @@ CLI 在没有记住备份密码时先输入备份密码，再输入 WebDAV 应�
 
 | 输入 | 候选和插入结果 |
 | --- | --- |
-| `#42` 或 `#导航` | 按编号或标题筛选最近更新的 100 条议题和 PR。选中后插入 `#42`。如果使用 Fork 上游，则插入完整的 `owner/repo#42`。 |
-| `@lin` | 按登录名或显示名称筛选 GitHub 返回的前 100 位可提及用户。插入登录名，不添加共同作者。 |
-| `:rock` | 从内置常用表情中选择，例如 🚀。无需登录或联网。 |
+| [`#42` 或 `#导航`](docs/screenshots/light-completion-issues.png) | 按编号或标题筛选最近更新的 100 条议题和 PR。选中后插入 `#42`。如果使用 [Fork 上游](docs/screenshots/light-completion-upstream.png)，则插入完整的 `owner/repo#42`。 |
+| [`@lin`](docs/screenshots/dark-completion-mentions.png) | 按登录名或显示名称筛选 GitHub 返回的前 100 位可提及用户。插入登录名，不添加共同作者。 |
+| [`:rock`](docs/screenshots/dark-completion-emoji.png) | 从内置常用表情中选择，例如 🚀。无需登录或联网。 |
 
 按 ↑ 或 ↓ 选择，`F1` 看完整文字，`Tab`、回车或单击插入。`Esc` 关闭，`Ctrl+Z` 可撤销插入。没有匹配项时仍可手动填写。
 

@@ -13,16 +13,26 @@ struct CreditPicker : CreditForm {
         auto row=size_t(send(h,ITEMS,LB_GETCURSEL));
         if(row>=matches.size())return {};
         const auto& user=candidates.at(matches[row]);
-        CoAuthor result{trimCommitField(user.label),mygh::creditAddress(user)};
-        if(!result.valid() || result.name.size()>100)result.name=user.key;
-        return result;
+        return {user.label.empty()?user.key:user.label,mygh::creditAddress(user)};
+    }
+    std::wstring creditLine(HWND h,const CoAuthor& person) const {
+        RECT r{};GetClientRect(GetDlgItem(h,INFO),&r);
+        auto dc=GetDC(h);
+        auto line=person.identity();
+        // The selected row already identifies the person. Keep the actual
+        // address readable even when the full Git trailer would wrap.
+        if(labelWidth(dc,line,smallFont)>r.right-px(h,4))line=person.email;
+        bool wrap=labelWidth(dc,line,smallFont)>r.right-px(h,4);
+        ReleaseDC(h,dc);
+        if(wrap)return line.insert(line.find(L'@'),L"\r\n");
+        return line+L"\r\n请先征得同意，并核对 GitHub 隐私邮箱。";
     }
     void preview(HWND h) const {
         auto person=choice(h);
         bool duplicate=alreadyAdded(person);
         enabled(h,IDOK,person.valid() && !duplicate && available());
         set(h,INFO,duplicate?L"此邮箱已在共同作者列表或提交说明中。":
-            person.valid()?person.identity()+L"\r\n请先征得同意，并核对 GitHub 隐私邮箱。":
+            person.valid()?creditLine(h,person):
             L"仅显示可生成隐私邮箱的用户，也可返回手动填写。");
     }
     void filter(HWND h) {
@@ -55,7 +65,13 @@ struct CreditPicker : CreditForm {
             return;
         }
         waiting=false;failed=directory.failed;
-        for(auto& user:directory.entries)if(!mygh::creditAddress(user).empty())candidates.push_back(user);
+        for(auto& user:directory.entries) {
+            auto address=mygh::creditAddress(user);
+            if(address.empty())continue;
+            CoAuthor person{trimCommitField(user.label),std::move(address)};
+            if(!person.valid() || person.name.size()>100 || person.name==user.key)person.name.clear();
+            candidates.push_back({user.key,std::move(person.name),false,user.userId});
+        }
         filter(h);
     }
     void load(HWND h,bool reload) {

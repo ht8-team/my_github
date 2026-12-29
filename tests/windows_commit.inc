@@ -62,7 +62,9 @@ struct CreditDriver {
                 SendMessageW(dlg,WM_TIMER,7,0);
                 check(send(dlg,ITEMS,LB_GETCOUNT)==3 && GetFocus()==GetDlgItem(dlg,QUERY),__LINE__);
                 send(dlg,QUERY,WM_KEYDOWN,VK_UP);
-                check(text(dlg,INFO).starts_with(L"wei <315+wei@users.noreply.github.com>"),__LINE__);
+                wchar_t fallback[100]{};
+                check(send(dlg,ITEMS,LB_GETTEXTLEN,2)<100 && send(dlg,ITEMS,LB_GETTEXT,2,(LPARAM)fallback)!=LB_ERR &&
+                    trimCommitField(fallback)==L"@wei" && text(dlg,INFO).starts_with(L"wei <315+wei@users.noreply.github.com>"),__LINE__);
                 set(dlg,QUERY,L"@missing");
                 check(!active(IDOK) && !IsWindowVisible(GetDlgItem(dlg,ITEMS)),__LINE__);
                 set(dlg,QUERY,L"@sam");check(active(IDOK) && send(dlg,ITEMS,LB_GETCOUNT)==1,__LINE__);
@@ -74,6 +76,16 @@ struct CreditDriver {
                 check(!directory.task.valid() && send(dlg,ITEMS,LB_GETCOUNT)==3,__LINE__);
                 set(dlg,QUERY,L"Sam Lee");
                 check(!active(IDOK) && text(dlg,INFO).find(L"已在")!=std::wstring::npos,__LINE__);
+                send(dlg,CREDIT_RELOAD,BM_CLICK);
+                check(directory.task.valid(),__LINE__);
+                names[0]["label"]=std::string(94,'W');
+                directory.simulated.set_value(Json{{"ok",true},{"items",names}});
+                SendMessageW(dlg,WM_TIMER,7,0);
+                set(dlg,QUERY,L"@sam");
+                check(!active(IDOK) && text(dlg,INFO).find(L"已在")!=std::wstring::npos,__LINE__);
+                set(dlg,QUERY,L"@octo");
+                check(active(IDOK) && text(dlg,INFO).starts_with(L"120+octo-lin@users.noreply.github.com") &&
+                    snapshot(dlg,L"co-authors-long"),__LINE__);
                 send(dlg,IDCANCEL,BM_CLICK);
                 check(send(dlg,CREDIT_LIST,LB_GETCOUNT)==2 && active(IDOK) && snapshot(dlg,L"co-authors"),__LINE__);
                 send(dlg,IDOK,BM_CLICK);

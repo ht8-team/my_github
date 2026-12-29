@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.59 Windows 共同作者选择 · implemented
 
-- windows/credit_picker.inc 复用 @ 提及的仓库目录，支持按用户名和姓名筛选、预览、手动刷新和重复邮箱检查。保留手填入口，取消不改草稿。
+- windows/credit_picker.inc 复用 @ 提及的仓库目录，支持按用户名和姓名筛选、预览、手动刷新和重复邮箱检查。无效姓名回退到登录名，长姓名优先让出邮箱预览空间。保留手填入口，取消不改草稿。
 - core/completion.cpp 仅用登录名和数字 ID 生成 GitHub 隐私邮箱。仅限首批 100 位可提及用户，旧地址须本人核对。tests/windows_commit.inc 覆盖账号切换和重试，Actions 通过 Git 读取最终署名。
 
 ### v0.58 Windows 提交信息补全 · implemented

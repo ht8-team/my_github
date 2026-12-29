@@ -322,7 +322,9 @@
 - [共同作者](../windows/credit_picker.inc)支持手动输入和按用户名、姓名筛选，参考 [Desktop 的共同作者候选](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/autocompletion/user-autocompletion-provider.tsx)。以独立的原生窗口预览 ID 格式的隐私邮箱，不查询公开或私人邮箱。最终确认时可查看 Git 署名。对话框检查邮箱与添加过的署名是否重复，保留手写说明。主作者和共同作者不会相互替代。暂未实现无匹配用户名的全站查找、Copilot 和远程仓库规则提示。保留了写入前的确认步骤。
 - [窗口用例](../tests/windows_commit.inc)在临时仓库中操作原生控件，覆盖取消、重复邮箱、账号与分支切换、修改提交、紧凑布局和最终写入。[测试流程](../.github/workflows/native.yml)通过 Git 读取实际提交作者、摘要、两条署名和中文文件名。所有测试身份均为虚构数据。
 
-[本节截图来源](https://github.com/ht8-team/my_github/actions/runs/52267220187) · [深色摘要建议](screenshots/dark-commit-suggestion.png) · [超过 50 字的提示](screenshots/dark-commit-length.png) · [含筛选外文件的提交确认](screenshots/dark-filter-confirm.png)
+[共同作者和最终确认截图](https://github.com/ht8-team/my_github/actions/runs/52418305029)由 Actions 在测试仓库生成，Git 回读核对手填地址和 ID 格式的隐私邮箱。提交输入框还支持[议题](screenshots/light-completion-issues.png)、[用户](screenshots/dark-completion-mentions.png)、[表情](screenshots/dark-completion-emoji.png)和[上游引用](screenshots/light-completion-upstream.png)，见[补全测试截图来源](https://github.com/ht8-team/my_github/actions/runs/52415629969)。
+
+[其他提交区截图来源](https://github.com/ht8-team/my_github/actions/runs/52267220187) · [深色摘要建议](screenshots/dark-commit-suggestion.png) · [超过 50 字的提示](screenshots/dark-commit-length.png) · [含筛选外文件的提交确认](screenshots/dark-filter-confirm.png)
 
 ## 历史摘要和列表焦点
 

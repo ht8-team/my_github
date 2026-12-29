@@ -81,7 +81,8 @@ struct CommitCompletion {
         return token.trigger+item.key+(token.trigger==L':'?L":":L"");
     }
     std::wstring full(const mygh::CommitHint& item) const {
-        return key(item)+L"    "+item.label+(item.pull?L"    PR":L"");
+        auto prefix=token.trigger==L':'?std::wstring{}:wide(active.repo)+(token.trigger==L'#'?L"":L"    ");
+        return prefix+key(item)+L"    "+item.label+(item.pull?L"    PR":L"");
     }
     void render(HWND h) {
         hide(h);
@@ -90,15 +91,15 @@ struct CommitCompletion {
         bool failed=!emoji && !waiting && data.failed;
         if(!waiting && !failed)matches=mygh::rankCommitHints(items(),token.query);
         if(matches.empty() && !waiting && !failed){close(h);return;}
-        caption=emoji?L"表情":token.trigger==L'#'?L"议题与拉取请求":L"提及用户";
-        if(!emoji)caption+=L"    ·    "+wide(active.repo);
-        if(waiting)caption=L"正在读取"+caption+L"…";
-        if(failed)caption=L"无法加载候选，按 Ctrl+空格重试";
+        caption=emoji?L"表情":std::wstring(1,token.trigger)+L"  "+wide(active.repo);
+        if(!emoji && active.repo!=active.origin)caption=L"上游  "+caption;
+        if(waiting)caption=L"正在读取 "+wide(active.repo)+L"…";
+        if(failed)caption=L"加载失败，按 Ctrl+空格重试";
         auto u=[&](int n){return px(h,n);};
         auto rect=inputBounds(h,GetDlgItem(h,field));
-        int top=int(rect.top)-u(5),row=u(32),head=u(27);
+        int top=int(rect.top)-u(5),row=u(29),head=u(27);
         int visible=std::min<int>({int(matches.size()),6,std::max(1,(top-head-contentTop(h))/row)});
-        int left=u(8),width=std::max(u(355),int(divider.left)-u(16));
+        int left=u(8),width=u(emoji?200:token.trigger==L'@'?220:300);
         auto list=GetDlgItem(h,HINT_LIST);
         send(h,HINT_LIST,LB_SETITEMHEIGHT,0,row);
         for(auto index:matches) {
@@ -223,16 +224,20 @@ struct CommitCompletion {
         fill(dc,r,title?canvas:on?blue:surface);
         fill(dc,{r.left,r.top,r.left+1,r.bottom},border());
         fill(dc,{r.right-1,r.top,r.right,r.bottom},border());
-        if(title)fill(dc,{r.left,r.top,r.right,r.top+1},border());
+        if(title || (!on && r.top>0))fill(dc,{r.left,r.top,r.right,r.top+1},border());
         RECT list{};GetClientRect(GetDlgItem(h,HINT_LIST),&list);
         if(title || r.bottom==list.bottom)
             fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
         r.left+=u(10);r.right-=u(10);
         if(title) {
             if(!matches.empty()) {
-                auto keys=L"↑↓ 选择    Tab 插入";
-                label(dc,r,keys,smallFont,muted,DT_RIGHT);
-                r.right-=labelWidth(dc,keys,smallFont)+u(12);
+                auto room=r.right-r.left-labelWidth(dc,caption,compactBold)-u(12);
+                for(auto keys:{L"↑↓ 选择    Tab 插入",L"Tab 插入"}) {
+                    int width=labelWidth(dc,keys,smallFont);
+                    if(width>room)continue;
+                    label(dc,r,keys,smallFont,muted,DT_RIGHT);
+                    r.right-=width+u(12);break;
+                }
             }
             label(dc,r,caption,compactBold,muted);return;
         }
@@ -240,7 +245,7 @@ struct CommitCompletion {
         const auto& item=items().at(matches[d.itemID]);
         auto color=on?white:ink;
         if(token.trigger==L'@') {
-            avatar(h,dc,r.left,(r.top+r.bottom-u(21))/2,u(21),item.key);r.left+=u(29);
+            avatar(h,dc,r.left,(r.top+r.bottom-u(16))/2,u(16),item.key);r.left+=u(22);
         } else if(token.trigger==L':') {
             label(dc,r,item.label,emojiFont,color);r.left+=u(29);
         } else {
@@ -248,9 +253,11 @@ struct CommitCompletion {
             r.left+=u(23);
         }
         auto titleText=key(item);
-        label(dc,r,titleText,compactBold,on?white:accent);
-        r.left+=labelWidth(dc,titleText,compactBold)+u(12);
-        if(token.trigger!=L':' && r.right>r.left)label(dc,r,item.label,compactFont,color);
+        bool issue=token.trigger==L'#';
+        auto font=issue?compactFont:compactBold;
+        label(dc,r,titleText,font,on?white:issue?muted:ink);
+        r.left+=labelWidth(dc,titleText,font)+u(8);
+        if(token.trigger!=L':' && r.right>r.left)label(dc,r,item.label,issue?compactBold:compactFont,issue?color:on?white:muted);
     }
 } completion;
 void resetCompletion(HWND h){completion.reset(h);}

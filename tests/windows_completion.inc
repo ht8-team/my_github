@@ -3,6 +3,13 @@ void completionWindows(HWND h) {
         if(!ok){std::cerr<<"Commit completion failed at line "<<line<<std::endl;std::exit(372);}
     };
     auto visible=[&]{return IsWindowVisible(GetDlgItem(h,HINT_LIST))!=FALSE;};
+    auto dimensions=[&](int width) {
+        RECT list{},title{};
+        GetWindowRect(GetDlgItem(h,HINT_LIST),&list);
+        GetWindowRect(GetDlgItem(h,HINT_TITLE),&title);
+        return list.right-list.left==px(h,width) && list.left==title.left && list.right==title.right &&
+            list.top==title.bottom && send(h,HINT_LIST,LB_GETITEMHEIGHT)==px(h,29);
+    };
     auto write=[&](int id,const std::wstring& value) {
         SetFocus(GetDlgItem(h,id));set(h,id,value);send(h,id,EM_SETSEL,value.size(),value.size());
     };
@@ -31,7 +38,7 @@ void completionWindows(HWND h) {
     write(LOCAL_SUMMARY,L"修复导航栏 ");type(LOCAL_SUMMARY,L"#");
     begin(refs,"commitIssues","octo-lab/desktop");
     resolve(refs,issues);
-    check(visible() && send(h,HINT_LIST,LB_GETCOUNT)==4 && GetFocus()==GetDlgItem(h,LOCAL_SUMMARY),__LINE__);
+    check(visible() && dimensions(300) && send(h,HINT_LIST,LB_GETCOUNT)==4 && GetFocus()==GetDlgItem(h,LOCAL_SUMMARY),__LINE__);
     send(h,LOCAL_SUMMARY,WM_KEYDOWN,VK_DOWN,1);
     check(send(h,HINT_LIST,LB_GETCURSEL)==1 && snapshot(h,L"completion-issues"),__LINE__);
     send(h,LOCAL_SUMMARY,WM_KEYDOWN,VK_F1,1);
@@ -41,7 +48,6 @@ void completionWindows(HWND h) {
           GetFocus()==GetDlgItem(h,LOCAL_SUMMARY),__LINE__);
     send(h,LOCAL_SUMMARY,WM_UNDO);
     check(text(h,LOCAL_SUMMARY)==L"修复导航栏 #",__LINE__);
-    send(h,LOCAL_SUMMARY,EM_SETSEL,-1,-1);
     send(h,LOCAL_SUMMARY,EM_SETSEL,text(h,LOCAL_SUMMARY).size(),text(h,LOCAL_SUMMARY).size());
     type(LOCAL_SUMMARY,L"4");
     check(visible() && !refs.task.valid() && send(h,HINT_LIST,LB_GETCOUNT)==2,__LINE__);
@@ -52,13 +58,13 @@ void completionWindows(HWND h) {
     begin(users,"commitMentions","octo-lab/desktop");
     auto names=Json::array({{{"key","octo-lin"},{"label","Lin Chen"}},{{"key","sam-lee"},{"label","Sam Lee"}}});
     resolve(users,names);
-    check(visible() && snapshot(h,L"completion-mentions"),__LINE__);
+    check(visible() && dimensions(220) && snapshot(h,L"completion-mentions"),__LINE__);
     RECT second{};send(h,HINT_LIST,LB_GETITEMRECT,1,(LPARAM)&second);
     auto point=MAKELPARAM(20,(second.top+second.bottom)/2);
     send(h,HINT_LIST,WM_LBUTTONDOWN,MK_LBUTTON,point);send(h,HINT_LIST,WM_LBUTTONUP,0,point);
     check(!visible() && text(h,LOCAL_BODY)==L"感谢 @sam-lee，已合并。" && GetFocus()==GetDlgItem(h,LOCAL_BODY),__LINE__);
     write(LOCAL_BODY,L"发布说明\r\n");type(LOCAL_BODY,L":");
-    check(visible() && send(h,HINT_LIST,LB_GETCOUNT)==25 && snapshot(h,L"completion-emoji"),__LINE__);
+    check(visible() && dimensions(200) && send(h,HINT_LIST,LB_GETCOUNT)==25 && snapshot(h,L"completion-emoji"),__LINE__);
     type(LOCAL_BODY,L"rock");select(LOCAL_BODY,VK_RETURN);
     check(!visible() && text(h,LOCAL_BODY)==L"发布说明\r\n🚀 ",__LINE__);
     type(LOCAL_BODY,L":bug");select(LOCAL_BODY,VK_ESCAPE);
@@ -79,7 +85,9 @@ void completionWindows(HWND h) {
     check(!visible() && !completion.field && text(h,LOCAL_SUMMARY)==L"引用 #4",__LINE__);
     selected=0;type(LOCAL_SUMMARY,L"2");
     begin(refs,"commitIssues","studio/desktop");resolve(refs,issues);
-    check(visible() && snapshot(h,L"completion-upstream"),__LINE__);
+    check(visible() && text(h,HINT_TITLE).find(L"studio/desktop")!=std::wstring::npos && snapshot(h,L"completion-upstream"),__LINE__);
+    send(h,LOCAL_SUMMARY,WM_KEYDOWN,VK_F1,1);
+    check(listTips.visible && listTips.content.find(L"studio/desktop#42")!=std::wstring::npos,__LINE__);
     select(LOCAL_SUMMARY,VK_RETURN);
     check(text(h,LOCAL_SUMMARY)==L"引用 studio/desktop#42 ",__LINE__);
     type(LOCAL_SUMMARY,L"@");begin(users,"commitMentions","studio/desktop");

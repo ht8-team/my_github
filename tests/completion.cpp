@@ -8,6 +8,8 @@ int main() {
     for(auto s:{L"mail@example",L"https://github.com",L"C#",L"owner/repo#12",L"abc:42",L":rocket:",L"@foo.bar",L"##",L"@ x"})
         if(token(s).trigger)return 2;
     if(commitToken(L"fix #12",6).trigger || commitToken(L"#a",4).trigger || token(L"#"+std::wstring(65,L'a')).trigger)return 3;
+    if(commitToken(L"#导航",2).trigger || token(L"#导航，").trigger ||
+       commitToken(L"#导航，已修复",3).query!=L"导航")return 12;
     auto middle=commitToken(L"fix #12, now",7);
     if(middle.start!=4 || middle.end!=7 || middle.query!=L"12")return 4;
     std::vector<CommitHint> items={{L"111",L"UI"},{L"31",L"Fix"},{L"9",L"导航 1"},{L"1",L"One"}};

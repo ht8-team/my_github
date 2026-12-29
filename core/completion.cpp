@@ -12,6 +12,11 @@ bool word(wchar_t c) {
     return (c>=L'a' && c<=L'z') || (c>=L'A' && c<=L'Z') || (c>=L'0' && c<=L'9') ||
         c==L'-' || c==L'_' || c==L'+';
 }
+bool queryChar(wchar_t trigger,wchar_t c) {
+    if(word(c))return true;
+    if(trigger!=L'#' || c<128 || boundary(c))return false;
+    return std::wstring_view(L"、，。；：！？（）【】《》“”‘’…").find(c)==std::wstring_view::npos;
+}
 template<typename String> String fold(String text) {
     for(auto& c:text)if(c>='A' && c<='Z')c+='a'-'A';
     return text;
@@ -36,9 +41,9 @@ CommitToken commitToken(std::wstring_view text,size_t caret) {
     auto trigger=text[start];
     if(trigger!=L'#' && trigger!=L'@' && trigger!=L':')return {};
     // Never silently replace the prefix of a word when editing in the middle.
-    if(caret<text.size() && (word(text[caret]) || (trigger==L':' && text[caret]==L':')))return {};
+    if(caret<text.size() && (queryChar(trigger,text[caret]) || (trigger==L':' && text[caret]==L':')))return {};
     auto q=text.substr(start+1,caret-start-1);
-    for(auto c:q)if(!word(c) && !(trigger==L'#' && c>=128))return {};
+    for(auto c:q)if(!queryChar(trigger,c))return {};
     return {trigger,start,caret,std::wstring(q)};
 }
 

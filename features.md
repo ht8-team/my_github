@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.58 Windows 提交信息补全 · implemented
 
-- windows/completion.inc 在原生摘要和说明框上方显示议题、PR、用户和表情，保留输入焦点与撤销。按当前账号、工作区及 Fork 目标隔离异步响应和短期内存缓存，上游引用包含仓库名。
+- windows/completion.inc 在原生摘要和说明框上方显示议题、PR、用户和表情，保留输入焦点与撤销。按当前账号、工作区及 Fork 目标隔离异步响应和短期内存缓存，上游引用包含仓库名。三类弹层按内容分别设置宽度，F1 和悬停提示显示完整仓库名。
 - core/completion.cpp 解析词边界、排序、清理响应。core/network.cpp 仅获取仓库目录，草稿不离开本机。tests/completion.cpp、tests/windows_completion.inc、tests/remote.cpp 覆盖输入、旧响应、代理、取消和插入。仅检索首批 100 条记录，表情为常用子集。
 
 ### v0.57 Windows 新建分支起点 · implemented

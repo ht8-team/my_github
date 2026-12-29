@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.86 Windows 推送前核对和上传 Git LFS 原件 · implemented
+
+- core/lfs_upload.inc 从协商时的提交范围提取指针，查询远端缺失项并去重。windows/lfs_upload.inc 展示路径、来源提交和用量。确认后校验与上传，服务端校验通过才允许推送。
+- tests/lfs_upload.cpp、tests/lfs_upload.py、tests/windows_large_files.inc 覆盖双代理、分支、首次发布、附注标签、历史文件、取消、篡改、服务器拒绝、引用顺序及双主题窗口。仅支持标准缓存和 GitHub HTTPS origin，未接入外部钩子。
+
 ### v0.85 Windows 按需下载 Git LFS 原件 · implemented
 
 - windows/lfs_checkout.inc 区分本机缓存与需要下载的原件，核对流量、仓库和账号后才传输。core/lfs_download.inc 通过 GitHub Batch API 批量申请，按 SHA-256 去重，校验通过才发布本地缓存。
@@ -533,6 +538,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.86.0 Windows 支持在推送分支、标签和发布仓库时核对并上传远端缺少的 LFS 原件。
 - 2026-12-29 v0.85.0 Windows 支持按账号代理下载缺失的 Git LFS 原件并检出。
 - 2026-12-29 v0.84.0 Windows 切换分支时自动恢复缓存中的 Git LFS 版本，支持本机开关和状态提示。
 - 2026-12-29 v0.83.0 Windows 仓库菜单支持从本机 LFS 缓存批量检出原件，缺失文件需明确选择。

@@ -2,6 +2,7 @@
 #include "git_handles.hpp"
 #include "github.hpp"
 #include <optional>
+#include <functional>
 #include <string_view>
 #include <vector>
 
@@ -31,6 +32,8 @@ struct LfsSwitch {
 #endif
 };
 #ifdef _WIN32
+void uploadLfs(git_repository* repo,git_remote* server,GitHttp& http,const git_oid& oldTip,
+               const std::string& commit,const std::function<void()>& recheck);
 Json fetchLfs(git_repository* repo,GitHttp& http,const Json& request);
 Json checkoutLfs(git_repository* repo,git_index* index,const Json& request);
 Json stageLfs(git_repository* repo,git_index* index,const git_diff_delta* delta,const Json& request);

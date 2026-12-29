@@ -77,6 +77,7 @@ std::wstring lfsByteSize(uint64_t bytes) {
             bytes>=1024?displayDecimal(bytes/1024.)+L" KiB":displayCount(bytes)+L" B";
 }
 #include "lfs_checkout.inc"
+#include "lfs_upload.inc"
 
 INT_PTR CALLBACK lfsConfirm(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {

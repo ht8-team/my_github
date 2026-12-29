@@ -88,7 +88,7 @@ struct Publication {
         auto result=job.route()+L"    ·    仅用于本次发布\n\n";
         result+=q.at("private").get<bool>()?L"私有仓库    ":L"公开仓库（任何人都能看到）    ";
         result+=wide(q.value("repo",""))+L"\n分支    "+wide(v.value("branch",""))+L"    ·    "+wide(v.value("head","").substr(0,12));
-        return result+L"\n\n创建 GitHub 仓库并推送此分支的完整提交历史？\n请先检查历史中有无敏感信息。未提交文件不会上传。\n推送可能触发 GitHub Actions。";
+        return result+L"\n\n创建 GitHub 仓库并推送此分支的完整提交历史？\n请先检查历史中有无敏感信息。未提交文件不会上传。\n如需上传 Git LFS 原件，将在创建仓库后另行确认。推送可能触发 GitHub Actions。";
     }
     static LRESULT CALLBACK colors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
         auto result=DefSubclassProc(h,msg,w,l);

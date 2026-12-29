@@ -555,7 +555,13 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 ### 按需下载缺少的原件
 
-Desktop 使用 Git LFS 过滤器处理传输。MyGitHub 在[检出窗口](../windows/lfs_checkout.inc)单独标出需要下载的文件，按所选账号和代理调用[原生下载实现](../core/lfs_download.inc)，在缓存校验完成后重新核对用户选择。全选本机指针不会触发下载。暂不自动上传或在切换分支时下载。
+Desktop 使用 Git LFS 过滤器处理传输。MyGitHub 在[检出窗口](../windows/lfs_checkout.inc)单独标出需要下载的文件，按所选账号和代理调用[原生下载实现](../core/lfs_download.inc)，在缓存校验完成后重新核对用户选择。全选本机指针不会触发下载。切换分支仍只读取本机缓存。
+
+### 推送分支与标签前上传原件
+
+[Desktop 的推送入口](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/push.ts)处理 pre-push 钩子和 LFS 进度。Windows 版在 libgit2 的推送协商中[检查待发送历史](../core/lfs_upload.inc)，向 GitHub 查询缺失对象，交由[原生窗口](../windows/lfs_upload.inc)确认路径、来源提交和用量。保留已有的同名标签、首次发布和非快进保护，不调用外部 Git 或钩子。普通分支、标签和发布新仓库共用同一流程。
+
+[Actions 端到端测试](../tests/lfs_upload.py)使用临时 Git HTTP 服务和双代理 HTTPS 服务，核对历史指针、重复引用、已有对象、取消、缓存损坏、推送地址变化和服务端校验失败，检查 Git 引用只在全部对象就绪后写入。
 
 ### 从缓存检出原件
 
@@ -583,4 +589,4 @@ Desktop 通过 [Git LFS 集成](https://github.com/desktop/desktop/blob/c946f77a
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补签名、钩子和 LFS 对象上传。Windows 本地工作区尚未接入 Android。
+后续优先补签名、钩子与 LFS 断点续传。Windows 本地工作区尚未接入 Android。

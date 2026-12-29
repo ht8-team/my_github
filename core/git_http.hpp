@@ -1,6 +1,7 @@
 #pragma once
 #include "remote.hpp"
 #include <git2.h>
+#include <exception>
 
 namespace mygh {
 struct GitHttp {
@@ -10,6 +11,10 @@ struct GitHttp {
     std::string url,ref,head;
     const char* failure=nullptr;
     bool accepted=false,firstPush=false;
+#ifdef _WIN32
+    std::function<void(const git_oid&)> beforePush;
+    std::exception_ptr rejected;
+#endif
     git_remote_callbacks callbacks();
     void check(int status,const char* fallback) const;
 };

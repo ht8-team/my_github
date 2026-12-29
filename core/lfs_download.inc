@@ -24,15 +24,32 @@ struct LfsSink {
         return static_cast<Transfer*>(payload)->cancel?1:0;
     }
 };
+struct LfsSource {
+    Transfer& transfer;
+    File& file;
+    uint64_t remaining;
+    static size_t read(char* dst,size_t size,size_t count,void* payload) noexcept {
+        auto& source=*static_cast<LfsSource*>(payload);
+        if(source.transfer.cancel)return CURL_READFUNC_ABORT;
+        if(!source.remaining)return 0;
+        DWORD got=0;
+        auto limit=std::min<uint64_t>(source.remaining,std::min<uint64_t>(size*count,256*1024));
+        if(!ReadFile(source.file.h,dst,DWORD(limit),&got,nullptr) || !got)return CURL_READFUNC_ABORT;
+        source.remaining-=got;
+        source.transfer.lfsBytes+=got;
+        return got;
+    }
+};
+enum class LfsMethod {batch,download,upload,verify};
 void lfsRequest(GitHttp& http,const std::string& url,LfsSink& sink,const std::string& body,
-                const Json& headers=Json::object()) {
+                LfsMethod method,const Json& headers=Json::object(),LfsSource* source=nullptr) {
     // Separate handles prevent cookies and GitHub credentials following an
     // action to storage. Only the Batch POST receives the account token.
     std::unique_ptr<CURL,decltype(&curl_easy_cleanup)> easy(curl_easy_init(),curl_easy_cleanup);
     auto c=easy.get();
-    require(c!=nullptr,"无法初始化 LFS 下载");
+    require(c!=nullptr,"无法初始化 LFS 传输");
     auto set=[&](CURLoption key,auto value){
-        require(curl_easy_setopt(c,key,value)==CURLE_OK,"无法配置 LFS 下载");
+        require(curl_easy_setopt(c,key,value)==CURLE_OK,"无法配置 LFS 传输");
     };
     configureProxy(c,http.profile);
     set(CURLOPT_URL,url.c_str());set(CURLOPT_FOLLOWLOCATION,0L);
@@ -51,40 +68,53 @@ void lfsRequest(GitHttp& http,const std::string& url,LfsSink& sink,const std::st
         require(head!=nullptr,"无法准备 LFS 请求");
         if(!list)list.reset(head);
     };
-    if(!body.empty()) {
-        add("Accept: application/vnd.git-lfs+json");
-        add("Content-Type: application/vnd.git-lfs+json");
+    if(method==LfsMethod::batch || method==LfsMethod::verify) {
+        if(!headers.contains("Accept"))add("Accept: application/vnd.git-lfs+json");
+        if(!headers.contains("Content-Type"))add("Content-Type: application/vnd.git-lfs+json");
         set(CURLOPT_POSTFIELDS,body.c_str());
+    }
+    if(method==LfsMethod::upload) {
+        require(source!=nullptr,"缺少待上传的原件");
+        if(!headers.contains("Content-Type"))add("Content-Type: application/octet-stream");
+        add("Expect:");
+        set(CURLOPT_UPLOAD,1L);
+        set(CURLOPT_INFILESIZE_LARGE,curl_off_t(source->remaining));
+        set(CURLOPT_READFUNCTION,&LfsSource::read);set(CURLOPT_READDATA,source);
+    }
+    if(method==LfsMethod::batch) {
         auto token=http.profile.value("token","");
         if(!token.empty()) {
             set(CURLOPT_HTTPAUTH,long(CURLAUTH_BASIC));
             set(CURLOPT_USERNAME,"x-access-token");set(CURLOPT_PASSWORD,token.c_str());
         }
     } else {
-        require(headers.is_object(),"无法识别 LFS 下载请求头");
+        require(headers.is_object(),"无法识别 LFS 传输请求头");
         for(auto& [key,value]:headers.items()) {
-            require((key=="Authorization" || key=="Accept" || key=="Content-Type") && value.is_string(),
-                    "不支持此 LFS 下载请求头");
+            require((key=="Authorization" || key=="Accept" || key=="Content-Type" ||
+                     (method==LfsMethod::upload && (key=="Content-MD5" || key=="x-amz-acl" ||
+                      key=="x-amz-content-sha256" || key=="x-amz-storage-class" || key=="x-amz-server-side-encryption"))) && value.is_string(),
+                    "不支持此 LFS 传输请求头");
             auto& text=value.get_ref<const std::string&>();
             require(text.size()<=8192 && std::all_of(text.begin(),text.end(),[](unsigned char ch){
                 return ch>=32 && ch<=126;
-            }),"LFS 下载请求头无效");
+            }),"LFS 传输请求头无效");
             add(key+": "+text);
         }
     }
     if(list)set(CURLOPT_HTTPHEADER,list.get());
-    require(!http.progress.cancel,"已取消 LFS 下载");
+    require(!http.progress.cancel,"已取消 LFS 传输");
     auto rc=curl_easy_perform(c);
     long status=0;
     curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&status);
-    require(!http.progress.cancel,"已取消 LFS 下载");
-    require(rc!=CURLE_PEER_FAILED_VERIFICATION,"LFS 下载证书验证失败");
+    require(!http.progress.cancel,"已取消 LFS 传输");
+    require(rc!=CURLE_PEER_FAILED_VERIFICATION,"LFS 传输证书验证失败");
     require(rc!=CURLE_WRITE_ERROR,"LFS 数据超出预期或无法写入缓存");
     require(rc==CURLE_OK,"LFS 传输失败，请检查网络和当前账号代理");
     require(status!=401 && status!=403 && status!=404,"无法访问 LFS 对象，请检查账号权限和仓库配额");
-    require(status==200,"LFS 服务响应异常，未跟随重定向");
+    require(status==200 || (method==LfsMethod::upload && (status==201 || status==204)),
+            "LFS 服务响应异常，未跟随重定向");
 }
-void saveDownload(git_repository* repo,GitHttp& http,const Content& expected,const Json& action) {
+std::string lfsActionUrl(const GitHttp& http,const Json& action) {
     auto url=action.at("href").get<std::string>();
     require(url.size()<=16384 && std::all_of(url.begin(),url.end(),[](unsigned char ch){
         return ch>32 && ch<=126 && ch!='\\' && ch!='#';
@@ -93,6 +123,10 @@ void saveDownload(git_repository* repo,GitHttp& http,const Content& expected,con
            url.starts_with("https://github-cloud.s3.amazonaws.com/") ||
            url.starts_with("https://github-cloud.s3.us-east-1.amazonaws.com/") ||
            url.starts_with(http.url+"/info/lfs/objects/")),"不支持此 LFS 存储地址");
+    return url;
+}
+void saveDownload(git_repository* repo,GitHttp& http,const Content& expected,const Json& action) {
+    auto url=lfsActionUrl(http,action);
     auto target=objectPath(repo,expected.hash,true);
     File existing;
     if(verifyObject(existing,target,expected))return;
@@ -102,7 +136,7 @@ void saveDownload(git_repository* repo,GitHttp& http,const Content& expected,con
         File output;
         output.open(temp.path,GENERIC_READ|GENERIC_WRITE,CREATE_NEW);temp.owns=true;
         LfsSink sink{http.progress,expected.size,0,&output};
-        lfsRequest(http,url,sink,"",action.value("header",Json::object()));
+        lfsRequest(http,url,sink,"",LfsMethod::download,action.value("header",Json::object()));
         require(sink.received==expected.size && FlushFileBuffers(output.h),"LFS 下载长度不符或磁盘写入失败");
         require(readFile(output).hash==expected.hash,"下载的 LFS 原件 SHA-256 不符，未写入缓存");
         require(!http.progress.cancel,"已取消 LFS 下载");
@@ -152,7 +186,7 @@ Json fetchLfs(git_repository* repo,GitHttp& http,const Json& q) {
         Json request={{"operation","download"},{"transfers",Json::array({"basic"})},
                       {"hash_algo","sha256"},{"objects",std::move(objects)}};
         LfsSink sink{http.progress,4*1024*1024};
-        lfsRequest(http,http.url+"/info/lfs/objects/batch",sink,request.dump());
+        lfsRequest(http,http.url+"/info/lfs/objects/batch",sink,request.dump(),LfsMethod::batch);
         auto response=Json::parse(sink.response);
         auto& replies=response.at("objects");
         require(response.value("transfer","basic")=="basic" && response.value("hash_algo","sha256")=="sha256" &&

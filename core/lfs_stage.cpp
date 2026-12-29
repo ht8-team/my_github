@@ -47,9 +47,10 @@ Content streamBytes(Read read,Write write) {
 #ifdef _WIN32
 using worktree::require;
 using worktree::File;
-Content readFile(File& source,File* sink=nullptr) {
+Content readFile(File& source,File* sink=nullptr,const std::atomic_bool* cancel=nullptr) {
     require(SetFilePointerEx(source.h,{},nullptr,FILE_BEGIN)!=FALSE,"无法定位 Git LFS 文件");
     return streamBytes([&](unsigned char* bytes,size_t size) {
+        require(!cancel || !*cancel,"已取消 LFS 校验，未推送 Git 引用");
         DWORD count=0;
         require(ReadFile(source.h,bytes,DWORD(size),&count,nullptr)!=FALSE,"无法读取 Git LFS 文件");
         return count;
@@ -208,5 +209,6 @@ Json stageLfs(git_repository* repo,git_index* index,const git_diff_delta* delta,
 #include "lfs_checkout.inc"
 #include "lfs_switch.inc"
 #include "lfs_download.inc"
+#include "lfs_upload.inc"
 #endif
 }

@@ -301,6 +301,19 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             check(git_remote_create_with_opts(server.out(),http.url.c_str(),&opts));
             if(review)return fetchContribution(repo,server,fetch,http,folder,q);
             if(push) {
+#ifdef _WIN32
+                http.beforePush=[&](const git_oid& oldTip) {
+                    auto recheck=[&] {
+                        verify(folder,q.at("version"),false);
+                        Handle<git_repository,git_repository_free> fresh;
+                        check(git_repository_open_ext(fresh.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
+                        if(originName(fresh,true)!=name || git_repository_state(fresh)!=GIT_REPOSITORY_STATE_NONE)
+                            throw std::runtime_error("仓库状态或推送地址已变化，请重新核对");
+                        if(tag)verifyTag(fresh,q);
+                    };
+                    uploadLfs(repo,server,http,oldTip,tag?q.value("sha",""):http.head,recheck);
+                };
+#endif
                 git_push_options options=GIT_PUSH_OPTIONS_INIT;
                 options.callbacks=http.callbacks();
                 auto spec=http.ref+":"+http.ref;

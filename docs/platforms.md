@@ -17,13 +17,15 @@ Windows 的 LFS 暂存使用 256 KiB 缓冲区分块计算 SHA-256，预览和�
 
 Windows 的手动 LFS 检出按索引枚举普通文件，要求工作区和索引都配置 `filter=lfs`。预览检查指针字节及缓存大小。确认后锁定分支和索引，重新核对文件是否缺失或仍为相同指针。分块复制到同目录临时文件并校验 SHA-256，通过句柄无覆盖地改名。若发布失败，会尝试放回已保留的指针，目标被占用时会报告备份路径。检出按文件完成，缺失文件可显式恢复。不会跟随重解析点或处理多重硬链接，未实现冲突阶段导出。成功检出后清除对应指针的文件统计缓存，保留暂存内容和模式。
 
-Windows 支持按需从 GitHub HTTPS origin 下载缺失的原件。按 [Batch API](https://github.com/git-lfs/git-lfs/blob/main/docs/api/batch.md) 和 [Basic Transfer](https://github.com/git-lfs/git-lfs/blob/main/docs/api/basic-transfers.md) 分批申请，每批最多 100 个不同的 SHA-256，单个不超过 5 GiB。仅向 GitHub 的 Batch 接口提供账号凭证。下载使用单独的 libcurl 连接和相同账号代理，限制为 GitHub 对象存储地址和原仓库对象路径，不跟随重定向。使用长度受限的临时文件并校验 SHA-256，校验通过才发布到公共 Git 目录。取消或失败会保留已完成对象，工作区不开始检出。不支持自定义 LFS 地址、存储目录、断点续传或上传。
+Windows 支持按需从 GitHub HTTPS origin 下载缺失的原件。按 [Batch API](https://github.com/git-lfs/git-lfs/blob/main/docs/api/batch.md) 和 [Basic Transfer](https://github.com/git-lfs/git-lfs/blob/main/docs/api/basic-transfers.md) 分批申请，每批最多 100 个不同的 SHA-256，单个不超过 5 GiB。仅向 GitHub 的 Batch 接口提供账号凭证。下载使用单独的 libcurl 连接和相同账号代理，限制为 GitHub 对象存储地址和原仓库对象路径，不跟随重定向。使用长度受限的临时文件并校验 SHA-256，校验通过才发布到公共 Git 目录。取消或失败会保留已完成对象，工作区不开始检出。不支持自定义 LFS 地址、存储目录和断点续传。
+
+Windows 推送按 [Git LFS pre-push](https://github.com/git-lfs/git-lfs/blob/main/docs/man/git-lfs-pre-push.adoc) 的目的检查待推送历史。在 libgit2 的 push_negotiation 回调中排除远端已公布且本地可解析的历史，对剩余提交和第一父提交做树比较。按完整 SHA-256 去重，只读取标准指针对应的默认缓存。对 Batch 未返回 actions 的对象不要求本地缓存。上传清单只交给 Win32 界面显示文件信息，临时操作地址和请求头留在核心。确认后重新核对分支、索引、标签和推送地址，保持同一文件只读打开，核对 SHA-256 后流式 PUT，按要求执行 verify POST。校验失败会中止 Git 推送。已成功的对象上传和首次创建的远端仓库无法随 Git 引用更新一同回滚。
 
 Windows 自动恢复由 `core/lfs_switch.inc` 处理。切换分支、检出历史、从指定起点创建分支、合并、变基、拣选、还原提交与快进拉取时，先核对本次变动的旧 LFS 原件。需要时用只存在于内存的比较索引向 libgit2 提供原件的 Git 对象 ID，保持安全检出模式。原件不会写入 Git 对象库。HEAD 更新成功后，再核对目标提交、索引、属性和工作区指针，逐个从本机缓存检出。新建工作树时检查其初始索引。目标缓存有问题时保留指针，单独报告数量。
 
 「选项 → Git」中的开关默认开启，保存于本机选项。尊重 [GIT_LFS_SKIP_SMUDGE](https://github.com/git-lfs/git-lfs/blob/main/docs/man/git-lfs-smudge.adoc) 和过滤器的 `--skip`。检测到 `.lfsconfig`、自定义对象目录或包含与排除规则时，保守地跳过自动恢复，不自行解释规则。自定义对象目录也不支持手动检出。自动恢复仅处理本次更新的指针，不扫描或补回其他被用户删除的文件。
 
-[Git LFS 规范](https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md)中的三行 v1 指针使用小写 SHA-256 和十进制字节数。图片读取仅访问公共 Git 目录下的 `lfs/objects/aa/bb/<oid>`，跳过链接与 Windows 重解析点，沿用单侧 16 MiB 上限，通过 OpenSSL 校验内容。未接入自定义存储位置、指针扩展、外部过滤器和 LFS 上传。普通 Git 推送不会上传 LFS 对象。
+[Git LFS 规范](https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md)中的三行 v1 指针使用小写 SHA-256 和十进制字节数。图片读取仅访问公共 Git 目录下的 `lfs/objects/aa/bb/<oid>`，跳过链接与 Windows 重解析点，沿用单侧 16 MiB 上限，通过 OpenSSL 校验内容。未接入自定义存储位置、指针扩展或外部过滤器。
 
 Windows 子模块预览通过 libgit2 的 gitlink 模式识别提交引用。工作区读取已核对目录的 HEAD 和内部文件状态，历史及暂存区保留原始提交号。打开本机子仓库前重新核对工作树身份。支持内嵌 Git 目录或父仓库 modules 下的标准登记，不跟随链接目录，不自动初始化、抓取或递归提交。无法核对本地目录时只展示可读信息。仅从当前登记的 GitHub HTTPS 地址提取仓库名，不将原始 URL 放入预览结果。
 

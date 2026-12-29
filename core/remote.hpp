@@ -1,5 +1,6 @@
 #pragma once
 #include "github.hpp"
+#include <functional>
 
 namespace mygh {
 struct Transfer {
@@ -9,6 +10,13 @@ struct Transfer {
     // comparable and must never be combined into a fabricated percentage.
     std::atomic_uint objects{0},received{0},indexed{0};
     std::atomic_size_t files{0},checkedOut{0};
+#ifdef _WIN32
+    // Only display metadata is passed to the platform, never signed actions.
+    std::function<bool(const Json&)> confirmLfs;
+    std::atomic_uint lfsTotal{0},lfsSent{0};
+    std::atomic_uint64_t lfsBytes{0};
+    std::atomic_bool lfsScanning{false};
+#endif
 };
 Json remote(const std::string& folder,const Json& profile,const Json& request,
             Transfer& progress,const std::string& caFile={});

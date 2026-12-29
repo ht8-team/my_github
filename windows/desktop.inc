@@ -294,7 +294,7 @@ struct Desktop {
             if(id==GIT_PUSH) {
                 if(selected<0){MessageBoxW(h,L"请先登录有仓库写权限的 GitHub 账号。",L"推送",MB_ICONINFORMATION);return;}
                 auto prompt=job.route()+L"\n\n"+wide(origin.value("repo",""))+L"    →    "+wide(version.value("branch",""))+
-                    L"\n提交    "+wide(version.value("head",""))+L"\n\n推送当前分支的提交到 origin 同名分支？\n不会上传未提交的文件，也不会强制推送。\nGit LFS 对象需提前单独上传。";
+                    L"\n提交    "+wide(version.value("head",""))+L"\n\n推送当前分支的提交到 origin 同名分支？\n不会上传未提交的文件，也不会强制推送。\n如需上传 Git LFS 原件，将另行确认。";
                 if(MessageBoxW(h,prompt.c_str(),L"确认推送",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)return;
                 job.query["confirmedId"]=job.account.value("id","");
             }

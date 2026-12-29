@@ -77,7 +77,54 @@ struct CheckoutDriver {
         send(dlg,self->action,BM_CLICK);
     }
 };
+struct LfsUploadDriver {
+    int action;
+    bool seen=false;
+    ULONGLONG deadline=GetTickCount64()+10000;
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto state=reinterpret_cast<LfsUploadDriver*>(GetPropW(owner,L"UploadDriver"));
+        if(!state || state->seen)return;
+        auto check=LargeDriver::require;
+        check(GetTickCount64()<state->deadline,__LINE__);
+        auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!dlg || dlg==owner || !IsWindowVisible(dlg) || !GetDlgItem(dlg,LFS_HASH))return;
+        state->seen=true;
+        check(GetFocus()==GetDlgItem(dlg,IDCANCEL) && send(dlg,LFS_FILES,LB_GETCOUNT)==2 &&
+            text(dlg,LFS_HASH)==std::wstring(64,L'a') && text(dlg,LFS_PATH)==L"assets/banner.png" &&
+            text(dlg,ROUTE_TITLE).find(L"SOCKS5")!=std::wstring::npos &&
+            text(dlg,ROUTE_TITLE).find(L"@lin-demo")!=std::wstring::npos &&
+            text(dlg,HEADING).find(displayDecimal(12)+L" MiB")!=std::wstring::npos,__LINE__);
+        if(state->action==IDCANCEL)check(snapshot(dlg,L"lfs-upload"),__LINE__);
+        send(dlg,LFS_FILES,LB_SETCURSEL,1);
+        SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(LFS_FILES,LBN_SELCHANGE),(LPARAM)GetDlgItem(dlg,LFS_FILES));
+        check(text(dlg,LFS_HASH)==std::wstring(64,L'b') && text(dlg,LFS_PATH)==L"archive/poster.png",__LINE__);
+        send(dlg,LFS_COPY,BM_CLICK);
+        check(text(dlg,LFS_COPY)==L"已复制",__LINE__);
+        send(dlg,state->action,BM_CLICK);
+    }
+};
+void uploadWindows(HWND h) {
+    auto check=LargeDriver::require;
+    for(int action:{IDCANCEL,IDOK}) {
+        GitJob job;
+        job.account={{"login","lin-demo"},{"mode","socks5"}};
+        job.query={{"repo","octo-lab/desktop"}};
+        Json files=Json::array();
+        for(auto c:{'a','b'})files.push_back({{"path",c=='a'?"assets/banner.png":"archive/poster.png"},
+            {"sha256",std::string(64,c)},{"commit",std::string(40,c=='a'?'1':'2')},{"bytes",(c=='a'?4:8)*1024*1024}});
+        Json plan={{"files",files},{"bytes",12*1024*1024},{"created",false},{"tip",std::string(40,'3')},
+                   {"ref",action==IDOK?"refs/tags/studio":"refs/heads/design"}};
+        auto decision=std::async(std::launch::async,[&]{return job.confirmUpload(plan);});
+        for(int i=0;i<500 && !job.reviewPending;++i)Sleep(10);
+        LfsUploadDriver driver{action};
+        check(SetPropW(h,L"UploadDriver",&driver) && SetTimer(h,192,45,LfsUploadDriver::tick),__LINE__);
+        check(pollUpload(h,job) && driver.seen && decision.get()==(action==IDOK) && !job.reviewPending,__LINE__);
+        KillTimer(h,192);RemovePropW(h,L"UploadDriver");
+    }
+    std::cout<<"PASS LFS upload review, worker approval, cancel, switch row and copy hash"<<std::endl;
+}
 void largeWindows(HWND h,bool night,const auto& settle) {
+    uploadWindows(h);
     namespace fs=std::filesystem;
     auto require=LargeDriver::require;
     std::string folder=night?"large-dark":"large-light";

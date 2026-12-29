@@ -202,7 +202,7 @@ int main() {
                      {"version",state().at("version")}},ok);
     };
     auto expectOriginal=[&](const Json& r,const std::string& originalBytes,int line) {
-        if(r.value("lfsRestored",0)!=1 || contents(folder/"sample.png")!=originalBytes ||
+        if(r.value("lfsIncomplete",false) || r.value("lfsRestored",0)!=1 || contents(folder/"sample.png")!=originalBytes ||
            !state().at("rows").empty())
             throw std::runtime_error("LFS switch failed at "+std::to_string(line)+" "+r.dump()+" "+state().dump());
     };
@@ -249,7 +249,7 @@ int main() {
                {"name",linked.filename().string()},{"mode","new"},{"target","linked"},{"expectedTip",designTip}};
     tree["plan"]=call(tree).at("plan");tree["confirmed"]=true;
     auto created=call(tree);
-    if(created.value("lfsRestored",0)!=1 || contents(linked/"sample.png")!=changed ||
+    if(created.value("lfsIncomplete",false) || created.value("lfsRestored",0)!=1 || contents(linked/"sample.png")!=changed ||
        contents(folder/"sample.png")!=changed)throw std::runtime_error("LFS worktree: "+created.dump());
     std::cout<<"PASS LFS round trip, edit and deletion protection, cache repair, skip settings, detached HEAD, fast-forward and worktree"<<std::endl;
     std::cout<<"PASS Git LFS checkout, changed files, hard links, damaged caches, deleted files and index isolation"<<std::endl;

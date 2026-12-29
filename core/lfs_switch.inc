@@ -126,10 +126,21 @@ void LfsSwitch::complete(git_repository* repo,Json& result,bool newTree) {
         require(git_reference_name_to_id(&now,repo,"HEAD")==0 && git_oid_equal(&now,&target) &&
                 !git_index_has_conflicts(index) && git_repository_state(repo)==GIT_REPOSITORY_STATE_NONE,
                 "检出后仓库已变化");
+        Json refreshed=Json::array();
         for(const auto& file:files) {
-            try {restoreObject(repo,index,file);++restored;}
-            catch(const std::exception&){++pending;}
+            try {restoreObject(repo,index,file);}
+            catch(const std::exception&){++pending;continue;}
+            ++restored;
+            // Checkout cached the size and timestamps of the pointer. Invalidate
+            // only that stat record so Git can compare the restored file through
+            // its clean filter. Keep the pointer ID and mode in the real index.
+            auto name=file.at("path").get<std::string>();
+            auto entry=worktree::indexed(index,name);
+            lock.set(repo,name,entry,nullptr);
+            refreshed.push_back({{"path",name},{"cleanIndex",entry}});
         }
+        lock.prepare(index,refreshed,false);
+        lock.publish();
     } catch(const std::exception&) {result["lfsIncomplete"]=true;}
     if(restored)result["lfsRestored"]=restored;
     if(pending)result["lfsPending"]=pending;

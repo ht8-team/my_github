@@ -816,6 +816,11 @@ jobs:
               rm ".git/lfs/objects/${missing:0:2}/${missing:2:2}/$missing"
               git show :art.png > .git/initial-pointer
               git lfs pointer --check --strict --file=.git/initial-pointer
+              for data in 'morning art' 'evening art'; do
+                raw=$(printf '%s' "$data" | git hash-object --stdin)
+                if git cat-file -e "$raw"; then echo "Unexpected raw blob in LFS fixture: $raw"; exit 1; fi
+              done
+              git ls-files --debug art.png
             )
             git init -b main "pictures-$theme"
             mkdir -p "pictures-$theme/assets"
@@ -835,14 +840,28 @@ jobs:
             git -C "rebase-$theme" update-ref refs/remotes/origin/integration integration
             build/Release/windows_reader_tests.exe "--$theme"
             (
+              echo "Checking Git LFS fixture after $theme window tests"
               cd "lfs-switch-$theme"
-              test "$(git branch --show-current)" = main
-              test -z "$(git --no-optional-locks status --porcelain)"
-              test ! -e uncached.png
+              set -x
+              git ls-files --debug
+              branch=$(git branch --show-current)
+              test "$branch" = main || { echo "Unexpected branch: $branch"; exit 1; }
+              changes=$(git --no-optional-locks status --porcelain)
+              if test -n "$changes"; then
+                echo "Git reports unexpected changes: $changes"
+                git --no-optional-locks diff --stat
+                exit 1
+              fi
+              test ! -e uncached.png || { echo "File from evening still present"; exit 1; }
               printf 'morning art' | cmp - art.png
               git show :art.png | cmp - .git/initial-pointer
-              if git cat-file -e "$(git hash-object --no-filters art.png)"; then exit 1; fi
-              test -z "$(find . -name '.mygh-lfs-*' -print -quit)"
+              for data in 'morning art' 'evening art'; do
+                raw=$(printf '%s' "$data" | git hash-object --stdin)
+                if git cat-file -e "$raw"; then echo "Checkout wrote raw blob: $raw"; exit 1; fi
+              done
+              leftovers=$(find . -name '.mygh-lfs-*' -print -quit)
+              test -z "$leftovers" || { echo "Leaked checkout file: $leftovers"; exit 1; }
+              set +x
               echo "PASS Git LFS branch checkout verified by Git, no raw Git blob"
             )
             (

@@ -88,7 +88,7 @@ bool pullTreeWindows(HWND h,bool night,const auto& settle) {
         std::cerr<<"PR worktree window failed at "<<line<<" "<<toUtf8(text(h,STATUS))<<" "<<desktop.version.dump()<<std::endl;
         return false;
     };
-    auto main=std::filesystem::absolute(night?"review-dark":"review-light");
+    auto main=std::filesystem::absolute(night?"pr-tree-dark":"pr-tree-light");
     desktop.open(h,utfPath(main));
     if(!settle() || desktop.staged!=1 || localView.worktrees.size()!=1)return fail(__LINE__);
     auto version=desktop.version;

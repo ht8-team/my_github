@@ -9,7 +9,7 @@ void fonts(HWND h) {
     };
     font(compactFont,12,FW_NORMAL,L"Segoe UI");font(compactBold,13,FW_SEMIBOLD,L"Segoe UI");
     font(aliasFont,12,FW_NORMAL,L"Segoe UI",true);
-    font(cleanFont,24,FW_LIGHT);
+    font(cleanFont,24,FW_LIGHT);font(emojiFont,17,FW_NORMAL,L"Segoe UI Emoji");
     font(heading,16,FW_BOLD);font(brandFont,28,FW_BOLD);
     font(cloneFont,32,FW_LIGHT,L"Microsoft YaHei UI");
     font(bodyFont,14,FW_NORMAL);font(smallFont,12,FW_NORMAL);font(mono,14,FW_NORMAL,L"Consolas");
@@ -69,6 +69,9 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         line(13,3,21,3);line(21,3,21,11);line(21,3,10,14);
     } else if(id==PICKER_LIST) {
         line(3,12,9,18);line(9,18,21,5);
+    } else if(id==FORK_ISSUE) {
+        g.DrawEllipse(&p,2,2,20,20);
+        Gdiplus::SolidBrush dot(rgb(color));g.FillEllipse(&dot,9,9,6,6);
     } else if(id==PICKER_PULLS) {
         g.DrawEllipse(&p,2,2,5,5);g.DrawEllipse(&p,2,17,5,5);g.DrawEllipse(&p,16,17,5,5);
         line(5,7,5,17);line(18,17,18,8);line(18,8,15,5);line(15,5,11,5);

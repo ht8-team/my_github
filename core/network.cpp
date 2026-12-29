@@ -3,6 +3,7 @@
 #ifndef __ANDROID__
 #include "git_http.hpp"
 #include "fork.hpp"
+#include "completion.hpp"
 #endif
 #include "ssh.hpp"
 #include "login.hpp"
@@ -320,6 +321,19 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             return out;
         }
 #ifndef __ANDROID__
+        if(op=="commitIssues" || op=="commitMentions") {
+            if(id.empty())throw std::runtime_error("请先验证账号");
+            auto repo=q.at("repo").get<std::string>();
+            if(githubRepository(repo)!=repo)throw std::runtime_error("仓库名称无效");
+            // Only fetch a bounded repository directory. Never send the draft,
+            // search text, local path or cursor position to GitHub.
+            bool users=op=="commitMentions";
+            auto result=users?fetch(p,"/graphql",caFile,mentionQuery(repo).dump()):
+                fetch(p,"/repos/"+repo+"/issues?state=all&sort=updated&direction=desc&per_page=100",caFile,"");
+            auto out=commitReferences(result.data,users,p.value("login",""));
+            out["ok"]=true;
+            return out;
+        }
         if(op=="forkInfo") {
             auto origin=q.at("repo").get<std::string>();
             if(githubRepository(origin)!=origin)throw std::runtime_error("请核对 origin");

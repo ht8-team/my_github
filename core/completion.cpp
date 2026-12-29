@@ -1,0 +1,112 @@
+#include "completion.hpp"
+#include <algorithm>
+#include <set>
+#include <stdexcept>
+
+namespace mygh {
+namespace {
+bool boundary(wchar_t c) {
+    return std::wstring_view(L" \t\r\n　([（【").find(c)!=std::wstring_view::npos;
+}
+bool word(wchar_t c) {
+    return (c>=L'a' && c<=L'z') || (c>=L'A' && c<=L'Z') || (c>=L'0' && c<=L'9') ||
+        c==L'-' || c==L'_' || c==L'+';
+}
+template<typename String> String fold(String text) {
+    for(auto& c:text)if(c>='A' && c<='Z')c+='a'-'A';
+    return text;
+}
+std::string caption(const Json& row,const char* key) {
+    if(!row.contains(key) || !row.at(key).is_string())return {};
+    auto value=row.at(key).get<std::string>();
+    if(value.size()>4096)return {};
+    for(auto& c:value)if(static_cast<unsigned char>(c)<32 || c==127)c=' ';
+    return value;
+}
+}
+
+CommitToken commitToken(std::wstring_view text,size_t caret) {
+    if(!caret || caret>text.size())return {};
+    size_t start=caret;
+    while(start && !boundary(text[start-1])) {
+        if(caret-start>64)return {};
+        --start;
+    }
+    if(start==caret)return {};
+    auto trigger=text[start];
+    if(trigger!=L'#' && trigger!=L'@' && trigger!=L':')return {};
+    // Never silently replace the prefix of a word when editing in the middle.
+    if(caret<text.size() && (word(text[caret]) || (trigger==L':' && text[caret]==L':')))return {};
+    auto q=text.substr(start+1,caret-start-1);
+    for(auto c:q)if(!word(c) && !(trigger==L'#' && c>=128))return {};
+    return {trigger,start,caret,std::wstring(q)};
+}
+
+const std::vector<CommitHint>& commitEmoji() {
+    static const std::vector<CommitHint> values={
+        {L"+1",L"👍"},{L"tada",L"🎉"},{L"rocket",L"🚀"},{L"bug",L"🐛"},{L"sparkles",L"✨"},
+        {L"memo",L"📝"},{L"art",L"🎨"},{L"wrench",L"🔧"},{L"fire",L"🔥"},{L"zap",L"⚡"},
+        {L"white_check_mark",L"✅"},{L"warning",L"⚠️"},{L"lock",L"🔒"},{L"construction",L"🚧"},
+        {L"package",L"📦"},{L"recycle",L"♻️"},{L"broom",L"🧹"},{L"books",L"📚"},{L"bulb",L"💡"},
+        {L"hammer",L"🔨"},{L"test_tube",L"🧪"},{L"mag",L"🔍"},{L"pencil2",L"✏️"},{L"eyes",L"👀"},
+        {L"heart",L"❤️"},{L"smile",L"😄"},{L"wave",L"👋"},{L"clap",L"👏"},{L"thinking",L"🤔"},
+        {L"laughing",L"😆"},{L"sob",L"😭"},{L"star",L"⭐"},{L"ok_hand",L"👌"},{L"muscle",L"💪"},
+        {L"link",L"🔗"},{L"globe_with_meridians",L"🌐"},{L"heavy_plus_sign",L"➕"},{L"heavy_minus_sign",L"➖"},
+        {L"boom",L"💥"},{L"rewind",L"⏪"},{L"truck",L"🚚"},{L"computer",L"💻"},{L"iphone",L"📱"},
+        {L"thumbsup",L"👍"},{L"-1",L"👎"},{L"heart_eyes",L"😍"},{L"pray",L"🙏"},{L"100",L"💯"}
+    };
+    return values;
+}
+
+std::vector<size_t> rankCommitHints(const std::vector<CommitHint>& items,std::wstring query) {
+    query=fold(std::move(query));
+    std::vector<std::pair<int,size_t>> ranked;
+    for(size_t i=0;i<items.size();++i) {
+        auto key=fold(items[i].key);
+        int score=query.empty() || key==query?0:key.starts_with(query)?1:key.find(query)!=key.npos?2:
+            fold(items[i].label).find(query)!=key.npos?3:4;
+        if(score<4)ranked.emplace_back(score,i);
+    }
+    std::sort(ranked.begin(),ranked.end());
+    std::vector<size_t> result;
+    for(auto [score,i]:ranked) {
+        result.push_back(i);
+        if(result.size()==25)break;
+    }
+    return result;
+}
+
+Json mentionQuery(const std::string& repo) {
+    if(githubRepository(repo)!=repo)throw std::runtime_error("仓库名称无效");
+    auto slash=repo.find('/');
+    return {{"query","query CommitMentions($owner:String!,$name:String!){repository(owner:$owner,name:$name){"
+        "mentionableUsers(first:100){nodes{login name}}}}"},
+        {"variables",{{"owner",repo.substr(0,slash)},{"name",repo.substr(slash+1)}}}};
+}
+
+Json commitReferences(const Json& response,bool users,const std::string& self) {
+    if(users && response.contains("errors"))throw std::runtime_error("无法读取可提及的用户");
+    const auto& rows=users?response.at("data").at("repository").at("mentionableUsers").at("nodes"):response;
+    if(!rows.is_array() || rows.size()>100)throw std::runtime_error("提交候选列表无效");
+    std::set<std::string> seen;
+    auto items=Json::array();
+    for(const auto& row:rows) {
+        if(!row.is_object())continue;
+        if(users) {
+            auto login=row.value("login","");
+            if(login.empty() || login.size()>39 || login.front()=='-' || login.back()=='-' ||
+               login.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")!=login.npos ||
+               fold(login)==fold(self) || !seen.insert(fold(login)).second)continue;
+            items.push_back({{"key",login},{"label",caption(row,"name")}});
+        } else {
+            if(!row.contains("number") || !row.at("number").is_number_integer())continue;
+            auto n=row.at("number").get<int64_t>();
+            auto title=caption(row,"title");
+            if(n<=0 || n>2147483647 || title.empty() || !seen.insert(std::to_string(n)).second)continue;
+            items.push_back({{"key",std::to_string(n)},{"label",title},
+                {"pull",row.contains("pull_request") && row.at("pull_request").is_object()}});
+        }
+    }
+    return {{"items",std::move(items)}};
+}
+}

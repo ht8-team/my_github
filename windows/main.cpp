@@ -25,6 +25,7 @@
 #include <ctime>
 #include <string_view>
 #include "local.hpp"
+#include "completion.hpp"
 #include "ignore.hpp"
 #include "new_repository.hpp"
 #include "remote.hpp"
@@ -41,7 +42,7 @@ using mygh::Json;
 using namespace std::chrono_literals;
 HINSTANCE app;
 HFONT heading, mono;
-HFONT cleanFont{},bodyFont{},smallFont{},brandFont{},cloneFont{},aliasFont{},compactFont{},compactBold{};
+HFONT emojiFont{},cleanFont{},bodyFont{},smallFont{},brandFont{},cloneFont{},aliasFont{},compactFont{},compactBold{};
 HBRUSH rail, paper;
 bool dark=false,localMode=false,localLog=false;
 COLORREF canvas,surface,ink,accent,highlight,muted,toolbar,blue,actionHover,actionDown;
@@ -695,9 +696,11 @@ INT_PTR CALLBACK restoreProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     return TRUE;
 }
+void resetCompletion(HWND h);
 void dismissCompareSearch(HWND h);
 void focusCompareSearch(HWND h);
 void reset(HWND h) {
+    resetCompletion(h);
     dismissCompareSearch(h);
     waitingForReadme=false;
     ++generation;
@@ -976,6 +979,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
 #include "compare_search.inc"
+#include "completion.inc"
 #include "change_input.inc"
 #include "history_input.inc"
 #include "line_input.inc"
@@ -1020,6 +1024,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN || msg==WM_GETDLGCODE || msg==WM_SETFOCUS)
             return DefSubclassProc(item,msg,w,l);
     }
+    if(completion.input(h,id,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if((id==COMPARE_QUERY || id==PICKER_LIST || id==COMPARE_END) && compareSearch.input(h,item,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==ITEMS && (historyDrag.mode!=HistoryDrag::Idle || (localMode && localLog)) && historyDrag.input(h,item,msg,w,l))
@@ -1204,6 +1210,9 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(command){PostMessageW(h,WM_COMMAND,command,0);return 0;}
     }
     auto result=DefSubclassProc(item,msg,w,l);
+    if((id==LOCAL_SUMMARY || id==LOCAL_BODY) && ((msg==WM_CHAR && (w>=32 || w==VK_BACK)) ||
+       msg==WM_PASTE || msg==WM_IME_ENDCOMPOSITION || (msg==WM_KEYDOWN && w==VK_DELETE)))
+        completion.update(h,id);
     if(localMode && (id==ITEMS || id==LOG_FILES) &&
        (msg==WM_SETFOCUS || msg==WM_KILLFOCUS))InvalidateRect(item,nullptr,FALSE);
     if((id==LOCAL_BODY || id==LOG_MESSAGE) && (msg==WM_SIZE || msg==WM_SETTEXT || msg==WM_SETFONT))
@@ -1238,6 +1247,8 @@ bool overDivider(HWND h,const RECT& area=divider) {
 }
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(completion.field && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE || msg==WM_DROPFILES ||
+       msg==WM_LBUTTONDOWN || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))completion.close(h);
     if(titleBar.openMenu && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE ||
        msg==WM_DROPFILES || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))menuPane.close(h);
     if(msg==WM_SYSCOMMAND && (w&0xfff0)==SC_KEYMENU && titleBar.activate(h,l))return TRUE;
@@ -1385,7 +1396,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         break;
     case WM_DRAWITEM: {
-        if(w==DROP_BRANCHES)historyDrag.drawPanel(h,*(DRAWITEMSTRUCT*)l);
+        if(w==HINT_LIST || w==HINT_TITLE)completion.draw(h,*(DRAWITEMSTRUCT*)l);
+        else if(w==DROP_BRANCHES)historyDrag.drawPanel(h,*(DRAWITEMSTRUCT*)l);
         else if(w==PICKER_LIST)compareSearch.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==MENU_PANE)menuPane.draw(h,*(DRAWITEMSTRUCT*)l);
         else drawControl(h,*(DRAWITEMSTRUCT*)l);
@@ -1394,6 +1406,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_TIMER:
         desktop.poll(h);
         compareSearch.poll(h);
+        completion.poll(h);
         if(externalTools.returning && IsWindowEnabled(h) && !desktop.task.valid()) {
             externalTools.returning=false;
             if(std::exchange(externalTools.launched,0u)==generation && localMode && !localLog && !localView.stash)

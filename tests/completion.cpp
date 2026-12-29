@@ -1,0 +1,36 @@
+#include "completion.hpp"
+#include <iostream>
+using namespace mygh;
+int main() {
+    auto token=[](std::wstring_view s){return commitToken(s,s.size());};
+    if(token(L"修复 #导航").query!=L"导航" || token(L"fix\n@octo-lab").trigger!=L'@' ||
+       token(L"（:rocket").query!=L"rocket" || token(L"#").trigger!=L'#')return 1;
+    for(auto s:{L"mail@example",L"https://github.com",L"C#",L"owner/repo#12",L"abc:42",L":rocket:",L"@foo.bar",L"##",L"@ x"})
+        if(token(s).trigger)return 2;
+    if(commitToken(L"fix #12",6).trigger || commitToken(L"#a",4).trigger || token(L"#"+std::wstring(65,L'a')).trigger)return 3;
+    auto middle=commitToken(L"fix #12, now",7);
+    if(middle.start!=4 || middle.end!=7 || middle.query!=L"12")return 4;
+    std::vector<CommitHint> items={{L"111",L"UI"},{L"31",L"Fix"},{L"9",L"导航 1"},{L"1",L"One"}};
+    if(rankCommitHints(items,L"1")!=std::vector<size_t>{3,0,1,2} ||
+       rankCommitHints(items,L"导航")!=std::vector<size_t>{2} || rankCommitHints(items,L"uI")!=std::vector<size_t>{0})return 5;
+    auto& emoji=commitEmoji();
+    if(rankCommitHints(emoji,L"").size()!=25 || emoji.at(rankCommitHints(emoji,L"ROCKET").at(0)).label!=L"🚀")return 6;
+    auto query=mentionQuery("owner/project");
+    if(query.at("variables")!=Json{{"owner","owner"},{"name","project"}} || query.at("query").get<std::string>().find("owner/project")!=std::string::npos)return 7;
+    auto people=Json::parse(R"({"data":{"repository":{"mentionableUsers":{"nodes":[
+        null,{"login":"self"},{"login":"sam","name":"Sam\nLee","email":"hidden"},{"login":"SAM"},
+        {"login":"not a user"},{"login":"@other"},{"login":"lin","name":null}]}}}})");
+    auto result=commitReferences(people,true,"Self").at("items");
+    if(result.size()!=2 || result[0]["label"]!="Sam Lee" || result[1]["label"]!="" || result.dump().find("hidden")!=std::string::npos)return 8;
+    people["errors"]=Json::array({{{"message","denied"}}});
+    try {commitReferences(people,true,"");return 9;}catch(const std::runtime_error&){}
+    auto issues=Json::parse(R"([{"number":42,"title":"one","body":"hidden"},{"number":42,"title":"duplicate"},
+        {"number":-2,"title":"invalid"},{"number":4,"title":"two","pull_request":{}},{"number":0,"title":"invalid"}])");
+    result=commitReferences(issues,false,"").at("items");
+    if(result.size()!=2 || result[0]["key"]!="42" || result[0]["pull"]!=false || result[1]["pull"]!=true ||
+       result.dump().find("hidden")!=std::string::npos)return 10;
+    for(auto op:{"commitIssues","commitMentions"}) {
+        if(execute(Json::object(),{{"op",op},{"repo","o/r"}}).value("ok",true) ||
+           execute({{"id","1"}},{{"op",op},{"repo","o/r?draft"}}).value("ok",true))return 11;
+    }
+}

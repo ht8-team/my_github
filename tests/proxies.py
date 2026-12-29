@@ -155,11 +155,20 @@ class Proxy(socketserver.BaseRequestHandler):
             elif request[0].startswith(b"POST /graphql "):
                 length=next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
                 query=json.loads(exact(tls,length))
-                assert query["variables"]==dict(owner="example",name="testing",c0="a"*40,c1="b"*40)
-                assert "statusCheckRollup" in query["query"] and "mutation" not in query["query"]
-                nodes=[dict(name="Native",status="COMPLETED",conclusion="SUCCESS"),dict(context="legacy",state="PENDING")]
-                checks=dict(state="FAILURE",contexts=dict(totalCount=17,nodes=nodes))
-                body=json.dumps(dict(data=dict(repository=dict(c0=dict(oid="a"*40,statusCheckRollup=checks),c1=None)))).encode()
+                if "CommitMentions" in query["query"]:
+                    assert query["variables"]==dict(owner="studio",name="parent")
+                    assert "mentionableUsers(first:100)" in query["query"] and "private-draft" not in str(query)
+                    people=[dict(login=f"user{i}",name=None),dict(login=f"member-{i}",name="Sam")]
+                    body=json.dumps(dict(data=dict(repository=dict(mentionableUsers=dict(nodes=people))))).encode()
+                else:
+                    assert query["variables"]==dict(owner="example",name="testing",c0="a"*40,c1="b"*40)
+                    assert "statusCheckRollup" in query["query"] and "mutation" not in query["query"]
+                    nodes=[dict(name="Native",status="COMPLETED",conclusion="SUCCESS"),dict(context="legacy",state="PENDING")]
+                    checks=dict(state="FAILURE",contexts=dict(totalCount=17,nodes=nodes))
+                    body=json.dumps(dict(data=dict(repository=dict(c0=dict(oid="a"*40,statusCheckRollup=checks),c1=None)))).encode()
+            elif request[0].startswith(b"GET /repos/studio/parent/issues?"):
+                assert request[0].split()[1]==b"/repos/studio/parent/issues?state=all&sort=updated&direction=desc&per_page=100"
+                body=json.dumps([dict(number=i,title="Test",body="not a suggestion"),dict(number=123,title="Review",pull_request={})]).encode()
             elif request[0].startswith(b"GET /rate_limit "):
                 assert not any(x.lower().startswith(b"authorization:") for x in request)
                 body=b'{"resources":{}}'

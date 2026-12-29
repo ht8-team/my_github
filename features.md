@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.58 Windows 提交信息补全 · implemented
+
+- windows/completion.inc 在原生摘要和说明框上方显示议题、PR、用户和表情，保留输入焦点与撤销。按当前账号、工作区及 Fork 目标隔离异步响应和短期内存缓存，上游引用包含仓库名。
+- core/completion.cpp 解析词边界、排序、清理响应。core/network.cpp 仅获取仓库目录，草稿不离开本机。tests/completion.cpp、tests/windows_completion.inc、tests/remote.cpp 覆盖输入、旧响应、代理、取消和插入。仅检索首批 100 条记录，表情为常用子集。
+
 ### v0.57 Windows 新建分支起点 · implemented
 
 - windows/branch_start.inc 支持默认、当前、其他本地、origin 跟踪及按需抓取的 Fork 上游默认分支。新仓库可直接设置初始分支名，历史和分离 HEAD 仍固定在所选提交。
@@ -393,6 +398,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.58.0 Windows 提交信息支持按贡献目标补全议题、PR 和用户，并可离线插入常用表情。
 - 2026-12-29 v0.57.0 Windows 新建分支支持起点和提交预览、按需抓取上游及设置首次提交的分支名。
 - 2026-12-29 v0.56.0 Windows 增加按账号保存的 Fork 贡献目标、上游 PR 检出和新建议题快捷键。
 - 2026-12-29 v0.55.0 Windows 支持管理 origin，切换后清除旧的同步状态并保留历史保护。

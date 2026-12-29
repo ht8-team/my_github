@@ -10,9 +10,21 @@ bool samePointer(File& file,const Content& expected) {
     return std::string_view(reinterpret_cast<const char*>(bytes.data()),bytes.size())==text;
 }
 
+bool standardLfsOrigin(git_repository* repo,git_index* index) {
+    auto configPath=fs::u8path(git_repository_workdir(repo))/L".lfsconfig";
+    if(git_index_get_bypath(index,".lfsconfig",0) ||
+       GetFileAttributesW(configPath.c_str())!=INVALID_FILE_ATTRIBUTES || GetLastError()!=ERROR_FILE_NOT_FOUND)return false;
+    Handle<git_config,git_config_free> config;
+    check(git_repository_config_snapshot(config.out(),repo));
+    const char* value=nullptr;
+    for(auto key:{"lfs.url","remote.origin.lfsurl","lfs.remote","remote.lfsdefault","lfs.storage"})
+        if(git_config_get_string(&value,config,key)!=GIT_ENOTFOUND)return false;
+    return true;
+}
 Json checkoutCandidates(git_repository* repo,git_index* index) {
     Json files=Json::array();
     size_t skipped=0,unavailable=0;
+    bool standard=standardLfsOrigin(repo,index);
     auto root=fs::u8path(git_repository_workdir(repo));
     for(size_t i=0;i<git_index_entrycount(index);++i) {
         auto e=git_index_get_byindex(index,i);
@@ -31,7 +43,10 @@ Json checkoutCandidates(git_repository* repo,git_index* index) {
             if(exists && !samePointer(disk,expected)){++skipped;continue;}
             row["absent"]=!exists;
             File cache;
-            require(cache.open(objectPath(repo,expected.hash,false),GENERIC_READ),"本机没有缓存");
+            if(!cache.open(objectPath(repo,expected.hash,false),GENERIC_READ)) {
+                if(standard && expected.size<=5ULL*1024*1024*1024)row["download"]=true;
+                throw std::runtime_error(standard?"本机没有缓存":"请使用仓库配置的 LFS 工具");
+            }
             LARGE_INTEGER size{};
             require(GetFileSizeEx(cache.h,&size) && uint64_t(size.QuadPart)==expected.size,"缓存大小不符");
         } catch(const std::runtime_error& error) {
@@ -111,6 +126,18 @@ void restoreObject(git_repository* repo,git_index* index,const Json& item) {
     output.discard=false;
     previous.discard=exists;
 }
+// Clearing pointer stat data keeps Git's clean filter from treating the
+// restored bytes as a local edit. Never stage the original as a Git blob.
+void invalidatePointerStat(git_repository* repo,git_index* index,worktree::IndexLock& lock,
+                           Json& refreshed,const Json& file) {
+    auto name=file.at("path").get<std::string>();
+    auto old=git_index_get_bypath(index,name.c_str(),0);
+    if(old && !old->file_size && !old->mtime.seconds && !old->mtime.nanoseconds)return;
+    auto entry=worktree::indexed(index,name);
+    require(!entry.is_null(),"暂存区指针已变化");
+    lock.set(repo,name,entry,nullptr);
+    refreshed.push_back({{"path",name},{"cleanIndex",entry}});
+}
 }
 Json checkoutLfs(git_repository* repo,git_index* index,const Json& request) {
     defaultStorage(repo);
@@ -131,12 +158,16 @@ Json checkoutLfs(git_repository* repo,git_index* index,const Json& request) {
     worktree::IndexLock lock;
     lock.acquire(index,version);
     size_t done=0;
-    Json failures=Json::array();
+    Json failures=Json::array(),refreshed=Json::array();
     for(const auto& item:files) {
         try {restoreObject(repo,index,item);++done;}
         catch(const std::runtime_error& e) {
             failures.push_back({{"path",item.at("path")},{"issue",e.what()}});
+            continue;
         }
+        invalidatePointerStat(repo,index,lock,refreshed,item);
     }
+    lock.prepare(index,refreshed,false);
+    lock.publish();
     return {{"restored",done},{"failures",std::move(failures)}};
 }

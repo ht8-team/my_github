@@ -185,7 +185,11 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
         auto op=q.at("op").get<std::string>();
         bool tag=op=="pushTag",review=op=="fetchPull" || op=="fetchParentBase",publish=op=="publishRepository";
         bool clone=op=="clone",push=op=="push" || tag || publish,pull=op=="pull";
-        if(!clone && !push && !pull && !review && op!="fetch")throw std::runtime_error("未知 Git 操作");
+        bool lfs=false;
+#ifdef _WIN32
+        lfs=op=="fetchLfs";
+#endif
+        if(!clone && !push && !pull && !review && !lfs && op!="fetch")throw std::runtime_error("未知 Git 操作");
         if(p.contains("sshRepo"))throw std::runtime_error("请切换到 GitHub OAuth 或 Token 账号");
         if(op=="fetchParentBase" && !q.contains("parent"))throw std::runtime_error("请选择直接上游");
         if(!review && q.contains("parent"))throw std::runtime_error("此操作不能指定上游");
@@ -199,6 +203,9 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             if(!publish && originName(repo,push)!=name)throw std::runtime_error("origin 已变化，请刷新并核对仓库");
             auto& version=q.at("version");
             verify(folder,version,pull);
+#ifdef _WIN32
+            if(lfs)return fetchLfs(repo,http,q);
+#endif
             if(review && q.contains("parent")) {
                 if(!q.value("confirmed",false) || q.value("confirmedId","")!=p.value("id",""))
                     throw std::runtime_error("请重新确认检出账号");

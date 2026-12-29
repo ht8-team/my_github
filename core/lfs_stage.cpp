@@ -5,6 +5,9 @@
 #include <memory>
 #ifdef _WIN32
 #include "worktree_win.hpp"
+#include "git_http.hpp"
+#include "ssh.hpp"
+#include <map>
 #endif
 
 namespace mygh::gitdetail {
@@ -204,5 +207,6 @@ Json stageLfs(git_repository* repo,git_index* index,const git_diff_delta* delta,
 
 #include "lfs_checkout.inc"
 #include "lfs_switch.inc"
+#include "lfs_download.inc"
 #endif
 }

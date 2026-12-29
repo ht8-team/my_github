@@ -526,3 +526,4 @@
 #define LFS_SELECT 2105
 #define LFS_CLEAR 2106
 #define OPT_AUTO_LFS 2107
+#define LFS_HELP 2108

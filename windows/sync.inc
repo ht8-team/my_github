@@ -55,6 +55,9 @@ INT_PTR CALLBACK syncProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_TIMER && job->task.valid()) {
         if(job->task.wait_for(0s)==std::future_status::ready) {
             KillTimer(h,1);job->result=job->task.get();EndDialog(h,IDOK);
+        } else if(!job->progress.cancel && job->query.value("op","")=="fetchLfs" && job->progress.objects) {
+            set(h,INFO,L"已校验 "+displayCount(job->progress.received.load())+L" / "+displayCount(job->progress.objects.load())+
+                L" 个原件    ·    已下载 "+displayDecimal(job->progress.bytes.load()/1048576.)+L" MiB");
         } else if(!job->progress.cancel && job->progress.bytes)
             set(h,INFO,L"已传输 "+std::to_wstring((job->progress.bytes.load()+1023)/1024)+L" KiB");
         return TRUE;

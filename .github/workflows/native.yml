@@ -814,6 +814,7 @@ jobs:
               git commit -m 'Evening'
               git switch main
               rm ".git/lfs/objects/${missing:0:2}/${missing:2:2}/$missing"
+              git remote add origin https://github.com/octo-lab/desktop.git
               git show :art.png > .git/initial-pointer
               git lfs pointer --check --strict --file=.git/initial-pointer
               for data in 'morning art' 'evening art'; do

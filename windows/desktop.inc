@@ -1254,10 +1254,26 @@ struct Desktop {
                     L"当前暂存区没有需要检出的 Git LFS 指针");
                 controls(h);return;
             }
-            LfsCheckout review{files,skipped};
-            if(DialogBoxParamW(app,MAKEINTRESOURCEW(LFS_CHECKOUT_DIALOG),h,LfsCheckout::window,(LPARAM)&review)==IDOK)
-                start(h,{{"op","checkoutLfs"},{"files",std::move(review.selected)},{"version",version},{"confirmed",true}});
-            else {controls(h);set(h,STATUS,L"已取消检出，工作区保持不变");}
+            GitJob job;
+            if(selected>=0)job.account=accounts.at(selected);
+            job.path=path;
+            auto repo=job.account.contains("sshRepo")?std::string():origin.value("repo","");
+            LfsCheckout review{files,skipped,repo,job.route()};
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(LFS_CHECKOUT_DIALOG),h,LfsCheckout::window,(LPARAM)&review)!=IDOK) {
+                controls(h);set(h,STATUS,L"已取消检出，工作区保持不变");return;
+            }
+            if(!review.downloads.empty()) {
+                job.title=L"下载 Git LFS 原件";
+                job.query={{"op","fetchLfs"},{"repo",repo},{"version",version},{"confirmed",true},
+                           {"confirmedId",job.account.value("id","")},{"files",std::move(review.downloads)}};
+                auto rc=DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job);
+                if(rc!=IDOK || !job.result.value("ok",false) || job.progress.cancel) {
+                    notice=job.progress.cancel?L"已取消 LFS 下载":wide(job.result.value("error","无法下载 LFS 原件"));
+                    notice+=L"    ·    未检出，已完成的缓存会保留";
+                    start(h,{{"op","changes"}});return;
+                }
+            }
+            start(h,{{"op","checkoutLfs"},{"files",std::move(review.selected)},{"version",version},{"confirmed",true}});
             return;
         }
         if(operation=="checkoutLfs") {

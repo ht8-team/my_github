@@ -160,7 +160,9 @@ void largeWindows(HWND h,bool night,const auto& settle) {
         menuCommand(h,LFS_CHECKOUT);
         require(settle(),__LINE__);
         KillTimer(h,188);RemovePropW(h,L"CheckoutDriver");
-        require(driver.seen && desktop.version==originalIndex && text(h,LOCAL_SUMMARY)==L"更新设计说明",__LINE__);
+        require(driver.seen && desktop.version.at("head")==originalIndex.at("head") &&
+            desktop.version.at("branch")==originalIndex.at("branch") && (action==IDOK || desktop.version==originalIndex) &&
+            text(h,LOCAL_SUMMARY)==L"更新设计说明",__LINE__);
         if(action==IDCANCEL)require(read(picture)==current.pointer && !fs::exists(root/"cover.png"),__LINE__);
     }
     require(read(picture)==png && read(root/"cover.png")=="restored image" && read(root/"poster.png")==unavailable.pointer &&
@@ -180,6 +182,28 @@ void largeWindows(HWND h,bool night,const auto& settle) {
     switchTo("evening");
     require(read(image)=="evening art" && pointer(read(pending)) && text(h,STATUS).find(L"待检出")!=std::wstring::npos &&
             snapshot(h,L"lfs-switch-missing"),__LINE__);
+    struct DownloadDriver {
+        static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+            auto dialog=GetWindow(owner,GW_ENABLEDPOPUP);
+            if(!dialog || dialog==owner || !IsWindowVisible(dialog) || !GetDlgItem(dialog,LFS_FILES))return;
+            KillTimer(owner,189);
+            auto check=LargeDriver::require;
+            check(send(dialog,LFS_FILES,LB_GETCOUNT)==1 && !IsWindowEnabled(GetDlgItem(dialog,LFS_SELECT)) &&
+                  !IsWindowEnabled(GetDlgItem(dialog,IDOK)) && text(dialog,INFO).find(L"可下载 1")!=std::wstring::npos,__LINE__);
+            send(dialog,LFS_FILES,LB_SETSEL,TRUE,0);
+            SendMessageW(dialog,WM_COMMAND,MAKEWPARAM(LFS_FILES,LBN_SELCHANGE),(LPARAM)GetDlgItem(dialog,LFS_FILES));
+            check(text(dialog,IDOK)==L"下载并检出" && text(dialog,LFS_SIZE).find(L"下载 11 B")!=std::wstring::npos &&
+                  text(dialog,LFS_HELP).find(L"octo-lab/desktop")!=std::wstring::npos &&
+                  text(dialog,LFS_HELP).find(L"@lin-demo")!=std::wstring::npos && snapshot(dialog,L"lfs-download"),__LINE__);
+            send(dialog,LFS_CLEAR,BM_CLICK);
+            check(!IsWindowEnabled(GetDlgItem(dialog,IDOK)) && text(dialog,IDOK)==L"检出原件",__LINE__);
+            send(dialog,IDCANCEL,BM_CLICK);
+        }
+    };
+    require(SetTimer(h,189,40,DownloadDriver::tick)!=0,__LINE__);
+    menuCommand(h,LFS_CHECKOUT);
+    require(settle() && text(h,STATUS).find(L"已取消检出")!=std::wstring::npos && pointer(read(pending)),__LINE__);
+    std::cout<<"PASS LFS download selection, account, size and cancel before transfer"<<std::endl;
     preferences.autoLfs=false;
     switchTo("main");
     require(pointer(read(image)) && !fs::exists(pending) && text(h,LOCAL_SUMMARY)==L"保留主分支草稿" &&

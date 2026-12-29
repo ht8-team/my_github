@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+namespace mygh { struct GitHttp; }
 namespace mygh::gitdetail {
 struct LfsPointer {
     std::string oid;
@@ -30,6 +31,7 @@ struct LfsSwitch {
 #endif
 };
 #ifdef _WIN32
+Json fetchLfs(git_repository* repo,GitHttp& http,const Json& request);
 Json checkoutLfs(git_repository* repo,git_index* index,const Json& request);
 Json stageLfs(git_repository* repo,git_index* index,const git_diff_delta* delta,const Json& request);
 #endif

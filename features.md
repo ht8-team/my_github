@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.85 Windows 按需下载 Git LFS 原件 · implemented
+
+- windows/lfs_checkout.inc 区分本机缓存与需要下载的原件，核对流量、仓库和账号后才传输。core/lfs_download.inc 通过 GitHub Batch API 批量申请，按 SHA-256 去重，校验通过才发布本地缓存。
+- tests/lfs_download.cpp、tests/lfs_download.py 和 tests/windows_large_files.inc 覆盖双代理、取消、重复引用、内容校验、工作区变化、原生窗口和 Git 独立核对。仅支持标准 GitHub HTTPS origin，未实现上传与断点续传。
+
 ### v0.84 Windows 切换版本时自动检出本机 LFS 原件 · implemented
 
 - core/lfs_switch.inc 在安全检出前校验并保留原件，需要时使用内存比较索引。切换、合并、快进或新建工作树后从本机缓存恢复目标版本。windows/preferences.inc 提供持久化开关，状态栏显示实际结果。
@@ -528,6 +533,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.85.0 Windows 支持按账号代理下载缺失的 Git LFS 原件并检出。
 - 2026-12-29 v0.84.0 Windows 切换分支时自动恢复缓存中的 Git LFS 版本，支持本机开关和状态提示。
 - 2026-12-29 v0.83.0 Windows 仓库菜单支持从本机 LFS 缓存批量检出原件，缺失文件需明确选择。
 - 2026-12-29 v0.82.0 Windows 支持核对并暂存本地 Git LFS 原件，匹配指针的原件不再重复显示。

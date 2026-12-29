@@ -131,13 +131,7 @@ void LfsSwitch::complete(git_repository* repo,Json& result,bool newTree) {
             try {restoreObject(repo,index,file);}
             catch(const std::exception&){++pending;continue;}
             ++restored;
-            // Checkout cached the size and timestamps of the pointer. Invalidate
-            // only that stat record so Git can compare the restored file through
-            // its clean filter. Keep the pointer ID and mode in the real index.
-            auto name=file.at("path").get<std::string>();
-            auto entry=worktree::indexed(index,name);
-            lock.set(repo,name,entry,nullptr);
-            refreshed.push_back({{"path",name},{"cleanIndex",entry}});
+            invalidatePointerStat(repo,index,lock,refreshed,file);
         }
         lock.prepare(index,refreshed,false);
         lock.publish();

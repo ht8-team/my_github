@@ -12,8 +12,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.104 Windows 按连续修改分组勾选 · implemented
 
-- core/patch_text.hpp 对核验过的增删行分组。windows/diff_groups.inc 和 windows/line_input.inc 支持单栏、分栏及键盘三态选择。右键可对一组未暂存修改发起丢弃确认。windows/whitespace_hint.inc 提供恢复空白变更的提示，恢复后不代选。
-- tests/patch_text.cpp、tests/windows_diff_groups.inc 与 Actions 的独立 Git 检查覆盖同块多组、两边行数不同、切换布局、过滤和部分暂存。没有普通文本行键的预览不显示分组操作。
+- core/patch_text.hpp 对核验过的增删行分组。windows/diff_groups.inc 和 windows/line_input.inc 支持单栏、分栏及键盘三态选择。右键或 Shift+Delete 可对一组未暂存修改发起丢弃确认。windows/whitespace_hint.inc 提供恢复空白变更的提示，恢复后不代选。
+- tests/patch_text.cpp、tests/windows_diff_groups.inc 与 Actions 的独立 Git 检查覆盖同块多组、两边行数不同、切换布局、过滤、按组丢弃与恢复、部分暂存。没有普通文本行键的预览不显示分组操作。
 
 ### v0.103 Windows 检出换行预测 · implemented
 

@@ -110,7 +110,13 @@ bool contextInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         }
     }
     if((msg==WM_KEYDOWN || msg==WM_GETDLGCODE) && w==VK_DELETE && GetKeyState(VK_CONTROL)>=0 &&
-       GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0) {
+       GetKeyState(VK_MENU)>=0) {
+        if(GetKeyState(VK_SHIFT)<0) {
+            int group=groupAt(int(send(h,PATCH_VIEW,LB_GETCURSEL)));
+            if(independent || group<0 || !canDiscardLines())return false;
+            if(msg==WM_KEYDOWN && !(l&(1L<<30)))discardPatchLines(h,groupKeys(group));
+            return true;
+        }
         auto target=discardTarget(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true);
         if(target.empty())return false;
         if(msg==WM_KEYDOWN && !(l&(1L<<30))) {

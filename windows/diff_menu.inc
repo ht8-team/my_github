@@ -35,7 +35,7 @@ HMENU patchMenu(const DiscardTarget& target,int code=-1,int group=-1,bool handle
         auto title=std::wstring(edit.full()?L"取消勾选这组修改（":L"勾选这组修改（")+count+L"）\tEnter";
         AppendMenuW(menu,MF_STRING,ToggleGroup,title.c_str());
         if(canDiscardLines() && (handle || (edit.size()>1 && size_t(edit.size())!=target.block.size())))
-            AppendMenuW(menu,MF_STRING,DiscardGroup,(L"丢弃这组修改（"+count+L"）…").c_str());
+            AppendMenuW(menu,MF_STRING,DiscardGroup,(L"丢弃这组修改（"+count+L"）…\tShift+Del").c_str());
         if(handle)return menu;
         if(reading || !gaps.empty() || !target.empty())AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     }
@@ -57,7 +57,8 @@ HMENU patchMenu(const DiscardTarget& target,int code=-1,int group=-1,bool handle
     if(!target.block.empty() && (!target.line || target.block.size()>1))
         AppendMenuW(menu,MF_STRING,DiscardBlock,(L"丢弃此变更块（"+std::to_wstring(target.block.size())+
             (target.line?L" 行）…":L" 行）…\tDel")).c_str());
-    if(target.checked.size()>1 && target.checked!=target.block)
+    if(target.checked.size()>1 && target.checked!=target.block &&
+       (!grouped || target.checked!=groupKeys(group)))
         AppendMenuW(menu,MF_STRING,DiscardChecked,(L"丢弃已勾选的 "+std::to_wstring(target.checked.size())+L" 行…").c_str());
     return menu;
 }

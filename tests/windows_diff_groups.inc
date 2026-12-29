@@ -1,3 +1,37 @@
+struct GroupDiscardDriver {
+    bool restore,cancel,seen=false;
+    ULONGLONG deadline=GetTickCount64()+12000;
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto self=reinterpret_cast<GroupDiscardDriver*>(GetPropW(owner,L"GroupDiscard"));
+        if(!self || self->seen)return;
+        auto check=DiscardDriver::check;
+        check(GetTickCount64()<self->deadline,__LINE__);
+        auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!dlg || dlg==owner || !GetDlgItem(dlg,DISCARD_LIST) || !IsWindowVisible(dlg))return;
+        check(text(dlg,IDCANCEL)!=L"关闭",__LINE__);
+        if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)))return;
+        self->seen=true;
+        auto body=text(dlg,DISCARD_LIST);
+        check(GetFocus()==GetDlgItem(dlg,IDCANCEL) && body.find(L"panel.cpp")!=body.npos &&
+              text(dlg,HEADING).find(L"2 行")!=body.npos,__LINE__);
+        if(!self->restore) {
+            check(body.find(L"+5    ")!=body.npos && body.find(L"+6    ")!=body.npos &&
+                  body.find(L"extraA();")!=body.npos && body.find(L"extraB();")!=body.npos &&
+                  body.find(L"updated();")==body.npos && body.find(L"obsolete();")==body.npos &&
+                  body.find(L"first();")==body.npos && body.find(L"second();")==body.npos,__LINE__);
+            if(self->cancel)check(snapshot(dlg,L"groups-discard"),__LINE__);
+        }
+        send(dlg,self->cancel?IDCANCEL:IDOK,BM_CLICK);
+    }
+    void run(HWND h) {
+        auto check=DiscardDriver::check;
+        check(SetPropW(h,L"GroupDiscard",this) && SetTimer(h,207,40,tick),__LINE__);
+        if(restore)SendMessageW(h,WM_COMMAND,DISCARD_RESTORE,0);
+        else CodeDriver{h,patchView}.key(VK_SHIFT,VK_DELETE);
+        KillTimer(h,207);RemovePropW(h,L"GroupDiscard");
+        check(seen,__LINE__);
+    }
+};
 // A single Git hunk with a 2 -> 1 replacement, two insertions and a deletion.
 // The workflow reads the index with Git after the last native button click.
 void groupWindows(HWND h,bool night,auto& settle) {
@@ -81,9 +115,26 @@ void groupWindows(HWND h,bool night,auto& settle) {
     check(settle() && view.groups.size()==3 && view.groups[0].full() && !view.groups[1].selected &&
           !view.groups[2].selected && view.picked()==replacement && text(h,LOCAL_HUNK)==L"暂存 3 行",__LINE__);
     check(!whitespaceHint.open() && view.rightSide && send(h,PATCH_VIEW,LB_GETCURSEL)==rowFor(6),__LINE__);
+    // The cursor is on the unselected insertions. The checked replacement and
+    // the deletion in the same hunk must be excluded from the discard review.
+    GroupDiscardDriver{false,true}.run(h);
+    check(!desktop.task.valid() && view.preview==patch && view.picked()==replacement,__LINE__);
+    GroupDiscardDriver{false,false}.run(h);
+    check(settle() && view.groups.size()==2 && view.groupKeys(0)==replacement &&
+          view.groupKeys(1)==removed && !view.checked && desktop.version==version,__LINE__);
+    auto bytes=[&] {
+        std::ifstream input(std::filesystem::path(desktop.path)/"panel.cpp",std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(input),{});
+    };
+    check(bytes()=="void refresh() {\n    prepare();\n    updated();\n    layout();\n    draw();\n"
+                   "    focus();\n    finish();\n}\n",__LINE__);
+    GroupDiscardDriver{true,false}.run(h);
+    check(settle() && view.preview==patch && view.groups.size()==3 && !view.checked && desktop.version==version,__LINE__);
+    click(-4);
+    check(view.picked()==replacement,__LINE__);
     send(h,LOCAL_HUNK,BM_CLICK);
     check(settle() && desktop.staged==1 && rows.size()==2,__LINE__);
     if(!split)action(DIFF_UNIFIED);
     if(hidden){action(DIFF_SPACE);check(settle(),__LINE__);}
-    std::cout<<"PASS contiguous edits, split empty cells, mixed state, keyboard and partial staging"<<std::endl;
+    std::cout<<"PASS contiguous edits, split empty cells, mixed state, group discard and restore, keyboard and partial staging"<<std::endl;
 }

@@ -7,6 +7,7 @@
 #include "discard.hpp"
 #include "git_http.hpp"
 #include "local.hpp"
+#include "worktrees.hpp"
 #include "lines.hpp"
 #include "stash.hpp"
 #include "merge.hpp"
@@ -385,6 +386,9 @@ void readBranches(git_repository* repo,Json& result,bool activity) {
     if(activity) {
         result["trackingTips"]=std::move(trackingTips);
         branchActivity(repo,localNames,result);
+        // A stale linked checkout must never prevent inspection of this one.
+        try {result["worktrees"]=worktreeList(repo);}
+        catch(const std::exception&) {result["worktrees"]=Json::array();}
     }
 }
 void readIdentity(git_repository* repo,Json& result) {
@@ -443,9 +447,12 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         return Json::object();
     }
     auto opened=git_repository_open_ext(repo.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr);
+    if(opened==GIT_ENOTFOUND && q.contains("worktreeTarget"))throw std::runtime_error("工作树已移除，请刷新列表");
     if(opened==GIT_ENOTFOUND)return {{"missing",true}};
     check(opened,"无法读取本地仓库，请检查目录和权限");
     if(git_repository_is_bare(repo))throw std::runtime_error("裸仓库没有工作区");
+    if(q.contains("worktreeTarget"))checkWorktree(repo,q.at("worktreeTarget"));
+    if(q.value("op","")=="worktrees")return {{"worktrees",worktreeList(repo)}};
     if(q.value("op","")=="repositoryOrigin" || q.value("op","")=="saveRepositoryOrigin")
         return repositoryOrigin(repo,q);
     if(q.value("op","")=="repositoryIdentity" || q.value("op","")=="saveRepositoryIdentity")

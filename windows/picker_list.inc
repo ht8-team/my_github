@@ -22,14 +22,19 @@ void describeRepository(HWND h,int row) {
     std::wstring tip=item.title;
     if(!item.remote.empty())tip+=L"    ·    "+item.remote;
     tip+=L"\r\n"+entries[index];
-    if(index==current)tip+=L"\r\n"+wide(desktop.version.value("branch",""))+L"    ·    "+
+    if(trees()) {
+        auto& tree=localView.worktrees.at(index);
+        if(tree.contains("identity"))tip+=L"\r\n"+wide(tree.at("identity").value("head",""));
+    } else if(index==current)tip+=L"\r\n"+wide(desktop.version.value("branch",""))+L"    ·    "+
         displayCount(desktop.changeCount)+L" 项变更";
     repoTips.clear();
     repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
 }
 ToolbarFoldout foldout;
+bool trees() const {return anchor==WORKTREE_PICK;}
+bool directories() const {return repository() || trees();}
 bool toolbar() const {
-    return localMode && !merge && !deleting && (anchor==REPOSITORY || anchor==BRANCH_PICK);
+    return localMode && !merge && !deleting && (anchor==REPOSITORY || anchor==BRANCH_PICK || trees());
 }
 bool branchPanel() const {return toolbar() && anchor==BRANCH_PICK && !pullTab;}
 bool repository() const {return anchor==REPOSITORY || anchor==RECENT_LOCAL;}
@@ -47,6 +52,22 @@ void prepare() {
     for(int i=0;i<int(entries.size());++i) {
         auto& item=items[i];
         item.folded=ChangeList::fold(entries[i]);
+        if(trees()) {
+            const auto& tree=localView.worktrees.at(i);
+            item.title=folderName(tree.value("path",""));
+            item.sortName=ChangeList::fold(item.title);
+            item.group=tree.value("main",false)?L"主工作树":L"关联工作树";
+            if(tree.value("unavailable",false))item.description=L"目录不可用";
+            else {
+                auto& key=tree.at("identity");
+                auto branch=key.value("branch","");
+                item.description=branch.empty()?L"分离 HEAD  "+wide(key.value("head","").substr(0,8)):wide(branch);
+            }
+            if(tree.value("locked",false))item.description=L"已锁定  ·  "+item.description;
+            item.remote=item.description;
+            item.remoteKey=ChangeList::fold(item.description);
+            order.push_back(i);continue;
+        }
         if(merge) {
             auto& tips=size_t(i)>=localCount?desktop.trackingTips:desktop.branchTips;
             if(size_t(i)<sources.size() && tips.contains(sources[i]))
@@ -109,7 +130,7 @@ void prepare() {
         byName(lastUsed);
         for(auto& [owner,group]:owners){byName(group);append(group,owner);}
         byName(other);append(other,L"本地仓库");
-    } else if(!merge) {
+    } else if(!merge && !trees()) {
         append(defaults,L"默认分支");
         append(recent,L"最近使用");
         append(other,anchor==PR_BASE?L"远程分支 · origin":L"其他分支");
@@ -146,6 +167,8 @@ void layout(HWND h) const {
     }
     height=std::clamp<int>(height,1,work.bottom-work.top);
     int x=std::clamp<int>(at.left,work.left,work.right-width);
+    if(toolbar() && body.right-body.left>=width && x+width>body.right && body.right-width>=work.left)
+        x=body.right-width;
     int y=at.bottom;
     if(!toolbar() && y+height>work.bottom && at.top-height>=work.top)y=at.top-height;
     if(toolbar() && work.bottom-y>=u(270))height=std::min<int>(height,work.bottom-y);
@@ -165,10 +188,10 @@ void layout(HWND h) const {
     int add=u(repository()?66:88),edge=r.right-u(10)-add;
     place(QUERY,u(36),top+u(16),edge-u(51),u(18));
     place(PICKER_ADD,edge,top+u(10),add,u(29));
-    int bottom=r.bottom-(repository() || (branchPanel() && !canCreate())?0:u(49));
+    int bottom=r.bottom-(directories() || (branchPanel() && !canCreate())?0:u(49));
     place(PICKER_LIST,0,top+u(49),r.right,bottom-top-u(49));
     place(INFO,u(12),(r.bottom+top-u(36))/2,r.right-u(24),u(50));
-    if(repository()) {
+    if(directories()) {
         for(int id:{CREATE_REPO,PICKER_EXTRA,IDOK,INFO})ShowWindow(GetDlgItem(h,id),SW_HIDE);
         return;
     } else if(branchPanel()) {
@@ -196,6 +219,15 @@ void background(HWND h,HDC dc) const {
     inputFrame(h,dc,{u(10),top+u(10),r.right-u(repository()?84:106),top+u(39)},GetFocus()==GetDlgItem(h,QUERY));
     glyph(dc,QUERY,u(18),top+u(17),u(15),muted);
     fill(dc,{0,top+u(49)-1,r.right,top+u(49)},border());
+    if(trees()) {
+        if(headings.empty()) {
+            int center=(r.bottom+u(49))/2;
+            glyph(dc,WORKTREE_PICK,r.right/2-u(13),center-u(48),u(26),muted);
+            label(dc,{0,center-u(15),r.right,center+u(12)},L"没有匹配的工作树",compactBold,ink,DT_CENTER);
+            label(dc,{0,center+u(11),r.right,center+u(36)},L"尝试其他目录名或分支，或按 F5 刷新",compactFont,muted,DT_CENTER);
+        }
+        return;
+    }
     if(repository()) {
         if(headings.empty()) {
             int center=(r.bottom+u(49))/2;
@@ -242,7 +274,7 @@ void filter(HWND h) {
     std::vector<std::pair<int,int>> matches;
     for(auto i:order) {
         auto score=items[i].folded==search.query?70000:search.rank(items[i].folded);
-        if(repository() && !search.query.empty()) {
+        if(directories() && !search.query.empty()) {
             auto& item=items[i];
             score=std::max({score,search.rank(item.sortName),search.rank(item.remoteKey)});
         }
@@ -256,7 +288,8 @@ void filter(HWND h) {
     headings.clear();
     std::wstring group;
     auto insert=[&](int i,const std::wstring& section) {
-        auto pos=send(h,PICKER_LIST,LB_ADDSTRING,0,(LPARAM)entries[i].c_str());
+        auto accessible=trees()?items[i].title+L"    "+items[i].description+L"    "+entries[i]:entries[i];
+        auto pos=send(h,PICKER_LIST,LB_ADDSTRING,0,(LPARAM)accessible.c_str());
         if(pos<0)return;
         bool header=!merge && group!=section;
         headings.push_back(header?section:L"");
@@ -276,12 +309,12 @@ void filter(HWND h) {
     if(merge){selectSource(h);return;}
     bool create=!count && canCreate() && !search.query.empty();
     set(h,INFO,repository()?L"没有匹配的仓库":create?L"没有匹配的分支\r\n按 Enter 继续新建分支":L"没有匹配的分支");
-    ShowWindow(GetDlgItem(h,INFO),count || repository()?SW_HIDE:SW_SHOWNA);
+    ShowWindow(GetDlgItem(h,INFO),count || directories()?SW_HIDE:SW_SHOWNA);
     if(branchPanel()) {
         set(h,INFO,create?L"要用输入的名称新建分支吗？":L"换个名称试试。");
         ShowWindow(GetDlgItem(h,IDOK),create?SW_SHOWNA:SW_HIDE);
     }
-    if(repository() || branchPanel())InvalidateRect(h,nullptr,TRUE);
+    if(directories() || branchPanel())InvalidateRect(h,nullptr,TRUE);
     ShowWindow(GetDlgItem(h,PICKER_LIST),count?SW_SHOWNA:SW_HIDE);
     set(h,IDOK,create?L"新建分支…":deleting?L"核对删除…":anchor==PR_BASE?L"选择目标":repository()?L"打开":L"切换");
     enabled(h,IDOK,count || create);
@@ -316,10 +349,10 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     auto fg=active?white:ink,secondary=active?white:muted;
     fill(dc,r,active?blue:picked?highlight:int(d.itemID)==hot?canvas:surface);
     int mid=(r.top+r.bottom)/2;
-    int icon=checked?PICKER_LIST:!repository()?BRANCH_PICK:item.remote.empty()?LOCAL_OPEN:REPOSITORY;
+    int icon=checked?PICKER_LIST:trees()?WORKTREE_PICK:!repository()?BRANCH_PICK:item.remote.empty()?LOCAL_OPEN:REPOSITORY;
     glyph(dc,icon,u(10),mid-u(8),u(16),checked && !active?accent:secondary);
     r.left=u(31);r.right-=u(10);
-    const auto& value=repository()?item.title:entries[d.itemData];
+    const auto& value=directories()?item.title:entries[d.itemData];
     if(repository()) {
         if(checked) {
             std::wstring sync;
@@ -348,13 +381,18 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     }
     if(!item.description.empty()) {
         int w=labelWidth(dc,item.description,smallFont);
+        if(trees()) {
+            w=std::min(w,int(r.right-r.left)/2);
+            if(localView.worktrees.at(d.itemData).value("unavailable",false) && !active)
+                secondary=dark?RGB(255,183,86):RGB(146,84,0);
+        }
         label(dc,{r.right-w,r.top,r.right,r.bottom},item.description,smallFont,secondary,DT_RIGHT);
         r.right-=w+u(10);
     }
     ChangeList::Spans spans;
     auto font=item.alias?aliasFont:checked?compactBold:compactFont;
-    if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(repository()?item.sortName:item.folded,&spans)) {
-        if(repository() || branchPanel() || anchor==LOG_COMPARE || anchor==LOG_PICK) {
+    if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(directories()?item.sortName:item.folded,&spans)) {
+        if(directories() || branchPanel() || anchor==LOG_COMPARE || anchor==LOG_PICK) {
             int start=0;
             auto segment=[&](int end,HFONT face) {
                 if(end<=start)return;

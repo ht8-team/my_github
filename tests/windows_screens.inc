@@ -259,6 +259,7 @@ bool snapshot(HWND window,const wchar_t* name) {
     if(ok && screen.starts_with(L"foldout-")) {
         auto panel=HWND(GetPropW(GetDlgItem(window,REPOSITORY),L"MyGitHub.Foldout"));
         if(!panel)panel=HWND(GetPropW(GetDlgItem(window,BRANCH_PICK),L"MyGitHub.Foldout"));
+        if(!panel)panel=HWND(GetPropW(GetDlgItem(window,WORKTREE_PICK),L"MyGitHub.Foldout"));
         ok=panel && printFoldout(window,target,panel);
     }
     if(ok && screen.starts_with(L"menu-")) {
@@ -404,6 +405,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_rebase.inc"
 #include "windows_merge_continue.inc"
 #include "windows_external_rebase.inc"
+#include "windows_worktrees.inc"
 #include "windows_merge_abort.inc"
 #include "windows_picker.inc"
 #include "windows_drop.inc"
@@ -905,6 +907,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!dropWindows(h,night,settle))return 346;
     if(!rebaseWindows(h,night,settle))return 349;
     if(!externalRebaseWindows(h,night,settle))return 391;
+    if(!worktreeWindows(h,night,settle))return 415;
     if(!continueWindows(h,night,settle))return 357;
     if(!abortWindows(h,night,settle))return 363;
     if(!repositorySettingsWindows(h,night,settle))return 367;

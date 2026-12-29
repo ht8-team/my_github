@@ -893,6 +893,8 @@ struct LocalView {
         std::wstring title,subtitle,caption;
     };
     std::vector<Suggestion> suggestions;
+    Json worktrees=Json::array();
+    bool showTrees=false;
     int syncIcon=RELOAD;
     HWND lastEdit=nullptr;
     int filesWidth=250,selection=0;
@@ -1022,7 +1024,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if((msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN) && id!=DIFF_OPTIONS && diffPanel.open())diffPanel.close(false);
     if(titleBar.enabled && (TitleBar::control(id) || TitleBar::menu(id) || id==ACCOUNTS) &&
        msg==WM_NCHITTEST && TitleBar::topGrip(h,TitleBar::point(h,l)))return HTTRANSPARENT;
-    if(msg==WM_NCHITTEST && localMode && (id==BRANCH_PICK || id==RELOAD) &&
+    if(msg==WM_NCHITTEST && localMode && (id==BRANCH_PICK || id==RELOAD || id==WORKTREE_PICK) &&
        panes.toolbarGrip(TitleBar::point(h,l)))return HTTRANSPARENT;
     if(TitleBar::control(id)) {
         if(msg==WM_LBUTTONDOWN)titleBar.priorFocus=GetFocus();
@@ -1170,6 +1172,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                     diffCommand(h,!localView.findDiff?DIFF_FIND:shift?DIFF_PREV:DIFF_NEXT,0);return 0;
                 }
                 if(w==VK_ESCAPE && localView.findDiff){diffCommand(h,DIFF_CLOSE,0);return 0;}
+            }
+            if(ctrl && !shift && w=='W' && GetKeyState(VK_MENU)<0) {
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,WORKTREE_PICK,0);
+                return 0;
             }
             if(ctrl && !shift && w=='P' && GetKeyState(VK_MENU)<0){
                 if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,PR_PREVIEW,0);
@@ -1562,13 +1568,17 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && desktop.task.valid() && desktop.operation=="diff" &&
-            (id==REPOSITORY || id==BRANCH_PICK || id==LOG_COMPARE || id==LOCAL_OPEN || id==ACCOUNTS || (id>=MENU_FILE && id<=MENU_HELP))) {
+            (id==REPOSITORY || id==BRANCH_PICK || id==WORKTREE_PICK || id==LOG_COMPARE || id==LOCAL_OPEN || id==ACCOUNTS || (id>=MENU_FILE && id<=MENU_HELP))) {
             desktop.deferred=id;return TRUE;
         }
         if(localMode && (repositoryAction(id) || id==LIB_CLEAR || id==TOOL_ONCE || id==LOCAL_INFO)) {
             if(id==LOCAL_INFO)id=LIB_REVEAL;
             if(!desktop.task.valid())repositoryCommand(h,id,desktop.path);
             else if(desktop.operation=="diff")desktop.deferred=id;
+            return TRUE;
+        }
+        if(localMode && id==WORKTREE_PICK) {
+            if(!desktop.task.valid())pickLocal(h,id);
             return TRUE;
         }
         if(id==RECENT_LOCAL && !desktop.task.valid()){pickLocal(h,id);return TRUE;}

@@ -52,7 +52,7 @@ bool printFoldout(HWND h,HDC target,HWND picker) {
 // GW_ENABLEDPOPUP can point at a non-activating companion. Prefer the
 // associated dropdown, then fall back to other dialogs (rename, compare…).
 HWND pickerTestPopup(HWND main) {
-    for(int id:{BRANCH_PICK,REPOSITORY}) {
+    for(int id:{BRANCH_PICK,REPOSITORY,WORKTREE_PICK}) {
         auto panel=HWND(GetPropW(GetDlgItem(main,id),L"MyGitHub.Foldout"));
         if(panel && IsWindowVisible(panel))return panel;
     }

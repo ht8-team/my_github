@@ -1,8 +1,8 @@
 // The picker remains a modal native dialog. Its non-activating companions
-// cover only the workspace to either side and the two dropdown buttons.
+// cover only the workspace to either side and the visible dropdown buttons.
 // Escape, IME input and the PR preview therefore keep the same focus owner.
 struct ToolbarFoldout {
-    HWND button=nullptr,left=nullptr,right=nullptr,repository=nullptr,branch=nullptr;
+    HWND button=nullptr,left=nullptr,right=nullptr,repository=nullptr,branch=nullptr,worktree=nullptr;
     static LRESULT CALLBACK part(HWND window,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data) {
         auto picker=GetWindow(window,GW_OWNER);
         auto item=reinterpret_cast<HWND>(data);
@@ -69,10 +69,15 @@ struct ToolbarFoldout {
         }
         repository=showPart(picker,a,GetDlgItem(main,REPOSITORY));
         branch=showPart(picker,b,GetDlgItem(main,BRANCH_PICK));
+        auto tree=GetDlgItem(main,WORKTREE_PICK);
+        if(IsWindowVisible(tree)) {
+            RECT area{};GetWindowRect(tree,&area);
+            worktree=showPart(picker,area,tree);
+        }
     }
     void close() {
-        for(auto item:{left,right,repository,branch})if(item && IsWindow(item))DestroyWindow(item);
-        left=right=repository=branch=nullptr;
+        for(auto item:{left,right,repository,branch,worktree})if(item && IsWindow(item))DestroyWindow(item);
+        left=right=repository=branch=worktree=nullptr;
         if(button && IsWindow(button)) {
             RemovePropW(button,L"MyGitHub.Foldout");
             InvalidateRect(button,nullptr,FALSE);

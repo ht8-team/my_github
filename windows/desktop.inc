@@ -842,7 +842,7 @@ struct Desktop {
         bool ready=!busy();
         for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,LOCAL_OPEN,CREATE_REPO})
             enabled(h,id,ready);
-        enabled(h,BRANCH_PICK,ready);
+        enabled(h,BRANCH_PICK,ready);enabled(h,WORKTREE_PICK,ready);
         if(localView.detached)for(int id:{LOCAL_SUMMARY,LOCAL_BODY})enabled(h,id,false);
         for(int id:{EMPTY_ACTION,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
@@ -1022,6 +1022,7 @@ struct Desktop {
             staged=result.value("staged",0);
         }
         if(result.contains("branches")) {
+            localView.worktrees=result.value("worktrees",Json::array());
             trackingNames=result.at("trackingNames");
             trackingTips=result.value("trackingTips",Json::object());
             remoteBranches=result.at("remoteBranches");
@@ -1035,7 +1036,11 @@ struct Desktop {
         applyIdentity();
         if(!log)updateSelection(h,-1,true);
         auto folder=wide(path);
-        set(h,REPOSITORY,repositoryTitle(path));
+        auto title=repositoryTitle(path);
+        if(localView.worktrees.size()>1 && localView.worktrees.front().value("main",false) && !repoLibrary.aliases.contains(path))
+            title=repositoryTitle(localView.worktrees.front().value("path",""));
+        set(h,REPOSITORY,title);
+        set(h,WORKTREE_PICK,folderName(path));
         set(h,BRANCH_PICK,wide(localView.externalRebase() && localView.canContinue()?
             localView.mergeState.at("rebaseState").value("branch",""):
             localView.detached?version.value("head","").substr(0,8):version.value("branch","")));
@@ -1200,6 +1205,11 @@ struct Desktop {
             set(h,STATUS,wide(result.value("error","操作失败")));
             controls(h);if(!localMode)syncToolbar(h);
             return;
+        }
+        if(operation=="worktrees") {
+            localView.worktrees=std::move(result.at("worktrees"));
+            controls(h);arrange(h);set(h,STATUS,L"已刷新工作树列表");
+            PostMessageW(h,WM_COMMAND,WORKTREE_PICK,0);return;
         }
         if(operation=="createTag" || operation=="deleteTag") {
             if(operation=="createTag") {
@@ -1468,6 +1478,20 @@ struct Desktop {
         relocating.clear();
         pendingPath=std::move(folder);
         start(h,{{"op","changes"}});
+    }
+    void switchTree(HWND h,const Json& tree) {
+        if(task.valid() || !tree.contains("identity") || tree.value("current",false))return;
+        if(!localView.amendSha.empty()){set(h,STATUS,L"请先完成或取消修改最近提交，再切换工作树");return;}
+        auto target=tree.value("path","");
+        // Keep the spelling first registered by this account so the same
+        // checkout recovers its per-directory drafts and repository alias.
+        for(auto& path:repoLibrary.paths) {
+            std::error_code ec;
+            auto absolute=std::filesystem::absolute(wide(path),ec);
+            if(!ec && absolute.lexically_normal()==std::filesystem::path(wide(target))) {target=path;break;}
+        }
+        relocating.clear();pendingPath=target;
+        start(h,{{"op","changes"},{"worktreeTarget",tree.at("identity")}});
     }
     void resumeMerge(HWND h,bool selectedOnly) {
         if(!localView.canContinue())return;
@@ -1866,6 +1890,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(DIFF_OPTIONS,L"差异选项…",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
             add(DIFF_FIND,L"在差异中查找\tCtrl+F",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
             separator();
+            add(WORKTREE_PICK,L"工作树列表…\tCtrl+Alt+W");
             add(LOCAL_SUMMARY,L"转到提交摘要\tCtrl+G",!localLog);
             add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");
             add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改\tCtrl+H":L"显示已搁置的更改\tCtrl+H",!localView.stashes.empty());

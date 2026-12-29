@@ -284,6 +284,25 @@ jobs:
           )
           for theme in light dark; do
             (
+              git init -b main "atlas-$theme"
+              cd "atlas-$theme"
+              git config user.name "Review Fixture"
+              git config user.email "review@example.invalid"
+              git config core.autocrlf false
+              echo base > layout.txt
+              git add layout.txt
+              git commit -m '初始化布局'
+              git worktree add -b feature/sidebar "../侧栏预览-$theme"
+              git worktree add --detach "../review-$theme" HEAD
+              git worktree lock --reason "review in progress" "../review-$theme"
+              git worktree add -b archive "../offline-$theme"
+              mv "../offline-$theme" "../away-$theme"
+              echo main-edit > layout.txt
+              echo linked-edit > "../侧栏预览-$theme/layout.txt"
+              git -C "../侧栏预览-$theme" add layout.txt
+              git worktree list --porcelain > "../trees-$theme.before"
+            )
+            (
               git init -b main "abort-$theme"
               cd "abort-$theme"
               git config user.name "Review Fixture"
@@ -904,6 +923,19 @@ jobs:
                 test ! -e theme.txt
                 test "$(git status --porcelain)" = "$(printf ' M notes.txt\n?? draft.md')"
               fi
+            )
+            (
+              cd "atlas-$theme"
+              git worktree list --porcelain > "../trees-$theme.after"
+              cmp "../trees-$theme.before" "../trees-$theme.after"
+              test "$(git branch --show-current)" = main
+              test "$(cat layout.txt)" = main-edit
+              test "$(git show :layout.txt)" = base
+              test "$(git -C "../侧栏预览-$theme" branch --show-current)" = feature/sidebar
+              test "$(git -C "../侧栏预览-$theme" show :layout.txt)" = linked-edit
+              test "$(cat "../侧栏预览-$theme/layout.txt")" = linked-edit
+              test ! -e "../offline-$theme"
+              test -f "../away-$theme/layout.txt"
             )
             (
               cd "external-rebase-$theme"

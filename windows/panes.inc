@@ -5,7 +5,7 @@ struct PaneWidths {
     int lastControl=0;
     int side=250,history=250,stash=250,branch=230,sync=230;
     RECT branchGrip{},syncGrip{};
-    int branchWidth=0,syncWidth=0;
+    int branchWidth=0,syncWidth=0,treeWidth=0;
     struct Spec {
         int PaneWidths::*setting;
         const wchar_t* key;
@@ -63,8 +63,8 @@ struct PaneWidths {
     }
     void resize(HWND h,Pane pane,int width) {
         RECT r{};GetClientRect(h,&r);
-        int start=pane==Pane::sidebar?0:pane==Pane::branch?divider.left:
-                  pane==Pane::sync?divider.left+branchWidth:divider.right;
+        int start=pane==Pane::sidebar?0:pane==Pane::branch?divider.left+treeWidth:
+                  pane==Pane::sync?divider.left+treeWidth+branchWidth:divider.right;
         int space=r.right-start-px(h,spec(pane).reserve);
         int upper=std::clamp(MulDiv(space,96,GetDpiForWindow(h)),spec(pane).minimum,limit);
         int next=std::clamp(width,spec(pane).minimum,upper);

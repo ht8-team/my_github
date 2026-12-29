@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.70 Windows 工作树列表与切换 · implemented
+
+- core/worktrees.cpp 读取主工作树和关联目录，核对独立管理目录、公共 Git 目录、分支和 HEAD。windows/picker.inc、windows/picker_list.inc 与工具栏共用原生筛选面板，支持切换、刷新、路径提示和复制，标明锁定、分离及失效状态。
+- tests/worktrees.cpp 验证提交变化、目录移走和旧路径被其他仓库占用。tests/windows_worktrees.inc 与 Actions 验证窗口交互、草稿隔离和实际索引内容。后续补创建、移动与删除工作树。
+
 ### v0.69 Windows 变基重放队列 · implemented
 
 - windows/rebase_queue.inc 在冲突编辑器和外部变基详情中展示进度、原提交、作者与步骤类型，支持翻页、返回当前步骤和复制完整 ID。core/rebase_queue.cpp 只查询本地提交对象，不执行队列命令。
@@ -453,6 +458,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.70.0 Windows 顶栏可查看和切换同一仓库的多个工作树，保留各目录的暂存区和提交草稿。
 - 2026-12-29 v0.69.0 Windows 可从冲突编辑器和变基详情查看重放队列、定位当前步骤及复制提交 ID。
 - 2026-12-29 v0.68.0 Windows 支持检查外部 Git 变基进度、解决冲突并暂存，由原工具继续重放。
 

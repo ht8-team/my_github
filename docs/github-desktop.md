@@ -28,6 +28,12 @@
 | [仓库设置中的忽略文件](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repository-settings/git-ignore.tsx) | [设置侧栏和文本编辑](../windows/repository_settings.inc)、[文件与版本核对](../core/ignore.cpp) | 根目录规则全文编辑、Git 语法帮助和跨页草稿。保存后刷新变更，保留暂存版本。冲突、未结束操作与分离 HEAD 期间只读。 |
 | GitHub 服务 | [网络层](../core/network.cpp)、[业务视图](../core/views.cpp) | 保留多账号、代理、Issues、PR、Actions 和在线文件编辑。在线账号不会自动成为本地提交身份。 |
 
+## 工作树列表与切换
+
+参考 [Desktop 工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/worktree-dropdown.tsx)、[主工作树和关联工作树分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/worktrees/worktree-list.tsx)与[快捷键](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L206)。[Win32 面板](../windows/picker_list.inc)沿用仓库与分支列表的键盘、鼠标和悬停交互。多工作树时在仓库和分支之间显示目录名。单个工作树可从查看菜单或 Ctrl+Alt+W 进入。尚未提供创建、改名或移除操作。
+
+[核心测试](../tests/worktrees.cpp)在两个实际目录间核对分支和提交，覆盖目录被移动和替换。[窗口回归](../tests/windows_worktrees.inc)使用中文路径、分离 HEAD、失效目录与两份独立的提交草稿。Native CI 通过 Git 核对切换前后的工作树注册信息、分支、索引和磁盘文件。
+
 ## 历史中的 GitHub 链接
 
 对照上游的[文件菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/selected-commits.tsx)和[提交链接](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/commit-url.ts)，单选时支持在 GitHub 打开整次提交或指定文件的差异。额外提供复制链接，工作区文件已删除时仍允许查看历史网页。当前只使用 GitHub.com 的 HTTPS origin，依据上次同步的跟踪分支显示未推送箭头，不判断远程标签。网页可能折叠大型差异或合并重命名的文件，能否滚动到对应位置取决于 GitHub 页面。

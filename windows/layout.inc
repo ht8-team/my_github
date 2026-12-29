@@ -76,7 +76,9 @@ RECT compareBounds(HWND h,int split) {
     return {px(h,8),top,split-px(h,8),top+px(h,26)};
 }
 void arrange(HWND h) {
-    panes.branchGrip=panes.syncGrip={};
+    panes.branchGrip=panes.syncGrip={};panes.treeWidth=0;
+    if(cloning.job || !localMode || (!localView.showTrees && localView.worktrees.size()<=1))
+        ShowWindow(GetDlgItem(h,WORKTREE_PICK),SW_HIDE);
     if(cloning.job){cloning.layout(h);return;}
     titleBar.layout(h);
     RECT r{};GetClientRect(h,&r);
@@ -154,13 +156,20 @@ void arrange(HWND h) {
             place(id,x,0,u(50),u(28));x+=u(50);
         }
         place(ACCOUNTS,width-titleBar.controlsWidth(h)-u(185),0,u(185),u(28));
-        int center=panes.branchWidth=panes.fit(h,Pane::branch,width-split);
-        int sync=panes.syncWidth=panes.fit(h,Pane::sync,width-split-center);
-        int end=split+center;
+        int tree=0;
+        if(localView.showTrees || localView.worktrees.size()>1) {
+            tree=std::clamp(width-split-u(460),u(132),u(210));
+            place(WORKTREE_PICK,split,u(28),tree,bar-u(28));
+        }
+        panes.treeWidth=tree;
+        int room=width-split-tree;
+        int center=panes.branchWidth=room<2*u(230)?room/2:panes.fit(h,Pane::branch,room);
+        int sync=panes.syncWidth=std::min(panes.fit(h,Pane::sync,room-center),room-center);
+        int end=split+tree+center;
         panes.branchGrip={end-u(3),u(28),end+u(3),bar};
         panes.syncGrip={end+sync-u(3),u(28),end+sync+u(3),bar};
         place(REPOSITORY,0,u(28),split,bar-u(28));
-        place(BRANCH_PICK,split,u(28),center,bar-u(28));
+        place(BRANCH_PICK,split+tree,u(28),center,bar-u(28));
         place(RELOAD,end,u(28),sync,bar-u(28));
     } else {
         for(int id=MENU_FILE;id<=MENU_HELP;++id)hide(id);

@@ -113,7 +113,7 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     } else if(id==CREATE_REPO) {
         line(18,9,18,3);line(18,3,3,3);line(3,3,3,20);line(3,20,11,20);
         line(3,15,11,15);line(7,3,7,15);line(17,12,17,22);line(12,17,22,17);
-    } else if(id==LOCAL_OPEN) {
+    } else if(id==LOCAL_OPEN || id==WORKTREE_PICK) {
         Gdiplus::Point points[]={{2,19},{2,5},{9,5},{12,8},{22,8},{22,19},{2,19}};
         g.DrawLines(&p,points,7);line(2,11,22,11);
     } else if(id==LOCAL_HISTORY) {
@@ -392,14 +392,14 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         sub.resize(std::min(sub.size(),sub.find_first_of(L"\r\n")));
         label(dc,{u(43),r.top+u(4),r.right-u(10),sub.empty()?r.bottom:mid+u(1)},wide(row.value("title","")),bodyFont,hit?accent:ink);
         label(dc,{u(43),mid,r.right-u(10),r.bottom-u(5)},sub,smallFont,muted);
-    } else if(id==REPOSITORY || id==BRANCH_PICK || id==RELOAD || id==ACCOUNTS) {
+    } else if(id==REPOSITORY || id==WORKTREE_PICK || id==BRANCH_PICK || id==RELOAD || id==ACCOUNTS) {
         bool open=localMode && (GetPropW(d.hwndItem,L"MyGitHub.Foldout") || (id==BRANCH_PICK && historyDrag.panel));
         auto fg=open?ink:white;
         fill(dc,r,open?surface:hit?RGB(20,24,29):hot && !disabled?RGB(52,60,70):toolbar);
         if(!open)fill(dc,{0,0,1,r.bottom},RGB(67,74,83));
         if(localMode && id==RELOAD)fill(dc,{r.right-1,0,r.right,r.bottom},RGB(67,74,83));
         glyph(dc,id==RELOAD && localMode?localView.syncIcon:id,u(10),mid-u(8),u(16),fg);
-        auto title=id==REPOSITORY?L"当前仓库":id==BRANCH_PICK?(localView.externalRebase()?L"正在变基":localMode && localView.detached?L"分离 HEAD":localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
+        auto title=id==REPOSITORY?L"当前仓库":id==WORKTREE_PICK?L"当前工作树":id==BRANCH_PICK?(localView.externalRebase()?L"正在变基":localMode && localView.detached?L"分离 HEAD":localMode || overviewIndex()>=0?L"当前分支":L"工作区"):
             id==ACCOUNTS?L"GitHub 账号":L"刷新    F5";
         auto value=text(h,id);
         label(dc,{u(36),u(5),r.right-u(14),mid},id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,open?muted:RGB(183,193,205));

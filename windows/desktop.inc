@@ -1811,6 +1811,7 @@ void branchFromHistory(HWND h,const Json& row) {
 #include "branch_start.inc"
 #include "new_worktree.inc"
 #include "rename_worktree.inc"
+#include "remove_worktree.inc"
 #include "picker.inc"
 #include "pick_destination.inc"
 #include "pull_preview.inc"
@@ -1917,6 +1918,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             if(repoLibrary.aliases.contains(desktop.path))add(LIB_RESET,L"移除别名");
             add(LIB_REMOVE,L"移除仓库…\tCtrl+Backspace");
             add(TREE_NEW,L"新建工作树…\tCtrl+Shift+W",canAddWorktree());
+            if(hasTreeArchives())add(TREE_RESTORE,L"恢复已移除的工作树…",!localView.merging() && localView.amendSha.empty());
             add(REPOSITORY_SETTINGS,L"仓库设置…");
             separator();
             add(LIB_WEB,L"在 GitHub 上查看\tCtrl+Shift+G",desktop.origin.contains("repo"));

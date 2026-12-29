@@ -406,6 +406,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_merge_continue.inc"
 #include "windows_external_rebase.inc"
 #include "windows_worktrees.inc"
+#include "windows_remove_worktree.inc"
 #include "windows_merge_abort.inc"
 #include "windows_picker.inc"
 #include "windows_pull_worktree.inc"
@@ -910,6 +911,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!externalRebaseWindows(h,night,settle))return 391;
     if(!worktreeWindows(h,night,settle))return 415;
     if(!renameTreeWindows(h,night,settle))return 419;
+    if(!archiveTreeWindows(h,settle))return 420;
     if(!createTreeWindows(h,night,settle))return 417;
     if(!pullTreeWindows(h,night,settle))return 418;
     if(!continueWindows(h,night,settle))return 357;

@@ -15,6 +15,32 @@ struct Library {
     std::vector<std::string> paths,recent;
     Names owners,aliases,origins;
     std::map<std::string,Json> parents;
+    std::vector<Json> removedTrees;
+    void prepareRemoval(const std::string& path,const Json& receipt) {
+        for(const auto& entry:removedTrees)if(entry.at("receipt").at("id")==receipt.at("id"))
+            throw std::runtime_error("恢复记录已存在");
+        Json entry={{"receipt",receipt},{"path",path},{"known",contains(path)}};
+        if(aliases.contains(path))entry["alias"]=aliases.at(path);
+        if(origins.contains(path))entry["origin"]=origins.at(path);
+        if(parents.contains(path))entry["parent"]=parents.at(path);
+        removedTrees.insert(removedTrees.begin(),std::move(entry));
+    }
+    void finishRemoval(const Json& receipt,bool restore,bool cancel=false) {
+        auto found=std::find_if(removedTrees.begin(),removedTrees.end(),[&](const Json& entry){return entry.at("receipt")==receipt;});
+        if(found==removedTrees.end())throw std::runtime_error("恢复记录已变化");
+        auto path=found->value("path","");
+        if(!cancel && !restore){forget(path);return;}
+        if(restore && found->value("known",false) && !contains(path)) {
+            paths.push_back(path);
+            if(found->contains("alias"))aliases[path]=found->at("alias").get<std::string>();
+            if(found->contains("origin")) {
+                auto name=found->value("origin","");
+                origins[path]=name;owners[path]=name.substr(0,name.find('/'));
+                if(found->contains("parent"))parents[path]=found->at("parent");
+            }
+        }
+        removedTrees.erase(found);
+    }
     Json parent(const std::string& path,const std::string& origin) const {
         auto found=parents.find(path);
         if(found==parents.end() || !origins.contains(path) || origins.at(path)!=origin)return nullptr;
@@ -86,7 +112,7 @@ struct Library {
     Json encode(const std::string& id) const {
         auto data=identity(id);
         data.update({{"version",1},{"paths",paths},{"recent",recent},{"owners",owners},
-                     {"aliases",aliases},{"origins",origins},{"parents",parents}});
+                     {"aliases",aliases},{"origins",origins},{"parents",parents},{"removedTrees",removedTrees}});
         return data;
     }
     static Library read(const fs::path& folder,const std::string& id) {
@@ -107,6 +133,13 @@ struct Library {
             list.origins=data.at("origins").get<Names>();
             list.aliases=data.at("aliases").get<Names>();
             list.parents=data.value("parents",decltype(list.parents){});
+            list.removedTrees=data.value("removedTrees",std::vector<Json>{});
+            for(const auto& entry:list.removedTrees) {
+                auto& receipt=entry.at("receipt");
+                if(entry.value("path","").empty() || receipt.value("id","").empty() ||
+                   receipt.at("tree").value("common","").empty() || receipt.at("tree").value("path","").empty() ||
+                   !receipt.at("state").is_object())throw std::runtime_error("工作树恢复记录无效");
+            }
         }
         std::set<std::string> known;
         for(const auto& path:list.paths)

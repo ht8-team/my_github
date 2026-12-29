@@ -1572,7 +1572,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && desktop.task.valid() && desktop.operation=="diff" &&
-            (id==REPOSITORY || id==BRANCH_PICK || id==WORKTREE_PICK || id==TREE_NEW || id==LOG_COMPARE || id==LOCAL_OPEN || id==ACCOUNTS || (id>=MENU_FILE && id<=MENU_HELP))) {
+            (id==REPOSITORY || id==BRANCH_PICK || id==WORKTREE_PICK || id==TREE_NEW || id==TREE_RESTORE || id==LOG_COMPARE || id==LOCAL_OPEN || id==ACCOUNTS || (id>=MENU_FILE && id<=MENU_HELP))) {
             desktop.deferred=id;return TRUE;
         }
         if(localMode && (repositoryAction(id) || id==LIB_CLEAR || id==TOOL_ONCE || id==LOCAL_INFO)) {
@@ -1582,6 +1582,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && id==TREE_NEW){newWorktree(h);return TRUE;}
+        if(localMode && id==TREE_RESTORE){archiveTree(h,nullptr);return TRUE;}
         if(localMode && id==WORKTREE_PICK) {
             if(!desktop.task.valid())pickLocal(h,id);
             return TRUE;

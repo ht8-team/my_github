@@ -78,6 +78,15 @@ int main(int argc,char** argv) {
         auto recovered=Library::update(storage,"10",[&](Library& list){list.renameCheckout(destination,source);list.recent.clear();});
         if(recovered!=forked)return 78;
     }
+    {
+        Json receipt={{"id","123-456"},{"tree",{{"common","D:\\Code\\main\\.git"},{"path",source}}},{"state",Json::object()}};
+        Library::update(storage,"10",[&](Library& list){list.prepareRemoval(source,receipt);});
+        auto archived=Library::update(storage,"10",[&](Library& list){list.finishRemoval(receipt,false);});
+        if(archived.contains(source) || archived.removedTrees.size()!=1 || Library::read(storage,"10")!=archived ||
+           !Library::read(storage,"20").removedTrees.empty())return 79;
+        auto back=Library::update(storage,"10",[&](Library& list){list.finishRemoval(receipt,true);});
+        if(back!=forked || Library::read(storage,"10")!=forked)return 80;
+    }
     try {forked.setParent(source,"octo/legacy",nullptr,nullptr);return 71;}catch(const std::runtime_error&){}
     for(const auto& invalid:{Json(nullptr),Json{{"repo",17}},Json{{"repo","not-a-repository"}}}) {
         try {forked.relocate(source,legacy,invalid);return 74;}catch(const std::runtime_error&){}

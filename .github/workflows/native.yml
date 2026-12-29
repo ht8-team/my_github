@@ -1014,6 +1014,12 @@ jobs:
               test "$(cat "$admin/gitdir")" -ef "../侧栏校对-$theme/.git"
               test ! -e "$admin/index.lock"
               test ! -e "$admin/gitdir.lock"
+              test ! -e "$admin/HEAD.lock"
+              test -d .git/mygithub-removed
+              test -z "$(ls -A .git/mygithub-removed)"
+              test "$(git -C "../侧栏校对-$theme" status --porcelain)" = "M  layout.txt"
+              test "$(git rev-parse feature/sidebar)" = "$(git rev-parse main)"
+              test "$(git rev-parse archive)" = "$(git rev-parse main)"
               test "$(git -C "../inspect-copy-$theme" rev-parse HEAD)" = "$(git rev-parse HEAD)"
               test -z "$(git -C "../inspect-copy-$theme" branch --show-current)"
               test "$(git branch --show-current)" = main

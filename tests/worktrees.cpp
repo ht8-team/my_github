@@ -178,6 +178,69 @@ int main() {
     auto restored=call(destination,again);
     if(restored.at("identity")!=added.at("identity") || fs::exists(destination) ||
        call(checkout,{{"op","changes"}}).at("version")!=status.at("version"))return fail(__LINE__);
+    // Exercise removal with real index, untracked and ignored contents.
+    auto removal=Json{{"op","removeWorktree"},{"version",version},{"tree",restored.at("identity")}};
+    for(const auto& row:list(main))if(row.value("main",false) || row.value("locked",false)) {
+        auto bad=removal;bad["tree"]=row.at("identity");
+        if(!reject(bad))return fail(__LINE__);
+    }
+    auto previewRemoval=[&] {
+        removal.erase("confirmed");removal.erase("plan");
+        removal["plan"]=call(main,removal).at("plan");removal["confirmed"]=true;
+    };
+    previewRemoval();
+    if(!reject(removal) || !fs::exists(checkout) || fs::exists(main/".git"/"mygithub-removed"))return fail(__LINE__);
+    removal["includeChanges"]=true;
+    std::ofstream(checkout/".gitignore")<<"cache.bin\n";std::ofstream(checkout/"cache.bin")<<"ignored";
+    if(!reject(removal) || !fs::exists(checkout/"draft.txt"))return fail(__LINE__);
+    previewRemoval();
+    auto details=removal.at("plan").at("receipt").at("details");
+    if(details.at("tracked")!=1 || details.at("untracked")!=2 || details.at("ignored")!=1)return fail(__LINE__);
+    for(auto lock:{"locked","index.lock","HEAD.lock","gitdir.lock","MERGE_HEAD"}) {
+        std::ofstream(admin/lock)<<head<<"\n";
+        if(!reject(removal) || !fs::exists(checkout) || !fs::exists(admin/lock))return fail(__LINE__);
+        fs::remove(admin/lock);
+    }
+    auto removed=call(main,removal);
+    auto slot=fs::u8path(removed.value("archive",""));
+    if(fs::exists(checkout) || fs::exists(admin) || !fs::exists(slot/"registration"/"index") ||
+       !fs::exists(slot/"files"/"draft.txt") || !fs::exists(slot/"files"/"cache.bin") ||
+       !fs::exists(slot/"gitlink") || fs::exists(slot/"files"/".git") || !reject(removal) ||
+       list(main).size()!=4 || call(main,{{"op","changes"}}).at("version")!=version)return fail(__LINE__);
+    auto recover=Json{{"op","restoreWorktree"},{"version",version},{"receipt",removed.at("receipt")}};
+    recover["plan"]=call(main,recover).at("plan");recover["confirmed"]=true;
+    fs::create_directory(checkout);std::ofstream(checkout/"other")<<"occupied";
+    if(!reject(recover) || !fs::exists(checkout/"other") || !fs::exists(slot/"files"))return fail(__LINE__);
+    fs::remove(checkout/"other");fs::remove(checkout);
+    auto altered=recover;altered["receipt"]["id"]="../other";
+    if(!reject(altered))return fail(__LINE__);
+    fs::create_directory(admin);
+    if(!reject(recover) || !fs::is_empty(admin))return fail(__LINE__);
+    fs::remove(admin);
+    std::ofstream(slot/"registration"/"locked")<<"busy";
+    if(!reject(recover))return fail(__LINE__);
+    fs::remove(slot/"registration"/"locked");
+    call(main,recover);
+    if(!reject(recover) || list(main).size()!=5 || fs::exists(slot) || !fs::exists(checkout/"cache.bin") ||
+       call(checkout,{{"op","changes"},{"worktreeTarget",restored.at("identity")}}).at("version")!=status.at("version"))
+        return fail(__LINE__);
+    // Confirm an offline checkout has not returned before moving its registration.
+    fs::rename(checkout,root/"elsewhere");
+    Json offline;
+    for(const auto& row:list(main))if(row.contains("missingTree"))offline=row.at("missingTree");
+    if(!offline.is_object())return fail(__LINE__);
+    removal["tree"]=offline;previewRemoval();
+    fs::rename(root/"elsewhere",checkout);
+    if(!reject(removal) || !fs::exists(checkout/"draft.txt"))return fail(__LINE__);
+    fs::rename(checkout,root/"elsewhere");
+    previewRemoval();auto pruned=call(main,removal);
+    if(fs::exists(admin) || !fs::exists(root/"elsewhere"/"layout.txt") || list(main).size()!=4)return fail(__LINE__);
+    auto undoMissing=Json{{"op","restoreWorktree"},{"version",version},{"receipt",pruned.at("receipt")}};
+    undoMissing["plan"]=call(main,undoMissing).at("plan");undoMissing["confirmed"]=true;
+    call(main,undoMissing);
+    if(fs::exists(checkout) || !fs::exists(admin) || list(main).size()!=5)return fail(__LINE__);
+    fs::rename(root/"elsewhere",checkout);
+    if(call(checkout,{{"op","changes"}}).at("version")!=status.at("version"))return fail(__LINE__);
     // The temp directory can use an 8.3 alias on Windows. Compare the
     // registered path to its pre-move value even after the folder is gone.
     auto registered=query.at("worktreeTarget").at("path");

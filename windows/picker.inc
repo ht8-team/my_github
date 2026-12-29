@@ -156,12 +156,12 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         return send(dialog,PICKER_LIST,WM_CONTEXTMENU,(WPARAM)GetDlgItem(dialog,PICKER_LIST),-1);
     }
     if(state->trees() && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
-        if(w==VK_F2 || w==VK_F5 || w==VK_F1 || (w==VK_ESCAPE && state->repoTips.visible) ||
+        if((list && w==VK_DELETE) || w==VK_F2 || w==VK_F5 || w==VK_F1 || (w==VK_ESCAPE && state->repoTips.visible) ||
            (list && w=='C' && GetKeyState(VK_CONTROL)<0)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
             state->repoTips.clear();
             if(w==VK_F1)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)));
-            else if(w!=VK_ESCAPE)SendMessageW(dialog,WM_COMMAND,w==VK_F2?TREE_RENAME:w==VK_F5?TREE_REFRESH:TREE_COPY_PATH,0);
+            else if(w!=VK_ESCAPE)SendMessageW(dialog,WM_COMMAND,w==VK_DELETE?TREE_REMOVE:w==VK_F2?TREE_RENAME:w==VK_F5?TREE_REFRESH:TREE_COPY_PATH,0);
             return 0;
         }
         if(msg==WM_KEYDOWN)state->repoTips.clear();
@@ -253,6 +253,11 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
                 AppendMenuW(menu,MF_STRING|(allow?0:MF_GRAYED),TREE_RENAME,L"重命名…\tF2");
                 AppendMenuW(menu,MF_STRING,TREE_COPY_NAME,L"复制工作树名称");
                 AppendMenuW(menu,MF_STRING,TREE_COPY_PATH,L"复制工作树路径\tCtrl+C");
+                AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+                auto row=size_t(index)<localView.worktrees.size()?localView.worktrees.at(index):Json(nullptr);
+                AppendMenuW(menu,MF_STRING|(canRemoveTree(row)?0:MF_GRAYED),TREE_REMOVE,
+                    row.contains("missingTree")?L"移除缺失的工作树…\tDel":L"移除工作树…\tDel");
+                if(hasTreeArchives())AppendMenuW(menu,MF_STRING,TREE_RESTORE,L"恢复已移除的工作树…");
             } else if(state->repository()) {
                 auto index=state->selectedRow(dialog);
                 if(size_t(index)>=state->entries.size())return 0;
@@ -422,11 +427,12 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     }
     if(state->trees()) {
-        if(id==TREE_REFRESH){EndDialog(h,TREE_REFRESH);return TRUE;}
+        if(id==TREE_REFRESH || id==TREE_RESTORE){EndDialog(h,id);return TRUE;}
         if(id==PICKER_ADD){if(canAddWorktree())EndDialog(h,TREE_NEW);return TRUE;}
         int source=state->selectedRow(h);
         if(size_t(source)>=localView.worktrees.size())return TRUE;
         const auto& tree=localView.worktrees.at(source);
+        if(id==TREE_REMOVE){if(canRemoveTree(tree)){state->choice=source;EndDialog(h,id);}return TRUE;}
         if(id==TREE_RENAME && !canRenameTree(tree))return TRUE;
         if(id==TREE_COPY_PATH || id==TREE_COPY_NAME || id==TREE_RENAME) {
             state->choice=source;EndDialog(h,id);return TRUE;
@@ -537,7 +543,8 @@ void pickLocal(HWND h,int id) {
         return;
     }
     if(picker.trees()) {
-        if(answer==TREE_REFRESH)desktop.start(h,{{"op","worktrees"}});
+        if(answer==TREE_RESTORE)archiveTree(h,nullptr);
+        else if(answer==TREE_REFRESH)desktop.start(h,{{"op","worktrees"}});
         else if(size_t(picker.choice)<localView.worktrees.size()) {
             const auto& tree=localView.worktrees.at(picker.choice);
             if(answer==TREE_COPY_PATH || answer==TREE_COPY_NAME) {
@@ -545,6 +552,7 @@ void pickLocal(HWND h,int id) {
                 auto value=answer==TREE_COPY_NAME?folderName(path):wide(path);
                 set(h,STATUS,Reader::copyUnicode(h,value)?L"已复制  "+value:L"无法写入剪贴板，请重试");
             } else if(answer==TREE_RENAME)renameTree(h,tree);
+            else if(answer==TREE_REMOVE)archiveTree(h,tree);
             else if(answer==IDOK && picker.choice!=picker.current)desktop.switchTree(h,tree);
         }
         return;

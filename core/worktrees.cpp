@@ -4,6 +4,7 @@
 #include "new_repository.hpp"
 #include <fstream>
 #include <cstdio>
+#include <random>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -97,7 +98,16 @@ Json worktreeList(git_repository* repo) {
            same(common/"worktrees"/fs::u8path(name),fs::u8path(git_repository_path(linked)))) {
             try {add(linked,locked);continue;} catch(const std::runtime_error&) {}
         }
-        rows.push_back({{"path",pathText(path)},{"current",false},{"main",false},{"locked",locked},{"unavailable",true}});
+        path=fs::u8path(pathText(path));
+        Json unavailable={{"path",pathText(path)},{"current",false},{"main",false},{"locked",locked},{"unavailable",true}};
+        // Only a known missing leaf on an accessible volume may be unregistered.
+        // A broken link or an unrelated replacement directory must stay untouched.
+        std::error_code ec;
+        if(fs::symlink_status(path,ec).type()==fs::file_type::not_found &&
+           fs::is_directory(path.parent_path(),ec) && !ec)
+            unavailable["missingTree"]={{"path",pathText(path)},{"common",pathText(common)},
+                {"gitDir",pathText(common/"worktrees"/fs::u8path(name))},{"missingOnly",true}};
+        rows.push_back(std::move(unavailable));
     }
     std::sort(rows.begin(),rows.end(),[](const Json& a,const Json& b) {
         if(a.at("main")!=b.at("main"))return a.at("main").get<bool>();
@@ -156,7 +166,7 @@ Json directoryId(const fs::path& dir) {
     struct stat info{};
     if(!lstat(dir.c_str(),&info) && S_ISDIR(info.st_mode))return Json::array({info.st_dev,info.st_ino});
 #endif
-    throw std::runtime_error("工作树或管理目录不可用，不能重命名链接目录");
+    throw std::runtime_error("工作树或管理目录不可用，不能操作链接目录");
 }
 std::string readTreeLink(const fs::path& file,const std::string& prefix) {
     if(!fs::is_regular_file(fs::symlink_status(file)) || fs::hard_link_count(file)!=1 || fs::file_size(file)>32768)
@@ -268,6 +278,7 @@ Json renameWorktree(git_repository* repo,const Json& q) {
     auto renamed=key;renamed["path"]=pathText(dest);
     return {{"identity",renamed},{"path",pathText(dest)}};
 }
+#include "worktree_archive.inc"
 Json addWorktree(git_repository* repo,const Json& q) {
     auto source=identity(repo);
     auto parent=q.value("parent",""),name=q.value("name",""),target=q.value("target","");

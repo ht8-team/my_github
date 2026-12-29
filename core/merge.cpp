@@ -132,7 +132,7 @@ void checkDefaultUpdate(const Json& state,const Json& q) {
     auto kind=source.value("kind","");
     if(q.contains("originBranch") || q.value("squash",false) || state.at("version")!=q.at("version") ||
        q.at("target")!=source.at("target") || q.at("targetHead")!=source.at("tip") ||
-       (kind=="origin")!=q.value("remote",false) || state.at("origin").value("repo","")!=source.at("repo"))
+       (kind=="origin")!=q.value("remote",false) || state.at("origin").value("repo","")!=source.at("repo").get_ref<const std::string&>())
         throw std::runtime_error("默认分支更新信息已变化，请刷新后重试");
     if(kind=="parent") {
         const auto& parent=source.at("parent");

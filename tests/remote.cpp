@@ -193,7 +193,7 @@ int main(int argc,char** argv) {
         Json parentSource={{"kind","parent"},{"target",qualified},{"tip",base.at("sha")},{"parent",parent},{"repo","example/testing"}};
         Json update={{"op","mergePreview"},{"version",old},{"defaultUpdate",parentSource},{"target",qualified},{"targetHead",base.at("sha")}};
         auto parentPlan=local(path,update);
-        if(!parentPlan.value("ok",false) || parentPlan.value("targetHead","")!=base.at("sha") || status(path).at("version")!=old)return 101;
+        if(!parentPlan.value("ok",false) || parentPlan.at("targetHead")!=base.at("sha") || status(path).at("version")!=old)return 101;
         for(auto key:{"id","originId","branch","repo"}) {
             auto invalid=update;invalid["defaultUpdate"]["parent"][key]=std::string(key)=="repo"?"other/project":"444";
             if(local(path,invalid).value("ok",false))return 102;

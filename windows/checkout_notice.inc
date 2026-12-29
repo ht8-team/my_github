@@ -12,8 +12,14 @@ struct CheckoutNotice {
         if(!hasCheckoutNotice())return;
         int mid=(r.top+r.bottom)/2;
         glyph(dc,FETCH_NOTICE,u(10),mid-u(8),u(16),fg);
-        label(dc,{u(33),r.top,r.right-u(80),r.bottom},patchView.checkoutSummary(),compactFont,fg);
-        label(dc,{r.right-u(75),r.top,r.right-u(10),r.bottom},L"查看详情…",compactBold,accent,DT_RIGHT);
+        constexpr wchar_t action[]=L"查看详情";
+        RECT extent{};
+        auto old=SelectObject(dc,smallFont);
+        DrawTextW(dc,action,-1,&extent,DT_SINGLELINE|DT_NOPREFIX|DT_CALCRECT);
+        SelectObject(dc,old);
+        int start=r.right-u(12)-extent.right;
+        label(dc,{u(33),r.top,start-u(8),r.bottom},patchView.checkoutSummary(),compactFont,fg);
+        label(dc,{start,r.top,r.right-u(10),r.bottom},action,smallFont,accent,DT_RIGHT);
         if((d.itemState&ODS_FOCUS) && !(d.itemState&ODS_NOFOCUSRECT)) {
             InflateRect(&r,-2,-2);DrawFocusRect(dc,&r);
         }
@@ -65,7 +71,7 @@ struct CheckoutNotice {
                 L"     core.safecrlf="+setting("safecrlf"));
             set(h,INFO,detail.value("safecrlf","")=="true"?
                 L"core.safecrlf 已开启，Git 可能拒绝这次转换。请先核对文件换行和仓库规则。":
-                L"按当前规则模拟整文件暂存后再检出。数字是换行符个数，不含没有换行符的末行。未修改文件或暂存区。");
+                L"按当前规则模拟整文件暂存和检出，不会修改文件或暂存区。\r\n表中只统计换行符，末行没有换行符时不计入。");
             return TRUE;
         }
         if(msg==WM_DRAWITEM && data) {

@@ -11,6 +11,8 @@ struct CheckoutDetailsDriver {
         auto h=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!h || h==owner || !IsWindowVisible(h) || !GetDlgItem(h,EOL_TABLE))return;
         self->done=true;
+        require(LOWORD(SendMessageW(h,DM_GETDEFID,0,0))==IDCANCEL &&
+                GetNextDlgTabItem(h,nullptr,FALSE)==GetDlgItem(h,IDCANCEL),__LINE__);
         auto table=text(h,EOL_TABLE);
         require(text(h,EOL_PATH)==L"build.cmd" && text(h,EOL_RULES).ends_with(L"text eol=crlf") &&
             text(h,EOL_CONFIG).find(L"core.safecrlf=warn")!=std::wstring::npos &&

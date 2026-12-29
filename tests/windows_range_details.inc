@@ -12,7 +12,12 @@ struct RangeDriver {
         if(!h || h==owner || !IsWindowVisible(h) || !GetDlgItem(h,RANGE_COUNT))return;
         auto& form=*reinterpret_cast<RangeDetails*>(GetWindowLongPtrW(h,DWLP_USER));
         if(form.task.valid())return;
-        require(form.outside==self->outside && form.error.empty(),__LINE__);
+        if(form.outside!=self->outside || !form.error.empty()) {
+            std::cerr<<"Range tab requested="<<self->outside<<" actual="<<form.outside
+                <<" focus="<<GetDlgCtrlID(GetFocus())<<" read error="<<!form.error.empty()<<std::endl;
+            self->done=true;snapshot(h,L"range-error");require(false,__LINE__);
+        }
+        require(IsDlgButtonChecked(h,self->outside?RANGE_OUT:RANGE_IN)==BST_CHECKED,__LINE__);
         self->done=true; // snapshot pumps messages
         if(!self->outside && self->first) {
             require(form.loaded==100 && form.remaining()==1 && form.visible.size()==102 &&

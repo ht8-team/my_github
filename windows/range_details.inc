@@ -11,7 +11,7 @@ struct RangeDetails {
     std::vector<size_t> visible;
     Json extraIds;
     size_t loaded=0;
-    bool outside;
+    bool outside,initialized=false;
     std::string folder=desktop.path;
     std::wstring endpoints,error;
     std::future<LocalResult> task;
@@ -151,7 +151,12 @@ struct RangeDetails {
             fitDialogRows(h,ITEMS,std::max({size_t(3),self->included.size()+self->extraIds.size(),self->excluded.size()}));
             RECT r{};GetWindowRect(GetDlgItem(h,ITEMS),&r);MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&r),2);
             MoveWindow(GetDlgItem(h,OPT_EMPTY),r.left,r.top,r.right-r.left,r.bottom-r.top,FALSE);
-            self->selectTab(h,self->outside);SetFocus(GetDlgItem(h,QUERY));return FALSE;
+            // Moving the dialog can focus the first radio button and send
+            // BN_CLICKED before WM_INITDIALOG has finished. The command that
+            // opened the dialog owns the initial tab.
+            SetFocus(GetDlgItem(h,QUERY));
+            self->selectTab(h,self->outside);
+            self->initialized=true;return FALSE;
         }
         if(!self)return FALSE;
         if(msg==WM_DRAWITEM && w==ITEMS){self->draw(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
@@ -160,7 +165,10 @@ struct RangeDetails {
         if(msg!=WM_COMMAND)return FALSE;
         switch(LOWORD(w)) {
             case IDOK:case IDCANCEL:EndDialog(h,IDCANCEL);return TRUE;
-            case RANGE_IN:case RANGE_OUT:self->selectTab(h,LOWORD(w)==RANGE_OUT);return TRUE;
+            case RANGE_IN:case RANGE_OUT:
+                if(self->initialized && HIWORD(w)==BN_CLICKED && self->outside!=(LOWORD(w)==RANGE_OUT))
+                    self->selectTab(h,LOWORD(w)==RANGE_OUT);
+                return TRUE;
             case QUERY:if(HIWORD(w)==EN_CHANGE)self->filter(h);return TRUE;
             case ITEMS:if(HIWORD(w)==LBN_SELCHANGE)self->update(h);return TRUE;
             case RANGE_MORE:self->load(h);return TRUE;

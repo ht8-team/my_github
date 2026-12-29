@@ -1,28 +1,27 @@
-bool conflictText(HWND h,std::wstring& value) {
-    if(!GetDlgItem(h,CONFLICT_EDITOR))return false;
+bool conflictText(HWND h,std::wstring& value,int field=CONFLICT_EDITOR) {
+    if(!GetDlgItem(h,field))return false;
     GETTEXTLENGTHEX len{GTL_NUMCHARS|GTL_PRECISE,1200};
-    auto n=send(h,CONFLICT_EDITOR,EM_GETTEXTLENGTHEX,(WPARAM)&len);
+    auto n=send(h,field,EM_GETTEXTLENGTHEX,(WPARAM)&len);
     if(n<0 || n>2*1024*1024)return false;
     value.resize(size_t(n)+1);
     GETTEXTEX get{DWORD(value.size()*sizeof(wchar_t)),GT_DEFAULT,1200,nullptr,nullptr};
-    auto read=send(h,CONFLICT_EDITOR,EM_GETTEXTEX,(WPARAM)&get,(LPARAM)value.data());
+    auto read=send(h,field,EM_GETTEXTEX,(WPARAM)&get,(LPARAM)value.data());
     if(read!=n)return false;
     value.resize(size_t(read));
     return true;
 }
-void displayConflict(HWND h,const Json& file) {
-    auto edit=GetDlgItem(h,CONFLICT_EDITOR);
-    auto content=normalize(file.value("draftText",file.value("content","此文件无法显示三方文本。请选择保留哪一侧的完整文件。")));
-    send(h,CONFLICT_EDITOR,EM_EXLIMITTEXT,0,1024*1024);
-    send(h,CONFLICT_EDITOR,EM_SETBKGNDCOLOR,0,surface);
-    send(h,CONFLICT_EDITOR,WM_SETFONT,(WPARAM)mono,TRUE);
+bool loadConflictText(HWND h,int field,const std::wstring& content,bool editable) {
+    auto edit=GetDlgItem(h,field);
+    send(h,field,EM_EXLIMITTEXT,0,1024*1024);
+    send(h,field,EM_SETBKGNDCOLOR,0,surface);
+    send(h,field,WM_SETFONT,(WPARAM)mono,TRUE);
     auto inset=px(h,10);
     SendMessageW(edit,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(inset,inset));
     PlainTextStream input{reinterpret_cast<const BYTE*>(content.data()),content.size()*sizeof(wchar_t)};
     EDITSTREAM stream{reinterpret_cast<DWORD_PTR>(&input),0,PlainTextStream::read};
     SendMessageW(edit,EM_STREAMIN,SF_TEXT|SF_UNICODE,(LPARAM)&stream);
     std::wstring loaded;
-    bool writable=file.contains("content") && !stream.dwError && !input.remaining && conflictText(h,loaded) && loaded==content;
+    bool complete=!stream.dwError && !input.remaining && conflictText(h,loaded,field) && loaded==content;
     CHARFORMAT2W fmt{};
     fmt.cbSize=sizeof fmt;fmt.dwMask=CFM_COLOR;fmt.crTextColor=ink;
     SendMessageW(edit,EM_SETCHARFORMAT,SCF_ALL,(LPARAM)&fmt);
@@ -43,15 +42,32 @@ void displayConflict(HWND h,const Json& file) {
         pos=end+1;
     }
     SendMessageW(edit,EM_SETSEL,first,first);SendMessageW(edit,EM_SCROLLCARET,0,0);
-    SendMessageW(edit,EM_EMPTYUNDOBUFFER,0,0);SendMessageW(edit,EM_SETREADONLY,!writable,0);
+    SendMessageW(edit,EM_EMPTYUNDOBUFFER,0,0);SendMessageW(edit,EM_SETREADONLY,!editable || !complete,0);
+    return complete;
+}
+void fitConflictLabel(HWND h,int field,int action) {
+    auto label=GetDlgItem(h,field);
+    RECT area{},button{};GetWindowRect(label,&area);GetWindowRect(GetDlgItem(h,action),&button);
+    SetWindowPos(label,nullptr,0,0,button.left-area.left-px(h,8),area.bottom-area.top,SWP_NOMOVE|SWP_NOZORDER);
+    ShowWindow(GetDlgItem(h,action),SW_SHOW);
+}
+void displayConflict(HWND h,const Json& file) {
+    auto content=normalize(file.value("draftText",file.value("content","此文件无法显示三方文本。请选择保留哪一侧的完整文件。")));
+    bool writable=loadConflictText(h,CONFLICT_EDITOR,content,file.contains("content")) && file.contains("content");
     enabled(h,IDOK,writable);
     if(file.value("rebase",false)) {
-        auto note=GetDlgItem(h,INFO);
-        RECT area{},button{};GetWindowRect(note,&area);GetWindowRect(GetDlgItem(h,REBASE_PAUSE),&button);
-        SetWindowPos(note,nullptr,0,0,button.left-area.left-px(h,8),area.bottom-area.top,SWP_NOMOVE|SWP_NOZORDER);
-        ShowWindow(GetDlgItem(h,REBASE_PAUSE),SW_SHOW);
+        fitConflictLabel(h,INFO,REBASE_PAUSE);
+        if(writable) {
+            fitConflictLabel(h,HEADING,CONFLICT_TOGGLE);
+            auto start=file.value("selectionStart",-1),end=file.value("selectionEnd",-1);
+            if(start>=0 && end>=start && size_t(end)<=content.size()) {
+                send(h,CONFLICT_EDITOR,EM_SETSEL,start,end);
+                send(h,CONFLICT_EDITOR,EM_SCROLLCARET);
+            }
+        }
         enabled(h,REBASE_PAUSE,writable || !file.contains("content"));
-        set(h,INFO,writable?L"移除冲突标记后采用编辑结果，也可以先保存草稿，稍后继续。":
+        set(h,INFO,writable && file.value("resumed",false)?L"已恢复上次保存的内容。可以查看原始冲突，再继续编辑。":
+            writable?L"移除冲突标记后采用编辑结果，也可以先保存草稿，稍后继续。":
             L"选择要保留的完整版本，或暂停后再处理。");
         return;
     }
@@ -68,6 +84,8 @@ struct ConflictContext {
     Json& item;
     Json* request=nullptr;
     const Json* plan=nullptr;
+    bool loaded=false,viewing=false;
+    std::wstring hint;
 };
 INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto context=reinterpret_cast<ConflictContext*>(msg==WM_INITDIALOG?l:GetWindowLongPtrW(h,DWLP_USER));
@@ -92,6 +110,33 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg!=WM_COMMAND || !item)return FALSE;
     int id=LOWORD(w);
+    // Keep a separate read-only Rich Edit so inspection never replaces the
+    // working buffer, moves its selection, or clears its native undo stack.
+    if(id==CONFLICT_TOGGLE && item->value("rebase",false) && item->contains("content") &&
+       IsWindowVisible(GetDlgItem(h,CONFLICT_TOGGLE))) {
+        if(!context->loaded) {
+            if(!loadConflictText(h,CONFLICT_ORIGINAL,normalize(item->value("content","")),false)) {
+                set(h,INFO,L"无法完整显示原始冲突，当前编辑内容已保留。");return TRUE;
+            }
+            context->loaded=true;
+        }
+        context->viewing=!context->viewing;
+        const bool original=context->viewing;
+        if(original)context->hint=text(h,INFO);
+        set(h,INFO,original?L"只读预览。返回编辑后可以继续处理，刚才的编辑已保留。":context->hint);
+        set(h,CONFLICT_TOGGLE,original?L"返回编辑":L"查看原始冲突");
+        int field=original?CONFLICT_ORIGINAL:CONFLICT_EDITOR;
+        ShowWindow(GetDlgItem(h,original?CONFLICT_EDITOR:CONFLICT_ORIGINAL),SW_HIDE);
+        ShowWindow(GetDlgItem(h,field),SW_SHOW);
+        for(int button:{CHOOSE_OURS,CHOOSE_THEIRS,IDOK,REBASE_PAUSE})enabled(h,button,!original);
+        ShowWindow(GetDlgItem(h,IDCANCEL),original?SW_HIDE:SW_SHOW);
+        SetFocus(GetDlgItem(h,field));
+        return TRUE;
+    }
+    if(context->viewing) {
+        if(id==IDCANCEL)send(h,CONFLICT_TOGGLE,BM_CLICK);
+        return TRUE;
+    }
     if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     if(id==REBASE_PAUSE && item->value("rebase",false) && context->request && context->plan &&
        IsWindowEnabled(GetDlgItem(h,REBASE_PAUSE))) {
@@ -104,6 +149,9 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                     set(h,INFO,L"无法完整读取编辑内容，请检查文字后再暂停。");return TRUE;
                 }
                 saved["text"]=toUtf8(input);
+                CHARRANGE selection{};
+                send(h,CONFLICT_EDITOR,EM_EXGETSEL,0,(LPARAM)&selection);
+                saved["selectionStart"]=selection.cpMin;saved["selectionEnd"]=selection.cpMax;
             }
             rebaseDraft::update(q.at("draftScope"),q.value("draftRevision",""),std::move(saved));
             q["paused"]=true;
@@ -208,7 +256,11 @@ bool resolveFiles(HWND h,Json& request,Json& plan) {
                     request["answers"][path]=std::move(resume.at("answers").at(path));
                     ++position;continue;
                 }
-                if(resume.contains("text"))item["draftText"]=std::move(resume.at("text"));
+                if(resume.contains("text")) {
+                    item["draftText"]=std::move(resume.at("text"));
+                    item["selectionStart"]=resume.value("selectionStart",-1);
+                    item["selectionEnd"]=resume.value("selectionEnd",-1);
+                }
                 item["resumed"]=true;resume=nullptr;
             }
             item["rebase"]=true;

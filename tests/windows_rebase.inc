@@ -32,12 +32,33 @@ struct RebaseDriver {
                text(dlg,CHOOSE_OURS)!=L"使用新基底版本" || text(dlg,CHOOSE_THEIRS)!=L"使用重放版本" ||
                !conflictText(dlg,contents))std::exit(353);
             if(self->step==6) {
-                if(contents!=L"保留这段编辑\r下一步再处理\r" || !snapshot(dlg,L"rebase-resume"))std::exit(353);
+                CHARRANGE selection{};
+                send(dlg,CONFLICT_EDITOR,EM_EXGETSEL,0,(LPARAM)&selection);
+                if(contents!=L"保留这段编辑\r下一步再处理\r" || selection.cpMin!=2 || selection.cpMax!=5 ||
+                   !text(dlg,INFO).starts_with(L"已恢复") || !snapshot(dlg,L"rebase-resume"))std::exit(353);
+                send(dlg,CONFLICT_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)L"新编辑");
+                send(dlg,CONFLICT_EDITOR,EM_SETSEL,1,3);
+                send(dlg,CONFLICT_TOGGLE,BM_CLICK);
+                std::wstring original;
+                if(!IsWindowVisible(GetDlgItem(dlg,CONFLICT_ORIGINAL)) || IsWindowVisible(GetDlgItem(dlg,CONFLICT_EDITOR)) ||
+                   !(GetWindowLongPtrW(GetDlgItem(dlg,CONFLICT_ORIGINAL),GWL_STYLE)&ES_READONLY) ||
+                   !conflictText(dlg,original,CONFLICT_ORIGINAL) || original.find(L"upstream")==original.npos ||
+                   original.find(L"local")==original.npos || !snapshot(dlg,L"rebase-original"))std::exit(353);
+                for(int id:{CHOOSE_OURS,CHOOSE_THEIRS,IDOK,REBASE_PAUSE})
+                    if(IsWindowEnabled(GetDlgItem(dlg,id)))std::exit(353);
+                if(self->cancel)SendMessageW(dlg,WM_COMMAND,IDCANCEL,0);
+                else send(dlg,CONFLICT_TOGGLE,BM_CLICK);
+                send(dlg,CONFLICT_EDITOR,EM_EXGETSEL,0,(LPARAM)&selection);
+                std::wstring edited;
+                if(!IsWindowVisible(GetDlgItem(dlg,CONFLICT_EDITOR)) || selection.cpMin!=1 || selection.cpMax!=3 ||
+                   !conflictText(dlg,edited) || edited.find(L"新编辑")==edited.npos ||
+                   !send(dlg,CONFLICT_EDITOR,EM_UNDO) || !conflictText(dlg,edited) || edited!=contents)std::exit(353);
             } else if(contents.find(L"upstream")==std::wstring::npos || contents.find(L"local")==std::wstring::npos ||
                       !snapshot(dlg,L"rebase-conflict"))std::exit(353);
             if(self->step==5) {
                 send(dlg,CONFLICT_EDITOR,EM_SETSEL,0,-1);
                 send(dlg,CONFLICT_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)L"保留这段编辑\r下一步再处理\r");
+                send(dlg,CONFLICT_EDITOR,EM_SETSEL,2,5);
                 self->step=2;send(dlg,REBASE_PAUSE,BM_CLICK);return;
             }
             send(dlg,CONFLICT_EDITOR,EM_SETSEL,0,-1);

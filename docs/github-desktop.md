@@ -82,7 +82,7 @@
 
 [核心](../core/rebase.cpp)读取整个当前分支独有的线性范围，按旧到新重放，保留原作者、说明和空提交。最终确认时核对冲突基准、结果树、索引及两端引用。拒绝浅仓库、已有工作区变更、带标签或签名、已知已发布及合并历史的改写。撤销会检查分支日志与 ORIG_HEAD，并恢复原文件。暂不支持保留合并拓扑、强推或接管外部变基。
 
-参照 [Desktop 继续和中止变基](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/base-rebase.tsx)，冲突编辑器允许显式暂停。[草稿](../windows/rebase_draft.inc)保留已解决提交、同一步已处理的文件和未完成文本。重新进入时由核心根据当前仓库重新计算预览。只有提交、基底树、路径及处理顺序匹配才恢复编辑，最终确认仍需用户操作。放弃仅清理本地草稿。Actions 在一个进程保存，在另一个进程验证基底变化后拒绝恢复，最后还原基底并在新进程中继续。
+参照 [Desktop 继续和中止变基](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/base-rebase.tsx)，冲突编辑器允许显式暂停。[草稿](../windows/rebase_draft.inc)保留已解决提交、同一步已处理的文件和未完成文本。重新进入时由核心根据当前仓库重新计算预览。只有提交、基底树、路径及处理顺序匹配才恢复编辑，最终确认仍需用户操作。放弃仅清理本地草稿。编辑器另有一块只读 Rich Edit 用于对照三方原文，切换时保留当前文本、选区和撤销栈。仅文本和选区随草稿保存。Actions 在一个进程保存，在另一个进程验证基底变化后拒绝恢复，最后还原基底并在新进程中继续。
 
 [核心用例](../tests/rebase.cpp)覆盖快进、重复冲突、过期请求、引用锁和撤销保护。[原生窗口](../tests/windows_rebase.inc)走快捷键、预览取消、远程比较、编辑冲突和撤销。Actions 用 Git 读取中间引用日志，核对基底、作者、提交正文、文件内容及恢复后的工作区。
 

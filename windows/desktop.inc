@@ -213,8 +213,8 @@ struct Desktop {
             else suggest(BRANCH_PICK,BRANCH_PICK,L"切换到本地分支",L"分支  ›  切换分支    Ctrl+B",L"选择分支…");
         } else if(hasPausedRebase() && localView.amendSha.empty()) {
             suggest(REBASE_RESUME,BRANCH_PICK,L"继续变基到 "+wide(pausedRebase.value("target","")),
-                L"已暂停，正在处理第 "+displayCount(pausedRebase.value("position",0))+L" / "+
-                displayCount(pausedRebase.value("total",0))+L" 个提交",L"继续变基…");
+                L"上次暂停于第 "+displayCount(pausedRebase.value("position",0))+L" 个提交，共 "+
+                displayCount(pausedRebase.value("total",0))+L" 个",L"继续变基…");
         } else if(!localView.stashes.empty())
             suggest(STASH_VIEW,REPOSITORY,L"查看此分支上搁置的更改",L"分支  ›  查看已搁置的更改    Ctrl+H",L"查看搁置");
         else if(onBranch && syncAction()==MERGE_ORIGIN)

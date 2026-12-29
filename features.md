@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.67 Windows 暂停和继续变基 · implemented
 
-- windows/merge.inc 和 windows/rebase.inc 支持在冲突编辑时暂停、从干净工作区或分支菜单继续，以及确认放弃。windows/rebase_draft.inc 按账号、绝对路径和分支分隔 DPAPI 记录。恢复后重新预演，核对两端提交、索引、冲突基准和文件顺序。保存和清理时检查草稿版本。
+- windows/merge.inc 和 windows/rebase.inc 支持在冲突编辑时暂停、从干净工作区或分支菜单继续，以及确认放弃。windows/rebase_draft.inc 按账号、绝对路径和分支分隔 DPAPI 记录。恢复后重新预演，核对两端提交、索引、冲突基准和文件顺序。保存和清理时检查草稿版本。文字编辑可切换到独立的只读冲突原文，保留选区和编辑器撤销记录。
 - tests/windows_rebase.inc 和 Native CI 分进程验证保存、基底变化、取消、正式恢复及撤销。只处理明确保存的本应用预览，单条密文最多 1 MiB。外部变基和崩溃时未保存的编辑仍不支持。
 
 ### v0.66 Windows 拖到拉取请求拣选 · implemented

@@ -179,8 +179,9 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     }
     std::wstring name=wide(row.value("title",""));
     RECT box{u(files?10:30),r.top,r.right-u(31),r.bottom};
-    if(row.value("partial",false) || (!files && localView.merging())) {
-        auto layer=row.value("conflict",false)?L"冲突":row.value("staged",false)?L"暂存":L"工作区";
+    if(row.value("gitlink",false) || row.value("partial",false) || (!files && localView.merging())) {
+        auto layer=row.value("moduleOnly",false)?L"仅内部":row.value("gitlink",false) && !row.value("partial",false)?L"子模块":
+            row.value("conflict",false)?L"冲突":row.value("staged",false)?L"暂存":L"工作区";
         int start=box.right-labelWidth(dc,layer,compactFont);
         label(dc,{start,box.top,box.right,box.bottom},layer,compactFont,secondary);
         box.right=start-u(6);

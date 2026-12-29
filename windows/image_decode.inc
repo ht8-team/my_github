@@ -45,7 +45,15 @@ struct Pictures {
                before.decode(factory.Get(),raw.before) && after.decode(factory.Get(),raw.after);
     }
 };
+struct ModulePreview {
+    Json data;
+    bool ready() const {return data.is_object();}
+    void layout(HWND h,int x=0,int y=0,int width=0,int height=0,bool mainWindow=true) const;
+    void draw(HWND h,const DRAWITEMSTRUCT& d) const;
+    void command(HWND h,int id,int status) const;
+};
 struct ImageReview {
+    ModulePreview module;
     Pictures pair;
     int mode=PIC_TWO,position=500;
     RECT bounds{};
@@ -53,6 +61,7 @@ struct ImageReview {
     void replace(HWND h,Pictures next={}) {
         auto view=GetDlgItem(h,PIC_VIEW);
         if(view && GetCapture()==view)ReleaseCapture();
+        module.data=nullptr;
         pair=std::move(next);
         bounds={};
         position=500;

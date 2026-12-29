@@ -36,6 +36,7 @@ struct PullPreview {
         RECT r{};GetClientRect(h,&r);
         int width=r.right,bottom=r.bottom-u(58),middle=split(h,width),top=u(124);
         bool content=!files.empty(),picture=content && pictures.pair.ready();
+        bool code=content && !picture && !pictures.module.ready();
         auto place=[&](int id,int x,int y,int w,int height,bool visible=true) {
             auto item=GetDlgItem(h,id);
             if(visible)MoveWindow(item,x,y,std::max(1,w),std::max(1,height),TRUE);
@@ -44,13 +45,14 @@ struct PullPreview {
         place(PR_BASE,u(99),u(46),std::min(u(225),width/3),u(28));
         place(PR_REFRESH,width-u(78),u(12),u(60),u(26));
         place(LOG_FILES,u(12),top,middle-u(12),bottom-top,content);
-        if(!content || picture || verifying)options.close(false);
+        if(!code || verifying)options.close(false);
         int gear=u(diffButtonWidth(ignore));
-        place(DIFF_OPTIONS,width-u(18)-gear,u(93),gear,u(24),content && !picture);
+        place(DIFF_OPTIONS,width-u(18)-gear,u(93),gear,u(24),code);
         int codeTop=top;
-        if(content && !picture && patch.finding())codeTop=placeDiffSearch(h,middle+1,top,width-u(12));
+        if(code && patch.finding())codeTop=placeDiffSearch(h,middle+1,top,width-u(12));
         else hideDiffSearch(h);
-        place(PATCH_VIEW,middle+1,codeTop,width-middle-u(13),bottom-codeTop,content && !picture);
+        place(PATCH_VIEW,middle+1,codeTop,width-middle-u(13),bottom-codeTop,code);
+        pictures.module.layout(h,middle+1,top,content?width-middle-u(13):0,bottom-top,false);
         place(PIC_VIEW,middle+1,top,width-middle-u(13),bottom-top,content && picture);
         place(INFO,u(42),bottom+u(10),width-u(294),u(19));
         place(PR_FOOTNOTE,u(42),bottom+u(30),width-u(294),u(19));
@@ -87,7 +89,7 @@ struct PullPreview {
                 fill(dc,{edge+1,u(124),w-u(12),u(124)+u(33)},surface);
                 drawDiffSearch(h,dc);
             }
-            int limit=w-u(pictures.pair.ready()?22:26+diffButtonWidth(ignore));
+            int limit=w-u(pictures.pair.ready() || pictures.module.ready()?22:26+diffButtonWidth(ignore));
             int stop=lineCounts(h,dc,{edge+u(123),u(87),limit,u(123)},stats);
             if(size_t(index)<files.size())pathLabel(dc,{edge+u(10),u(87),stop,u(123)},
                 wide(files.at(index).value("title","")),ink,muted,compactBold);
@@ -111,7 +113,7 @@ struct PullPreview {
             send(h,LOG_FILES,LB_RESETCONTENT);
         }
         if(!verify) {
-            pictures.pair={};stats=Json::object();
+            pictures.pair={};pictures.module.data=nullptr;stats=Json::object();
             patch.load(h,reset?"":"正在读取文件差异…");
         }
         pending={{"op","pullPreview"},{"version",version},{"base",base},{"repo",repo},
@@ -155,6 +157,7 @@ struct PullPreview {
         }
         summary["synced"]=data.at("synced");
         stats={{"added",data.value("added",0)},{"removed",data.value("removed",0)}};
+        pictures.module.data=data.value("module",Json(nullptr));
         pictures.pair=std::move(result.pictures);
         InvalidateRect(GetDlgItem(h,PIC_VIEW),nullptr,FALSE);
         patch.load(h,data.value("text",""),0,Json::array(),size_t(index)<files.size()?files.at(index).value("title",""):"",false,result.context);
@@ -268,6 +271,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(w==DIFF_OPTIONS)diffButton(h,item,view->ignore,canvas);
         else if(w==LOG_FILES)localRow(h,item,&view->files);
         else if(w==PATCH_VIEW)view->patch.draw(h,item);
+        else if(w==MODULE_VIEW)view->pictures.module.draw(h,item);
         else if(w==PIC_VIEW)paintPictures(h,item,view->pictures);
         else return FALSE;
         return TRUE;
@@ -278,6 +282,8 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) &&
        view->patch.searchCommand(h,LOWORD(w),HIWORD(w),[&]{view->layout(h);}))return TRUE;
     switch(LOWORD(w)) {
+        case MODULE_BEFORE:case MODULE_AFTER:case MODULE_WEB:
+            view->pictures.module.command(h,LOWORD(w),INFO);return TRUE;
         case PR_BASE:view->choose(h);return TRUE;
         case PR_REFRESH:view->request(h,true);return TRUE;
         case LOG_FILES:

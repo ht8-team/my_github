@@ -227,11 +227,14 @@ void arrange(HWND h) {
     if(warning)place(CF_REVIEW,0,listEnd-warning,split,warning);
     else hide(CF_REVIEW);
     bool picture=diff && imageReview.pair.ready();
+    bool module=diff && imageReview.module.ready();
+    bool visual=picture || module;
+    if(!module)imageReview.module.layout(h);
     if(!picture)hide(PIC_VIEW);
     if(!picture || !imageReview.pair.paired())for(int id=PIC_TWO;id<=PIC_DIFF;++id)hide(id);
     if(!picture || !imageReview.sliding())hide(PIC_RANGE);
-    if(!diff || picture)hide(DIFF_OPTIONS);
-    if(!diff || picture || !localView.findDiff)hideDiffSearch(h);
+    if(!diff || visual)hide(DIFF_OPTIONS);
+    if(!diff || visual || !localView.findDiff)hideDiffSearch(h);
     auto placeFiles=[&](int inset=0) {
         localView.filesWidth=panes.fit(h,panes.files(),width-patchLeft);
         place(LOG_FILES,patchLeft,patchTop+inset,localView.filesWidth,bottom-patchTop-inset);
@@ -315,12 +318,12 @@ void arrange(HWND h) {
                 bool merging=localView.merging();
                 bool resolve=localView.canContinue() && size_t(changeList.source(int(send(h,ITEMS,LB_GETCURSEL))))<rows.size() &&
                     rows.at(changeList.source(int(send(h,ITEMS,LB_GETCURSEL)))).value("conflict",false);
-                int inset=picture?8:diffButtonWidth(localView.ignoreWhitespace())+14;
+                int inset=visual?8:diffButtonWidth(localView.ignoreWhitespace())+14;
                 int stage=inset+(resolve?94:80);
-                int actions=merging?(resolve?stage:inset):picture?stage:stage+130;
+                int actions=merging?(resolve?stage:inset):visual?stage:stage+130;
                 place(HEADING,split+u(12),bar+u(3),width-split-u(actions+20),u(23));
                 refreshChangeHeading(h);
-                if(!picture && !merging)place(localView.ignoreWhitespace()?DIFF_REVEAL:LOCAL_HUNK,width-u(actions),bar+u(2),u(124),u(25));
+                if(!visual && !merging)place(localView.ignoreWhitespace()?DIFF_REVEAL:LOCAL_HUNK,width-u(actions),bar+u(2),u(124),u(25));
                 if(merging && !resolve)hide(LOCAL_STAGE);
                 else place(LOCAL_STAGE,width-u(stage),bar+u(2),u(resolve?94:80),u(25));
             }
@@ -353,7 +356,10 @@ void arrange(HWND h) {
         } else hide(ITEMS);
         int left=reading?0:split+u(6), gutter=reading && reader.source?u(62):0;
         if(gutter)place(GUTTER,left,top,gutter,bottom-top);else hide(GUTTER);
-        if(picture) {
+        if(module) {
+            hide(DETAIL);hide(PATCH_VIEW);
+            imageReview.module.layout(h,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
+        } else if(picture) {
             hide(DETAIL);hide(PATCH_VIEW);
             int room=width-patchLeft;
             if(imageReview.pair.paired()) {

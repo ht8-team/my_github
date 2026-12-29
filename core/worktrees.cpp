@@ -442,3 +442,100 @@ Json addWorktree(git_repository* repo,const Json& q) {
     return result;
 }
 }
+
+namespace mygh::gitdetail {
+namespace {
+// A module name is not necessarily the checkout path. Validate both before
+// following a gitfile into the superproject's administrative directory.
+fs::path moduleDirectory(fs::path root,const std::string& path) {
+    if(!localPath(root) || path.empty() || path.find_first_of("\\:")!=path.npos ||
+       fs::u8path(path).has_root_path())throw std::runtime_error("子模块路径无效");
+    for(auto& part:fs::u8path(path)) {
+        auto name=pathText(part);
+        if(name.empty() || name.ends_with('.') || name.ends_with(' ') ||
+           (name.size()==4 && name[0]=='.' && (name[1]=='g'||name[1]=='G') &&
+            (name[2]=='i'||name[2]=='I') && (name[3]=='t'||name[3]=='T')))
+            throw std::runtime_error("子模块目录不可用");
+        root/=part;
+        directoryId(root);
+    }
+    return root;
+}
+bool moduleIdentity(git_repository* parent,git_submodule* sm,Json& out) {
+    auto root=moduleDirectory(fs::u8path(git_repository_workdir(parent)),git_submodule_path(sm));
+    auto admin=root/".git";
+    if(fs::is_regular_file(fs::symlink_status(admin))) {
+        if(fs::file_size(admin)>32768)return false;
+        std::ifstream stream(admin,std::ios::binary);
+        std::string line;
+        if(!std::getline(stream,line) || stream.peek()!=EOF || !line.starts_with("gitdir: "))return false;
+        if(line.ends_with('\r'))line.pop_back();
+        if(line.find_first_of("\r\n\0",0,3)!=line.npos)return false;
+        auto expected=moduleDirectory(fs::u8path(git_repository_commondir(parent)),
+                                      "modules/"+std::string(git_submodule_name(sm)));
+        auto actual=(root/fs::u8path(line.substr(8))).lexically_normal();
+        if(!localPath(actual) || !same(actual,expected))return false;
+        admin=expected;
+    } else directoryId(admin);
+    Repository child;
+    if(git_repository_open_ext(child.out(),pathText(root).c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr)<0 ||
+       !git_repository_workdir(child) || !same(root,fs::u8path(git_repository_workdir(child))) ||
+       !same(admin,fs::u8path(git_repository_path(child))) ||
+       !same(admin,fs::u8path(git_repository_commondir(child))))return false;
+    auto key=identity(child);
+    if(key.at("head")=="")return false;
+    out["target"]={{"path",key.at("path")},{"identity",key}};
+    return true;
+}
+}
+Json moduleDiff(git_repository* repo,const git_diff_delta* d,bool working) {
+    auto sha=[](const git_diff_file& side) {
+        return side.mode==GIT_FILEMODE_COMMIT && !git_oid_is_zero(&side.id)?oid(&side.id):std::string();
+    };
+    std::string path=d->new_file.path;
+    bool removed=d->status==GIT_DELTA_DELETED || d->new_file.mode!=GIT_FILEMODE_COMMIT;
+    Json data={{"path",path},{"before",sha(d->old_file)},{"after",removed?"":sha(d->new_file)},
+               {"working",working},{"removed",removed},{"modified",false},{"untracked",false}};
+    if(removed || !git_repository_workdir(repo))return data;
+    // Historical and staged SHAs always come from the two trees/index.
+    // Only a live working-copy comparison may substitute the checkout HEAD.
+    if(working)data["after"]="";
+    try {
+        Handle<git_submodule,git_submodule_free> sm;
+        if(git_submodule_lookup(sm.out(),repo,path.c_str())<0 || !git_submodule_path(sm) ||
+           path!=git_submodule_path(sm) || !git_submodule_name(sm))return data;
+        if(auto url=git_submodule_url(sm);url && std::string_view(url).starts_with("https://github.com/")) {
+            try {data["repo"]=githubRepository(url);}catch(const std::runtime_error&) {}
+        }
+        if(!moduleIdentity(repo,sm,data) || !working)return data;
+        data["after"]=data.at("target").at("identity").at("head");
+        unsigned flags=0;
+        if(!git_submodule_status(&flags,repo,git_submodule_name(sm),GIT_SUBMODULE_IGNORE_NONE)) {
+            data["modified"]=bool(flags&(GIT_SUBMODULE_STATUS_WD_INDEX_MODIFIED|GIT_SUBMODULE_STATUS_WD_WD_MODIFIED));
+            data["untracked"]=bool(flags&GIT_SUBMODULE_STATUS_WD_UNTRACKED);
+        } else data["unknown"]=true;
+    } catch(const std::runtime_error&) {
+        // A missing/uninitialized checkout must not hide historical pointers.
+    }
+    return data;
+}
+std::string moduleText(const Json& m) {
+    auto from=m.value("before",""),to=m.value("after","");
+    auto text="子模块  "+m.value("path","")+"\n原提交  "+(from.empty()?"无":from)+
+        "\n新提交  "+(m.value("removed",false)?"已移除":to.empty()?"无法读取":to);
+    if(m.value("modified",false))text+="\n子仓库内有未提交的修改";
+    if(m.value("untracked",false))text+="\n子仓库内有未跟踪的文件";
+    return text;
+}
+void stageModule(git_repository* repo,git_index* index,const git_diff_delta* d) {
+    auto m=moduleDiff(repo,d,true);
+    auto head=m.value("after","");
+    if(head.empty() || head==m.at("before"))
+        throw std::runtime_error("子模块没有可暂存的新提交，请先在子仓库内提交更改");
+    git_index_entry entry{};
+    entry.mode=GIT_FILEMODE_COMMIT;
+    entry.path=d->new_file.path;
+    check(git_oid_fromstr(&entry.id,head.c_str()));
+    check(git_index_add(index,&entry),"无法暂存子模块提交");
+}
+}

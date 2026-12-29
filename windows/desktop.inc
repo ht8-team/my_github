@@ -868,7 +868,7 @@ struct Desktop {
                 displayCount(patchView.headers.size()):action);
         }
         enabled(h,LOCAL_STAGE,(localView.merging()?(localView.canContinue() && size_t(cursor)<rows.size() &&
-            rows.at(cursor).value("conflict",false)):!localView.detached) && ready && !localView.stash && !changeList.multiple() && size_t(cursor)<rows.size() && !localLog && !task.valid());
+            rows.at(cursor).value("conflict",false)):!localView.detached) && ready && !localView.stash && !changeList.multiple() && size_t(cursor)<rows.size() && !rows.at(cursor).value("moduleOnly",false) && !localLog && !task.valid());
         enabled(h,PICK_ALL,ready && !localLog && !localView.stash && changeList.eligible);
         for(int id:{CF_QUERY,CF_OPTIONS,CF_TOGGLE_BAR,CF_REVIEW,CF_RESET})enabled(h,id,ready);
         enabled(h,CF_CLEAR,ready && changeList.active());
@@ -925,7 +925,7 @@ struct Desktop {
         if(i<0 || size_t(i)>=rows.size()){controls(h);return;}
         cursor=i;
         auto q=rows.at(i);
-        if(imageReview.pair.ready()){imageReview.replace(h);arrange(h);}
+        if(imageReview.pair.ready() || imageReview.module.ready()){imageReview.replace(h);arrange(h);}
         patchView.load(h,"");
         if(localLog) {
             if(localView.commits.multiple()) {
@@ -934,7 +934,7 @@ struct Desktop {
                 for(int index:localView.commits.rows)q["range"].push_back(rows.at(index).at("sha"));
             } else set(h,HEADING,wide(q.value("title","")));
         } else refreshChangeHeading(h);
-        set(h,LOCAL_STAGE,localView.merging()?L"解决冲突…":q.value("staged",false)?L"取消暂存":L"暂存文件");
+        set(h,LOCAL_STAGE,localView.merging()?L"解决冲突…":q.value("staged",false)?L"取消暂存":q.value("gitlink",false)?L"暂存引用":L"暂存文件");
         if(localView.merging()) {
             if(q.value("conflict",false)) {
                 q["version"]=version;q["mergeHead"]=localView.mergeState.value("head","");
@@ -1121,6 +1121,7 @@ struct Desktop {
             if(localLog && !localView.commits.contiguous()){controls(h);return;}
             if(!localLog && (changeList.emptyResult() || changeList.multiple())){controls(h);return;}
             if(pictures.ready())imageReview.replace(h,std::move(pictures));
+            imageReview.module.data=result.value("module",Json(nullptr));
             if(localLog) {
                 auto message=commitText(result.value("message",""));
                 if(result.value("truncatedMessage",false))message+=L"\r\n… 提交说明已截断";
@@ -1170,7 +1171,7 @@ struct Desktop {
                 patchView.restore(forCommit && localView.chosen(row),part==saved.end()?nullptr:&part->second);
             }
             showLineCount(h);
-            if(imageReview.pair.ready())arrange(h);
+            if(imageReview.pair.ready() || imageReview.module.ready())arrange(h);
             controls(h);return;
         }
         if(operation=="checkout" && result.contains("branchWorktree")) {
@@ -1363,7 +1364,7 @@ struct Desktop {
             }
             set(h,STATUS,L"操作已取消，分支和工作区没有改动");controls(h);return;
         }
-        if(operation=="stashPreview"){imageReview.replace(h,std::move(pictures));displayStash(h,result,context);return;}
+        if(operation=="stashPreview"){imageReview.replace(h,std::move(pictures));imageReview.module.data=result.value("module",Json(nullptr));displayStash(h,result,context);return;}
         if(operation=="changes" || operation=="history") {
             bool opened=!pendingPath.empty();
             if(opened) {
@@ -1638,6 +1639,7 @@ struct Desktop {
                 {"version",version},{"hunk",patchView.selected(h)},{"preview",patchView.preview}});
         } else if(id==LOCAL_STAGE && !localView.stash && !localLog && size_t(cursor)<rows.size()) {
             auto row=rows.at(cursor);
+            if(row.value("moduleOnly",false))return true;
             start(h,{{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}});
         } else if(id==LOCAL_COMMIT && !localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT))) {
             auto message=toUtf8(summary(h));

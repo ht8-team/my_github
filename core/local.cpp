@@ -95,7 +95,10 @@ void pathDiff(git_diff** diff,git_repository* repo,git_tree* base,git_index* ind
         GIT_DIFF_RECURSE_UNTRACKED_DIRS | GIT_DIFF_SHOW_UNTRACKED_CONTENT;
     options.pathspec={&file,1};
     if(staged)check(git_diff_tree_to_index(diff,repo,base,index,&options));
-    else check(git_diff_index_to_workdir(diff,repo,index,&options));
+    else {
+        options.ignore_submodules=GIT_SUBMODULE_IGNORE_NONE;
+        check(git_diff_index_to_workdir(diff,repo,index,&options));
+    }
 }
 std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata,
                   LineEdit* edit=nullptr,bool reverse=false,ImageDiff* images=nullptr,const std::string& ancestor={},DiffContext* context=nullptr) {
@@ -165,7 +168,9 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         if(!count)return ancestor.empty()?"此提交没有文件变更":"两个分支之间没有文件差异";
         auto i=q.at("fileIndex").get<size_t>();
         if(i>=count)throw std::runtime_error("文件不存在");
-        if(readImageDiff(images,repo,git_diff_get_delta(diff,i),false))return {};
+        auto delta=git_diff_get_delta(diff,i);
+        if(gitlink(delta))return moduleText(metadata["module"]=moduleDiff(repo,delta,false));
+        if(readImageDiff(images,repo,delta,false))return {};
         Handle<git_patch,git_patch_free> item;
         check(git_patch_from_diff(item.out(),diff,i));
         if(!item.ptr)return "二进制文件，无法预览";
@@ -175,7 +180,12 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         rc=git_patch_print(item,Patch::append,&result);
         if(!rc && context)readDiffContext(*context,repo,item,true);
     } else if(!q.contains("sha") && git_diff_num_deltas(diff)==1) {
-        if(readImageDiff(images,repo,git_diff_get_delta(diff,0),!q.value("staged",false)))return {};
+        auto delta=git_diff_get_delta(diff,0);
+        if(gitlink(delta)) {
+            if(edit || q.value("op","")!="diff")throw std::runtime_error("子模块只能按整个提交操作");
+            return moduleText(metadata["module"]=moduleDiff(repo,delta,!q.value("staged",false)));
+        }
+        if(readImageDiff(images,repo,delta,!q.value("staged",false)))return {};
         Handle<git_patch,git_patch_free> item;
         check(git_patch_from_diff(item.out(),diff,0));
         if(!item.ptr) {
@@ -271,6 +281,7 @@ bool selectionTree(git_oid& id,git_repository* repo,git_tree* base,git_index* in
         }
         if(!staged) {
             if(delta->status==GIT_DELTA_DELETED)check(git_index_remove_bypath(index,path.c_str()));
+            else if(gitlink(delta))stageModule(repo,index,delta);
             else check(git_index_add_bypath(index,path.c_str()),"无法读取选中的文件");
             update=true;
         }
@@ -928,7 +939,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             std::string path=delta->new_file.path;
             if((op=="stage" || op=="unstage") && cached==(op=="unstage") && q.at("path")==path) {
                 if(!cached && delta->status!=GIT_DELTA_DELETED) {
-                    check(git_index_add_bypath(index,path.c_str()),"无法暂存该文件");
+                    if(gitlink(delta))stageModule(repo,index,delta);
+                    else check(git_index_add_bypath(index,path.c_str()),"无法暂存该文件");
                 } else if(cached && !unborn && delta->status!=GIT_DELTA_ADDED) {
                     Handle<git_tree_entry,git_tree_entry_free> original;
                     check(git_tree_entry_bypath(original.out(),base,path.c_str()));
@@ -946,6 +958,14 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             rows.push_back({{"title",path},{"path",path},{"staged",cached},{"kind",kind},
                 {"partial",bool(entry->head_to_index && entry->index_to_workdir)},{"next",nullptr},
                 {"detail",std::string(cached?"已暂存":"未暂存")+"   ·   "+kind}});
+            if(gitlink(delta)) {
+                auto& row=rows.back();
+                row["gitlink"]=true;
+                if(!cached && delta->status!=GIT_DELTA_DELETED) {
+                    auto info=moduleDiff(repo,delta,true);
+                    row["moduleOnly"]=info.at("after")=="" || info.at("before")==info.at("after");
+                }
+            }
         }
     }
     if(write)throw std::runtime_error("文件状态已改变，请刷新");

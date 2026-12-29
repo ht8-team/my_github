@@ -444,6 +444,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_discard.inc"
 #include "windows_file_menu.inc"
 #include "windows_images.inc"
+#include "windows_submodule.inc"
 #include "windows_title.inc"
 #include "windows_menu.inc"
 #include "windows_diff_options.inc"
@@ -1228,6 +1229,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     pathWindows(h,settle);
     ignoreWindows(h,night,settle);
     discardWindows(h,night,settle);
+    submoduleWindows(h,night,settle);
     if(int failure=imageWindows(h,night))return failure;
     if(changeList.open || changeList.active() || !text(h,CF_QUERY).empty())return 251;
     desktop.open(h,"long-history");

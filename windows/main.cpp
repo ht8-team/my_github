@@ -981,7 +981,7 @@ struct LocalView {
     bool mixed=false,longSummary=false;
     void clearChoices(){choices.clear();parts.clear();toStage.clear();mixed=false;}
     bool selectable(const Json& row) const {
-        return !merging() && (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
+        return !merging() && !row.value("moduleOnly",false) && (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
     }
     bool chosen(const Json& row) const {return row.value("included",false);}
 } localView;
@@ -997,6 +997,7 @@ bool canDiscardLines();
 void discardPatchLines(HWND,const std::vector<int>&);
 bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
 #include "theme.inc"
+#include "module_preview.inc"
 #include "diff_panel.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
@@ -1435,6 +1436,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(w==HINT_LIST || w==HINT_TITLE)completion.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==DROP_BRANCHES)historyDrag.drawPanel(h,*(DRAWITEMSTRUCT*)l);
         else if(w==PICKER_LIST)compareSearch.draw(h,*(DRAWITEMSTRUCT*)l);
+        else if(w==MODULE_VIEW)imageReview.module.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==MENU_PANE)menuPane.draw(h,*(DRAWITEMSTRUCT*)l);
         else drawControl(h,*(DRAWITEMSTRUCT*)l);
         return TRUE;
@@ -1481,6 +1483,15 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==FILE_SELECT_ALL){selectVisibleChanges(h);return TRUE;}
         if(id==DISCARD_SELECTED || id==DISCARD_ALL || id==DISCARD_RESTORE){discardCommand(h,id);return TRUE;}
         if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
+        if(localMode && id>=MODULE_BEFORE && id<=MODULE_WEB) {
+            const auto& preview=imageReview.module;
+            if(!desktop.task.valid() && preview.ready() && IsWindowVisible(GetDlgItem(h,id))) {
+                if(id==MODULE_OPEN && preview.data.contains("target") && !localView.merging())
+                    desktop.switchTree(h,preview.data.at("target"));
+                else preview.command(h,id,STATUS);
+            }
+            return TRUE;
+        }
         if(localMode && id>=PIC_TWO && id<=PIC_DIFF && imageReview.pair.paired()) {
             if(GetCapture()==GetDlgItem(h,PIC_VIEW))ReleaseCapture();
             imageReview.mode=id;

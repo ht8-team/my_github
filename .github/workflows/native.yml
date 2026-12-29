@@ -762,6 +762,29 @@ jobs:
               mkdir build
               for file in build/main.obj debug.log example.log cache.tmp; do echo keep > "$file"; done
             )
+            (
+              git init -b main "widget-$theme"
+              git init -b main "modules-$theme"
+              for project in "widget-$theme" "modules-$theme"; do
+                git -C "$project" config user.name "Lin Chen"
+                git -C "$project" config user.email "fixture@example.invalid"
+              done
+              echo first > "widget-$theme/library.txt"
+              git -C "widget-$theme" add library.txt
+              git -C "widget-$theme" commit -m '搭建组件'
+              cd "modules-$theme"
+              git -c protocol.file.allow=always submodule add --name widget-source "../widget-$theme" plugins/widget
+              git config -f .gitmodules submodule.widget-source.url https://github.com/octo-lab/widget.git
+              git add .gitmodules
+              git commit -m '添加组件子模块'
+              cd plugins/widget
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              echo second > library.txt
+              git commit -am '更新组件'
+              echo draft >> library.txt
+              echo notes > notes.md
+            )
             git init -b main "pictures-$theme"
             mkdir -p "pictures-$theme/assets"
             git -C "pictures-$theme" config user.name "Lin Chen"
@@ -779,6 +802,13 @@ jobs:
             build/Release/windows_reader_tests.exe "--stale-$theme"
             git -C "rebase-$theme" update-ref refs/remotes/origin/integration integration
             build/Release/windows_reader_tests.exe "--$theme"
+            (
+              cd "modules-$theme"
+              git diff --cached --quiet
+              test "$(git rev-parse HEAD:plugins/widget)" = "$(git -C plugins/widget rev-parse HEAD^)"
+              grep -q draft plugins/widget/library.txt
+              grep -q notes plugins/widget/notes.md
+            )
             (
               cd "initial-$theme"
               test "$(git symbolic-ref HEAD)" = refs/heads/trunk

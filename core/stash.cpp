@@ -1,4 +1,5 @@
 #include "stash.hpp"
+#include "worktrees.hpp"
 #include "git_handles.hpp"
 #include "image_diff.hpp"
 #include "diff_context.hpp"
@@ -111,6 +112,7 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
     if(git_commit_parentcount(saved)>2)parentTree(extra,saved,2);
     Json files=Json::array();
     std::string text;
+    Json module;
     auto selectedFile=q.value("fileIndex",0u);
     auto append=[&](git_tree* from,git_tree* to,const char* group) {
         Handle<git_diff,git_diff_free> diff;
@@ -121,7 +123,8 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
         for(size_t i=0;i<git_diff_num_deltas(diff);++i) {
             auto d=git_diff_get_delta(diff,i);
             std::string path=d->new_file.path;
-            if(files.size()==selectedFile && !readImageDiff(images,repo,d,false)) {
+            if(files.size()==selectedFile && gitlink(d))text=moduleText(module=moduleDiff(repo,d,false));
+            else if(files.size()==selectedFile && !readImageDiff(images,repo,d,false)) {
                 Handle<git_patch,git_patch_free> patch;
                 check(git_patch_from_diff(patch.out(),diff,i));
                 if(!patch.ptr || (git_patch_get_delta(patch)->flags&GIT_DIFF_FLAG_BINARY))
@@ -144,7 +147,9 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
     if(selectedFile>=files.size())throw std::runtime_error("该搁置记录没有可显示的文件");
     if(text.empty() && q.value("ignoreWhitespace",false) && (!images || (images->before.empty() && images->after.empty())))
         text="隐藏空白变更后没有可显示的差异";
-    return {{"files",std::move(files)},{"text",std::move(text)},{"time",git_commit_time(saved)}};
+    Json result={{"files",std::move(files)},{"text",std::move(text)},{"time",git_commit_time(saved)}};
+    if(module.is_object())result["module"]=std::move(module);
+    return result;
 }
 Json consumeStash(git_repository* repo,const std::string& branch,const Json& q,bool restore) {
     Handle<git_transaction,git_transaction_free> tx;

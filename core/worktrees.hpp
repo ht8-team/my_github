@@ -11,3 +11,12 @@ void checkBranchEdit(git_repository* repo,const std::string& source,const std::s
 Json branchWorktree(git_repository* repo,const std::string& name,const std::string& expectedTip);
 void checkWorktree(git_repository* repo,const Json& expected);
 }
+
+namespace mygh::gitdetail {
+inline bool gitlink(const git_diff_delta* d) {
+    return d && (d->old_file.mode==GIT_FILEMODE_COMMIT || d->new_file.mode==GIT_FILEMODE_COMMIT);
+}
+Json moduleDiff(git_repository* repo,const git_diff_delta* delta,bool working);
+std::string moduleText(const Json& module);
+void stageModule(git_repository* repo,git_index* index,const git_diff_delta* delta);
+}

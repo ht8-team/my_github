@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.80 Windows 子模块差异预览 · implemented
+
+- core/local.cpp、worktrees.cpp、stash.cpp 区分父仓库提交引用和子仓库文件变化。windows/module_preview.inc 在变更、历史、搁置和 PR 对比中展示原提交、新提交和完整 SHA 复制入口。主窗口支持核对后切换本机子仓库。
+- tests/submodules.cpp 与 tests/windows_submodule.inc 覆盖真实仓库、内部改动、暂存、历史、过期目标、剪贴板和双主题窗口。未初始化时保留历史引用，暂不支持自动初始化和递归操作。
+
 ### v0.79 Windows 检查日志与重跑 · implemented
 
 - windows/check_commands.inc 和 check_actions.inc 支持任务及步骤日志、复制链接、三种重跑范围与取消确认。core/checks.cpp 仅提取同仓库 GitHub Actions 编号，core/network.cpp 写入前重新核对身份、提交、任务与运行次数。
@@ -503,6 +508,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.80.0 Windows 支持子模块提交对照、复制 SHA、查看内部改动并打开本机子仓库。
 - 2026-12-29 v0.79.0 Windows 检查浮窗可复制步骤日志链接，确认后重跑任务或工作流。
 - 2026-12-29 v0.78.0 Windows 当前分支的 PR 编号可打开检查浮窗，展开步骤并跟进运行结果。
 

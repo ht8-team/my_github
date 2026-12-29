@@ -506,3 +506,8 @@
 #define CI_COPY 2085
 #define CI_OPEN 2086
 #define CI_PR 2087
+#define MODULE_VIEW 2088
+#define MODULE_BEFORE 2089
+#define MODULE_AFTER 2090
+#define MODULE_OPEN 2091
+#define MODULE_WEB 2092

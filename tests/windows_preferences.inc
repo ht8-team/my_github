@@ -66,6 +66,9 @@ struct OptionsDriver {
             form->choose(h,1);
             require(text(h,ROUTE_TITLE)==L"直连" && text(h,NETWORK_HINT).empty() && selected==0,__LINE__);
             select(OPT_NAV,2);
+            require(IsWindowVisible(GetDlgItem(h,OPT_WORKTREES)) && !form->draft.alwaysTrees,__LINE__);
+            send(h,OPT_WORKTREES,BM_CLICK);
+            require(form->draft.alwaysTrees && !preferences.alwaysTrees,__LINE__);
             require(snapshot(h,L"options-appearance") && OptionsForm::count==15 &&
                     text(h,OPT_DATE)==L"2017-10-19" && text(h,OPT_TIME)==L"14:30" && text(h,OPT_NUMBER)==L"1234567.89",__LINE__);
             checkFormat(OPT_DATE,16,6,L"19.10.2017");
@@ -94,7 +97,7 @@ struct OptionsDriver {
         require(IsWindowEnabled(GetDlgItem(h,IDOK)) && snapshot(h,L"options-git"),__LINE__);
         select(OPT_NAV,2);
         form->draft.tabs=8;form->width(h,false);
-        send(h,OPT_SPLIT,BM_CLICK);send(h,OPT_ABSOLUTE,BM_CLICK);
+        send(h,OPT_WORKTREES,BM_CLICK);send(h,OPT_SPLIT,BM_CLICK);send(h,OPT_ABSOLUTE,BM_CLICK);
         checkFormat(OPT_DATE,16,2,L"October 19th, 2017");
         checkFormat(OPT_TIME,8,5,L"2:30:45 pm");
         checkFormat(OPT_NUMBER,6,4,L"1.234.567,89");
@@ -131,7 +134,7 @@ void preferencesWindows(HWND h) {
         if(driver.pass==1) {
             require(preferences==prefs::Settings::read(fixtureSettings) && preferences.tabs==8 &&
                 preferences.commandPrompt && preferences.editor==utfPath(externalTools.editors.at(1).program) &&
-                preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
+                preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
                 gitSettings().branch=="team/develop" && desktop.author=="Lin Chen" &&
                 preferences.formats==fmt::Formats{"MMMM do, yyyy","h:mm:ss aaa","#.##0,0"} &&
                 relativeTime(record)==commitTime(record) && displayCount(12345)==L"12.345" &&

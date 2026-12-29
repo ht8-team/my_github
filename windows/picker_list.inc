@@ -382,7 +382,9 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     if(!item.description.empty()) {
         int w=labelWidth(dc,item.description,smallFont);
         if(trees()) {
-            w=std::min(w,int(r.right-r.left)/2);
+            int room=int(r.right-r.left);
+            int name=labelWidth(dc,item.title,checked?compactBold:compactFont)+u(12);
+            w=std::min(w,std::max(room/2,room-name));
             if(localView.worktrees.at(d.itemData).value("unavailable",false) && !active)
                 secondary=dark?RGB(255,183,86):RGB(146,84,0);
         }

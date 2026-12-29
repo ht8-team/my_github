@@ -1,10 +1,10 @@
 // Keep logical widths separate from the widths that currently fit on screen.
 // Only explicit user adjustments change a preference.
-enum class Pane { sidebar,history,stash,branch,sync };
+enum class Pane { sidebar,history,stash,tree,branch,sync };
 struct PaneWidths {
     int lastControl=0;
-    int side=250,history=250,stash=250,branch=230,sync=230;
-    RECT branchGrip{},syncGrip{};
+    int side=250,history=250,stash=250,tree=230,branch=230,sync=230;
+    RECT treeGrip{},branchGrip{},syncGrip{};
     int branchWidth=0,syncWidth=0,treeWidth=0;
     struct Spec {
         int PaneWidths::*setting;
@@ -15,6 +15,7 @@ struct PaneWidths {
     static Spec spec(Pane pane) {
         // Leave room for the next toolbar action or both diff gutters.
         switch(pane) {
+        case Pane::tree:return {&PaneWidths::tree,L"WorktreeButton",230,170,460,L"重置工作树按钮宽度"};
         case Pane::branch:return {&PaneWidths::branch,L"BranchButton",230,230,230,L"重置分支按钮宽度"};
         case Pane::sync:return {&PaneWidths::sync,L"SyncButton",230,230,0,L"重置同步按钮宽度"};
         case Pane::history:return {&PaneWidths::history,L"HistoryFiles",250,145,376,L"重置文件栏宽度"};
@@ -30,7 +31,7 @@ struct PaneWidths {
     std::wstring key=L"Software\\MyGitHub\\Layout";
 #endif
     void load() {
-        for(auto pane:{Pane::sidebar,Pane::history,Pane::stash,Pane::branch,Pane::sync}) {
+        for(auto pane:{Pane::sidebar,Pane::history,Pane::stash,Pane::tree,Pane::branch,Pane::sync}) {
             DWORD width=0,bytes=sizeof(width);
             value(pane)=!key.empty() && RegGetValueW(HKEY_CURRENT_USER,key.c_str(),spec(pane).key,
                 RRF_RT_REG_DWORD,nullptr,&width,&bytes)==ERROR_SUCCESS &&
@@ -49,21 +50,23 @@ struct PaneWidths {
     }
     Pane files() const {return localLog?Pane::history:Pane::stash;}
     Pane active(int control) const {
+        if(control==WORKTREE_PICK && treeWidth)return Pane::tree;
         if(control==BRANCH_PICK)return Pane::branch;
         if(control==RELOAD)return Pane::sync;
         return control==LOG_FILES && fileDivider.right?files():Pane::sidebar;
     }
     int displayed(Pane pane) const {
+        if(pane==Pane::tree)return treeWidth;
         if(pane==Pane::branch)return branchWidth;
         if(pane==Pane::sync)return syncWidth;
         return pane==Pane::sidebar?divider.left:localView.filesWidth;
     }
     bool toolbarGrip(POINT point) const {
-        return PtInRect(&branchGrip,point) || PtInRect(&syncGrip,point);
+        return PtInRect(&treeGrip,point) || PtInRect(&branchGrip,point) || PtInRect(&syncGrip,point);
     }
     void resize(HWND h,Pane pane,int width) {
         RECT r{};GetClientRect(h,&r);
-        int start=pane==Pane::sidebar?0:pane==Pane::branch?divider.left+treeWidth:
+        int start=pane==Pane::sidebar?0:pane==Pane::tree?divider.left:pane==Pane::branch?divider.left+treeWidth:
                   pane==Pane::sync?divider.left+treeWidth+branchWidth:divider.right;
         int space=r.right-start-px(h,spec(pane).reserve);
         int upper=std::clamp(MulDiv(space,96,GetDpiForWindow(h)),spec(pane).minimum,limit);
@@ -88,9 +91,10 @@ struct DividerDrag {
         POINT point{short(LOWORD(l)),short(HIWORD(l))};
         bool files=PtInRect(&fileDivider,point)!=FALSE;
         bool branch=PtInRect(&panes.branchGrip,point)!=FALSE,sync=PtInRect(&panes.syncGrip,point)!=FALSE;
-        if(!files && !branch && !sync && !PtInRect(&divider,point))return false;
+        bool tree=PtInRect(&panes.treeGrip,point)!=FALSE;
+        if(!files && !tree && !branch && !sync && !PtInRect(&divider,point))return false;
         online=!localMode;
-        pane=branch?Pane::branch:sync?Pane::sync:files?panes.files():Pane::sidebar;
+        pane=tree?Pane::tree:branch?Pane::branch:sync?Pane::sync:files?panes.files():Pane::sidebar;
         if(reset) {
             if(online){splitPercent=32;arrange(h);}
             else panes.step(h,pane,0);

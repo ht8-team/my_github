@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.70 Windows 工作树列表与切换 · implemented
 
-- core/worktrees.cpp 读取主工作树和关联目录，核对独立管理目录、公共 Git 目录、分支和 HEAD。windows/picker.inc、windows/picker_list.inc 与工具栏共用原生筛选面板，支持切换、刷新、路径提示和复制，标明锁定、分离及失效状态。
+- core/worktrees.cpp 读取主工作树和关联目录，核对独立管理目录、公共 Git 目录、分支和 HEAD。windows/picker.inc、windows/picker_list.inc 与工具栏共用原生筛选面板，支持切换、刷新、路径提示和复制，标明锁定、分离及失效状态。外观选项可常驻工作树入口，工具栏宽度可拖动、重置和保存。
 - tests/worktrees.cpp 验证提交变化、目录移走和旧路径被其他仓库占用。tests/windows_worktrees.inc 与 Actions 验证窗口交互、草稿隔离和实际索引内容。后续补创建、移动与删除工作树。
 
 ### v0.69 Windows 变基重放队列 · implemented

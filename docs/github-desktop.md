@@ -30,7 +30,7 @@
 
 ## 工作树列表与切换
 
-参考 [Desktop 工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/worktree-dropdown.tsx)、[主工作树和关联工作树分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/worktrees/worktree-list.tsx)与[快捷键](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L206)。[Win32 面板](../windows/picker_list.inc)沿用仓库与分支列表的键盘、鼠标和悬停交互。多工作树时在仓库和分支之间显示目录名。单个工作树可从查看菜单或 Ctrl+Alt+W 进入。尚未提供创建、改名或移除操作。
+参考 [Desktop 工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/worktree-dropdown.tsx)、[主工作树和关联工作树分组](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/worktrees/worktree-list.tsx)与[快捷键](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L206)。[Win32 面板](../windows/picker_list.inc)沿用仓库与分支列表的键盘、鼠标和悬停交互。多工作树时在仓库和分支之间显示目录名。单个工作树可从查看菜单或 Ctrl+Alt+W 进入。对照 [Desktop 外观选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/appearance.tsx#L287)和[宽度约束](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L3027)，支持常驻入口、拖动调宽、双击重置与键盘微调。尚未提供创建、改名或移除操作。
 
 [核心测试](../tests/worktrees.cpp)在两个实际目录间核对分支和提交，覆盖目录被移动和替换。[窗口回归](../tests/windows_worktrees.inc)使用中文路径、分离 HEAD、失效目录与两份独立的提交草稿。Native CI 通过 Git 核对切换前后的工作树注册信息、分支、索引和磁盘文件。
 

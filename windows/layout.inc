@@ -76,8 +76,9 @@ RECT compareBounds(HWND h,int split) {
     return {px(h,8),top,split-px(h,8),top+px(h,26)};
 }
 void arrange(HWND h) {
-    panes.branchGrip=panes.syncGrip={};panes.treeWidth=0;
-    if(cloning.job || !localMode || (!localView.showTrees && localView.worktrees.size()<=1))
+    panes.treeGrip=panes.branchGrip=panes.syncGrip={};panes.treeWidth=0;
+    bool trees=localMode && (preferences.alwaysTrees || localView.showTrees || localView.worktrees.size()>1);
+    if(cloning.job || !trees)
         ShowWindow(GetDlgItem(h,WORKTREE_PICK),SW_HIDE);
     if(cloning.job){cloning.layout(h);return;}
     titleBar.layout(h);
@@ -157,8 +158,9 @@ void arrange(HWND h) {
         }
         place(ACCOUNTS,width-titleBar.controlsWidth(h)-u(185),0,u(185),u(28));
         int tree=0;
-        if(localView.showTrees || localView.worktrees.size()>1) {
-            tree=std::clamp(width-split-u(460),u(132),u(210));
+        if(trees) {
+            tree=panes.fit(h,Pane::tree,width-split);
+            panes.treeGrip={split+tree-u(3),u(28),split+tree+u(3),bar};
             place(WORKTREE_PICK,split,u(28),tree,bar-u(28));
         }
         panes.treeWidth=tree;

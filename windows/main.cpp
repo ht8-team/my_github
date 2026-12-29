@@ -1353,7 +1353,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     case WM_SETCURSOR:
         if((HWND)w==h && (overDivider(h) || overDivider(h,fileDivider) ||
-           overDivider(h,panes.branchGrip) || overDivider(h,panes.syncGrip))){SetCursor(LoadCursorW(nullptr,IDC_SIZEWE));return TRUE;}
+           overDivider(h,panes.treeGrip) || overDivider(h,panes.branchGrip) || overDivider(h,panes.syncGrip))){SetCursor(LoadCursorW(nullptr,IDC_SIZEWE));return TRUE;}
         return FALSE;
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:

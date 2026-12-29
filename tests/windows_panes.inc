@@ -69,6 +69,16 @@ bool paneWindows(HWND h) {
     reset(panes.branchGrip);reset(panes.syncGrip);
     restored.load();
     if(restored.branch!=230 || restored.sync!=230 || panes.side!=250)return fail(__LINE__);
+    preferences.alwaysTrees=true;arrange(h);
+    if(!IsWindowVisible(GetDlgItem(h,WORKTREE_PICK)) || width(WORKTREE_PICK)!=px(h,230) ||
+       !grip(WORKTREE_PICK,panes.treeGrip) || !drag(panes.treeGrip,36) ||
+       !drag(panes.treeGrip,-20,true) || !shortcut(WORKTREE_PICK,'9'))return fail(__LINE__);
+    restored.load();
+    if(restored.tree!=271 || panes.tree!=271 || width(WORKTREE_PICK)!=px(h,271))return fail(__LINE__);
+    reset(panes.treeGrip);restored.load();
+    if(restored.tree!=230 || width(WORKTREE_PICK)!=px(h,230))return fail(__LINE__);
+    preferences.alwaysTrees=false;arrange(h);
+    if(IsWindowVisible(GetDlgItem(h,WORKTREE_PICK)))return fail(__LINE__);
     if(!localView.stash || !drag(divider,40) || !drag(fileDivider,65) ||
        panes.side!=290 || panes.stash!=315 || panes.history!=250)return fail(__LINE__);
     if(!drag(fileDivider,-42,true) || panes.stash!=315 || !shortcut(LOG_FILES,'8') ||

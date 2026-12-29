@@ -1079,11 +1079,17 @@ jobs:
               cd moves-desktop
               test -z "$(git status --porcelain)"
               test "$(git rev-parse HEAD)" = "$(cat .git/prior-head)"
-              git -c core.quotePath=false diff -C -M --name-status HEAD^ HEAD > .git/moves
+              # --find-copies enables both copies and renames. A subsequent
+              # -M can reset diff.rename to rename-only on Git for Windows.
+              git -c core.quotePath=false diff --find-copies=50% --name-status HEAD^ HEAD | tee .git/moves
+              test "$(git rev-parse HEAD^:source.txt)" = "$(git rev-parse HEAD:backup.txt)"
+              test "$(git rev-parse HEAD^:source.txt)" != "$(git rev-parse HEAD:source.txt)"
+              test "$(git rev-parse HEAD^:docs/guide.md)" = "$(git rev-parse HEAD:文档/指南.md)"
               grep -Fx $'R100\tdocs/guide.md\t文档/指南.md' .git/moves
               grep -Fx $'C100\tsource.txt\tbackup.txt' .git/moves
               grep -E $'^R0[5-9][0-9]\tsrc/panel.cpp\tsrc/workspace.cpp$' .git/moves
-              test "$(git diff -C -M --numstat HEAD^ HEAD | awk '{a+=$1;d+=$2} END {print a,d,NR}')" = '2 2 4'
+              git -c core.quotePath=false diff --find-copies=50% --numstat HEAD^ HEAD | tee .git/move-stats
+              test "$(awk '{a+=$1;d+=$2} END {print a,d,NR}' .git/move-stats)" = '2 2 4'
               echo "PASS Git verified exact, edited and copied file paths and net totals ($theme)"
             )
             (

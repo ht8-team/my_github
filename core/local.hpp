@@ -7,6 +7,8 @@ namespace mygh {
 struct ImageDiff {
     std::vector<unsigned char> before,after;
     bool oversized=false;
+    bool cachedBefore=false,cachedAfter=false;
+    std::string lfsIssue;
 };
 // Read-only omitted lines, separate from the patch consumed by Git mutations.
 // beforeHunk == hunk count denotes the end of the file.

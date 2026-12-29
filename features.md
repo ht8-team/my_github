@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.81 Windows 大文件检查和 Git LFS 图片预览 · implemented
+
+- core/large_files.cpp 检查暂存对象大小、工作区大小及 LFS 属性。windows/large_files.inc 在勾选提交前区分体积警告和推送限制，允许返回、取消勾选大文件或继续本地确认。
+- core/image_diff.cpp 和 Windows 图片视图使用通过 SHA-256 校验的本地 LFS 缓存。tests/large_files.cpp 与 tests/windows_large_files.inc 覆盖大小边界、版本差异、缓存异常、排除操作和草稿。暂未实现 LFS 对象传输或过滤器。
+
 ### v0.80 Windows 子模块差异预览 · implemented
 
 - core/local.cpp、worktrees.cpp、stash.cpp 区分父仓库提交引用和子仓库文件变化。windows/module_preview.inc 在变更、历史、搁置和 PR 对比中展示原提交、新提交和完整 SHA 复制入口。主窗口支持核对后切换本机子仓库。
@@ -508,6 +513,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.81.0 Windows 增加大文件提交提醒、LFS 原件保护与本地图片缓存预览。
 - 2026-12-29 v0.80.0 Windows 支持子模块提交对照、复制 SHA、查看内部改动并打开本机子仓库。
 - 2026-12-29 v0.79.0 Windows 检查浮窗可复制步骤日志链接，确认后重跑任务或工作流。
 - 2026-12-29 v0.78.0 Windows 当前分支的 PR 编号可打开检查浮窗，展开步骤并跟进运行结果。

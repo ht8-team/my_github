@@ -981,7 +981,7 @@ struct LocalView {
     bool mixed=false,longSummary=false;
     void clearChoices(){choices.clear();parts.clear();toStage.clear();mixed=false;}
     bool selectable(const Json& row) const {
-        return !merging() && !row.value("moduleOnly",false) && (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
+        return !merging() && !row.value("lfsRaw",false) && !row.value("moduleOnly",false) && (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
     }
     bool chosen(const Json& row) const {return row.value("included",false);}
 } localView;

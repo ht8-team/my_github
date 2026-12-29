@@ -9,6 +9,7 @@
 #include "local.hpp"
 #include "worktrees.hpp"
 #include "lines.hpp"
+#include "large_files.hpp"
 #include "stash.hpp"
 #include "merge.hpp"
 #include "pull_preview.hpp"
@@ -185,6 +186,9 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
             if(edit || q.value("op","")!="diff")throw std::runtime_error("子模块只能按整个提交操作");
             return moduleText(metadata["module"]=moduleDiff(repo,delta,!q.value("staged",false)));
         }
+        bool managed=lfsFilter(repo,path.c_str(),q.value("staged",false));
+        if(managed && (edit || q.value("op","")!="diff"))
+            throw std::runtime_error("Git LFS 文件不支持按行或按块操作");
         if(readImageDiff(images,repo,delta,!q.value("staged",false)))return {};
         Handle<git_patch,git_patch_free> item;
         check(git_patch_from_diff(item.out(),diff,0));
@@ -194,7 +198,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         }
         rc=git_patch_print(item,Patch::append,&result);
         if(!rc && context)readDiffContext(*context,repo,item,filtered || q.value("staged",false));
-        if(!filtered && rc==0 && !result.keys.empty() && selectableLines(item,path)) {
+        if(!managed && !filtered && rc==0 && !result.keys.empty() && selectableLines(item,path)) {
             metadata["lineKeys"]=result.keys;
             if(git_patch_get_delta(item)->status==GIT_DELTA_MODIFIED)
                 metadata["hunks"]=git_patch_num_hunks(item);
@@ -268,6 +272,7 @@ bool selectionTree(git_oid& id,git_repository* repo,git_tree* base,git_index* in
         bool staged=file.at("staged").get<bool>();
         if(staged!=(entry->head_to_index!=nullptr))
             throw std::runtime_error("文件状态已变化，或有部分已暂存。请刷新并核对暂存版本");
+        checkFileWrite(repo,delta,staged,&file);
         if(file.contains("lines")) {
             LineEdit edit;
             Json metadata=Json::object();
@@ -944,7 +949,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
                     throw std::runtime_error("子模块已移除或替换，请刷新后再暂存");
                 if(!cached && delta->status!=GIT_DELTA_DELETED) {
                     if(gitlink(delta))stageModule(repo,index,delta,q);
-                    else check(git_index_add_bypath(index,path.c_str()),"无法暂存该文件");
+                    else {
+                        checkFileWrite(repo,delta,false,nullptr);
+                        check(git_index_add_bypath(index,path.c_str()),"无法暂存该文件");
+                    }
                 } else if(cached && !unborn && delta->status!=GIT_DELTA_ADDED) {
                     Handle<git_tree_entry,git_tree_entry_free> original;
                     check(git_tree_entry_bypath(original.out(),base,path.c_str()));
@@ -962,7 +970,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             rows.push_back({{"title",path},{"path",path},{"staged",cached},{"kind",kind},
                 {"partial",bool(entry->head_to_index && entry->index_to_workdir)},{"next",nullptr},
                 {"detail",std::string(cached?"已暂存":"未暂存")+"   ·   "+kind}});
-            if(gitlink(delta)) {
+            if(!gitlink(delta)) {
+                try {inspectSize(rows.back(),repo,delta,cached);}
+                catch(const std::runtime_error&) {rows.back()["sizeUnknown"]=true;}
+            } else {
                 auto& row=rows.back();
                 row["gitlink"]=true;
                 if(!cached && delta->status!=GIT_DELTA_DELETED) {
@@ -991,6 +1002,7 @@ gitdetail::WorktreeEdit gitdetail::reviewLines(git_repository* repo,git_index* i
     git_diff_options options=GIT_DIFF_OPTIONS_INIT;
     options.max_size=2*1024*1024;
     Handle<git_diff,git_diff_free> diff;
+    if(lfsFilter(repo,path.c_str(),false))throw std::runtime_error("Git LFS 文件不支持按行丢弃");
     pathDiff(diff.out(),repo,nullptr,index,options,path,false);
     Handle<git_patch,git_patch_free> item;
     Patch rendered;

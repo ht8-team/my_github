@@ -539,9 +539,15 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [深色多选预览](screenshots/dark-ignore-files.png) · [深色目录预览](screenshots/dark-ignore-folder.png) · [浅色扩展名预览](screenshots/light-ignore-extension.png)
 
+## 大文件提交提醒
+
+对照 [Desktop 的提交前检查](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/oversized-files-warning.tsx)，[原生窗口](../windows/large_files.inc)列出勾选的大文件、体积、版本和筛选外标记。超过 100 MiB 时提醒推送限制，默认返回，可继续本地提交或一次取消勾选。超过 50 MiB 的普通文件也会收到提醒。暂存版本读取对象库大小，不受磁盘版本影响。
+
+[核心](../core/large_files.cpp)检查 Git 属性并保护 LFS 原件。与上游调用 Git LFS 的路径不同，当前仅使用已有的 libgit2 与 OpenSSL，支持标准指针和本机缓存预览。尚未实现 clean/smudge、对象上传与下载。
+
 ## 图片差异
 
-对照[上游四种图片视图](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/image-diffs)，[核心](../core/image_diff.cpp)只为选中的文件取图。工作区比较索引与磁盘，暂存版本比较 HEAD 与索引，历史比较第一父提交与目标提交。搁置按暂存、工作区、未跟踪三个来源取值。单侧最多读取 16 MiB，工作区跳过符号链接，Git LFS 指针可按文本查看。
+对照[上游四种图片视图](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/image-diffs)，[核心](../core/image_diff.cpp)只为选中的文件取图。工作区比较索引与磁盘，暂存版本比较 HEAD 与索引，历史比较第一父提交与目标提交。搁置按暂存、工作区、未跟踪三个来源取值。单侧最多读取 16 MiB，工作区跳过符号链接，Git LFS 本地原图需通过大小和 SHA-256 校验，未命中缓存时保留指针文本。
 
 [后台解码](../windows/image_decode.inc)通过 Windows Imaging Component 读取第一帧，尺寸上限为每边 8192 像素和总计 1200 万像素。图片与 Git 结果由同一后台任务返回。快速切换时丢弃过期结果。[原生绘制](../windows/image_draw.inc)使用 GDI+ 等比缩小并缓存，滑动、叠加和差值按屏幕上的像素计算。滑动和叠加默认从 50% 开始。当前不播放动画，DDS、WebP 和 AVIF 依赖系统解码器。
 
@@ -559,4 +565,4 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补签名、钩子和 LFS。Windows 本地工作区尚未接入 Android。
+后续优先补签名、钩子和 LFS 对象传输。Windows 本地工作区尚未接入 Android。

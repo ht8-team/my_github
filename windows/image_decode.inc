@@ -2,6 +2,7 @@
 // back to the UI, so a repaint never opens the repository or invokes a codec.
 struct Picture {
     int width=0,height=0,bytes=0;
+    bool cachedLfs=false;
     std::vector<BYTE> pixels;
     std::vector<BYTE> scaled;
     int scaledWidth=0,scaledHeight=0;
@@ -37,6 +38,7 @@ struct Pictures {
     bool paired() const {return before.present() && after.present();}
     bool ready() const {return before.present() || after.present();}
     bool decode(mygh::ImageDiff& raw) {
+        before.cachedLfs=raw.cachedBefore;after.cachedLfs=raw.cachedAfter;
         if(FAILED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)))return false;
         struct Apartment {~Apartment(){CoUninitialize();}} apartment;
         Microsoft::WRL::ComPtr<IWICImagingFactory> factory;

@@ -11,6 +11,7 @@ int popup(HWND h,int id,HMENU menu);
 #include "commit_message.inc"
 #include "pick_series.inc"
 #include "squash.inc"
+#include "large_files.inc"
 // Reserve the line count before eliding the path. Recompute on both a new
 // diff and a divider drag, independent of the native static's ellipsis style.
 void refreshChangeHeading(HWND h) {
@@ -19,6 +20,9 @@ void refreshChangeHeading(HWND h) {
     auto& row=rows.at(source);
     std::wstring suffix;
     if(localView.merging())suffix=row.value("conflict",false)?L"    ·    冲突":row.value("staged",false)?L"    ·    已暂存":L"    ·    未暂存";
+    else if(row.value("lfsRaw",false))suffix=L"    ·    请用 Git LFS 暂存原件";
+    else if(row.value("lfs",false))suffix=L"    ·    Git LFS";
+    else if(row.contains("largeBytes"))suffix=L"    ·    "+LargeReview::sizeText(row);
     else if(patchView.total) {
         suffix=L"    ·    "+displayCount(patchView.checked)+L"/"+displayCount(patchView.total)+
             (localView.selectable(row)?L" 行将提交":L" 行待暂存");
@@ -60,6 +64,8 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(!localView.chosen(row))continue;
             if(changeList.hidden && !changeList.visible(i))note+=L"[筛选外]  ";
             note+=wide(row.value("path",""))+(row.value("staged",false)?L"  ·  暂存版本":L"  ·  工作区版本");
+            if(row.contains("largeBytes"))note+=L"  ·  "+LargeReview::sizeText(row);
+            if(row.value("lfs",false))note+=L"  ·  Git LFS";
             if(row.contains("pickedLines"))note+=L"  ·  仅选 "+displayCount(row.value("pickedLines",0))+
                 L" / "+displayCount(row.value("lineTotal",0))+L" 行";
             note+=L"\r\n";
@@ -106,6 +112,8 @@ std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) 
         mygh::ImageDiff raw;
         LocalResult result;
         result.data=mygh::local(folder,q,&raw,&result.context);
+        if(!raw.lfsIssue.empty() && !result.data.contains("lineKeys"))
+            result.data["text"]=raw.lfsIssue+"\n\n"+result.data.value("text","");
         if(raw.oversized)result.data["text"]="图片文件超过 16 MiB，已跳过预览。";
         if(!raw.before.empty() || !raw.after.empty()) {
             try {
@@ -868,7 +876,7 @@ struct Desktop {
                 displayCount(patchView.headers.size()):action);
         }
         enabled(h,LOCAL_STAGE,(localView.merging()?(localView.canContinue() && size_t(cursor)<rows.size() &&
-            rows.at(cursor).value("conflict",false)):!localView.detached) && ready && !localView.stash && !changeList.multiple() && size_t(cursor)<rows.size() && !rows.at(cursor).value("moduleOnly",false) && !localLog && !task.valid());
+            rows.at(cursor).value("conflict",false)):!localView.detached) && ready && !localView.stash && !changeList.multiple() && size_t(cursor)<rows.size() && !rows.at(cursor).value("moduleOnly",false) && (rows.at(cursor).value("staged",false) || !rows.at(cursor).value("lfsRaw",false)) && !localLog && !task.valid());
         enabled(h,PICK_ALL,ready && !localLog && !localView.stash && changeList.eligible);
         for(int id:{CF_QUERY,CF_OPTIONS,CF_TOGGLE_BAR,CF_REVIEW,CF_RESET})enabled(h,id,ready);
         enabled(h,CF_CLEAR,ready && changeList.active());
@@ -1639,7 +1647,7 @@ struct Desktop {
                 {"version",version},{"hunk",patchView.selected(h)},{"preview",patchView.preview}});
         } else if(id==LOCAL_STAGE && !localView.stash && !localLog && size_t(cursor)<rows.size()) {
             auto row=rows.at(cursor);
-            if(row.value("moduleOnly",false))return true;
+            if(row.value("moduleOnly",false) || (!row.value("staged",false) && row.value("lfsRaw",false)))return true;
             Json request={{"op",row.value("staged",false)?"unstage":"stage"},{"path",row.at("path")},{"version",version}};
             if(row.contains("moduleHead"))request["moduleHead"]=row.at("moduleHead");
             start(h,std::move(request));
@@ -1661,8 +1669,23 @@ struct Desktop {
                 q["creditEmails"].push_back(toUtf8(person.email));
             }
             q["message"]=appendCredits(std::move(message),people);
+            LargeReview large;
+            if(!large.indices.empty()) {
+                auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(LARGE_DIALOG),h,LargeReview::window,(LPARAM)&large);
+                if(answer==LARGE_EXCLUDE) {
+                    for(auto index:large.indices) {
+                        auto name=rows.at(index).value("path","");
+                        localView.choices[name]=false;
+                        localView.parts.erase(name);
+                    }
+                    updateSelection(h);
+                    set(h,STATUS,L"已取消勾选 "+displayCount(large.indices.size())+L" 个大文件，暂存内容和工作区保持不变");
+                }
+                if(answer!=IDOK)return true;
+            }
             for(const auto& row:rows)if(localView.chosen(row)) {
                 Json item={{"path",row.at("path")},{"staged",row.at("staged")}};
+                if(row.contains("largeBytes"))item["reviewBytes"]=row.at("largeBytes");
                 if(row.contains("moduleHead"))item["moduleHead"]=row.at("moduleHead");
                 if(auto part=localView.parts.find(row.value("path",""));part!=localView.parts.end()) {
                     item["lines"]=part->second.keys;item["preview"]=part->second.preview;

@@ -127,8 +127,9 @@ void paintPictures(HWND h,const DRAWITEMSTRUCT& d,ImageReview& review=imageRevie
             int bottom=top+height;
             auto pane=[&](int x,int width,Picture& p,bool current) {
                 if(!p.present())return;
-                center(x,top-u(32),width,current?(pair.paired()?L"新版":L"新增图片"):(pair.paired()?L"旧版":L"已删除图片"),
-                       compactBold,current?green:red);
+                std::wstring title=current?(pair.paired()?L"新版":L"新增图片"):(pair.paired()?L"旧版":L"已删除图片");
+                if(p.cachedLfs)title+=width<u(170)?L" · LFS":L"    ·    Git LFS 本地缓存";
+                center(x,top-u(32),width,title,compactBold,current?green:red);
                 imageArea(h,dc,{x+u(12),top,x+width-u(12),bottom},p,empty,PIC_TWO,current?green:red);
                 auto info=pictureInfo(p);
                 if(width<u(162))info=displayCount(p.width)+L" × "+displayCount(p.height);
@@ -146,6 +147,7 @@ void paintPictures(HWND h,const DRAWITEMSTRUCT& d,ImageReview& review=imageRevie
             auto value=displayCount((review.position+5)/10)+L"%";
             auto hint=review.mode==PIC_SWIPE?L"旧版    ←    "+value+L"    →    新版":
                       review.mode==PIC_BLEND?L"新版不透明度    "+value:L"相同像素显示为黑色";
+            if(pair.before.cachedLfs || pair.after.cachedLfs)hint+=L"    ·    Git LFS";
             imageArea(h,dc,{u(18),u(35),w-u(18),ht-u(40)},pair.before,pair.after,review.mode,border());
             center(0,review.bounds.top-u(34),w,hint,compactFont,ink);
             center(0,review.bounds.bottom+u(11),w,pictureInfo(pair.before)+L"    →    "+pictureInfo(pair.after),compactFont,muted);

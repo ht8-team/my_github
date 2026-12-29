@@ -61,6 +61,9 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool branchDelete=GetDlgItem(GetParent(item),BRANCH_IMPACT)!=nullptr;
     bool review=branchDelete || resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
     bool discard=review && id==IDOK && (branchDelete || (resetting && !forwardOnly) || caption==L"中止合并" || caption.starts_with(L"丢弃"));
+    if(GetDlgItem(GetParent(item),LARGE_LIST)) {
+        review=true;discard=id==IDOK && caption==L"仍要继续";
+    }
     bool treeAction=GetDlgItem(GetParent(item),TREE_ARCHIVES) && !check;
     if(treeAction && id==IDOK)discard=caption.starts_with(L"移除");
     bool primary=(review || treeAction)?id==IDOK:(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));

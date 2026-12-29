@@ -1,5 +1,6 @@
 #include "image_diff.hpp"
 #include "git_handles.hpp"
+#include "large_files.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -61,8 +62,20 @@ bool readImageDiff(ImageDiff* output,git_repository* repo,const git_diff_delta* 
     try {
         if(!added && !load(pair.before,repo,delta->old_file,false,output->oversized))return output->oversized;
         if(!deleted && !load(pair.after,repo,delta->new_file,worktree,output->oversized))return output->oversized;
+        for(auto bytes:{&pair.before,&pair.after}) {
+            if(bytes->empty() || bytes->size()>=1024)continue;
+            auto pointer=lfsPointer({reinterpret_cast<const char*>(bytes->data()),bytes->size()});
+            if(!pointer)continue;
+            if(!cachedLfsImage(*bytes,repo,*pointer,maxBytes)) {
+                output->lfsIssue=pointer->size>maxBytes?"Git LFS 原图超过 16 MiB，已保留指针预览。":
+                    "未找到校验通过的 Git LFS 本地原图，已保留指针预览。";
+                return false;
+            }
+            if(bytes==&pair.before)pair.cachedBefore=true;
+            else pair.cachedAfter=true;
+        }
     } catch(const fs::filesystem_error&){return false;}
-    // Preserve text previews for LFS pointers and sources with an image suffix.
+    // Keep text previews when any version is not an image.
     for(auto& bytes:{&pair.before,&pair.after}) {
         if(bytes->empty())continue;
         std::string_view data(reinterpret_cast<const char*>(bytes->data()),bytes->size());

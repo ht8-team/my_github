@@ -11,6 +11,10 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+Windows 的大文件提醒遵循 [GitHub.com 的普通文件限制](https://docs.github.com/repositories/working-with-files/managing-large-files/about-large-files-on-github)。暂存版本按 Git 对象头计算，工作区按磁盘字节计算。勾选提交时重新核对提醒涉及的大小。Git 属性中的 `filter=lfs` 由 libgit2 读取，受管理的原件不提供直接暂存或勾选提交，空文件及标准指针除外。按行和按块操作不适用于 LFS 文件。
+
+[Git LFS 规范](https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md)中的三行 v1 指针使用小写 SHA-256 和十进制字节数。图片读取仅访问公共 Git 目录下的 `lfs/objects/aa/bb/<oid>`，跳过链接与 Windows 重解析点，沿用单侧 16 MiB 上限，通过 OpenSSL 校验内容。未接入自定义存储位置、指针扩展、外部过滤器和 LFS 网络传输。普通 Git 推送不会上传 LFS 对象。
+
 Windows 子模块预览通过 libgit2 的 gitlink 模式识别提交引用。工作区读取已核对目录的 HEAD 和内部文件状态，历史及暂存区保留原始提交号。打开本机子仓库前重新核对工作树身份。支持内嵌 Git 目录或父仓库 modules 下的标准登记，不跟随链接目录，不自动初始化、抓取或递归提交。无法核对本地目录时只展示可读信息。仅从当前登记的 GitHub HTTPS 地址提取仓库名，不将原始 URL 放入预览结果。
 
 Windows 外观页的显示格式保存在当前 Windows 用户的 DPAPI 选项中。每个字段按固定格式标识读取，缺少或无法识别时单独回退默认值。日期用系统本地时区，英文月份、12 小时制和数字分组由 C++20 生成，不修改全局区域设置。格式只影响显示，不改变 Git 数据、账号导出或跨端协议。无新增依赖。

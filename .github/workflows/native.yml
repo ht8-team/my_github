@@ -785,6 +785,16 @@ jobs:
               echo draft >> library.txt
               echo notes > notes.md
             )
+            (
+              git init -b main "large-$theme"
+              cd "large-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              printf '*.png filter=lfs -text\n' > .gitattributes
+              git add .gitattributes
+              git commit -m '配置 LFS 图片'
+            )
             git init -b main "pictures-$theme"
             mkdir -p "pictures-$theme/assets"
             git -C "pictures-$theme" config user.name "Lin Chen"
@@ -802,6 +812,15 @@ jobs:
             build/Release/windows_reader_tests.exe "--stale-$theme"
             git -C "rebase-$theme" update-ref refs/remotes/origin/integration integration
             build/Release/windows_reader_tests.exe "--$theme"
+            (
+              cd "large-$theme"
+              test "$(git rev-list --count HEAD)" = 2
+              test "$(git ls-files | wc -l)" = 2
+              git cat-file blob HEAD:banner.png | grep -q '^oid sha256:'
+              test "$(wc -c < studio-video.mp4)" = 134217728
+              test "$(wc -c < source-assets.zip)" = 67108864
+              grep -q keep notes.md
+            )
             (
               cd "modules-$theme"
               git diff --cached --quiet

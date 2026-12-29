@@ -106,6 +106,7 @@ struct OptionsDriver {
 void preferencesWindows(HWND h) {
     OptionsDriver driver;
     auto require=OptionsDriver::require;
+    require(changeTabNumber(L"变更  1 234 567")==L"1 234 567" && changeTabNumber(L"变更  0")==L"0",__LINE__);
     const Json record={{"time",1700000000}};
     require(relativeTime(record,1700000000)==L"刚刚" && relativeTime(record,1700000060)==L"1 分钟前" &&
         relativeTime(record,1700604799)==L"6 天前" && relativeTime(record,1700604800)==commitTime(record,false) &&

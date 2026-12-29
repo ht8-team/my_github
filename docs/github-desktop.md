@@ -96,6 +96,12 @@
 
 [确认窗口](../windows/pull_dialog.inc)允许选择未占用的分支名，或复用指向同一提交的本地分支。抓取和普通 PR 检出共用仓库及身份校验。[拣选核心](../core/merge.cpp)锁定本地 PR 缓存引用并检查目标提交。不会为贡献者创建远程连接或自动推送。[窗口测试](../tests/windows_drop.inc)使用模拟列表和预置 Git 引用，覆盖分页重试、取消、跳选和实际分支创建。[代理集成测试](../tests/remote.cpp)使用临时 Git 服务检验 origin 和上游同编号 PR 的实际抓取与拣选。
 
+| [核对 PR 和本地分支](screenshots/light-drop-pull-review.png) | [检查拣选顺序和作者](screenshots/dark-drop-pull-confirm.png) |
+| --- | --- |
+| ![选择本地分支](screenshots/light-drop-pull-review.png) | ![确认两个提交](screenshots/dark-drop-pull-confirm.png) |
+
+截图来自 [Win32 窗口测试](https://github.com/ht8-team/my_github/actions/runs/52443456737)，使用虚构账号与本地临时仓库。
+
 ## 拖放与键盘重排
 
 参考 [Desktop 列表与键盘行为](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx#L635)、[提交落点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list-item.tsx#L87)和[组内顺序](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/reorder.ts)。[Win32 交互](../windows/history_move.inc)在行边缘绘制插入线，中央高亮压缩目标。右键进入键盘模式，方向键定位、Enter 预览、Esc 取消。没有启动外部 Git 或脚本。

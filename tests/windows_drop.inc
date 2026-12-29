@@ -143,6 +143,15 @@ bool dropWindows(HWND h,bool night,const auto& settle) {
     if(historyDrag.panel || !open())return fail(__LINE__);
     tab(260);
     if(!pulls.task.valid())return fail(__LINE__);
+    if(!reply({{"ok",false},{"error","连接中断，请检查代理设置"}}) || historyDrag.visible ||
+       !snapshot(h,L"drop-pull-error"))return fail(__LINE__);
+    send(h,ITEMS,WM_MOUSEWHEEL,MAKEWPARAM(0,-WHEEL_DELTA));
+    if(!reply(PullDriver::page(0,0)) || !pulls.items.empty() || historyDrag.over>=0 ||
+       !snapshot(h,L"drop-pull-empty"))return fail(__LINE__);
+    send(h,ITEMS,WM_LBUTTONUP,0,point(historyDrag.panel,60,70));
+    if(historyDrag.panel || desktop.task.valid() || !open())return fail(__LINE__);
+    tab(260);
+    if(!pulls.task.valid())return fail(__LINE__);
     auto delayed=std::move(pulls.simulated);
     pulls.account="other";
     send(h,ITEMS,WM_TIMER,47);

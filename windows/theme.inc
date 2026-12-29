@@ -237,6 +237,26 @@ void diffButton(HWND h,const DRAWITEMSTRUCT& d,bool filtered,COLORREF background
     SetDCBrushColor(dc,fg);Polygon(dc,arrow,3);SelectObject(dc,brush);SelectObject(dc,pen);
     if(d.itemState&ODS_FOCUS){InflateRect(&r,-1,-1);DrawFocusRect(dc,&r);}
 }
+std::wstring changeTabNumber(const std::wstring& caption) {
+    auto start=caption.find_first_of(L"0123456789");
+    return start==caption.npos?L"":caption.substr(start);
+}
+void countTab(HWND h,HDC dc,RECT r,const std::wstring& title,const std::wstring& number,HFONT font,COLORREF color) {
+    if(number.empty()){label(dc,r,title,font,color,DT_CENTER);return;}
+    auto u=[&](int n){return px(h,n);};
+    int w=std::max(u(19),labelWidth(dc,number,smallFont)+u(10));
+    int gap=u(5),mid=(r.top+r.bottom)/2;
+    int width=std::min(labelWidth(dc,title,font),std::max(0,int(r.right-r.left)-w-gap));
+    int left=(r.left+r.right-w-width-gap)/2,start=left+width+gap;
+    label(dc,{left,r.top,start-gap,r.bottom},title,font,color);
+    RECT badge{start,mid-u(8),start+w,mid+u(8)};
+    auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+    auto pen=SelectObject(dc,GetStockObject(NULL_PEN));
+    SetDCBrushColor(dc,dark?RGB(52,61,72):RGB(231,235,239));
+    RoundRect(dc,badge.left,badge.top,badge.right,badge.bottom,u(16),u(16));
+    SelectObject(dc,pen);SelectObject(dc,brush);
+    label(dc,badge,number,smallFont,ink,DT_CENTER);
+}
 void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     int id=d.CtlID;auto dc=d.hDC;RECT r=d.rcItem;
     auto u=[&](int n){return px(h,n);};
@@ -427,19 +447,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         auto box=r;
         if(welcomeAction)box.left=u(42);
         if(id==LOCAL_CHANGES) {
-            auto count=text(h,id);
-            auto number=count.substr(count.find_last_of(L' ')+1);
-            int w=std::max(u(19),labelWidth(dc,number,smallFont)+u(10));
-            int title=labelWidth(dc,L"变更",compactFont),gap=u(5);
-            int left=(int(r.right)-w-title-gap)/2,start=left+title+gap;
-            label(dc,{left,0,start-gap,r.bottom},L"变更",compactFont,ink);
-            RECT badge{start,mid-u(8),start+w,mid+u(8)};
-            auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
-            auto pen=SelectObject(dc,GetStockObject(NULL_PEN));
-            SetDCBrushColor(dc,dark?RGB(52,61,72):RGB(231,235,239));
-            RoundRect(dc,badge.left,badge.top,badge.right,badge.bottom,u(16),u(16));
-            SelectObject(dc,pen);SelectObject(dc,brush);
-            label(dc,badge,number,smallFont,ink,DT_CENTER);
+            countTab(h,dc,r,L"变更",changeTabNumber(text(h,id)),compactFont,ink);
             fill(dc,{r.right-1,0,r.right,r.bottom-1},border());
         } else label(dc,box,text(h,id),localMode?compactFont:bodyFont,fg,welcomeAction?DT_LEFT:DT_CENTER);
     }

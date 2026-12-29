@@ -26,9 +26,9 @@ void HistoryDrag::drawPanel(HWND h,const DRAWITEMSTRUCT& d) const {
     } else {
         int middle=(width+1)/2;
         auto title=std::wstring(pulls.parent.is_object()?L"上游拉取请求":L"拉取请求");
-        if(pulls.page)title+=L"  "+displayCount(pulls.items.size())+(pulls.more?L"+":L"");
+        auto count=pulls.page?displayCount(pulls.items.size())+(pulls.more?L"+":L""):L"";
         label(dc,{1,1,middle,head},L"本地分支",compactBold,pulls.active?muted:accent,DT_CENTER);
-        label(dc,{middle,1,width,head},title,compactBold,pulls.active?accent:muted,DT_CENTER);
+        countTab(h,dc,{middle,1,width,head},title,count,compactBold,pulls.active?accent:muted);
         fill(dc,{pulls.active?middle:1,head-u(2),pulls.active?width:middle,head},blue);
     }
     if(!visible) {
@@ -46,7 +46,8 @@ void HistoryDrag::drawPanel(HWND h,const DRAWITEMSTRUCT& d) const {
         auto detail=selected?white:muted;
         if(pulls.active) {
             bool same=entry.at("sha")==desktop.version.at("head");
-            glyph(dc,PICKER_PULLS,u(13),y+(height-u(16))/2,u(16),detail);
+            auto color=selected?white:same || entry.value("draft",false)?muted:dark?RGB(63,185,80):RGB(26,127,55);
+            glyph(dc,PICKER_PULLS,u(13),y+u(5),u(16),color);
             auto tag=L"#"+wide(entry.value("number",""));
             auto by=wide(entry.value("author",""))+L"  ·  "+wide(entry.value("head",""));
             if(same)by=L"当前提交  ·  "+by;
@@ -77,9 +78,11 @@ void HistoryDrag::drawPanel(HWND h,const DRAWITEMSTRUCT& d) const {
     if(pulls.active) {
         note=displayCount(source.size())+L" 个提交   ·   松开核对 PR 和本地分支";
         if(!pulls.error.empty())note=L"加载失败   ·   向下滚动重试";
-        else if(pulls.task.valid())note=L"正在加载拉取请求…";
+        else if(!visible)note=destinations.empty()?L"按 Esc 取消拖动":L"悬停「本地分支」切换目标   ·   Esc 取消";
+        else if(pulls.task.valid())note=L"正在加载更多拉取请求…";
         else if(pulls.more && top+visible==int(pulls.items.size()))note=L"向下滚动加载更多拉取请求";
     }
+    if(!pulls.active && !visible)note=L"悬停「拉取请求」查看其他目标";
     label(dc,{u(14),end,width-u(12),r.bottom},note,smallFont,muted);
 }
 bool HistoryDrag::hoverBranch(HWND h,POINT pt) {

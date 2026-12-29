@@ -4,6 +4,14 @@ void repositoryStatusWindows(HWND h,bool night) {
     auto check=[](bool ok,int line) {
         if(!ok){std::cerr<<"Repository status check failed at "<<line<<std::endl;std::exit(422);}
     };
+    // The flyout is clipped to the monitor work area. Keep the whole owner
+    // inside it so printFoldout can still verify edge-to-edge alignment.
+    RECT original{};GetWindowRect(h,&original);
+    MONITORINFO monitor{sizeof monitor};
+    check(GetMonitorInfoW(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),&monitor)!=FALSE,__LINE__);
+    auto area=monitor.rcWork;
+    check(SetWindowPos(h,nullptr,area.left,area.top,std::min<int>(960,area.right-area.left),
+        std::min<int>(680,area.bottom-area.top),SWP_NOZORDER)!=FALSE,__LINE__);
     auto parent=std::filesystem::absolute(night?L"projects-dark":L"projects-light");
     auto orbit=parent/L"orbit";
     auto before=desktop.version;
@@ -49,15 +57,17 @@ void repositoryStatusWindows(HWND h,bool night) {
     check(picker.status.ticking,__LINE__);
     finish(d,picker);
     check(state[1].at("changed")==2 && state[2].at("changed")==0 && state[2].at("branch")=="workspace-2" &&
-        !state[3].value("ok",true) && state[4].at("changed")==0 && picker.selectedRow(d)==2 &&
-        snapshot(d,L"repositories-status") && snapshot(h,L"foldout-repository-status"),__LINE__);
+        !state[3].value("ok",true) && state[4].at("changed")==0 && picker.selectedRow(d)==2,__LINE__);
+    check(snapshot(d,L"repositories-status"),__LINE__);
+    check(snapshot(h,L"foldout-repository-status"),__LINE__);
     set(d,QUERY,L"orbit");
     auto extra=orbit/L"pending.txt";
-    {std::ofstream out(extra);out<<"pending\n";}
     send(d,QUERY,WM_KEYDOWN,VK_F5);
     check(state[0].is_null() && state[1].is_null() && picker.status.ticking,__LINE__);
     tick(d);
-    check(picker.status.pending==0,__LINE__);
+    check(picker.status.pending==0 && repositoryReader.task.wait_for(5s)==std::future_status::ready,__LINE__);
+    // Finish the read, then change the checkout before its result is consumed.
+    {std::ofstream out(extra);out<<"pending\n";}
     SendMessageW(d,WM_COMMAND,RELOAD,0);
     check(picker.status.pending==-1,__LINE__);
     finish(d,picker);
@@ -70,5 +80,6 @@ void repositoryStatusWindows(HWND h,bool night) {
     check(repoLibrary.contains(utfPath(orbit)) && desktop.version==before && selected==0 &&
         jobs.size()==count && text(h,LOCAL_SUMMARY)==draft && !desktop.task.valid(),__LINE__);
     repoLibrary=std::move(prior);
+    SetWindowPos(h,nullptr,original.left,original.top,original.right-original.left,original.bottom-original.top,SWP_NOZORDER);
     std::cout<<"PASS repository status: visible rows, tracking mismatch, stale popup, refresh, missing checkout and draft"<<std::endl;
 }

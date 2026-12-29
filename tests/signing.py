@@ -32,5 +32,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert git("rev-parse", "ORIG_HEAD^") == git("rev-parse", "HEAD^")
     assert git("diff", "--cached", "--name-only") == "pending.txt"
     assert git("ls-tree", "--name-only", "HEAD").splitlines() == ["root.txt", "second.txt", "third.txt"]
-    assert git("diff", "--name-only") == ""
+    for name, expected in {"root.txt": b"one\n", "second.txt": b"selected\n",
+                           "third.txt": b"third\n", "pending.txt": b"keep staged\r\n"}.items():
+        assert (repo / name).read_bytes() == expected, name
+        indexed = subprocess.check_output(["git", "show", ":" + name], cwd=repo, env=env)
+        assert indexed == expected, (name, indexed)
+    changes = git("diff", "--name-only")
+    assert changes == "", (changes, git("diff", "--summary"))
     print("PASS Git verify-commit and OpenSSH fingerprint on all three commits")

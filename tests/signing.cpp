@@ -21,6 +21,10 @@ int main() {
     check(git_repository_open(repo.out(),"."));
     check(git_repository_config(config.out(),repo));
     auto set=[&](const char* key,const std::string& value){check(git_config_set_string(config,key,value.c_str()));};
+    // The independent Git verifier suppresses system config. Make libgit2's
+    // treatment of the fixture's Windows line endings explicit as well.
+    set("core.autocrlf","false");
+    set("core.filemode","false");
     set("user.name","Fixture");set("user.email","fixture@example.invalid");
     auto state=[&](){return call({{"op","changes"}});};
     auto request=[&](const char* message,const char* file) {
@@ -36,7 +40,7 @@ int main() {
     std::ofstream("../allowed",std::ios::binary)<<"fixture@example.invalid "<<first.publicKey<<"\n";
     std::ofstream("../fixture.pub",std::ios::binary)<<first.publicKey<<"\n";
     std::ofstream("../fp",std::ios::binary)<<sshsig::fingerprint(first.publicKey);
-    std::ofstream("root.txt")<<"one\n";
+    std::ofstream("root.txt",std::ios::binary)<<"one\n";
     auto q=request("首次签名","root.txt");
     auto reject=[&](const CommitSigner* candidate,int line) {
         auto before=state().at("version");
@@ -56,16 +60,16 @@ int main() {
     expect(state().at("signingPolicy").value("expected","")==first.publicKey,__LINE__);
     auto root=call(q,&signer);
     expect(root.value("signed",false) && !state().at("undo").contains("message"),__LINE__);
-    std::ofstream("pending.txt")<<"keep staged\n";
+    std::ofstream("pending.txt",std::ios::binary)<<"keep staged\r\n";
     call({{"op","stage"},{"path","pending.txt"},{"version",state().at("version")}});
-    std::ofstream("second.txt")<<"selected\n";
+    std::ofstream("second.txt",std::ios::binary)<<"selected\n";
     q=request("second","second.txt");
     reject(nullptr,__LINE__);
     q["signingKey"]=first.publicKey;
     auto second=call(q,&signer);
     expect(second.value("signed",false) && state().at("staged")==1,__LINE__);
     set("commit.gpgsign","false");
-    std::ofstream("third.txt")<<"third\n";
+    std::ofstream("third.txt",std::ios::binary)<<"third\n";
     q=request("before amend","third.txt");
     q["author"]="Original Author";q["email"]="original@example.invalid";
     auto original=call(q);

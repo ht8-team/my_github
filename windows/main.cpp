@@ -1047,14 +1047,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(id==PIC_VIEW && imageInput(h,item,msg,w,l))return 0;
     if(id==PATCH_VIEW && lineInput(h,item,msg,w,l))return 0;
     if(msg==WM_SETFOCUS && (id==LOCAL_SUMMARY || id==LOCAL_BODY))localView.lastEdit=item;
-    if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW) {
-        if(msg==WM_MOUSEMOVE && hovered!=item) {
-            TRACKMOUSEEVENT event{sizeof event,TME_LEAVE,item,0};
-            TrackMouseEvent(&event);hovered=item;InvalidateRect(item,nullptr,FALSE);
-        }
-        if(msg==WM_MOUSELEAVE){if(hovered==item)hovered=nullptr;InvalidateRect(item,nullptr,FALSE);}
-        if(msg==WM_SETCURSOR && IsWindowEnabled(item)){SetCursor(LoadCursorW(nullptr,IDC_HAND));return TRUE;}
-    }
+    if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
     if(id==ITEMS && localMode && localLog && historyInput(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==ITEMS && fileList(id) && changeInput(h,item,msg,w,l))

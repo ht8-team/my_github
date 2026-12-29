@@ -70,7 +70,7 @@ struct DiffPanel {
         if(msg!=WM_GETDLGCODE && msg!=WM_KEYDOWN)return DefSubclassProc(item,msg,w,l);
         bool radio=id==DIFF_UNIFIED || id==DIFF_SPLIT;
         bool arrow=radio && (w==VK_LEFT || w==VK_RIGHT || w==VK_UP || w==VK_DOWN);
-        bool search= w=='F' && GetKeyState(VK_CONTROL)<0;
+        bool search=w=='F' && GetKeyState(VK_CONTROL)<0;
         if(!arrow && !search && w!=VK_TAB && w!=VK_ESCAPE && w!=VK_RETURN)
             return DefSubclassProc(item,msg,w,l);
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);

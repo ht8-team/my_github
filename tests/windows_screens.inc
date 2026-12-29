@@ -280,6 +280,15 @@ bool snapshot(HWND window,const wchar_t* name) {
                         <<" bounds "<<box.left<<","<<box.top<<","<<box.right<<","<<box.bottom
                         <<" pixel "<<color<<" expected "<<blue<<std::endl;
     }
+    if(ok && screen.starts_with(L"preview-search-")) {
+        RECT bar{};
+        GetWindowRect(GetDlgItem(window,DIFF_QUERY),&bar);
+        MapWindowPoints(nullptr,window,reinterpret_cast<POINT*>(&bar),2);
+        // The margin just outside the text field should share its paper color.
+        if(GetPixel(target,bar.left-px(window,29),(bar.top+bar.bottom)/2)!=surface) {
+            std::cerr<<"PR search bar background mismatch"<<std::endl;ok=false;
+        }
+    }
     if(ok && screen==L"title-hover") {
         auto color=GetPixel(target,rect.right-px(window,8),px(window,12));
         if(color!=RGB(232,17,35)) {

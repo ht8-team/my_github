@@ -164,6 +164,18 @@ void drawDiffSearch(HWND h,HDC dc) {
     inputFrame(h,dc,r,GetFocus()==field);
     glyph(dc,QUERY,r.left+px(h,6),(r.top+r.bottom)/2-px(h,8),px(h,16),muted);
 }
+bool trackButtonHover(HWND item,UINT msg) {
+    if(msg==WM_MOUSEMOVE && hovered!=item) {
+        TRACKMOUSEEVENT event{sizeof event,TME_LEAVE,item,0};
+        TrackMouseEvent(&event);hovered=item;InvalidateRect(item,nullptr,FALSE);
+    }
+    if(msg==WM_MOUSELEAVE || msg==WM_NCDESTROY) {
+        if(hovered==item)hovered=nullptr;
+        if(msg==WM_MOUSELEAVE)InvalidateRect(item,nullptr,FALSE);
+    }
+    if(msg==WM_SETCURSOR && IsWindowEnabled(item)){SetCursor(LoadCursorW(nullptr,IDC_HAND));return true;}
+    return false;
+}
 bool diffSearchButton(HWND h,const DRAWITEMSTRUCT& d) {
     int id=d.CtlID;
     if(id!=DIFF_CLEAR && id!=DIFF_PREV && id!=DIFF_NEXT && id!=DIFF_CLOSE)return false;

@@ -237,6 +237,8 @@ jobs:
             git remote set-url origin https://github.com/octo-lab/desktop.git
             git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
             git switch -c feature/navigation
+            # Two edits on one source line with an unchanged method between them.
+            sed -i 's/Workspace::refresh()/Panel::refresh(int id)/' src/workspace.cpp
             sed -i '/loadRecent/i\    loadPinned();' src/workspace.cpp
             echo 'void loadPinned();' >> src/workspace.hpp
             git commit -am "优先加载置顶仓库"

@@ -371,6 +371,8 @@
 
 [PR 预览](../windows/pull_preview.inc)与主窗共用查找栏。输入框右侧可清空文字，箭头和回车前后移动，Esc 先关闭查找，保留预览。窗口之间的查询互相独立。为避免挡住首个匹配，查找栏在代码上方占一行，点击差异时继续保留。查找按显示顺序遍历增删和上下文行，圈定当前匹配，跳过差异块标题。切换文件重新定位，打开其他仓库时清空查找词。隐藏空白时，通过 libgit2 的 `GIT_DIFF_IGNORE_WHITESPACE` 重新生成预览，暂停行选择与块操作。已保留的部分提交仍按未过滤的原始补丁校验。预览上限和二进制限制保持不变。
 
+[主窗分栏](screenshots/light-split-search.png)与[窄窗口搁置查找](screenshots/dark-stash-search.png)来自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52427079410)。[PR 窗口用例](../tests/windows_preview.inc)切换布局、目标分支和查找结果，确认查找时回车不触发创建。
+
 ### 代码着色
 
 | 浅色变更 | 深色分栏查找 |

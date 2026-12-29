@@ -83,7 +83,10 @@ struct PullPreview {
             fill(dc,{u(12),u(87),w-u(12),u(123)},canvas);
             fill(dc,{edge,u(87),edge+1,end},border());
             label(dc,{u(15),u(87),edge-u(4),u(123)},std::to_wstring(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
-            drawDiffSearch(h,dc);
+            if(IsWindowVisible(GetDlgItem(h,DIFF_QUERY))) {
+                fill(dc,{edge+1,u(124),w-u(12),u(124)+u(33)},surface);
+                drawDiffSearch(h,dc);
+            }
             int limit=w-u(pictures.pair.ready()?22:26+diffButtonWidth(ignore));
             int stop=lineCounts(h,dc,{edge+u(123),u(87),limit,u(123)},stats);
             if(size_t(index)<files.size())pathLabel(dc,{edge+u(10),u(87),stop,u(123)},
@@ -182,6 +185,7 @@ struct PullPreview {
 LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
     if(id==DIFF_QUERY && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
         auto rect=inputBounds(h,item);InflateRect(&rect,2,2);
         InvalidateRect(h,&rect,TRUE);

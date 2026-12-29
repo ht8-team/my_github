@@ -1810,6 +1810,7 @@ void branchFromHistory(HWND h,const Json& row) {
 #include "repository_actions.inc"
 #include "branch_start.inc"
 #include "new_worktree.inc"
+#include "rename_worktree.inc"
 #include "picker.inc"
 #include "pick_destination.inc"
 #include "pull_preview.inc"

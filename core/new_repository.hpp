@@ -11,6 +11,7 @@ inline constexpr std::array<std::string_view,8> ignorePresets{
 inline constexpr std::array<std::string_view,3> licensePresets{"", "MIT", "ISC"};
 std::string initialBranch(const Json& request);
 Json repositoryDefaults();
+bool moveDirectoryExclusive(const std::filesystem::path& from,const std::filesystem::path& to);
 void checkRepositoryTarget(const std::filesystem::path& target);
 void installRepository(const std::filesystem::path& target,const std::function<void(const std::string&)>& populate);
 Json newRepository(const std::string& parent,const Json& request);

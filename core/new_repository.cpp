@@ -94,16 +94,7 @@ struct StagingFolder {
     }
     ~StagingFolder(){if(!path.empty()){std::error_code ec;fs::remove_all(path,ec);}}
     void finish(const fs::path& dest) {
-#ifdef _WIN32
-        bool ok=MoveFileW(path.c_str(),dest.c_str())!=FALSE;
-#elif defined(__linux__)
-        bool ok=syscall(SYS_renameat2,AT_FDCWD,path.c_str(),AT_FDCWD,dest.c_str(),RENAME_NOREPLACE)==0;
-#elif defined(__APPLE__)
-        bool ok=renamex_np(path.c_str(),dest.c_str(),RENAME_EXCL)==0;
-#else
-        bool ok=false;
-#endif
-        if(!ok)throw std::runtime_error("无法放置仓库，请检查目标是否已存在或被占用");
+        if(!moveDirectoryExclusive(path,dest))throw std::runtime_error("无法放置仓库，请检查目标是否已存在或被占用");
         path.clear();
     }
 };
@@ -162,6 +153,17 @@ Json repositoryDefaults() {
         result["signing"]=git_config_get_bool(&sign,config,"commit.gpgsign")==0 && sign;
     }
     return result;
+}
+bool moveDirectoryExclusive(const fs::path& path,const fs::path& dest) {
+#ifdef _WIN32
+    return MoveFileW(path.c_str(),dest.c_str())!=FALSE;
+#elif defined(__linux__)
+    return syscall(SYS_renameat2,AT_FDCWD,path.c_str(),AT_FDCWD,dest.c_str(),RENAME_NOREPLACE)==0;
+#elif defined(__APPLE__)
+    return renamex_np(path.c_str(),dest.c_str(),RENAME_EXCL)==0;
+#else
+    return false;
+#endif
 }
 void checkRepositoryTarget(const fs::path& dest) {
     auto name=utf8(dest.filename());

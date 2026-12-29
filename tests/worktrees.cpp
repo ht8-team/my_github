@@ -112,6 +112,63 @@ int main() {
         check(git_branch_upstream(upstream.out(),tracking));
         if(std::string(git_reference_name(upstream))!="refs/remotes/origin/review")return fail(__LINE__);
     }
+    Json rename={{"op","renameWorktree"},{"version",version},{"tree",added.at("identity")},{"name","renamed copy"}};
+    auto blocked=rename;
+    for(auto& row:list(main)) {
+        if(!row.value("main",false) && !row.value("locked",false))continue;
+        blocked["tree"]=row.at("identity");
+        if(!reject(blocked))return fail(__LINE__);
+    }
+    for(auto invalid:{"..","../escape","drive:name","NUL","main","review copy",".git"}) {
+        blocked=rename;blocked["name"]=invalid;
+        if(!reject(blocked))return fail(__LINE__);
+    }
+    auto admin=fs::u8path(added.at("identity").value("gitDir",""));
+    auto destination=root/"renamed copy";
+    auto confirm=[&] {
+        rename.erase("confirmed");rename.erase("plan");
+        rename["plan"]=call(main,rename).at("plan");rename["confirmed"]=true;
+    };
+    confirm();
+    if(!fs::is_directory(checkout) || fs::exists(destination))return fail(__LINE__);
+    for(auto marker:{"index.lock","gitdir.lock","locked","MERGE_HEAD"}) {
+        std::ofstream(admin/marker)<<head<<"\n";
+        if(!reject(rename) || !fs::exists(admin/marker) || !fs::exists(checkout) || fs::exists(destination))return fail(__LINE__);
+        fs::remove(admin/marker);
+    }
+    fs::create_directory(destination);
+    if(!reject(rename) || !fs::is_empty(destination))return fail(__LINE__);
+    fs::remove(destination);
+    // Simulate a different checkout at the same path with identical Git links.
+    fs::rename(checkout,root/"held");
+    fs::create_directory(checkout);
+    fs::copy_file(root/"held"/".git",checkout/".git");
+    if(!reject(rename) || !fs::exists(checkout/".git") || fs::exists(destination))return fail(__LINE__);
+    fs::remove(checkout/".git");fs::remove(checkout);
+    fs::rename(root/"held",checkout);
+    std::ofstream(checkout/"layout.txt")<<"staged\n";change(checkout,"stage");
+    if(!reject(rename))return fail(__LINE__);
+    confirm();
+    std::ofstream(checkout/"layout.txt")<<"unstaged\n";
+    std::ofstream(checkout/"draft.txt")<<"untracked\n";
+    auto movedTree=call(main,rename);
+    if(!fs::equivalent(destination,fs::u8path(movedTree.value("path",""))) ||
+       movedTree.at("identity").at("gitDir")!=added.at("identity").at("gitDir") ||
+       fs::exists(checkout) || fs::exists(admin/"gitdir.lock") || fs::exists(admin/"index.lock") ||
+       !reject(rename))return fail(__LINE__);
+    auto status=call(destination,{{"op","changes"},{"worktreeTarget",movedTree.at("identity")}});
+    if(status.at("staged")!=1 || status.at("rows").size()!=2 || status.at("version").at("branch")!="feature/review")
+        return fail(__LINE__);
+    for(auto file:{"layout.txt","draft.txt"}) {
+        std::ifstream input(destination/file);
+        std::string body;
+        if(!std::getline(input,body) || body!=(std::string(file)=="layout.txt"?"unstaged":"untracked"))return fail(__LINE__);
+    }
+    auto again=Json{{"op","renameWorktree"},{"tree",movedTree.at("identity")},{"version",status.at("version")},{"name","review copy"}};
+    again["plan"]=call(destination,again).at("plan");again["confirmed"]=true;
+    auto restored=call(destination,again);
+    if(restored.at("identity")!=added.at("identity") || fs::exists(destination) ||
+       call(checkout,{{"op","changes"}}).at("version")!=status.at("version"))return fail(__LINE__);
     // The temp directory can use an 8.3 alias on Windows. Compare the
     // registered path to its pre-move value even after the folder is gone.
     auto registered=query.at("worktreeTarget").at("path");

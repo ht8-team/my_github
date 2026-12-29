@@ -339,7 +339,7 @@ jobs:
               echo main-edit > layout.txt
               echo linked-edit > "../侧栏预览-$theme/layout.txt"
               git -C "../侧栏预览-$theme" add layout.txt
-              git worktree list --porcelain > "../trees-$theme.before"
+              git -c core.quotePath=false worktree list --porcelain > "../trees-$theme.before"
             )
             (
               git init -b main "abort-$theme"
@@ -1005,16 +1005,23 @@ jobs:
             )
             (
               cd "atlas-$theme"
-              git worktree list --porcelain > "../trees-$theme.after"
-              cmp "../trees-$theme.before" "../trees-$theme.after"
+              git -c core.quotePath=false worktree list --porcelain > "../trees-$theme.after"
+              sed "s|侧栏预览-$theme|侧栏校对-$theme|g" "../trees-$theme.before" | cmp - "../trees-$theme.after"
+              test ! -e "../侧栏预览-$theme"
+              test ! -e "../侧栏开发-$theme"
+              test -f "../侧栏校对-$theme/.git"
+              admin=$(git -C "../侧栏校对-$theme" rev-parse --absolute-git-dir)
+              test "$(cat "$admin/gitdir")" -ef "../侧栏校对-$theme/.git"
+              test ! -e "$admin/index.lock"
+              test ! -e "$admin/gitdir.lock"
               test "$(git -C "../inspect-copy-$theme" rev-parse HEAD)" = "$(git rev-parse HEAD)"
               test -z "$(git -C "../inspect-copy-$theme" branch --show-current)"
               test "$(git branch --show-current)" = main
               test "$(cat layout.txt)" = main-edit
               test "$(git show :layout.txt)" = base
-              test "$(git -C "../侧栏预览-$theme" branch --show-current)" = feature/sidebar
-              test "$(git -C "../侧栏预览-$theme" show :layout.txt)" = linked-edit
-              test "$(cat "../侧栏预览-$theme/layout.txt")" = linked-edit
+              test "$(git -C "../侧栏校对-$theme" branch --show-current)" = feature/sidebar
+              test "$(git -C "../侧栏校对-$theme" show :layout.txt)" = linked-edit
+              test "$(cat "../侧栏校对-$theme/layout.txt")" = linked-edit
               test ! -e "../offline-$theme"
               test -f "../away-$theme/layout.txt"
             )

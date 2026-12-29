@@ -65,6 +65,19 @@ int main(int argc,char** argv) {
     if(forked!=reopenedFork || reopenedFork.target(source,"octo/legacy")!="studio/app" ||
        reopenedFork.target(source,"other/repo")!="other/repo" ||
        Library::read(storage,"20").target(source,"octo/legacy")!="octo/legacy")return 70;
+    {
+        auto destination=std::string("D:\\Code\\侧栏预览");
+        auto renamed=Library::update(storage,"10",[&](Library& list){
+            list.recent={std::string("D:\\Code\\repo-2"),source};
+            list.renameCheckout(source,destination);
+        });
+        if(renamed!=Library::read(storage,"10") || renamed.contains(source) || renamed.recent.at(1)!=destination ||
+           renamed.target(destination,"octo/legacy")!="studio/app" || renamed.aliases.at(destination)!="桌面客户端" ||
+           renamed.owners.at(destination)!="octo" || Library::read(storage,"20").contains(destination))return 76;
+        try {renamed.renameCheckout(destination,renamed.recent.front());return 77;}catch(const std::runtime_error&){}
+        auto recovered=Library::update(storage,"10",[&](Library& list){list.renameCheckout(destination,source);list.recent.clear();});
+        if(recovered!=forked)return 78;
+    }
     try {forked.setParent(source,"octo/legacy",nullptr,nullptr);return 71;}catch(const std::runtime_error&){}
     for(const auto& invalid:{Json(nullptr),Json{{"repo",17}},Json{{"repo","not-a-repository"}}}) {
         try {forked.relocate(source,legacy,invalid);return 74;}catch(const std::runtime_error&){}

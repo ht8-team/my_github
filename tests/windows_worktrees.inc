@@ -110,6 +110,96 @@ bool worktreeWindows(HWND h,bool night,const auto& settle) {
     return true;
 }
 
+struct RenameTreeDriver {
+    int attempt=0,step=0;
+    std::wstring initial,target;
+    ULONGLONG deadline=GetTickCount64()+12000;
+    static void CALLBACK tick(HWND h,UINT,UINT_PTR,DWORD) {
+        auto self=reinterpret_cast<RenameTreeDriver*>(GetPropW(h,L"RenameTreeDriver"));
+        if(!self)return;
+        auto dlg=pickerTestPopup(h);
+        auto check=[&](bool ok,int line) {
+            if(ok)return;
+            std::cerr<<"Rename worktree failed at "<<line<<" attempt "<<self->attempt<<" step "<<self->step<<" "
+                     <<toUtf8(text(dlg,INFO))<<" "<<toUtf8(text(h,STATUS))<<std::endl;std::exit(419);
+        };
+        check(GetTickCount64()<self->deadline,__LINE__);
+        if(!dlg || dlg==h || !IsWindowVisible(dlg))return;
+        if(!self->step && GetDlgItem(dlg,PICKER_LIST)) {
+            ++self->step;
+            for(auto query:{L"atlas-",L"offline-",L"inspect-copy-"}) {
+                set(dlg,QUERY,query);
+                check(send(dlg,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
+                SendMessageW(dlg,WM_COMMAND,TREE_RENAME,0);
+                check(IsWindowVisible(dlg),__LINE__);
+            }
+            set(dlg,QUERY,L"feature/sidebar");
+            check(send(dlg,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
+            if(self->attempt==1)SendMessageW(dlg,WM_COMMAND,TREE_RENAME,0);
+            else send(dlg,QUERY,WM_KEYDOWN,VK_F2);
+            return;
+        }
+        if(!GetDlgItem(dlg,REPO_NAME))return;
+        auto form=reinterpret_cast<RenameTreeForm*>(GetWindowLongPtrW(dlg,DWLP_USER));
+        if(!form || form->pending || form->task.valid() || form->writing)return;
+        auto ready=IsWindowEnabled(GetDlgItem(dlg,IDOK));
+        if(self->step==1) {
+            check(!ready && text(dlg,REPO_NAME)==self->initial && text(dlg,REPO_GUIDE)==L"feature/sidebar",__LINE__);
+            ++self->step;set(dlg,REPO_NAME,L"../other");return;
+        }
+        if(self->step==2) {
+            check(!ready && form->error && snapshot(dlg,L"worktree-rename-invalid"),__LINE__);
+            ++self->step;set(dlg,REPO_NAME,self->target);return;
+        }
+        check(self->step==3 && ready && text(dlg,REPO_LOCATION).ends_with(self->target) &&
+              snapshot(dlg,L"worktree-rename"),__LINE__);
+        ++self->step;send(dlg,self->attempt?IDOK:IDCANCEL,BM_CLICK);
+    }
+};
+bool renameTreeWindows(HWND h,bool night,const auto& settle) {
+    auto fail=[&](int line) {
+        std::cerr<<"Rename worktree window failed at "<<line<<" "<<toUtf8(text(h,STATUS))<<" "
+                 <<localView.worktrees.dump()<<std::endl;return false;
+    };
+    auto suffix=night?L"-dark":L"-light";
+    auto findTree=[]()->Json {
+        for(auto& row:localView.worktrees)if(row.contains("identity") &&
+            row.at("identity").value("branch","")=="feature/sidebar")return row;
+        return nullptr;
+    };
+    auto main=desktop.path;
+    auto original=findTree().value("path","");
+    if(!repoLibrary.contains(original) || !editLibrary(h,[&](auto& list){list.aliases[original]="侧栏";}))return fail(__LINE__);
+    for(int attempt=0;attempt<3;++attempt) {
+        auto before=desktop.version;
+        auto old=findTree().value("path","");
+        RenameTreeDriver driver{attempt,0,folderName(old),std::wstring(attempt==2?L"侧栏校对":L"侧栏开发")+suffix};
+        auto dest=std::filesystem::u8path(old).parent_path()/driver.target;
+        if(!SetPropW(h,L"RenameTreeDriver",&driver) || !SetTimer(h,128,40,RenameTreeDriver::tick))return fail(__LINE__);
+        SendMessageW(h,WM_COMMAND,WORKTREE_PICK,0);
+        KillTimer(h,128);RemovePropW(h,L"RenameTreeDriver");
+        if(!settle() || driver.step!=4 || desktop.version!=before || localView.worktrees.size()!=4)return fail(__LINE__);
+        if(!attempt) {
+            if(std::filesystem::exists(dest) || !repoLibrary.contains(old) || !std::filesystem::exists(wide(old)))return fail(__LINE__);
+            continue;
+        }
+        auto tree=findTree();
+        if(tree.is_null() || tree.at("path")!=utfPath(dest) || std::filesystem::exists(wide(old)) ||
+           !std::filesystem::exists(dest/L"layout.txt") || repoLibrary.contains(old) ||
+           repositoryTitle(utfPath(dest))!=L"侧栏")return fail(__LINE__);
+        if(attempt==1) {
+            if(desktop.path!=main || text(h,LOCAL_SUMMARY)!=L"主工作树的草稿")return fail(__LINE__);
+            desktop.switchTree(h,tree);
+        }
+        if(!settle() || desktop.path!=utfPath(dest) || desktop.staged!=1 ||
+           text(h,LOCAL_SUMMARY)!=L"仅留在侧栏分支" || text(h,WORKTREE_PICK)!=driver.target)return fail(__LINE__);
+    }
+    desktop.switchTree(h,localView.worktrees.front());
+    if(!settle() || desktop.path!=main || text(h,LOCAL_SUMMARY)!=L"主工作树的草稿")return fail(__LINE__);
+    std::cout<<"PASS rename worktree, current and inactive, locked and missing rows, alias and drafts"<<std::endl;
+    return true;
+}
+
 struct CreateTreeDriver {
     int entry=0,step=0;
     std::wstring name;

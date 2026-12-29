@@ -10,20 +10,25 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.73 Windows 重命名关联工作树 · implemented
+
+- 对照 Desktop 的工作树右键菜单和重命名窗口，增加同级目录预览、占用检查和确认。core/worktrees.cpp 核对双向路径与已选工作树，windows/rename_worktree.inc 负责原生窗口和当前账号记录。保留分支、暂存区和未提交文件。
+- 通过 tests/worktrees.cpp、tests/windows_worktrees.inc 和 Actions 的 Git 检查核对过期预览、锁冲突、双主题、当前目录及非当前目录。移除操作另行处理。
+
 ### v0.72 Windows 在新工作树中检出 PR · implemented
 
 - windows/picker.inc 和 windows/pull_dialog.inc 增加右键、Ctrl+Shift+W 与详情复选框。windows/new_worktree.inc 预填目录与本地分支，core/worktrees.cpp 核对并锁定原仓库或 Fork 上游的 PR 引用。打开新目录后保留原目录的草稿和索引。
-- tests/windows_pull_worktree.inc、tests/remote.cpp 和 tests/proxies.py 覆盖同号 PR、两类代理、过期引用、锁冲突、取消和目录切换。远端在抓取完成后仍可能变化，重新审查需重新抓取。工作树改名和移除待补。
+- tests/windows_pull_worktree.inc、tests/remote.cpp 和 tests/proxies.py 覆盖同号 PR、两类代理、过期引用、锁冲突、取消和目录切换。远端在抓取完成后仍可能变化，重新审查需重新抓取。工作树改名见 v0.73，移除待补。
 
 ### v0.71 Windows 新建工作树 · implemented
 
 - windows/new_worktree.inc 提供仓库菜单、Ctrl+Shift+W、工作树列表与分支右键入口，预览新目录和分支起点。core/worktrees.cpp 复核后用 libgit2 检出并切换，支持新分支、本地分支和 origin 跟踪分支。
-- tests/worktrees.cpp 覆盖三种起点、占用、过期预览和目标冲突。tests/windows_worktrees.inc 与 Actions 核对预填、取消、中文目录、草稿、暂存内容和磁盘文件。检出失败保留现场，PR 独立检出见 v0.72，移除和移动待补。
+- tests/worktrees.cpp 覆盖三种起点、占用、过期预览和目标冲突。tests/windows_worktrees.inc 与 Actions 核对预填、取消、中文目录、草稿、暂存内容和磁盘文件。检出失败保留现场，PR 独立检出见 v0.72，改名见 v0.73，跨目录移动和移除待补。
 
 ### v0.70 Windows 工作树列表与切换 · implemented
 
 - core/worktrees.cpp 读取主工作树和关联目录，核对独立管理目录、公共 Git 目录、分支和 HEAD。windows/picker.inc、windows/picker_list.inc 与工具栏共用原生筛选面板，支持切换、刷新、路径提示和复制，标明锁定、分离及失效状态。外观选项可常驻工作树入口，工具栏宽度可拖动、重置和保存。
-- tests/worktrees.cpp 验证提交变化、目录移走和旧路径被其他仓库占用。tests/windows_worktrees.inc 与 Actions 验证窗口交互、草稿隔离和实际索引内容。创建操作见 v0.71，移动与删除待补。
+- tests/worktrees.cpp 验证提交变化、目录移走和旧路径被其他仓库占用。tests/windows_worktrees.inc 与 Actions 验证窗口交互、草稿隔离和实际索引内容。创建操作见 v0.71，同级目录改名见 v0.73，跨目录移动与删除待补。
 
 ### v0.69 Windows 变基重放队列 · implemented
 
@@ -468,6 +473,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.73.0 Windows 工作树列表支持右键和 F2 重命名关联目录，保留当前账号的别名、贡献目标与草稿。
 - 2026-12-29 v0.72.0 Windows 可在新工作树中检出原仓库或上游拉取请求，按缓存提交隔离审查内容。
 
 - 2026-12-29 v0.71.0 Windows 支持预览和创建独立工作树，保留原目录的工作区、暂存和草稿。

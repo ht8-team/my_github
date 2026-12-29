@@ -3,6 +3,12 @@
 #include "git_http.hpp"
 #include "new_repository.hpp"
 #include <fstream>
+#include <cstdio>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
 #include <cwchar>
 #include <algorithm>
 #include <filesystem>
@@ -120,6 +126,7 @@ void checkReservations(git_repository* repo,const fs::path& common,const fs::pat
 #endif
         if(reserved)
             throw std::runtime_error("目录仍关联其他工作树，请选择新目录");
+        if(branch.empty())continue;
         std::ifstream input(common/"worktrees"/fs::u8path(name)/"HEAD",std::ios::binary);
         char line[4096]{};
         if(!input.getline(line,sizeof line))throw std::runtime_error("无法核对关联工作树的 HEAD");
@@ -132,6 +139,134 @@ void checkReservations(git_repository* repo,const fs::path& common,const fs::pat
         }
     }
 }
+// Only move the registered directory itself, never a junction or a symlink.
+// Capture its filesystem identity as well as the branch and Git links.
+Json directoryId(const fs::path& dir) {
+#ifdef _WIN32
+    auto handle=CreateFileW(dir.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+    if(handle!=INVALID_HANDLE_VALUE) {
+        BY_HANDLE_FILE_INFORMATION info{};
+        auto ok=GetFileInformationByHandle(handle,&info);
+        CloseHandle(handle);
+        if(ok && (info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) && !(info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT))
+            return Json::array({info.dwVolumeSerialNumber,info.nFileIndexHigh,info.nFileIndexLow});
+    }
+#else
+    struct stat info{};
+    if(!lstat(dir.c_str(),&info) && S_ISDIR(info.st_mode))return Json::array({info.st_dev,info.st_ino});
+#endif
+    throw std::runtime_error("工作树或管理目录不可用，不能重命名链接目录");
+}
+std::string readTreeLink(const fs::path& file,const std::string& prefix) {
+    if(!fs::is_regular_file(fs::symlink_status(file)) || fs::hard_link_count(file)!=1 || fs::file_size(file)>32768)
+        throw std::runtime_error("无法核对工作树的 Git 路径记录");
+    std::ifstream stream(file,std::ios::binary);
+    std::string line;
+    if(!std::getline(stream,line) || stream.peek()!=EOF || !line.starts_with(prefix))
+        throw std::runtime_error("工作树的 Git 路径记录无效");
+    if(line.ends_with('\r'))line.pop_back();
+    line.erase(0,prefix.size());
+    if(line.find_first_of("\r\n\0",0,3)!=line.npos || !localPath(fs::u8path(line)))
+        throw std::runtime_error("仅支持使用本地绝对路径的工作树记录");
+    return line;
+}
+bool inside(fs::path path,const fs::path& root) {
+    for(;!path.empty();path=path.parent_path()) {
+        if(same(path,root))return true;
+        if(path==path.root_path())break;
+    }
+    return false;
+}
+struct TreeLock {
+    fs::path file;
+    explicit TreeLock(const fs::path& name,const std::string& data={}):file(name) {
+        bool ok=false;
+#ifdef _WIN32
+        auto h=CreateFileW(file.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(h==INVALID_HANDLE_VALUE)throw std::runtime_error("工作树正在使用或不可写，请稍后重试");
+        DWORD n=0;
+        ok=data.empty() || (WriteFile(h,data.data(),DWORD(data.size()),&n,nullptr) && n==data.size() && FlushFileBuffers(h));
+        CloseHandle(h);
+#else
+        auto f=std::fopen(file.c_str(),"wbx");
+        if(!f)throw std::runtime_error("工作树正在使用或不可写，请稍后重试");
+        ok=std::fwrite(data.data(),1,data.size(),f)==data.size();
+        if(std::fclose(f))ok=false;
+#endif
+        if(!ok){clear();throw std::runtime_error("无法准备工作树的路径记录");}
+    }
+    TreeLock(const TreeLock&)=delete;
+    void clear() {
+        if(!file.empty()){std::error_code ec;fs::remove(file,ec);file.clear();}
+    }
+    ~TreeLock(){clear();}
+};
+}
+Json renameWorktree(git_repository* repo,const Json& q) {
+    const auto& key=q.at("tree");
+    auto name=q.value("name","");
+    if(name.empty() || name.find_first_of("/\\:\0",0,4)!=name.npos)
+        throw std::runtime_error("请输入单个文件夹名");
+    auto rows=worktreeList(repo);
+    auto found=std::find_if(rows.begin(),rows.end(),[&](const Json& row){
+        return row.contains("identity") && row.at("identity")==key;
+    });
+    if(found==rows.end() || found->at("main")==true || found->at("locked")==true)
+        throw std::runtime_error("工作树已变化、已锁定或为主工作树，请刷新列表");
+    auto path=fs::u8path(key.value("path","")),admin=fs::u8path(key.value("gitDir",""));
+    auto common=fs::u8path(git_repository_commondir(repo)),dest=path.parent_path()/fs::u8path(name);
+    checkRepositoryTarget(dest);
+    if(!localPath(path) || !same(admin.parent_path(),common/"worktrees") ||
+       inside(common,path) || inside(path,common) || pathText(dest).find_first_of("\r\n")!=std::string::npos)
+        throw std::runtime_error("工作树位置不支持重命名");
+    for(const auto& other:rows) {
+        if(other==*found)continue;
+        auto dir=fs::u8path(other.value("path",""));
+        if(inside(dir,path))throw std::runtime_error("此目录中还有其他工作树，请先移出");
+    }
+    checkReservations(repo,common,dest,"");
+    auto gitdir=admin/"gitdir";
+    auto inspect=[&] {
+        auto marker=readTreeLink(path/".git","gitdir: ");
+        auto backlink=readTreeLink(gitdir,"");
+        if(!same(fs::u8path(marker),admin) || !same(fs::u8path(backlink),path/".git") ||
+           fs::symlink_status(admin/"locked").type()!=fs::file_type::not_found)
+            throw std::runtime_error("工作树已锁定或路径记录不匹配");
+        Repository candidate;
+        check(git_repository_open_ext(candidate.out(),pathText(path).c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
+        checkWorktree(candidate,key);
+        Handle<git_index,git_index_free> index;
+        check(git_repository_index(index.out(),candidate));
+        if(git_index_has_conflicts(index) || git_repository_state(candidate)!=GIT_REPOSITORY_STATE_NONE)
+            throw std::runtime_error("请先完成此工作树中的 Git 操作");
+        if(fs::exists(admin/"modules"))throw std::runtime_error("包含子模块的工作树暂不支持改名");
+        for(size_t i=0;i<git_index_entrycount(index);++i)
+            if(git_index_get_byindex(index,i)->mode==GIT_FILEMODE_COMMIT)
+                throw std::runtime_error("包含子模块的工作树暂不支持改名");
+        return Json{{"tree",key},{"path",pathText(dest)},{"source",identity(repo)},{"directory",directoryId(path)},
+                    {"admin",directoryId(admin)},{"marker",marker},{"backlink",backlink},{"index",oid(git_index_checksum(index))}};
+    };
+    auto plan=inspect();
+    if(!q.value("confirmed",false))return {{"plan",plan}};
+    if(!q.contains("plan") || q.at("plan")!=plan)throw std::runtime_error("工作树或目标已变化，请重新预览");
+    // Preserve the original .git file and the administrative directory name.
+    // Publish only the reverse link after the exclusive directory move.
+    auto next=(dest/".git").generic_u8string();
+    TreeLock lock(admin/"index.lock");
+    TreeLock update(admin/"gitdir.lock",std::string(next.begin(),next.end())+"\n");
+    if(inspect()!=plan)throw std::runtime_error("工作树在确认后已变化，请重新预览");
+    if(!moveDirectoryExclusive(path,dest))throw std::runtime_error("目录被占用或目标已存在，请关闭占用目录的程序后重试");
+    std::error_code ec;
+    fs::rename(update.file,gitdir,ec);
+    if(ec) {
+        if(!moveDirectoryExclusive(dest,path))
+            throw std::runtime_error("目录已移动，路径记录更新和回退失败，请保留两个目录并用 git worktree repair 修复");
+        throw std::runtime_error("无法更新路径记录，已恢复原目录");
+    }
+    update.file.clear();
+    auto renamed=key;renamed["path"]=pathText(dest);
+    return {{"identity",renamed},{"path",pathText(dest)}};
 }
 Json addWorktree(git_repository* repo,const Json& q) {
     auto source=identity(repo);

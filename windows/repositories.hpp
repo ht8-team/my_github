@@ -57,6 +57,17 @@ struct Library {
         std::erase(recent,path);std::erase(paths,path);
         owners.erase(path);aliases.erase(path);origins.erase(path);parents.erase(path);
     }
+    void renameCheckout(const std::string& old,const std::string& target) {
+        if(contains(target))throw std::runtime_error("目标路径已登记");
+        if(!contains(old))return;
+        for(auto* entries:{&paths,&recent})std::replace(entries->begin(),entries->end(),old,target);
+        auto rekey=[&](auto& records) {
+            auto entry=records.extract(old);
+            if(entry.empty())return;
+            entry.key()=target;records.insert(std::move(entry));
+        };
+        rekey(owners);rekey(aliases);rekey(origins);rekey(parents);
+    }
     void relocate(const std::string& old,const std::string& path,const Json& origin) {
         if(old!=path && (!contains(old) || contains(path)))throw std::runtime_error("目标记录已变化");
         auto retained=parent(old,originName(origin));

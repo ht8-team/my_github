@@ -1073,6 +1073,13 @@ int captureWindows(bool night) {
     if(!waitForGit() || !diffPanel.open() || !localView.ignoreWhitespace() || desktop.canPickLines() ||
        prefs::Settings::read(fixtureSettings).hideSpace!=prefs::Filters{true,false,false,true} ||
        !snapshot(h,L"diff-options-filtered"))return 385;
+    RECT gear{},stage{};
+    GetWindowRect(GetDlgItem(h,DIFF_OPTIONS),&gear);
+    GetWindowRect(GetDlgItem(h,LOCAL_STAGE),&stage);
+    auto toolbarDC=GetDC(h);
+    int needed=labelWidth(toolbarDC,L"已过滤",compactFont)+px(h,39);
+    ReleaseDC(h,toolbarDC);
+    if(gear.right-gear.left<needed || gear.left<stage.right+px(h,4))return 387;
     send(diffPanel.panel,DIFF_SPACE,WM_KEYDOWN,VK_ESCAPE);
     if(!waitForGit() || patchView.total || patchView.hits.size()!=3 || !localView.mixed ||
        IsWindowVisible(GetDlgItem(h,LOCAL_HUNK)) || !snapshot(h,L"filtered"))return 157;

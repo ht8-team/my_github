@@ -45,7 +45,7 @@ struct PullPreview {
         place(PR_REFRESH,width-u(78),u(12),u(60),u(26));
         place(LOG_FILES,u(12),top,middle-u(12),bottom-top,content);
         if(!content || picture || verifying)options.close(false);
-        int gear=u(ignore?70:42);
+        int gear=u(diffButtonWidth(ignore));
         place(DIFF_OPTIONS,width-u(18)-gear,u(93),gear,u(24),content && !picture);
         for(int id:{PATCH_VIEW,PIC_VIEW})
             place(id,middle+1,top,width-middle-u(13),bottom-top,content && (picture==(id==PIC_VIEW)));
@@ -80,7 +80,7 @@ struct PullPreview {
             fill(dc,{u(12),u(87),w-u(12),u(123)},canvas);
             fill(dc,{edge,u(87),edge+1,end},border());
             label(dc,{u(15),u(87),edge-u(4),u(123)},std::to_wstring(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
-            int limit=w-u(pictures.pair.ready()?22:ignore?96:68);
+            int limit=w-u(pictures.pair.ready()?22:26+diffButtonWidth(ignore));
             int stop=lineCounts(h,dc,{edge+u(123),u(87),limit,u(123)},stats);
             if(size_t(index)<files.size())pathLabel(dc,{edge+u(10),u(87),stop,u(123)},
                 wide(files.at(index).value("title","")),ink,muted,compactBold);

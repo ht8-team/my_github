@@ -1,5 +1,7 @@
 // Coordinates are device pixels derived from the window's current DPI.
 int px(HWND h,int n){return MulDiv(n,GetDpiForWindow(h),96);}
+// Allow room for the three-character filter label, gear, arrow and insets.
+constexpr int diffButtonWidth(bool filtered){return filtered?86:42;}
 #include "panes.inc"
 bool welcome(){return !localMode && selected<0;}
 #include "title_bar.inc"
@@ -282,11 +284,14 @@ void arrange(HWND h) {
                 bool merging=localView.merging();
                 bool resolve=localView.canContinue() && size_t(changeList.source(int(send(h,ITEMS,LB_GETCURSEL))))<rows.size() &&
                     rows.at(changeList.source(int(send(h,ITEMS,LB_GETCURSEL)))).value("conflict",false);
-                place(HEADING,split+u(12),bar+u(3),width-split-u(merging?(resolve?197:100):picture?116:317),u(23));
+                int inset=picture?8:diffButtonWidth(localView.ignoreWhitespace())+14;
+                int stage=inset+(resolve?94:80);
+                int actions=merging?(resolve?stage:inset):picture?stage:stage+130;
+                place(HEADING,split+u(12),bar+u(3),width-split-u(actions+20),u(23));
                 refreshChangeHeading(h);
-                if(!picture && !merging)place(localView.ignoreWhitespace()?DIFF_REVEAL:LOCAL_HUNK,width-u(292),bar+u(2),u(124),u(25));
+                if(!picture && !merging)place(localView.ignoreWhitespace()?DIFF_REVEAL:LOCAL_HUNK,width-u(actions),bar+u(2),u(124),u(25));
                 if(merging && !resolve)hide(LOCAL_STAGE);
-                else place(LOCAL_STAGE,width-u(resolve?178:picture?88:162),bar+u(2),u(resolve?94:80),u(25));
+                else place(LOCAL_STAGE,width-u(stage),bar+u(2),u(resolve?94:80),u(25));
             }
             else {hide(LOCAL_STAGE);hide(HEADING);}
         }
@@ -341,7 +346,7 @@ void arrange(HWND h) {
         } else if(diff) {
             hide(DETAIL);
             set(h,DIFF_OPTIONS,localView.ignoreWhitespace()?L"差异选项，已隐藏空白变更":L"差异选项");
-            int gear=u(localView.ignoreWhitespace()?70:42);
+            int gear=u(diffButtonWidth(localView.ignoreWhitespace()));
             place(DIFF_OPTIONS,width-u(8)-gear,patchTop-u(27),gear,u(25));
             if(localView.findDiff) {
                 int y=patchTop+u(4);

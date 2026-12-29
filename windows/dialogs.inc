@@ -16,7 +16,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     auto type=GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK;
     auto state=SendMessageW(item,BM_GETSTATE,0,0);
     bool active=IsWindowEnabled(item);
-    bool radio=type==BS_AUTORADIOBUTTON;
+    bool radio=type==BS_AUTORADIOBUTTON || type==BS_RADIOBUTTON;
     if(radio && (GetWindowLongPtrW(item,GWL_STYLE)&BS_PUSHLIKE)) {
         bool on=(state&BST_CHECKED)!=0;
         FillRect(dc,&r,on?paper:rail);
@@ -160,7 +160,7 @@ void styleDialog(HWND h,bool forwardOnly=false) {
         if(decorate && _wcsicmp(type,L"Edit")==0)insetField(h,item);
         if(_wcsicmp(type,L"Button")==0) {
             auto style=GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK;
-            if(style==BS_PUSHBUTTON || style==BS_DEFPUSHBUTTON || style==BS_AUTOCHECKBOX || style==BS_AUTORADIOBUTTON)
+            if(style==BS_PUSHBUTTON || style==BS_DEFPUSHBUTTON || style==BS_AUTOCHECKBOX || style==BS_AUTORADIOBUTTON || style==BS_RADIOBUTTON)
                 SetWindowSubclass(item,dialogButton,1,forwardOnly);
         }
     }

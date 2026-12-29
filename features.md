@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.60 Windows 差异选项 · implemented
 
-- windows/diff_panel.inc 在四类文本预览共用原生齿轮面板，支持连续切换、键盘操作、返回焦点和当前补丁查找。PR 预览保留独立布局，不提供查找。
+- windows/diff_panel.inc 在四类文本预览共用原生齿轮面板，支持连续切换、键盘操作、返回焦点和当前补丁查找。单选项跟随明暗主题，文件操作按钮和行数统计随过滤提示宽度调整。PR 预览保留独立布局，不提供查找。
 - windows/preferences.hpp 兼容旧选项，四类空白过滤分别保存，主窗口分栏与外观选项同步。tests/windows_diff_options.inc、tests/windows_preview.inc 和 tests/windows_vault.cpp 覆盖实际窗口、跨页隔离、原始行选择、设置回读及并发写入保护。
 
 ### v0.59 Windows 共同作者选择 · implemented

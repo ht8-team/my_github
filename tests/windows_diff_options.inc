@@ -16,6 +16,10 @@ void diffOptionsWindows(HWND h) {
           box.top>anchor.bottom && box.right-box.left==px(h,250),__LINE__);
     check(GetFocus()==GetDlgItem(panel,DIFF_SPACE) && IsDlgButtonChecked(panel,DIFF_UNIFIED)==BST_CHECKED &&
           IsDlgButtonChecked(panel,DIFF_SPACE)==BST_UNCHECKED && snapshot(h,L"diff-options"),__LINE__);
+    for(int id:{DIFF_UNIFIED,DIFF_SPLIT}) {
+        DWORD_PTR data=0;
+        check(GetWindowSubclass(GetDlgItem(panel,id),dialogButton,1,&data)!=FALSE,__LINE__);
+    }
     send(panel,DIFF_SPACE,WM_KEYDOWN,VK_TAB);
     check(GetFocus()==GetDlgItem(panel,DIFF_UNIFIED),__LINE__);
     send(panel,DIFF_UNIFIED,WM_KEYDOWN,VK_RIGHT);

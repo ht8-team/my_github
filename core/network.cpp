@@ -418,7 +418,7 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             auto jobPath=root+"jobs/"+match->value("job","");
             auto runPath=root+"runs/"+match->value("run","");
             auto job=fetch(p,jobPath,caFile,"").data;
-            if(job.at("id").dump()!=match->at("job") || job.at("run_id").dump()!=match->at("run") ||
+            if(job.at("id").dump()!=match->value("job","") || job.at("run_id").dump()!=match->value("run","") ||
                job.at("node_id")!=match->at("id") || job.at("head_sha")!=fresh.at("sha") ||
                job.at("status")!="completed" || job.value("run_attempt",0)<1)
                 throw std::runtime_error("无法确认原任务及提交，请刷新后重试");

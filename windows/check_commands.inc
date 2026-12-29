@@ -35,7 +35,7 @@
         auto& account=accounts.at(selected);
         bool failures=false;
         for(auto& other:data.at("items"))
-            if(other.value("run","")==item.at("run") && other.at("state")=="failure")failures=true;
+            if(other.value("run","")==item.value("run","") && other.at("state")=="failure")failures=true;
         CheckConfirmation review{query,L"@"+wide(account.value("login",""))+L"  ·  "+routeName(account),failures};
         review.plan.update({{"op","rerunCheck"},{"check",item.at("id")},{"name",item.at("name")},
             {"job",item.at("job")},{"run",item.at("run")},{"sha",data.at("sha")},{"confirmedId",target.owner}});

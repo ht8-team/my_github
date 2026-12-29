@@ -104,8 +104,13 @@ void largeFileJumpWindows(HWND h,const auto& settle) {
     }
     require(target>600 && target<607,__LINE__);
     FileJumpDriver{L"wksp",L"jump-files",target,true}.run(h);
-    require(settle() && desktop.fileIndex==target && patchView.preview.find("testPinnedOrder")!=std::string::npos &&
-        snapshot(h,L"jump-selected"),__LINE__);
+    require(settle() && desktop.fileIndex==target && IsWindowVisible(GetDlgItem(h,PATCH_VIEW)),__LINE__);
+    // History has no staging payload. Check the actual read-only rendered
+    // lines so a matching filename with a stale patch cannot pass.
+    require(std::any_of(patchView.lines.begin(),patchView.lines.end(),[](const auto& line) {
+        return line.kind==L'+' && line.newLine==1 && line.value==L"void testPinnedOrder();";
+    }),__LINE__);
+    require(snapshot(h,L"jump-selected"),__LINE__);
     FileJumpDriver{L"",L"jump-empty",-1,false}.run(h);
     require(!desktop.task.valid() && desktop.version==version && desktop.fileIndex==target,__LINE__);
     send(h,LOCAL_CHANGES,BM_CLICK);

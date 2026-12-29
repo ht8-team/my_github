@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.59 Windows 共同作者选择 · implemented
+
+- windows/credit_picker.inc 复用 @ 提及的仓库目录，支持按用户名和姓名筛选、预览、手动刷新和重复邮箱检查。保留手填入口，取消不改草稿。
+- core/completion.cpp 仅用登录名和数字 ID 生成 GitHub 隐私邮箱。仅限首批 100 位可提及用户，旧地址须本人核对。tests/windows_commit.inc 覆盖账号切换和重试，Actions 通过 Git 读取最终署名。
+
 ### v0.58 Windows 提交信息补全 · implemented
 
 - windows/completion.inc 在原生摘要和说明框上方显示议题、PR、用户和表情，保留输入焦点与撤销。按当前账号、工作区及 Fork 目标隔离异步响应和短期内存缓存，上游引用包含仓库名。三类弹层按内容分别设置宽度，F1 和悬停提示显示完整仓库名。
@@ -398,6 +403,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.59.0 Windows 可从 GitHub 仓库用户中选择共同作者，预览隐私邮箱后添加。
 - 2026-12-29 v0.58.0 Windows 提交信息支持按贡献目标补全议题、PR 和用户，并可离线插入常用表情。
 - 2026-12-29 v0.57.0 Windows 新建分支支持起点和提交预览、按需抓取上游及设置首次提交的分支名。
 - 2026-12-29 v0.56.0 Windows 增加按账号保存的 Fork 贡献目标、上游 PR 检出和新建议题快捷键。

@@ -469,6 +469,7 @@ jobs:
             (
               git init -b main "composer-$theme"
               cd "composer-$theme"
+              git remote add origin https://github.com/octo-lab/composer.git
               git config user.name "Lin Chen"
               git config user.email "fixture@example.invalid"
               git config core.autocrlf false
@@ -754,7 +755,7 @@ jobs:
               test "$(git rev-list --count HEAD)" = 2
               test -z "$(git status --porcelain)"
               test "$(git log -1 --format='%an <%ae> %s')" = 'Lin Chen <fixture@example.invalid> 创建 说明.md'
-              test "$(git log -1 --format=%B | git interpret-trailers --parse)" = $'Co-authored-by: 李琳 <lin@example.invalid>\nCo-authored-by: Sam Lee <sam@example.invalid>'
+              test "$(git log -1 --format=%B | git interpret-trailers --parse)" = $'Co-authored-by: 李琳 <lin@example.invalid>\nCo-authored-by: Sam Lee <214+sam-lee@users.noreply.github.com>'
               test "$(git show HEAD:docs/说明.md)" = '# 快捷键'
             )
             test "$(git -C "lines-$theme" rev-list --count HEAD)" = 2

@@ -158,7 +158,8 @@ class Proxy(socketserver.BaseRequestHandler):
                 if "CommitMentions" in query["query"]:
                     assert query["variables"]==dict(owner="studio",name="parent")
                     assert "mentionableUsers(first:100)" in query["query"] and "private-draft" not in str(query)
-                    people=[dict(login=f"user{i}",name=None),dict(login=f"member-{i}",name="Sam")]
+                    assert "nodes{login name databaseId}" in query["query"] and "email" not in query["query"]
+                    people=[dict(login=f"user{i}",name=None,databaseId=i),dict(login=f"member-{i}",name="Sam",databaseId=100+i)]
                     body=json.dumps(dict(data=dict(repository=dict(mentionableUsers=dict(nodes=people))))).encode()
                 else:
                     assert query["variables"]==dict(owner="example",name="testing",c0="a"*40,c1="b"*40)

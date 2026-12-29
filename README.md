@@ -87,6 +87,7 @@ CLI 在没有记住备份密码时先输入备份密码，再输入 WebDAV 应�
 - 按 `Ctrl+G` 聚焦摘要。只勾选一个文件时，输入框会[显示建议](docs/screenshots/light-commit-suggestion.png)，例如 `更新 workspace.cpp`。留空即可使用。手写摘要优先，切换勾选不会覆盖它。多文件提交需要填写摘要。
 - 提交按钮显示全部待提交文件数，包括筛选外已选中的文件。摘要超过 50 个字符时会出现[小灯泡提示](docs/screenshots/dark-commit-length.png)，仍可正常提交。
 - 点说明框底部的[添加共同作者](docs/screenshots/light-co-authors.png)，逐个填写姓名、邮箱，点「添加」，最后点「完成」。点击已有姓名可再次打开列表，选择要移除的人。**请先征得对方同意，邮箱会写入 Git 历史。** 可使用对方 GitHub 设置里的 `noreply` 邮箱。
+- 登录 OAuth 或 Token 账号且仓库有 GitHub HTTPS origin 时，在共同作者窗口点「从 GitHub 选择…」。输入用户名、`@用户名` 或姓名，用 ↑ ↓ 选择，核对隐私邮箱，再按回车或双击添加。点「返回」可手动填写，点「完成」才更新草稿。例如选择 `@sam-lee` 后可添加 `Sam Lee <214+sam-lee@users.noreply.github.com>`。此为虚构示例，具体邮箱请与本人核对，[早期账号的格式可能不同](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference#your-noreply-email-address)。
 - 在[确认窗口](docs/screenshots/dark-co-authors-confirm.png)核对主作者、`Co-authored-by` 署名和文件。取消会保留草稿。提交成功后清除当前草稿。修改已有提交时，原有署名仍在说明文本中，可直接编辑。
 
 应用只在当前进程内按账号、仓库和分支保留草稿及共同作者。退出程序后不会恢复未提交的草稿。

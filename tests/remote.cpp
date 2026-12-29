@@ -116,7 +116,8 @@ int main(int argc,char** argv) {
         if(!issues.value("ok",false) || issues.at("items").at(0).at("key")!=p.at("id") ||
            !issues.at("items").at(1).at("pull").get<bool>() || issues.dump().find("not a suggestion")!=std::string::npos)return 52;
         if(!names.value("ok",false) || names.at("items").size()!=1 ||
-            names.at("items").at(0).value("key","")!="member-"+p.value("id",""))return 53;
+            names.at("items").at(0).value("key","")!="member-"+p.value("id","") ||
+            names.at("items").at(0).value("userId","")!=(path==a?"101":"102"))return 53;
         auto listing=execute(p,{{"op","reviewPulls"},{"repo","example/testing"}},argv[3]);
         if(!listing.value("ok",false) || listing.at("more") || listing.at("pulls").size()!=1)return 16;
         auto pr=listing.at("pulls").at(0);

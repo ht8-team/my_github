@@ -20,10 +20,15 @@ int main() {
     auto query=mentionQuery("owner/project");
     if(query.at("variables")!=Json{{"owner","owner"},{"name","project"}} || query.at("query").get<std::string>().find("owner/project")!=std::string::npos)return 7;
     auto people=Json::parse(R"({"data":{"repository":{"mentionableUsers":{"nodes":[
-        null,{"login":"self"},{"login":"sam","name":"Sam\nLee","email":"hidden"},{"login":"SAM"},
-        {"login":"not a user"},{"login":"@other"},{"login":"lin","name":null}]}}}})");
+        null,{"login":"self"},{"login":"sam","name":"Sam\nLee","email":"hidden","databaseId":12345},{"login":"SAM"},
+        {"login":"not a user"},{"login":"@other"},{"login":"lin","name":null,"databaseId":-1}]}}}})");
     auto result=commitReferences(people,true,"Self").at("items");
     if(result.size()!=2 || result[0]["label"]!="Sam Lee" || result[1]["label"]!="" || result.dump().find("hidden")!=std::string::npos)return 8;
+    if(result[0].value("userId","")!="12345" || result[1].contains("userId") ||
+       creditAddress({L"sam",L"Sam",false,L"12345"})!=L"12345+sam@users.noreply.github.com")return 13;
+    for(auto id:{L"",L"0",L"001",L"-4",L"a",L"1@host"})
+        if(!creditAddress({L"lin",L"",false,id}).empty())return 14;
+    if(!creditAddress({L"sam\nLee",L"",false,L"5"}).empty())return 15;
     people["errors"]=Json::array({{{"message","denied"}}});
     try {commitReferences(people,true,"");return 9;}catch(const std::runtime_error&){}
     auto issues=Json::parse(R"([{"number":42,"title":"one","body":"hidden"},{"number":42,"title":"duplicate"},

@@ -11,7 +11,7 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
-Windows 提交候选使用 GitHub [仓库议题 REST 接口](https://docs.github.com/en/rest/issues/issues#list-repository-issues)和 [Repository.mentionableUsers](https://docs.github.com/en/graphql/reference/objects#repository)。仅传仓库所有者和仓库名及固定的分页、排序参数。应用只保留编号、标题、是否为 PR、登录名和显示名，不缓存正文或邮箱。每类候选在当前账号、仓库和贡献目标内复用 60 秒，失败后 15 秒再试或手动刷新。表情直接插入 Unicode，显示依赖系统字体。没有新增第三方依赖。
+Windows 提交候选使用 GitHub [仓库议题 REST 接口](https://docs.github.com/en/rest/issues/issues#list-repository-issues)和 [Repository.mentionableUsers](https://docs.github.com/en/graphql/reference/objects#repository)。仅传仓库所有者和仓库名及固定的分页、排序参数。应用只保留编号、标题、是否为 PR、登录名、显示名和用户数字 ID，不查询用户邮箱，议题响应的正文不进入候选缓存。共同作者窗口与 @ 提及共享同一份仓库用户列表，缺少有效数字 ID 的记录仍可用于提及。候选在本机生成 ID 格式的隐私邮箱，用户确认的署名会随提交写入 Git 历史。每类候选在当前账号、仓库和贡献目标内复用 60 秒，失败后 15 秒再试或手动刷新。表情直接插入 Unicode，显示依赖系统字体。没有新增第三方依赖。
 
 Windows 在新建分支时读取本地引用。origin 起点以最后抓取结果为准。选择直接上游时，通过当前账号的 Git HTTP 传输单独下载默认分支，按两个数字 ID 和分支名保存在 `refs/mygithub/parents/<originId>-<id>/heads/<branch>`。Git 对象与引用由同一工作区的账号共享，账号偏好和凭据分开保存。更换 origin 时归档这些引用，已发布的历史仍受保护。创建分支与切换 HEAD 依次写入，若磁盘写入失败可能留下新分支，请刷新检查。未增加依赖。
 

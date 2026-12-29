@@ -81,11 +81,20 @@ std::vector<size_t> rankCommitHints(const std::vector<CommitHint>& items,std::ws
     return result;
 }
 
+std::wstring creditAddress(const CommitHint& user) {
+    auto& id=user.userId;
+    auto& login=user.key;
+    if(id.empty() || id.front()==L'0' || id.size()>10 || id.find_first_not_of(L"0123456789")!=id.npos ||
+       login.empty() || login.size()>39 || login.front()==L'-' || login.back()==L'-' ||
+       login.find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")!=login.npos)return {};
+    return id+L"+"+login+L"@users.noreply.github.com";
+}
+
 Json mentionQuery(const std::string& repo) {
     if(githubRepository(repo)!=repo)throw std::runtime_error("仓库名称无效");
     auto slash=repo.find('/');
     return {{"query","query CommitMentions($owner:String!,$name:String!){repository(owner:$owner,name:$name){"
-        "mentionableUsers(first:100){nodes{login name}}}}"},
+        "mentionableUsers(first:100){nodes{login name databaseId}}}}"},
         {"variables",{{"owner",repo.substr(0,slash)},{"name",repo.substr(slash+1)}}}};
 }
 
@@ -102,7 +111,14 @@ Json commitReferences(const Json& response,bool users,const std::string& self) {
             if(login.empty() || login.size()>39 || login.front()=='-' || login.back()=='-' ||
                login.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")!=login.npos ||
                fold(login)==fold(self) || !seen.insert(fold(login)).second)continue;
-            items.push_back({{"key",login},{"label",caption(row,"name")}});
+            Json user={{"key",login},{"label",caption(row,"name")}};
+            // Missing database IDs do not prevent @mentions, but are not
+            // enough to suggest an ID-based GitHub commit address.
+            if(row.contains("databaseId") && row.at("databaseId").is_number_integer()) {
+                auto id=row.at("databaseId").get<int64_t>();
+                if(id>0 && id<=2147483647)user["userId"]=std::to_string(id);
+            }
+            items.push_back(std::move(user));
         } else {
             if(!row.contains("number") || !row.at("number").is_number_integer())continue;
             auto n=row.at("number").get<int64_t>();

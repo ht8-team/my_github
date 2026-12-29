@@ -24,6 +24,11 @@ struct CreditDriver {
         } else if(self->pass==5) {
             check(send(dlg,OPT_NAV,LB_GETCURSEL)==1 && IsWindowVisible(GetDlgItem(dlg,AUTHOR_EMAIL)),__LINE__);
             send(dlg,IDCANCEL,BM_CLICK);
+        } else if(self->pass==7) {
+            send(dlg,CREDIT_FIND,BM_CLICK);
+            check(completion.mentions.task.valid() && !active(IDOK),__LINE__);
+            selected=selected?0:1;
+            SendMessageW(dlg,WM_TIMER,7,0);
         } else if(self->pass<2) {
             check(IsWindowVisible(GetDlgItem(dlg,CREDIT_COUNT)),__LINE__);
             if(!self->pass) {
@@ -37,8 +42,39 @@ struct CreditDriver {
                 check(active(CREDIT_REMOVE) && active(IDOK) && send(dlg,CREDIT_LIST,LB_GETCOUNT)==1,__LINE__);
                 set(dlg,AUTHOR_NAME,L"Lin");set(dlg,AUTHOR_EMAIL,L"LIN@EXAMPLE.INVALID");
                 check(!active(CREDIT_ADD) && text(dlg,INFO).find(L"已在")!=std::wstring::npos,__LINE__);
-                set(dlg,AUTHOR_NAME,L"Sam Lee");set(dlg,AUTHOR_EMAIL,L"sam@example.invalid");
-                send(dlg,CREDIT_ADD,BM_CLICK);
+                check(!active(CREDIT_FIND),__LINE__);
+                set(dlg,AUTHOR_NAME,L"");set(dlg,AUTHOR_EMAIL,L"");
+                check(active(CREDIT_FIND) && IsWindowVisible(GetDlgItem(dlg,CREDIT_FIND)),__LINE__);
+                send(dlg,CREDIT_FIND,BM_CLICK);
+                auto& directory=completion.mentions;
+                check(directory.task.valid() && !active(IDOK) && !active(CREDIT_RELOAD) &&
+                    directory.query==Json{{"op","commitMentions"},{"repo","octo-lab/composer"}},__LINE__);
+                directory.simulated.set_value(Json{{"ok",false}});
+                SendMessageW(dlg,WM_TIMER,7,0);
+                check(active(CREDIT_RELOAD) && !active(IDOK) && text(dlg,OPT_EMPTY).find(L"失败")!=std::wstring::npos,__LINE__);
+                send(dlg,CREDIT_RELOAD,BM_CLICK);
+                check(directory.task.valid(),__LINE__);
+                auto names=Json::array({{{"key","octo-lin"},{"label","Lin Chen"},{"userId","120"}},
+                    {{"key","sam-lee"},{"label","Sam Lee"},{"userId","214"}},
+                    {{"key","wei"},{"label","<invalid>"},{"userId","315"}},
+                    {{"key","without-id"},{"label","No ID"}}});
+                directory.simulated.set_value(Json{{"ok",true},{"items",names}});
+                SendMessageW(dlg,WM_TIMER,7,0);
+                check(send(dlg,ITEMS,LB_GETCOUNT)==3 && GetFocus()==GetDlgItem(dlg,QUERY),__LINE__);
+                send(dlg,QUERY,WM_KEYDOWN,VK_UP);
+                check(text(dlg,INFO).starts_with(L"wei <315+wei@users.noreply.github.com>"),__LINE__);
+                set(dlg,QUERY,L"@missing");
+                check(!active(IDOK) && !IsWindowVisible(GetDlgItem(dlg,ITEMS)),__LINE__);
+                set(dlg,QUERY,L"@sam");check(active(IDOK) && send(dlg,ITEMS,LB_GETCOUNT)==1,__LINE__);
+                set(dlg,QUERY,L"");send(dlg,QUERY,WM_KEYDOWN,VK_DOWN);
+                check(text(dlg,INFO).starts_with(L"Sam Lee <214+sam-lee@users.noreply.github.com>") &&
+                    snapshot(dlg,L"co-authors-github"),__LINE__);
+                send(dlg,IDOK,BM_CLICK);
+                send(dlg,CREDIT_FIND,BM_CLICK);
+                check(!directory.task.valid() && send(dlg,ITEMS,LB_GETCOUNT)==3,__LINE__);
+                set(dlg,QUERY,L"Sam Lee");
+                check(!active(IDOK) && text(dlg,INFO).find(L"已在")!=std::wstring::npos,__LINE__);
+                send(dlg,IDCANCEL,BM_CLICK);
                 check(send(dlg,CREDIT_LIST,LB_GETCOUNT)==2 && active(IDOK) && snapshot(dlg,L"co-authors"),__LINE__);
                 send(dlg,IDOK,BM_CLICK);
             } else {
@@ -61,10 +97,10 @@ struct CreditDriver {
         } else {
             auto note=text(dlg,BODY_INPUT);
             check(note.starts_with(L"创建 说明.md\r\n\r\n记录快捷键和菜单入口。\r\n\r\n"
-                L"Co-authored-by: 李琳 <lin@example.invalid>\r\nCo-authored-by: Sam Lee <sam@example.invalid>") &&
+                L"Co-authored-by: 李琳 <lin@example.invalid>\r\nCo-authored-by: Sam Lee <214+sam-lee@users.noreply.github.com>") &&
                 note.find(L"docs/说明.md")!=note.npos && active(IDOK),__LINE__);
             if(self->pass==2) {
-                set(dlg,AUTHOR_EMAIL,L"SAM@example.invalid");
+                set(dlg,AUTHOR_EMAIL,L"214+SAM-LEE@users.noreply.github.com");
                 send(dlg,IDOK,BM_CLICK);
                 check(IsWindow(dlg) && text(dlg,INFO).find(L"重复")!=note.npos,__LINE__);
                 send(dlg,IDCANCEL,BM_CLICK);
@@ -77,7 +113,7 @@ struct CreditDriver {
     void run(HWND h,int index) {
         pass=index;seen=false;deadline=GetTickCount64()+12000;
         check(SetPropW(h,L"CreditDriver",this) && SetTimer(h,97,40,tick),__LINE__);
-        send(h,index==4?COMMIT_IDENTITY:index<2?CREDIT_EDIT:LOCAL_COMMIT,BM_CLICK);
+        send(h,index==4?COMMIT_IDENTITY:(index<2 || index==7)?CREDIT_EDIT:LOCAL_COMMIT,BM_CLICK);
         KillTimer(h,97);RemovePropW(h,L"CreditDriver");
         check(seen,__LINE__);
     }
@@ -98,6 +134,13 @@ void commitWindows(HWND h,bool night,Settle settle) {
     set(h,LOCAL_SUMMARY,L"");
     check(!IsWindowVisible(GetDlgItem(h,SUMMARY_HINT)) && desktop.summary(h)==L"创建 说明.md",__LINE__);
     CreditDriver driver;
+    auto initialAccount=selected;
+    driver.run(h,7);
+    check(selected!=initialAccount && desktop.draft(h).empty(),__LINE__);
+    completion.mentions.simulated.set_value(Json{{"ok",true},{"items",Json::array()}});
+    completion.poll(h);
+    check(!completion.mentions.task.valid() && completion.mentions.loaded!=completion.scope(),__LINE__);
+    selected=initialAccount;
     driver.run(h,0);
     auto draft=desktop.draft(h);
     check(draft.people.size()==2 && text(h,CREDIT_EDIT)==L"李琳  +1",__LINE__);
@@ -119,7 +162,7 @@ void commitWindows(HWND h,bool night,Settle settle) {
     check(!localView.amendSha.empty() && desktop.people.empty(),__LINE__);
     send(h,LOG_AMEND,BM_CLICK);
     check(localView.amendSha.empty() && desktop.draft(h)==draft,__LINE__);
-    set(h,LOCAL_BODY,L"Co-authored-by: Sam <sam@example.invalid>");
+    set(h,LOCAL_BODY,L"Co-authored-by: Sam <214+sam-lee@users.noreply.github.com>");
     check(credited(text(h,LOCAL_BODY),desktop.people.at(1)),__LINE__);
     send(h,LOCAL_COMMIT,BM_CLICK);
     check(!desktop.task.valid() && text(h,STATUS).find(L"重复")!=std::wstring::npos,__LINE__);

@@ -78,11 +78,15 @@ struct CreditForm {
     CoAuthor fields(HWND h) const {
         return {trimCommitField(text(h,AUTHOR_NAME)),trimCommitField(text(h,AUTHOR_EMAIL))};
     }
+    bool alreadyAdded(const CoAuthor& person) const {
+        return person.valid() && (credited(body,person) ||
+            std::any_of(people.begin(),people.end(),[&](const auto& item){return item.sameEmail(person.email);}));
+    }
     void validate(HWND h) const {
         auto person=fields(h);
         bool typing=!person.name.empty() || !person.email.empty();
-        bool duplicate=person.valid() && (credited(body,person) ||
-            std::any_of(people.begin(),people.end(),[&](const auto& item){return item.sameEmail(person.email);}));
+        bool duplicate=alreadyAdded(person);
+        enabled(h,CREDIT_FIND,!typing);
         enabled(h,CREDIT_ADD,person.valid() && !duplicate);
         enabled(h,CREDIT_REMOVE,send(h,CREDIT_LIST,LB_GETCURSEL)!=LB_ERR);
         enabled(h,IDOK,!typing);
@@ -100,52 +104,7 @@ struct CreditForm {
         validate(h);
     }
 };
-INT_PTR CALLBACK creditProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
-    auto form=reinterpret_cast<CreditForm*>(GetWindowLongPtrW(h,DWLP_USER));
-    if(msg==WM_INITDIALOG) {
-        form=reinterpret_cast<CreditForm*>(l);SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
-        send(h,CREDIT_COUNT,WM_SETFONT,(WPARAM)heading,TRUE);
-        send(h,INFO,WM_SETFONT,(WPARAM)smallFont,TRUE);
-        send(h,AUTHOR_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"姓名");
-        send(h,AUTHOR_EMAIL,EM_SETCUEBANNER,TRUE,(LPARAM)L"邮箱地址");
-        send(h,CREDIT_LIST,LB_SETITEMHEIGHT,0,px(h,37));
-        form->refresh(h,0);SetFocus(GetDlgItem(h,AUTHOR_NAME));return FALSE;
-    }
-    if(!form)return FALSE;
-    if(msg==WM_DRAWITEM && w==CREDIT_LIST) {
-        auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
-        auto dc=item.hDC;auto r=item.rcItem;
-        fill(dc,r,(item.itemState&ODS_SELECTED)?highlight:surface);
-        if(item.itemID<form->people.size()) {
-            auto& person=form->people[item.itemID];
-            int mid=(r.top+r.bottom)/2;
-            avatar(h,dc,px(h,8),mid-px(h,12),px(h,24),person.name);
-            r.left+=px(h,40);r.right-=px(h,6);
-            label(dc,{r.left,r.top,r.right,mid},person.name,compactBold,ink);
-            label(dc,{r.left,mid,r.right,r.bottom},person.email,compactFont,muted);
-        }
-        return TRUE;
-    }
-    if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
-    if(msg!=WM_COMMAND)return FALSE;
-    int id=LOWORD(w);
-    if(id==CREDIT_ADD || (id==IDOK && IsWindowEnabled(GetDlgItem(h,CREDIT_ADD)))) {
-        if(!IsWindowEnabled(GetDlgItem(h,CREDIT_ADD)))return TRUE;
-        form->people.push_back(form->fields(h));
-        set(h,AUTHOR_NAME,L"");set(h,AUTHOR_EMAIL,L"");
-        form->refresh(h,int(form->people.size())-1);SetFocus(GetDlgItem(h,AUTHOR_NAME));
-    } else if(id==CREDIT_REMOVE) {
-        auto i=int(send(h,CREDIT_LIST,LB_GETCURSEL));
-        if(size_t(i)<form->people.size()) {
-            form->people.erase(form->people.begin()+i);form->refresh(h,i);
-        }
-    } else if(id==IDOK || id==IDCANCEL) {
-        if(id==IDCANCEL || IsWindowEnabled(GetDlgItem(h,IDOK)))EndDialog(h,id);
-    } else if((id==CREDIT_LIST && HIWORD(w)==LBN_SELCHANGE) ||
-              ((id==AUTHOR_NAME || id==AUTHOR_EMAIL) && HIWORD(w)==EN_CHANGE))form->validate(h);
-    else return FALSE;
-    return TRUE;
-}
+bool editCredits(HWND h,CoAuthors& people);
 
 // The effective Git identity is separate from the account used for network
 // requests. Keep the draft intact while inspecting it or opening Git options.

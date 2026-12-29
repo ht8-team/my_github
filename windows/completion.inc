@@ -33,7 +33,7 @@ struct CommitCompletion {
             clear();loaded=scope;failed=!result.value("ok",false);
             expires=GetTickCount64()+(failed?15000:60000);
             if(!failed)for(auto& row:result.at("items"))
-                entries.push_back({wide(row.value("key","")),wide(row.value("label","")),row.value("pull",false)});
+                entries.push_back({wide(row.value("key","")),wide(row.value("label","")),row.value("pull",false),wide(row.value("userId",""))});
             return true;
         }
     } issues,mentions;

@@ -980,6 +980,7 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "desktop.inc"
 #include "compare_search.inc"
 #include "completion.inc"
+#include "credit_picker.inc"
 #include "change_input.inc"
 #include "history_input.inc"
 #include "line_input.inc"

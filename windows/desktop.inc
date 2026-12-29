@@ -1438,9 +1438,8 @@ struct Desktop {
             if(id==CREDIT_EDIT || id==PICK_ALL || id==LOCAL_TOGGLE || id==LOCAL_HUNK)return true;
         }
         if(id==CREDIT_EDIT && !localLog && !localView.stash && !busy()) {
-            CreditForm form{people,text(h,LOCAL_BODY)};
-            if(DialogBoxParamW(app,MAKEINTRESOURCEW(CREDIT_DIALOG),h,creditProc,(LPARAM)&form)==IDOK) {
-                people=std::move(form.people);showCredits(h);clearCreditNotice(h);controls(h);
+            if(editCredits(h,people)) {
+                showCredits(h);clearCreditNotice(h);controls(h);
             }
             return true;
         }

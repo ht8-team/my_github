@@ -28,8 +28,8 @@ void drawMove(HWND h,const DRAWITEMSTRUCT& item,const Json& files) {
     bool copy=row->value("kind","")=="复制";
     int mid=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
     int half=std::max(0,std::min(u(220),int(r.right-r.left)/2-u(16)));
-    bool small=r.bottom-r.top<u(188);
-    if(!small) {
+    bool compactHeight=r.bottom-r.top<u(188);
+    if(!compactHeight) {
         using namespace Gdiplus;
         Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.TranslateTransform(float(mid-u(25)),float(y-u(91)));
@@ -46,7 +46,7 @@ void drawMove(HWND h,const DRAWITEMSTRUCT& item,const Json& files) {
             g.DrawLine(&pen,23,31,39,31);g.DrawLine(&pen,34,26,39,31);g.DrawLine(&pen,34,36,39,31);
         }
     }
-    if(small)y-=u(18);
+    if(compactHeight)y-=u(18);
     label(dc,{r.left,y-u(31),r.right,y-u(6)},copy?L"文件已复制":L"文件已重命名",heading,ink,DT_CENTER);
     label(dc,{r.left,y-u(5),r.right,y+u(15)},row->value("modeChanged",false)?
         L"文件内容未变，文件模式已更改":L"文件内容未变",compactFont,muted,DT_CENTER);

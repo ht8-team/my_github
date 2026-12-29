@@ -356,7 +356,9 @@
 
 对照 [Desktop CI 浮窗](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/check-runs/ci-check-run-popover.tsx)，[Win32 浮窗](../windows/check_popover.inc)从工具栏的单个 PR 编号打开。按显示器可用空间定位，宽度最多 440 逻辑像素。圆环和数量展示已读取的结果，标题采用 GitHub 的整体状态。失败项优先显示。单击、空格、回车或左右键控制展开，Esc 或点到外面可关闭。
 
-[窗口用例](../tests/windows_check_popover.inc)模拟 GitHub 响应，操作真实控件，检查刷新、保留选择、错误后重试和新提交替换。只有浮窗打开且有待完成的检查时才自动更新。完整列表和日志可在 GitHub 查看。暂未提供直接重跑。
+[窗口用例](../tests/windows_check_popover.inc)模拟 GitHub 响应，操作真实控件，检查刷新、保留选择、错误后重试和新提交替换。进行中的检查和刚提交的重跑会在浮窗内自动更新。
+
+参照 [Desktop 重跑确认](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/check-runs/ci-check-run-rerun-dialog.tsx)和[步骤链接](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/ci-checks/ci-checks.ts#L570)，[原生操作](../windows/check_commands.inc)支持右键、Ctrl+C 复制和 Ctrl+Enter 打开任务或步骤。选择已完成的 GitHub Actions 任务可打开[确认窗口](../windows/check_actions.inc)，默认焦点为取消。重跑范围限所选任务关联的一次工作流运行，不跨工作流批量提交。外部 CI 和无法核对的任务统一返回 PR 检查页。
 
 [窗口回归](../tests/windows_branch_pulls.inc)覆盖异名跟踪、同名 Fork、多个目标分支、搜索恢复、检查状态、快捷键、链接复制和过期结果。Ctrl+R 已知一个关联时查看该请求，多个时打开筛选列表，未加载到关联时保留创建入口。Ctrl+Alt+B 打开远程分支网页。
 

@@ -498,3 +498,11 @@
 #define CI_LIST 2077
 #define CI_SUMMARY 2078
 #define CI_REFRESH 2079
+#define CI_RERUN 2080
+#define CI_CONFIRM 2081
+#define CI_JOB 2082
+#define CI_FAILED 2083
+#define CI_WORKFLOW 2084
+#define CI_COPY 2085
+#define CI_OPEN 2086
+#define CI_PR 2087

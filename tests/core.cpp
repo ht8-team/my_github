@@ -119,6 +119,23 @@ int main(int argc, char** argv) {
         require(rejects(),"inconsistent latest PR commit");
         pr["headRefOid"]=commit["oid"];
         require(checkResults(q,reply)["sha"]==commit["oid"],"new head picked up");
+        Json action={{"id","node-A"},{"name","build"},{"status","COMPLETED"},{"conclusion","SUCCESS"},
+            {"checkSuite",{{"app",{{"slug","github-actions"}}}}}};
+        auto parseJob=[&](std::string url) {
+            action["detailsUrl"]=url;
+            commit["statusCheckRollup"]={{"state","SUCCESS"},{"contexts",{{"totalCount",1},{"nodes",Json::array({action})}}}};
+            return checkResults(q,reply).at("items").at(0);
+        };
+        std::string prefix="https://github.com/Studio/Parent/actions/runs/";
+        auto valid=prefix+"52493376973/job/162396878586";
+        require(parseJob(valid)["job"]=="162396878586","64-bit Actions job");
+        for(auto bad:{prefix+"3/job/0",prefix+"0/job/7",prefix+"3/job/7#fake",prefix+"4/job/05",
+                      prefix+"3/job/7777777777777777777777",valid+"/other",valid+"?next=host",
+                      std::string("https://github.com/example/testing/actions/runs/3/job/7"),
+                      std::string("https://other.example/Studio/Parent/actions/runs/3/job/7")})
+            require(!parseJob(bad).contains("job"),"reject ambiguous or external check links");
+        action["checkSuite"]["app"]["slug"]="external";
+        require(!parseJob(valid).contains("job"),"third party cannot offer Actions reruns");
         reply["errors"]=Json::array({{{"message","partial response"}}});
         require(rejects(),"partial response cannot indicate success");
     }
@@ -162,6 +179,22 @@ int main(int argc, char** argv) {
                 result["items"][0]["steps"][1]["state"]=="failure" && !result["items"][0]["steps"][1].contains("seconds") &&
                 result["items"][1]["state"]=="pending" && result.dump().find("ignored")==std::string::npos,
                 "PR check steps through profile proxy");
+            auto plan=detail;
+            plan.update({{"op","rerunCheck"},{"name","Native"},{"check","A"},{"sha",sha},{"scope","job"},
+                         {"job","162396878586"},{"run","52493376973"},{"confirmedId","wrong"}});
+            require(!execute(p,plan,argv[3]).value("ok",true),"rerun must confirm the active user");
+            plan["confirmedId"]=p.at("id");
+            for(auto key:{"sha","job","run","check"}) {
+                auto bad=plan;bad[key]=other;
+                require(!execute(p,bad,argv[3]).value("ok",true),"stale check cannot be rerun");
+            }
+            for(auto scope:{"job","failed","workflow"}) {
+                plan["scope"]=scope;
+                auto accepted=execute(p,plan,argv[3]);
+                require(accepted.value("ok",false) && accepted.value("accepted",false),"confirmed rerun scope");
+            }
+            require(!execute(p,plan,argv[3]).value("ok",true),"block a superseded workflow attempt");
+            require(!execute(p,plan,argv[3]).value("ok",true),"reject unexpected rerun response");
             Json draft = {{"op","createIssue"},{"repo","example/testing"},{"title","Fixture"},{"body","UI test"}};
             require(!execute(p,draft,argv[3]).at("ok").get<bool>(), "missing confirmation");
             draft["confirmedId"] = p["id"];

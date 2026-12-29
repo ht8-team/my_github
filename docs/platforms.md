@@ -47,7 +47,9 @@ Windows 关联工作树改名只支持普通目录和绝对路径 Git 记录。C
 
 Windows 移除工作树时仅作同卷、不覆盖的移动。应用先用 DPAPI 保存当前账号的恢复记录，再独占创建 index.lock、HEAD.lock、gitdir.lock，核对目录、分支、提交、索引和状态统计。工作区文件、原 .git 文件与独立管理目录分别保存在公共 Git 目录 mygithub-removed 下的 files、gitlink、registration 中。缺失目录只保留 registration。恢复时复核原目录、分支占用和索引对象可用性。操作不递归删除文件，不修改分支，不创建远端引用。部分移动失败时反向尝试回退，文件系统操作与仓库列表写入没有跨步骤原子性。文件仍为明文，账户隔离限于应用记录。无新增依赖。
 
-Windows 检查浮窗通过当前账号的 HTTP 或 SOCKS5 配置访问 GitHub GraphQL，直连档案仍直连。共享核心 [checks.cpp](../core/checks.cpp) 按贡献目标与 PR 编号查询最新提交和 [CheckRun](https://docs.github.com/en/graphql/reference/objects#checkrun) 步骤，核对来源仓库、精确分支名及提交 ID。列表批量摘要仍取每个提交的前 12 项。浮窗独立读取前 100 项检查及每项前 100 步，并提示截断。仅读取状态、标识、名称与用时，不请求日志。整体状态来自 GitHub。失败后停止轮询并标记上次结果，新提交重置展开状态。关闭浮窗后不再发起请求，未完成的请求由主窗口回收。没有新增依赖。
+Windows 检查浮窗通过当前账号的 HTTP 或 SOCKS5 配置访问 GitHub GraphQL，直连档案仍直连。共享核心 [checks.cpp](../core/checks.cpp) 按贡献目标与 PR 编号查询最新提交和 [CheckRun](https://docs.github.com/en/graphql/reference/objects#checkrun) 步骤，核对来源仓库、精确分支名及提交 ID。列表批量摘要仍取每个提交的前 12 项。浮窗独立读取前 100 项检查及每项前 100 步，并提示截断。客户端不下载本浮窗的日志。整体状态来自 GitHub。失败后停止轮询并标记上次结果，新提交重置展开状态。关闭浮窗后不再发起请求，未完成的请求由主窗口回收。没有新增依赖。
+
+从检查中提取 Actions 链接时，只接受检查套件的应用标识为 github-actions，且详情地址属于 GitHub.com 上当前仓库的标准运行路径。仅保留两个正整数编号。日志页和步骤锚点由客户端重建，系统浏览器使用自身网络与登录状态。重跑需要当前账号具备 Actions 写入权限，OAuth 或经典令牌需要 repo 范围。核对 [GitHub 任务](https://docs.github.com/en/rest/actions/workflow-jobs#get-a-job-for-a-workflow-run)及[工作流](https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run)时会重新读取用户、PR 最新检查、任务和运行。仅当任务节点、提交、工作流编号和运行次数一致，且任务和工作流均已结束，才发一次 POST。只有 201 视为已受理。检查与写入分属多个 API 请求，GitHub 未提供原子条件重跑。写入端点仅通过隔离代理服务验证。
 
 Windows 从分支查询时使用 GitHub [拉取请求列表接口](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests)的 head 参数。core/views.cpp 编码来源所有者和远程分支名，逐条匹配完整来源仓库及大小写精确的分支名。来源仓库已删除的请求仍可在普通列表查看。每页最多 30 项，翻页依据过滤前的页长。windows/branch_pulls.inc 仅在内存中按当前账号、工作树目录、origin 与贡献目标保存最多 512 条分支关联，记录编号、数量、提交 ID 和检查状态，不保存正文。有效期最多五分钟。仅显式查询联网，复用当前档案的 libcurl 连接设置，未新增运行库。
 

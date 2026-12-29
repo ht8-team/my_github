@@ -162,6 +162,8 @@ class Proxy(socketserver.BaseRequestHandler):
                     steps=[dict(name="Checkout",number=1,status="COMPLETED",conclusion="SUCCESS",secondsToCompletion=63),
                            dict(name="Build",number=2,status="COMPLETED",conclusion="FAILURE",secondsToCompletion=None)]
                     nodes=[dict(id="A",name="Native",status="COMPLETED",conclusion="FAILURE",url="ignored",
+                                checkSuite=dict(app=dict(slug="github-actions")),
+                                detailsUrl="https://github.com/studio/parent/actions/runs/52493376973/job/162396878586",
                                 steps=dict(totalCount=102,nodes=steps)),dict(id="B",context="lint",state="PENDING")]
                     checks=dict(state="FAILURE",contexts=dict(totalCount=103,nodes=nodes))
                     head=dict(oid="a"*40,statusCheckRollup=checks)
@@ -180,6 +182,18 @@ class Proxy(socketserver.BaseRequestHandler):
                     nodes=[dict(name="Native",status="COMPLETED",conclusion="SUCCESS"),dict(context="legacy",state="PENDING")]
                     checks=dict(state="FAILURE",contexts=dict(totalCount=17,nodes=nodes))
                     body=json.dumps(dict(data=dict(repository=dict(c0=dict(oid="a"*40,statusCheckRollup=checks),c1=None)))).encode()
+            elif request[0].startswith(b"GET /repos/studio/parent/actions/jobs/162396878586 "):
+                body=json.dumps(dict(id=162396878586,run_id=52493376973,node_id="A",run_attempt=1,
+                                     head_sha="a"*40,status="completed")).encode()
+            elif request[0].startswith(b"GET /repos/studio/parent/actions/runs/52493376973 "):
+                self.server.run_reads+=1
+                body=json.dumps(dict(id=52493376973,run_attempt=2 if self.server.run_reads==4 else 1,
+                                     head_sha="a"*40,status="completed",conclusion="failure")).encode()
+            elif request[0].startswith(b"POST /repos/studio/parent/actions/"):
+                length=next(int(x.split(b":")[1]) for x in request if x.lower().startswith(b"content-length:"))
+                assert json.loads(exact(tls,length))=={}
+                self.server.reruns.append(request[0].split()[1].decode().split("/actions/")[1])
+                status,body=(b"201 Created" if len(self.server.reruns)<=3 else b"200 OK"),b"{}"
             elif request[0].startswith(b"GET /repos/studio/parent/issues?"):
                 assert request[0].split()[1]==b"/repos/studio/parent/issues?state=all&sort=updated&direction=desc&per_page=100"
                 body=json.dumps([dict(number=i,title="Test",body="not a suggestion"),dict(number=123,title="Review",pull_request={})]).encode()
@@ -269,13 +283,18 @@ with tempfile.TemporaryDirectory() as tmp:
     servers = [socketserver.TCPServer(("127.0.0.1", 0), Proxy) for _ in range(2)]
     for i, server in enumerate(servers, 1):
         server.account, server.count, server.exchanges, server.pull_checks = i, 0, 0, 0
+        server.reruns, server.run_reads = [], 0
         threading.Thread(target=server.serve_forever, daemon=True).start()
     subprocess.run([sys.argv[1], *(str(s.server_address[1]) for s in servers), crt],
                    env=dict(os.environ, NO_PROXY="*", no_proxy="*"), check=True, timeout=35)
     for server in servers:
         server.git_count = 0
-        assert server.pull_checks == 1, (server.account, server.pull_checks)
-        assert server.count == 51 + server.exchanges + server.pull_checks, (server.account, server.count)
+        # One initial inspection, four stale plans and five full preflights.
+        assert server.pull_checks == 10 and server.run_reads == 5, (server.account, server.pull_checks, server.run_reads)
+        assert server.reruns == ["jobs/162396878586/rerun", "runs/52493376973/rerun-failed-jobs",
+                                 "runs/52493376973/rerun", "runs/52493376973/rerun"]
+        expected=51 + server.exchanges + server.pull_checks + 9 + 2*server.run_reads + len(server.reruns)
+        assert server.count == expected, (server.account, server.count, expected)
         if os.environ.get("MYGH_EXCHANGE_ORIGIN"): assert server.exchanges == (1 if server.account==1 else 0)
 
     def git(*args, cwd=tmp):

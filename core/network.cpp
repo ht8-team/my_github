@@ -190,6 +190,8 @@ Response fetch(const Json& p, const std::string& path, const std::string& caFile
     if (status == 401) throw std::runtime_error("令牌无效或已过期 (401)");
     if (status == 403) throw std::runtime_error("权限不足或请求受限 (" + std::to_string(status) + ")");
     if (status < 200 || status >= 300) throw std::runtime_error("GitHub HTTP " + std::to_string(status));
+    if(method=="POST" && (path.ends_with("/rerun") || path.ends_with("/rerun-failed-jobs")) && status!=201)
+        throw std::runtime_error("GitHub 未确认重新运行，请先刷新检查结果");
     if(writer) {
         if(status!=200)throw std::runtime_error("附件响应不完整");
         return {nullptr,ms};
@@ -390,11 +392,45 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             out["ms"]=ms;
             return out;
         }
-        if(op=="mutate" || op=="createIssue") {
+        if(op=="mutate" || op=="createIssue" || op=="rerunCheck") {
             if(q.value("confirmedId","")!=id)throw std::runtime_error("请重新确认操作账号");
             const auto user=fetch(p,"/user",caFile,"");
             if(std::to_string(user.data.at("id").get<uint64_t>())!=id)
                 throw std::runtime_error("账号身份变化，已取消操作");
+        }
+        if(op=="rerunCheck") {
+            auto scope=q.at("scope").get<std::string>();
+            if(scope!="job" && scope!="failed" && scope!="workflow")throw std::runtime_error("请重新选择运行范围");
+            auto inspect=q;inspect["op"]="pullChecks";
+            auto fresh=checkResults(inspect,fetch(p,"/graphql",caFile,checkQuery(inspect).dump()).data);
+            if(fresh.value("retired",false) || fresh.at("sha")!=q.at("sha") || !fresh.contains("items"))
+                throw std::runtime_error("拉取请求已变化，请刷新后重新确认");
+            // Re-derive both paths from the current trusted Actions result.
+            // The UI cannot supply an arbitrary REST endpoint or numeric ID.
+            auto& items=fresh.at("items");
+            auto match=std::find_if(items.begin(),items.end(),[&](const Json& item){
+                return item.value("completed",false) && item.at("id")==q.at("check") &&
+                    item.at("job")==q.at("job") && item.at("run")==q.at("run") &&
+                    item.at("name")==q.at("name");
+            });
+            if(match==items.end())throw std::runtime_error("任务已更新或尚未完成，请先刷新");
+            auto root=endpoint({{"op","repo"},{"repo",q.at("repo")}})+"/actions/";
+            auto jobPath=root+"jobs/"+match->value("job","");
+            auto runPath=root+"runs/"+match->value("run","");
+            auto job=fetch(p,jobPath,caFile,"").data;
+            if(job.at("id").dump()!=match->at("job") || job.at("run_id").dump()!=match->at("run") ||
+               job.at("node_id")!=match->at("id") || job.at("head_sha")!=fresh.at("sha") ||
+               job.at("status")!="completed" || job.value("run_attempt",0)<1)
+                throw std::runtime_error("无法确认原任务及提交，请刷新后重试");
+            auto run=fetch(p,runPath,caFile,"").data;
+            if(run.at("id")!=job.at("run_id") || run.at("head_sha")!=fresh.at("sha") ||
+               run.at("status")!="completed" || run.at("run_attempt")!=job.at("run_attempt"))
+                throw std::runtime_error("工作流仍在执行或已重跑，请刷新后确认");
+            if(scope=="failed" && run.at("conclusion")!="failure" && run.at("conclusion")!="timed_out")
+                throw std::runtime_error("当前工作流没有可重跑的失败任务");
+            auto path=scope=="job"?jobPath+"/rerun":runPath+(scope=="failed"?"/rerun-failed-jobs":"/rerun");
+            fetch(p,path,caFile,"{}",Target::Api,"POST");
+            return {{"ok",true},{"accepted",true}};
         }
         if(op=="mutate") {
             const auto action=q.at("action").get<std::string>();

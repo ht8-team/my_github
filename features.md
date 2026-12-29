@@ -10,10 +10,15 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.79 Windows 检查日志与重跑 · implemented
+
+- windows/check_commands.inc 和 check_actions.inc 支持任务及步骤日志、复制链接、三种重跑范围与取消确认。core/checks.cpp 仅提取同仓库 GitHub Actions 编号，core/network.cpp 写入前重新核对身份、提交、任务与运行次数。
+- tests/core.cpp、tests/proxies.py 和 tests/windows_check_popover.inc 覆盖 64 位编号、外部链接、过期结果、双代理请求、真实窗口的确认和回读。一次只操作一个工作流，重跑写入使用隔离测试服务，未对真实仓库执行。
+
 ### v0.78 Windows 拉取请求检查浮窗 · implemented
 
 - windows/check_popover.inc 从当前分支编号或分支菜单打开，显示检查状态、步骤、耗时和最新提交。支持键盘、手动刷新、进行中自动更新和失败重试。
-- core/checks.cpp 与 core/views.cpp 复用来源校验。tests/core.cpp、tests/proxies.py 和 tests/windows_check_popover.inc 覆盖提交更新、来源不符、代理、展开、过期和重试。详情限前 100 项及每项前 100 步，重跑需在 GitHub 操作。
+- core/checks.cpp 与 core/views.cpp 复用来源校验。tests/core.cpp、tests/proxies.py 和 tests/windows_check_popover.inc 覆盖提交更新、来源不符、代理、展开、过期和重试。详情限前 100 项及每项前 100 步。
 
 ### v0.77 Windows 分支关联拉取请求 · implemented
 
@@ -498,6 +503,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.79.0 Windows 检查浮窗可复制步骤日志链接，确认后重跑任务或工作流。
 - 2026-12-29 v0.78.0 Windows 当前分支的 PR 编号可打开检查浮窗，展开步骤并跟进运行结果。
 
 - 2026-12-29 v0.77.0 Windows 可从分支查看相关拉取请求，工具栏显示 PR 编号和检查状态。

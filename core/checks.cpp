@@ -1,13 +1,14 @@
 #include "github.hpp"
 #include <charconv>
 #include <set>
+#include <string_view>
 #include <stdexcept>
 
 namespace mygh {
 namespace {
 constexpr auto details=R"( fragment CommitChecks on Commit {
   oid statusCheckRollup { state contexts(first:100) { totalCount nodes {
-    ... on CheckRun { id name status conclusion steps(first:100) {
+    ... on CheckRun { id name status conclusion detailsUrl checkSuite { app { slug } } steps(first:100) {
       totalCount nodes { number name status conclusion secondsToCompletion }
     } }
     ... on StatusContext { id context state }
@@ -82,7 +83,33 @@ std::string nodeState(const Json& node) {
         state=node.at("conclusion").get<std::string>();
     return resultState(state);
 }
-void addDetails(Json& out,const Json& node) {
+// Only first-party Actions jobs have rerun and step-link semantics. Keep
+// their numeric IDs, never the integrator's URL or arbitrary redirect data.
+void actionsJob(Json& out,const Json& node,const std::string& repo) {
+    if(!node.contains("detailsUrl") || !node.at("detailsUrl").is_string() ||
+       !node.contains("checkSuite") || !node.at("checkSuite").is_object())return;
+    const auto& suite=node.at("checkSuite");
+    if(!suite.contains("app") || !suite.at("app").is_object() || suite.at("app").value("slug","")!="github-actions")return;
+    auto url=node.at("detailsUrl").get<std::string>();
+    constexpr std::string_view host="https://github.com/",runs="/actions/runs/",jobs="/job/";
+    if(!url.starts_with(host) || !sameRepo(repo,url.substr(host.size(),repo.size())))return;
+    auto rest=std::string_view(url).substr(host.size()+repo.size());
+    if(!rest.starts_with(runs))return;
+    rest.remove_prefix(runs.size());
+    auto slash=rest.find(jobs);
+    if(slash==rest.npos)return;
+    auto run=rest.substr(0,slash),job=rest.substr(slash+jobs.size());
+    for(auto id:{run,job}) {
+        int64_t value=0;
+        auto end=id.data()+id.size();
+        auto parsed=std::from_chars(id.data(),end,value);
+        if(parsed.ec!=std::errc{} || parsed.ptr!=end || value<=0 || id.front()=='0')return;
+    }
+    out["run"]=std::string(run);out["job"]=std::string(job);
+    out["completed"]=node.value("status","")=="COMPLETED";
+}
+void addDetails(Json& out,const Json& node,const std::string& repo) {
+    actionsJob(out,node,repo);
     out["id"]=node.at("id").get<std::string>();
     if(!node.contains("steps") || node.at("steps").is_null())return;
     const auto& page=node.at("steps");
@@ -103,7 +130,7 @@ void addDetails(Json& out,const Json& node) {
     out["stepCount"]=count;
     out["steps"]=std::move(steps);
 }
-Json oneCommit(const Json& item,const std::string& expected,bool detailed) {
+Json oneCommit(const Json& item,const std::string& expected,bool detailed,const std::string& repo) {
     if(item.at("oid")!=expected)throw std::runtime_error("提交与检查结果不符");
     const auto& rollup=item.at("statusCheckRollup");
     if(rollup.is_null())return {{"state","none"}};
@@ -120,7 +147,7 @@ Json oneCommit(const Json& item,const std::string& expected,bool detailed) {
         auto name=node.value("name",node.value("context",""));
         if(name.empty())continue;
         Json row={{"name",name},{"state",nodeState(node)}};
-        if(detailed)addDetails(row,node);
+        if(detailed)addDetails(row,node,repo);
         checks.push_back(std::move(row));
     }
     // GitHub computes the overall result across all contexts, including
@@ -141,7 +168,7 @@ Json checkResults(const Json& q,const Json& response) {
         auto sha=pr.at("headRefOid").get<std::string>();
         const auto& commits=pr.at("commits").at("nodes");
         if(!validOid(sha) || !commits.is_array() || commits.size()!=1)throw std::runtime_error("无法确认拉取请求的最新提交");
-        auto out=oneCommit(commits.at(0).at("commit"),sha,true);
+        auto out=oneCommit(commits.at(0).at("commit"),sha,true,q.at("repo"));
         out["sha"]=sha;
         return out;
     }
@@ -158,7 +185,7 @@ Json checkResults(const Json& q,const Json& response) {
         auto key="c"+std::to_string(i),id=list.at(i).get<std::string>();
         Json value={{"state","unknown"}};
         if(!unavailable.contains(key)) {
-            try {value=oneCommit(repo.at(key),id,q.value("detailed",false));}
+            try {value=oneCommit(repo.at(key),id,q.value("detailed",false),q.at("repo"));}
             catch(const Json::exception&){} // A deleted fork must not hide other commits.
             catch(const std::runtime_error&){}
         }

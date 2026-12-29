@@ -1,3 +1,4 @@
+#include "check_actions.inc"
 // The dialog owns its request and never changes the active profile. A new
 // head atomically replaces the old snapshot, including the expanded rows.
 struct CheckPopover {
@@ -9,6 +10,7 @@ struct CheckPopover {
     std::future<Json> task;
 #ifdef MYGH_SCREEN_FIXTURE
     std::promise<Json> simulated;
+    Json simulatedPlan;
 #endif
     ULONGLONG next=0;
     bool failed=false,retired=false;
@@ -27,6 +29,7 @@ struct CheckPopover {
         return selected>=0 && !accounts.at(selected).contains("sshRepo") && target.matches() &&
             source==desktop.origin.value("repo","") && base==desktop.contributionRepo() && ref==target.upstream();
     }
+#include "check_commands.inc"
     void layout(HWND h) const {
         auto owner=GetParent(h);
         auto unit=[&](int n){return px(owner,n);};
@@ -48,9 +51,13 @@ struct CheckPopover {
         move(CI_LIST,0,header,width,height);
         move(INFO,unit(14),header+height+unit(5),width-unit(28),unit(20));
         int top=total-unit(40);
-        move(CI_REFRESH,unit(12),top,unit(78),unit(28));
-        move(BRANCH_PULLS,width-unit(242),top,unit(100),unit(28));
-        move(PULL_WEB,width-unit(134),top,unit(122),unit(28));
+        int gap=unit(8),space=width-unit(24)-3*gap;
+        int refresh=space*17/100,rerun=space*27/100,pulls=space*25/100;
+        int left=unit(12);
+        move(CI_REFRESH,left,top,refresh,unit(28));left+=refresh+gap;
+        move(CI_RERUN,left,top,rerun,unit(28));left+=rerun+gap;
+        move(BRANCH_PULLS,left,top,pulls,unit(28));left+=pulls+gap;
+        move(PULL_WEB,left,top,width-unit(12)-left,unit(28));
     }
     static std::wstring duration(int seconds) {
         if(seconds<0)return {};
@@ -108,6 +115,7 @@ struct CheckPopover {
         send(h,CI_LIST,LB_SETCURSEL,focus);
         send(h,CI_LIST,WM_SETREDRAW,TRUE);
         InvalidateRect(GetDlgItem(h,CI_LIST),nullptr,TRUE);
+        buttons(h);
     }
     void status(HWND h) const {
         bool busy=task.valid();
@@ -116,7 +124,9 @@ struct CheckPopover {
             state=="success"?L"检查通过":state=="failure"?L"检查失败":state=="pending"?L"检查进行中":checkLabel(state);
         auto total=data.is_null()?0:data.value("total",0);
         std::wstring info;
-        if(busy)info=L"正在更新检查…";
+        if(writing)info=L"正在核对并提交重跑请求，关闭窗口不会撤回";
+        else if(!busy && !failed && !retired && !notice.empty())info=notice;
+        else if(busy)info=L"正在更新检查…";
         else if(failed)info=L"请核对网络和读取权限，按 F5 重试";
         else if(retired)info=L"原关联已移除";
         else if(total && data.at("items").size()<size_t(total))
@@ -128,10 +138,11 @@ struct CheckPopover {
         InvalidateRect(GetDlgItem(h,CI_SUMMARY),nullptr,FALSE);
         enabled(h,CI_REFRESH,!busy && !retired);
         enabled(h,PULL_WEB,!retired);
-        set(h,CI_REFRESH,failed?L"重试":busy?L"刷新中…":L"刷新");
+        buttons(h);
+        set(h,CI_REFRESH,writing?L"提交中…":failed?L"重试":busy?L"刷新中…":L"刷新");
     }
     void start(HWND h) {
-        if(task.valid() || retired)return;
+        if(task.valid() || retired || confirming)return;
         if(!bound()){EndDialog(h,IDCANCEL);return;}
         next=0;
 #ifdef MYGH_SCREEN_FIXTURE
@@ -142,10 +153,12 @@ struct CheckPopover {
         status(h);
     }
     void poll(HWND h) {
+        if(confirming)return;
         if(!bound()){EndDialog(h,IDCANCEL);return;}
         if(next && GetTickCount64()>=next){start(h);return;}
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto reply=task.get();
+        if(writing){submitted(h,reply);return;}
         failed=!reply.value("ok",false);
         if(failed){if(data.is_null())rebuild(h);status(h);return;}
         auto badge=branchPulls.current();
@@ -153,7 +166,7 @@ struct CheckPopover {
         retired=reply.value("retired",false);
         if(retired) {
             if(sync)branchPulls.refresh(GetParent(h),ref);
-            data=nullptr;rebuild(h,true);
+            data=nullptr;follow(true);rebuild(h,true);
         } else {
             bool changed=data.is_null() || data.at("sha")!=reply.at("sha");
             data=std::move(reply);
@@ -165,6 +178,7 @@ struct CheckPopover {
             }
             rebuild(h,changed);
             if(pending || data.at("state")=="pending")next=GetTickCount64()+30000;
+            follow(changed);
             if(sync) {
                 auto& entry=branchPulls.entries.at(ref);
                 entry.sha=data.value("sha","");entry.state=data.value("state","");
@@ -179,7 +193,7 @@ struct CheckPopover {
         auto& row=rows[index];
         if(row.step>=0 && key==VK_LEFT) {
             while(index && rows[index].step>=0)--index;
-            send(h,CI_LIST,LB_SETCURSEL,index);return;
+            send(h,CI_LIST,LB_SETCURSEL,index);buttons(h);return;
         }
         if(!row.expandable)return;
         if(expanded.contains(row.id)) {
@@ -261,14 +275,19 @@ LRESULT CALLBACK checkKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     auto self=reinterpret_cast<CheckPopover*>(ptr);
     auto h=GetParent(item);
     bool list=GetDlgCtrlID(item)==CI_LIST;
-    if(w==VK_F5 || (list && (w==VK_RETURN || w==VK_LEFT || w==VK_RIGHT || w==VK_SPACE))) {
+    bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
+    if(w==VK_F5 || (list && ctrl && w=='C') || (list && (w==VK_RETURN || w==VK_LEFT || w==VK_RIGHT || w==VK_SPACE))) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(msg==WM_KEYDOWN) {
             if(w==VK_F5)self->start(h);
-            else if(!(l&(1L<<30)))self->toggle(h,UINT(w));
+            else if(!(l&(1L<<30))) {
+                if(ctrl && (w=='C' || w==VK_RETURN))SendMessageW(h,WM_COMMAND,w=='C'?CI_COPY:CI_OPEN,0);
+                else self->toggle(h,UINT(w));
+            }
             return 0;
         }
     }
+    if(list && msg==WM_CONTEXTMENU){self->menu(h,l);return 0;}
     if(list && (msg==WM_CANCELMODE || msg==WM_CAPTURECHANGED))self->pressed=-1;
     if(list && (msg==WM_LBUTTONDOWN || msg==WM_LBUTTONUP)) {
         auto row=SendMessageW(item,LB_ITEMFROMPOINT,0,l);
@@ -292,7 +311,7 @@ INT_PTR CALLBACK checkPopoverProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetWindowLongPtrW(h,DWLP_USER,l);
         self=reinterpret_cast<CheckPopover*>(l);
         styleDialog(h);
-        for(int id:{CI_LIST,CI_REFRESH,BRANCH_PULLS,PULL_WEB})SetWindowSubclass(GetDlgItem(h,id),checkKeys,1,l);
+        for(int id:{CI_LIST,CI_REFRESH,CI_RERUN,BRANCH_PULLS,PULL_WEB})SetWindowSubclass(GetDlgItem(h,id),checkKeys,1,l);
         send(h,CI_LIST,LB_SETITEMHEIGHT,0,px(h,32));
         send(h,INFO,WM_SETFONT,(WPARAM)smallFont,TRUE);
         self->rebuild(h);self->start(h);
@@ -301,7 +320,7 @@ INT_PTR CALLBACK checkPopoverProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(!self)return FALSE;
     if(msg==WM_TIMER && w==1){self->poll(h);return TRUE;}
-    if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}
+    if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && !self->confirming && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}
     if(msg==WM_DRAWITEM && (w==CI_SUMMARY || w==CI_LIST)) {
         auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
         if(w==CI_SUMMARY)self->summary(h,item);else self->draw(h,item);
@@ -309,8 +328,18 @@ INT_PTR CALLBACK checkPopoverProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg==WM_COMMAND) {
         auto id=LOWORD(w);
+        if(id==CI_LIST && HIWORD(w)==LBN_SELCHANGE){self->buttons(h);return TRUE;}
         if(id==CI_REFRESH){self->start(h);return TRUE;}
-        if(id==BRANCH_PULLS || id==IDCANCEL || (id==PULL_WEB && !self->retired)){EndDialog(h,id);return TRUE;}
+        if(id==CI_RERUN){self->rerun(h);return TRUE;}
+        if(id==CI_COPY && self->chosen(h) && self->bound()) {
+            set(h,INFO,Reader::copyUnicode(h,wide(self->location(h)))?L"已复制 GitHub 链接":L"无法写入剪贴板，请重试");
+            return TRUE;
+        }
+        if((id==CI_PR || id==CI_OPEN || id==PULL_WEB) && !self->retired) {
+            self->destination=id==CI_PR?self->url:self->location(h);
+            EndDialog(h,PULL_WEB);return TRUE;
+        }
+        if(id==BRANCH_PULLS || id==IDCANCEL){EndDialog(h,id);return TRUE;}
     }
     return FALSE;
 }
@@ -321,6 +350,7 @@ void showBranchChecks(HWND h) {
     auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(CI_DIALOG),h,checkPopoverProc,(LPARAM)&state);
     if(state.task.valid())jobs.push_back({0,std::move(state.task)});
     if(!state.bound())return;
+    if(state.writing)set(h,STATUS,L"已发起重跑请求，请稍后查看 GitHub 检查，确认前不要重复提交");
     if(result==BRANCH_PULLS)pickLocal(h,BRANCH_PICK,state.ref);
-    if(result==PULL_WEB && !state.retired && !browser(h,state.url))set(h,STATUS,L"无法打开默认浏览器");
+    if(result==PULL_WEB && !state.retired && !state.destination.empty() && !browser(h,state.destination))set(h,STATUS,L"无法打开默认浏览器");
 }

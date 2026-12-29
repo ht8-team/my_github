@@ -21,6 +21,20 @@ Json archiveState(git_repository* repo,const fs::path& admin,const fs::path& pat
     for(auto name:{"locked","MERGE_HEAD","CHERRY_PICK_HEAD","REVERT_HEAD","rebase-merge","rebase-apply",
                    "sequencer","BISECT_LOG","modules"})
         if(!absentTreePath(admin/name))throw std::runtime_error("工作树已锁定、含子模块或有未完成的 Git 操作");
+    // Resolve the archived commondir from its original registration location.
+    // Git uses ../.. and libgit2 may write the absolute common directory.
+    auto common=fs::u8path(git_repository_commondir(repo));
+    auto file=admin/"commondir";
+    if(!fs::is_regular_file(fs::symlink_status(file)) || fs::file_size(file)>32768)
+        throw std::runtime_error("工作树的公共目录记录无效");
+    std::ifstream stream(file,std::ios::binary);
+    std::string link;
+    if(!std::getline(stream,link) || stream.peek()!=EOF || link.find('\0')!=link.npos)
+        throw std::runtime_error("无法核对工作树的公共目录");
+    if(link.ends_with('\r'))link.pop_back();
+    auto pointer=fs::u8path(link);
+    if(pointer!=fs::path("../..") && (!localPath(pointer) || !same(pointer,common)))
+        throw std::runtime_error("工作树已指向其他仓库");
     auto head=archiveHead(admin);
     auto branch=head.starts_with("ref: ")?head.substr(16):std::string{};
     git_oid tip{};
@@ -49,7 +63,7 @@ Json archiveState(git_repository* repo,const fs::path& admin,const fs::path& pat
         if(item->mode==GIT_FILEMODE_COMMIT)throw std::runtime_error("暂不支持移除含子模块的工作树");
         if(restoring && !git_odb_exists(odb,&item->id))throw std::runtime_error("工作树索引中的 Git 对象已不可用，请保留恢复目录");
     }
-    return {{"head",oid(&tip)},{"branch",branch},{"backlink",backlink},{"index",oid(git_index_checksum(index))},
+    return {{"head",oid(&tip)},{"branch",branch},{"commondir",link},{"backlink",backlink},{"index",oid(git_index_checksum(index))},
             {"adminId",directoryId(admin)}};
 }
 Json checkoutSummary(const Json& key,const fs::path& path,const fs::path& admin) {
@@ -101,7 +115,7 @@ Json changeWorktreeRegistration(git_repository* repo,const Json& q) {
     auto path=fs::u8path(key.value("path","")),admin=fs::u8path(key.value("gitDir",""));
     if(key.value("common","")!=pathText(common) || !localPath(path) || !path.has_filename() ||
        admin.parent_path()!=common/"worktrees" || !admin.has_filename() || admin.filename()==".." || admin.filename()=="." ||
-       pathText(admin)!=key.at("gitDir") || pathText(path)!=key.at("path") || inside(path,common) || inside(common,path))
+       pathText(admin)!=key.value("gitDir","") || pathText(path)!=key.value("path","") || inside(path,common) || inside(common,path))
         throw std::runtime_error("工作树位置或所属仓库已变化");
     directoryId(common/"worktrees");
     auto root=common/"mygithub-removed";
@@ -126,7 +140,7 @@ Json changeWorktreeRegistration(git_repository* repo,const Json& q) {
             if(!missing) {
                 auto details=q.at("receipt").at("details");
                 if(details.at("directory")!=directoryId(files) || !absentTreePath(files/".git") ||
-                   details.at("marker")!=readTreeLink(marker,"gitdir: "))
+                   details.value("marker","")!=readTreeLink(marker,"gitdir: "))
                     throw std::runtime_error("恢复目录或 Git 链接已变化");
                 receipt["details"]=std::move(details);
             }

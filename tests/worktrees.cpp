@@ -212,6 +212,11 @@ int main() {
     fs::create_directory(checkout);std::ofstream(checkout/"other")<<"occupied";
     if(!reject(recover) || !fs::exists(checkout/"other") || !fs::exists(slot/"files"))return fail(__LINE__);
     fs::remove(checkout/"other");fs::remove(checkout);
+    auto commonRecord=slot/"registration"/"commondir";
+    fs::rename(commonRecord,slot/"saved-common");
+    std::ofstream(commonRecord)<<main.string()<<"\n";
+    if(!reject(recover) || fs::exists(checkout))return fail(__LINE__);
+    fs::remove(commonRecord);fs::rename(slot/"saved-common",commonRecord);
     auto altered=recover;altered["receipt"]["id"]="../other";
     if(!reject(altered))return fail(__LINE__);
     fs::create_directory(admin);

@@ -6,6 +6,7 @@
 namespace mygh::gitdetail {
 void readAttribution(Json& row,const git_commit* commit,bool github);
 void markOriginCommits(git_repository* repo,Json& rows);
+Json rangeCommits(git_repository* repo,const Json& ids);
 void historyRange(git_repository* repo,git_commit* newest,git_tree** base,const Json& request,Json& metadata);
 Json undoCandidate(git_repository* repo,git_commit* tip,git_index* index);
 Json rewriteHistory(git_repository* repo,git_commit* tip,const Json& version,const Json& request);

@@ -948,6 +948,14 @@ struct LocalView {
     struct Summary {
         std::string sha;
         Json rangeInfo;
+        std::set<std::string> excluded,extras;
+        int highlightGroup=0;
+        bool marked(const Json& row,bool picked) const {
+            if(!highlightGroup || !rangeInfo.is_object())return false;
+            const auto& id=row.at("sha").get_ref<const std::string&>();
+            if(highlightGroup==LOG_EXCLUDED)return excluded.contains(id);
+            return picked?!excluded.contains(id):extras.contains(id);
+        }
         std::wstring author,when;
         Json totals,file,people;
         bool calculated=false;
@@ -1042,6 +1050,18 @@ void updateBodyScroll(HWND h,int id) {
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if((id==LOG_INCLUDED || id==LOG_EXCLUDED) &&
+       (msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE || msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
+        auto& active=localView.summary.highlightGroup;
+        int next=active;
+        if(msg==WM_MOUSEMOVE || msg==WM_SETFOCUS)next=id;
+        else if(active==id) {
+            auto other=msg==WM_MOUSELEAVE?GetFocus():hovered;
+            next=other && GetParent(other)==h?GetDlgCtrlID(other):0;
+            if(next!=LOG_INCLUDED && next!=LOG_EXCLUDED)next=0;
+        }
+        if(next!=active){active=next;InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);}
+    }
     if((msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN) && id!=DIFF_OPTIONS && diffPanel.open())diffPanel.close(false);
     if(titleBar.enabled && (TitleBar::control(id) || TitleBar::menu(id) || id==ACCOUNTS) &&
        msg==WM_NCHITTEST && TitleBar::topGrip(h,TitleBar::point(h,l)))return HTTRANSPARENT;
@@ -1591,6 +1611,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && localLog && ((id>=COMPARE_END && id<=COMPARE_SQUASH) || id==COMPARE_REBASE)) {
             desktop.compareAction(h,id);return TRUE;
         }
+        if(localMode && localLog && (id==LOG_INCLUDED || id==LOG_EXCLUDED)){showRangeDetails(h,id==LOG_EXCLUDED);return TRUE;}
         if(localMode && localLog && id==LOG_PEOPLE){showContributors(h,desktop.cursor);return TRUE;}
         if(localMode && localLog && id==LOG_FILL){desktop.fillCommitRange(h);return TRUE;}
         if(localMode && localLog && id==LOG_MORE){desktop.loadOlder(h,true);return TRUE;}

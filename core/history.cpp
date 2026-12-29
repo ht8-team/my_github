@@ -162,6 +162,23 @@ void markOriginCommits(git_repository* repo,Json& rows) {
     }
     for(auto& row:rows)row["onOrigin"]=pending.contains(row.at("sha").get_ref<const std::string&>());
 }
+// Resolve a page of immutable commit IDs without following HEAD or walking
+// the graph again. A missing object must not silently change the range.
+Json rangeCommits(git_repository* repo,const Json& ids) {
+    if(!ids.is_array() || ids.empty() || ids.size()>100)throw std::runtime_error("请选择 1 至 100 个提交");
+    auto result=Json::array();
+    for(const auto& item:ids) {
+        const auto& key=item.get_ref<const std::string&>();
+        git_oid id{};
+        if(key.size()!=GIT_OID_HEXSZ || git_oid_fromstrn(&id,key.data(),key.size())<0 || oid(&id)!=key)
+            throw std::runtime_error("提交 ID 无效");
+        Commit commit;
+        check(git_commit_lookup(commit.out(),repo,&id),"找不到范围内的提交，请刷新历史记录");
+        auto title=git_commit_summary(commit);
+        result.push_back({{"sha",key},{"title",title?title:""},{"author",git_commit_author(commit)->name}});
+    }
+    return result;
+}
 // A history selection is in display order (newest first). Compute one
 // tree-to-tree diff, including the oldest row's changes. A merge can put
 // adjacent rows on different paths, so report the actual revision set too.
@@ -190,17 +207,24 @@ void historyRange(git_repository* repo,git_commit* newest,git_tree** base,const 
     check(git_revwalk_push(walk,git_commit_id(newest)));
     if(parent.ptr)check(git_revwalk_hide(walk,git_commit_id(parent)));
     size_t extra=0;
+    bool report=q.value("rangeMembers",false);
+    auto ids=Json::array();
     for(;;) {
         int rc=git_revwalk_next(&id,walk);
         if(rc==GIT_ITEROVER)break;
         check(rc,"无法核对提交范围");
-        if(!selected.erase(oid(&id)))++extra;
+        auto key=oid(&id);
+        if(!selected.erase(key)) {
+            ++extra;
+            if(report)ids.push_back(std::move(key));
+        }
     }
     auto excluded=Json::array();
     for(const auto& item:range)
         if(selected.contains(item.get_ref<const std::string&>()))excluded.push_back(item);
     metadata["rangeInfo"]={{"base",parent.ptr?oid(git_commit_id(parent)):""},
         {"excluded",std::move(excluded)},{"extra",extra}};
+    if(report)metadata["rangeInfo"]["extraIds"]=std::move(ids);
 }
 Json undoCandidate(git_repository* repo,git_commit* tip,git_index* index) {
     if(!tip || git_repository_head_detached(repo)!=0 || git_index_has_conflicts(index) ||

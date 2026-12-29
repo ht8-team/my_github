@@ -102,6 +102,9 @@ void arrange(HWND h) {
     bool emptyComparison=localView.comparing() && rows.empty();
     bool disjoint=localMode && localLog && !localView.commits.contiguous();
     if(!disjoint)hide(LOG_FILL);
+    bool rangeLinks=localMode && localLog && !rows.empty() && localView.commits.multiple() &&
+        localView.summary.rangeInfo.is_object();
+    if(!rangeLinks){hide(LOG_INCLUDED);hide(LOG_EXCLUDED);}
     int mergeHeight=!choosing && localView.mergeOffer()?u(70):0;
     if(!choosing)hide(PICKER_LIST);
     if(!comparing && !choosing)hide(COMPARE_END);
@@ -299,6 +302,12 @@ void arrange(HWND h) {
                 localView.tagWidth=std::min(u(151),tagWidth(h,dc,localView.tagTitle));
                 ReleaseDC(h,dc);
                 place(LOG_TAGS,width-u(12)-localView.tagWidth,patchTop-u(30),localView.tagWidth,u(22));
+            }
+            if(rangeLinks) {
+                int left=split+u(115),available=width-left-localView.tagWidth-u(20);
+                int part=std::min(u(100),available/2);
+                place(LOG_INCLUDED,left,patchTop-u(30),part,u(22));
+                place(LOG_EXCLUDED,left+part,patchTop-u(30),part,u(22));
             }
             localView.peopleWidth=0;
             if(!rows.empty() && !localView.commits.multiple()) {

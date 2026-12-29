@@ -253,6 +253,34 @@ jobs:
             git update-ref refs/remotes/origin/release/next HEAD^
           )
           (
+            git init -b main range-desktop
+            cd range-desktop
+            git config user.name "Lin Chen"
+            git config user.email "fixture@example.invalid"
+            git config core.autocrlf false
+            export GIT_AUTHOR_DATE="1700000000 +0000" GIT_COMMITTER_DATE="1700000000 +0000"
+            echo base > README.md
+            git add README.md
+            git commit -m "准备工作区"
+            base=$(git rev-parse HEAD)
+            for i in {1..100}; do
+              title="Topic revision $i"
+              printf 'commit refs/heads/topic\ncommitter Ada Lee <author@example.invalid> %d +0000\ndata %d\n%s\n' "$((1700000000+i))" "${#title}" "$title"
+              if test "$i" = 1; then printf 'from %s\n' "$base"; fi
+              printf '\n'
+            done | git fast-import --quiet
+            git switch topic
+            echo pinned > pins.txt
+            git add pins.txt
+            GIT_COMMITTER_DATE="1700000101 +0000" git commit -m "保存置顶顺序"
+            git switch main
+            echo recent > recent.txt
+            git add recent.txt
+            GIT_COMMITTER_DATE="1700000200 +0000" git commit -m "加载最近访问的仓库"
+            GIT_COMMITTER_DATE="1700000300 +0000" git merge --no-ff topic -m "合并置顶功能"
+            git rev-parse HEAD > .git/prior-head
+          )
+          (
             git init -b main jump-desktop
             cd jump-desktop
             git config user.name "Lin Chen"
@@ -1025,6 +1053,16 @@ jobs:
               git show :.gitignore | cmp - <(printf '# staged\r\n')
               test "$(git config --local user.name)" = 'Lin Chen'
               test ! -e .git/config.lock && test ! -e .git/index.lock
+            )
+            (
+              cd range-desktop
+              test -z "$(git status --porcelain)"
+              test "$(git rev-parse HEAD)" = "$(cat .git/prior-head)"
+              test "$(git rev-list --count HEAD^1^..HEAD)" = 103
+              test "$(git rev-list --count HEAD^1..HEAD^2)" = 101
+              test "$(git rev-list --count HEAD^2^..HEAD^1)" = 1
+              test "$(git diff --name-only HEAD^1^ HEAD)" = $'pins.txt\nrecent.txt'
+              echo "PASS Git verified merge range and unchanged index ($theme)"
             )
             test -z "$(git -C jump-desktop status --porcelain)"
             test "$(git -C jump-desktop rev-parse HEAD)" = "$(cat jump-desktop/.git/prior-head)"

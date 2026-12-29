@@ -544,6 +544,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             throw std::runtime_error("请检查本地仓库根目录");
     }
     if(q.contains("worktreeTarget"))checkWorktree(repo,q.at("worktreeTarget"));
+    if(q.value("op","")=="rangeCommits")return {{"rows",rangeCommits(repo,q.at("ids"))}};
     if(q.value("op","")=="worktrees")return {{"worktrees",worktreeList(repo)}};
     if(q.value("op","")=="repositoryOrigin" || q.value("op","")=="saveRepositoryOrigin")
         return repositoryOrigin(repo,q);

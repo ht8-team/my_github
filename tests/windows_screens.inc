@@ -408,6 +408,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 
 #include "windows_file_jump.inc"
 #include "windows_history_range.inc"
+#include "windows_range_details.inc"
 #include "windows_pick_series.inc"
 #include "windows_squash.inc"
 #include "windows_reorder.inc"
@@ -1297,6 +1298,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(auto error=publishWindows(h))return error;
     accountWorktreeWindows(h,night,settle);
     repositoryStatusWindows(h,night);
+    rangeDetailsWindows(h,settle);
     largeFileJumpWindows(h,settle);
     for(bool incoming:{true,false}) {
         std::wstring name=incoming?L"sync-incoming-":L"sync-outgoing-";

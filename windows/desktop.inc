@@ -902,6 +902,7 @@ struct Desktop {
         if(localView.detached)for(int id:{LOCAL_SUMMARY,LOCAL_BODY})enabled(h,id,false);
         for(int id:{EMPTY_ACTION,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
+        for(int id:{LOG_INCLUDED,LOG_EXCLUDED})enabled(h,id,!task.valid());
         enabled(h,LOG_FILES,ready);enabled(h,LOG_FILL,ready);
         enabled(h,FILE_JUMP,ready && !localView.files.empty());
         enabled(h,MERGE_OVERVIEW,ready && localView.canContinue());
@@ -991,6 +992,7 @@ struct Desktop {
         if(localLog) {
             if(localView.commits.multiple()) {
                 q=rows.at(*localView.commits.rows.begin());
+                q["rangeMembers"]=true;
                 q["range"]=Json::array();
                 for(int index:localView.commits.rows)q["range"].push_back(rows.at(index).at("sha"));
             } else set(h,HEADING,wide(q.value("title","")));
@@ -1213,8 +1215,9 @@ struct Desktop {
                 }
                 if(localView.commits.multiple()) {
                     if(result.contains("rangeInfo")) {
-                        localView.summary.rangeInfo=result.at("rangeInfo");
-                        rangeSummary(h);
+                        localView.summary.rangeInfo=std::move(result.at("rangeInfo"));
+                        rangeSummary(h);arrange(h);
+                        InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
                     }
                 } else if(text(h,LOG_MESSAGE)!=message)set(h,LOG_MESSAGE,message);
                 auto files=result.value("files",Json::array());
@@ -1881,6 +1884,7 @@ HMENU commitMenu(size_t row) {
         AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
         auto label=L"复制 "+displayCount(localView.commits.rows.size())+L" 个提交 ID\tCtrl+C";
         add(LOG_COPY,label.c_str());
+        if(localView.summary.rangeInfo.is_object())add(LOG_INCLUDED,L"查看比较范围…",!desktop.task.valid());
         add(LOG_PEOPLE,L"查看所选提交的署名…");
         if(!localView.commits.contiguous())add(LOG_FILL,L"补齐中间提交");
         add(LOG_ONLY,L"仅选择此提交");return menu;
@@ -1919,6 +1923,7 @@ HMENU commitMenu(size_t row) {
     return menu;
 }
 #include "contributors.inc"
+#include "range_details.inc"
 #include "file_menu.inc"
 #include "file_jump.inc"
 #include "merge_overview.inc"
@@ -1940,7 +1945,8 @@ void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     if(!command || opened!=generation || !localLog || size_t(row)>=rows.size() || rows.at(row).at("sha")!=sha)return;
     if((command==LOG_WEB || command==LOG_COPY_WEB) && row!=desktop.cursor)return;
     if(command==LOG_SQUASH)desktop.squashAnchor=sha.get<std::string>();
-    if(command==LOG_PEOPLE)showContributors(h,row);
+    if(command==LOG_INCLUDED)showRangeDetails(h,false);
+    else if(command==LOG_PEOPLE)showContributors(h,row);
     else if(command==LOG_COPY)desktop.copyCommits(h);
     else if(command==LOG_ONLY)desktop.selectCommits(h,row,{},row);
     else if(command==LOG_FILL)desktop.fillCommitRange(h);

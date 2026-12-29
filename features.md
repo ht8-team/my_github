@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.99 Windows 核对比较范围 · implemented
+
+- windows/history_range.inc 和 windows/range_details.inc 让用户在历史页高亮或查看计入与未计入的提交，区分额外计入的提交。可按作者、摘要和 ID 筛选已读取的记录，复制单个完整 ID。
+- core/history.cpp 复用首次差异的提交图遍历，按需分批读取额外摘要。tests/history.cpp 与 tests/windows_range_details.inc 覆盖分叉、合并、跨页、剪贴板与原选择保留。
+
 ### v0.98 Windows 定位变更文件与双击编辑 · implemented
 
 - windows/file_jump.inc 为单条或多条历史、搁置、PR 和同步预览提供共用的文件定位窗口。Ctrl+L 按路径匹配，保留 Git 原始行号与搁置分组。选择后沿用原来的差异加载请求，取消不切换文件。
@@ -598,6 +603,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.99.0 Windows 新增历史比较范围详情与悬停高亮。
 - 2026-12-30 v0.98.0 Windows 新增跨本地差异视图的文件定位与双击编辑。
 - 2026-12-30 v0.97.0 Windows 新增双向同步文件预览，确认同步时复核预览的远程提交。
 - 2026-12-30 v0.96.0 Windows 添加抓取失败恢复入口与待拉取提交提示。

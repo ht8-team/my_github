@@ -47,13 +47,15 @@ void rangeSummary(HWND h) const {
     auto last=wide(summary.sha.substr(0,8));
     auto title=L"已选 "+count+L" 个提交";
     std::wstring detail;
-    std::set<std::string> excluded;
+    auto& excluded=summary.excluded;
     if(info.is_object()) {
         for(const auto& id:info.at("excluded"))excluded.insert(id.get<std::string>());
-        auto extra=info.value("extra",size_t{});
+        for(const auto& id:info.at("extraIds"))summary.extras.insert(id.get<std::string>());
+        auto extra=summary.extras.size();
+        set(h,LOG_INCLUDED,L"计入 "+displayCount(selected.rows.size()-excluded.size()+extra));
+        set(h,LOG_EXCLUDED,L"未计入 "+displayCount(excluded.size()));
         auto base=info.value("base","");
         detail=L"比较基准    "+(base.empty()?std::wstring(L"空树"):wide(base.substr(0,8)))+L"  →  "+last+L"\r\n";
-        if(!excluded.empty())title+=L"    ·    "+displayCount(excluded.size())+L" 个不在范围内";
         if(extra)title+=L"    ·    另含 "+displayCount(extra)+L" 个提交";
     } else if(!selected.contiguous())title+=L"    ·    选择不连续";
     set(h,HEADING,title);

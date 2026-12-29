@@ -23,6 +23,7 @@ bool historyRangeWindows(HWND h,const auto& wait) {
     if(!historyClick(h,1,MK_SHIFT) || !wait() || desktop.cursor!=1 || !localView.commits.multiple() ||
        localView.summary.sha!=head || localView.summary.totals!=Json{{"added",9},{"removed",0}} ||
        localView.files.size()!=3 || !localView.summary.rangeInfo.value("base","missing").empty() ||
+       !IsWindowVisible(GetDlgItem(h,LOG_INCLUDED)) || text(h,LOG_INCLUDED)!=L"计入 2" ||
        !snapshot(h,L"history-range"))return fail(__LINE__);
     auto menu=commitMenu(0);
     bool safe=GetMenuState(menu,LOG_COPY,MF_BYCOMMAND)==MF_ENABLED &&
@@ -58,7 +59,8 @@ bool historyRangeWindows(HWND h,const auto& wait) {
     if(localView.commits.multiple() || !desktop.previewQueued || !historyKey(h,VK_SHIFT,VK_UP) ||
        !wait() || desktop.cursor!=0 || localView.summary.totals.value("added",0)!=9)return fail(__LINE__);
     send(h,ITEMS,WM_KEYDOWN,VK_ESCAPE);
-    return wait() && !localView.commits.multiple() && localView.summary.sha==head &&
+    return wait() && !localView.commits.multiple() && !IsWindowVisible(GetDlgItem(h,LOG_INCLUDED)) &&
+        !IsWindowVisible(GetDlgItem(h,LOG_EXCLUDED)) && localView.summary.sha==head &&
         localView.summary.totals.value("added",0)==8 && !localView.expanded;
 }
 bool historyGapsWindows(HWND h,const auto& wait) {
@@ -67,6 +69,7 @@ bool historyGapsWindows(HWND h,const auto& wait) {
     send(h,ITEMS,LB_SETTOPINDEX,0);
     if(!historyClick(h,2,MK_CONTROL) || !wait() || localView.commits.contiguous() ||
        IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) || IsWindowVisible(GetDlgItem(h,LOG_FILES)) ||
+       IsWindowVisible(GetDlgItem(h,LOG_INCLUDED)) || IsWindowVisible(GetDlgItem(h,LOG_EXCLUDED)) ||
        !IsWindowVisible(GetDlgItem(h,LOG_FILL)) || !snapshot(h,L"history-disjoint"))return fail(__LINE__);
     send(h,LOG_FILL,BM_CLICK);
     if(!wait() || localView.commits.rows.size()!=3 || localView.commits.anchor!=0 ||

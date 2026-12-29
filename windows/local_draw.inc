@@ -140,6 +140,8 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
     auto& row=data.at(index);
     if(!selected)fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
     if(localLog && !files) {
+        if(!moving && localView.summary.marked(row,picked))
+            fill(dc,{r.left,r.top,r.left+u(4),r.bottom},selected?white:accent);
         auto author=creditCaption(row);
         bool combine=moving && historyDrag.target==index;
         int right=combine?r.right-u(58):historyIndicators(h,dc,r,row,picked,selected);
@@ -247,6 +249,8 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         if(!summary.sha.empty() && !localView.commits.multiple()) {
             int right=r.right-u(15)-localView.tagWidth-(localView.tagWidth?u(5):0);
             lineCounts(h,dc,{split+u(115)+localView.peopleWidth+u(6),bottom-u(30),right,bottom-u(8)},summary.totals);
+        } else if(summary.rangeInfo.is_object()) {
+            lineCounts(h,dc,{split+u(323),bottom-u(30),r.right-u(20)-localView.tagWidth,bottom-u(8)},summary.totals);
         } else if(!summary.sha.empty()) {
             int left=split+u(119),mid=bottom-u(19);
             glyph(dc,LOCAL_HISTORY,left,mid-u(8),u(16),muted);

@@ -331,6 +331,19 @@ int main() {
        partialRange.at("rangeInfo").at("extra")!=0)return 76;
     auto mergeRange=review(Json::array({mergedId,left}));
     if(mergeRange.at("rangeInfo").at("extra")!=2 || !mergeRange.at("rangeInfo").at("excluded").empty())return 77;
+    Json details={{"op","diff"},{"sha",mergedId},{"range",Json::array({mergedId,left})},
+        {"fileIndex",0},{"includeTotals",true},{"rangeMembers",true}};
+    auto ids=call(details).at("rangeInfo").at("extraIds");
+    if(ids!=Json::array({end,middle}))return 120;
+    auto members=call({{"op","rangeCommits"},{"ids",ids}}).at("rows");
+    if(members.size()!=2 || members.at(0).at("sha")!=end || members.at(1).at("sha")!=middle ||
+       members.at(0).at("title").get<std::string>()!=git_commit_summary(b) ||
+       members.at(0).at("author").get<std::string>()!=git_commit_author(b)->name)return 121;
+    details["includeTotals"]=false;
+    if(call(details).contains("rangeInfo"))return 122;
+    call({{"op","rangeCommits"},{"ids",Json::array({"invalid"})}},false);
+    call({{"op","rangeCommits"},{"ids",Json::array()}},false);
+    call({{"op","rangeCommits"},{"ids",Json(101,end)}},false);
     review(Json::array({mergedId,mergedId}),false);
     review(Json::array({mergedId,"invalid"}),false);
     review(Json::array({mergedId}),false);

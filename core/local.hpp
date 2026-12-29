@@ -4,6 +4,7 @@
 
 namespace mygh {
 // UTF-8 worktree paths. No network, Git executable or account credentials.
+struct CommitSigner;
 struct ImageDiff {
     std::vector<unsigned char> before,after;
     bool oversized=false;
@@ -18,7 +19,8 @@ struct DiffGap {
     std::vector<std::string> lines;
 };
 using DiffContext=std::vector<DiffGap>;
-Json local(const std::string& folder,const Json& request,ImageDiff* images=nullptr,DiffContext* context=nullptr);
+Json local(const std::string& folder,const Json& request,ImageDiff* images=nullptr,DiffContext* context=nullptr,
+           const CommitSigner* signer=nullptr);
 std::string historyUrl(const std::string& repository,const Json& row,const std::string& gitPath={});
 bool validTagName(const std::string& name);
 bool validBranchName(const std::string& name);

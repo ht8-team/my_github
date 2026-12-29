@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.87 Windows 按档案进行 SSH 提交签名 · implemented
+
+- windows/signing.inc 管理本机专用密钥与默认开关，windows/signing_key.cpp 通过 DPAPI 绑定档案。core/ssh_signature.cpp 和 core/signing.cpp 通过 OpenSSL 和 libgit2 签名选定的提交，保留未选暂存项及修改提交时的原作者与父提交。
+- tests/signing.cpp、tests/signing.py 与 tests/windows_preferences.inc 覆盖独立验签、档案隔离、错误设置、取消和双主题窗口。签名密钥仅限本机，暂不扩展至向导自动提交、合并或标签。
+
 ### v0.86 Windows 推送前核对和上传 Git LFS 原件 · implemented
 
 - core/lfs_upload.inc 从协商时的提交范围提取指针，查询远端缺失项并去重。windows/lfs_upload.inc 展示路径、来源提交和用量。确认后校验与上传，服务端校验通过才允许推送。
@@ -471,7 +476,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.6 Win32 本地 Git 工作区 · implemented
 
 - 参照 GitHub Desktop 的工作流，core/local.cpp 通过 libgit2 初始化或打开本地仓库、查看按文件划分的差异和最近 100 次提交、暂存与取消暂存、提交暂存区、切换干净工作区的本地分支。tests/local.cpp 使用临时仓库覆盖首次提交、部分暂存、过期快照和分支切换。
-- Windows 端已接入仓库菜单、本地分支创建与切换、变更和历史双栏、虚拟列表差异、核对暂存清单和本次提交身份、独立欢迎页、账号和代理双栏设置。签名与钩子仍待实现，变基见 v0.50。
+- Windows 端已接入仓库菜单、本地分支创建与切换、变更和历史双栏、虚拟列表差异、核对暂存清单和本次提交身份、独立欢迎页、账号和代理双栏设置。已补充 SSH 提交签名，钩子仍待实现，变基见 v0.50。
 
 ### v0.5 协作与在线编辑 · implemented
 
@@ -538,6 +543,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-29 v0.87.0 Windows 普通提交与修改未签名提交支持专用 SSH 密钥，按档案隔离并复核仓库签名设置。
 - 2026-12-29 v0.86.0 Windows 支持在推送分支、标签和发布仓库时核对并上传远端缺少的 LFS 原件。
 - 2026-12-29 v0.85.0 Windows 支持按账号代理下载缺失的 Git LFS 原件并检出。
 - 2026-12-29 v0.84.0 Windows 切换分支时自动恢复缓存中的 Git LFS 版本，支持本机开关和状态提示。

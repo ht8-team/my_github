@@ -424,6 +424,7 @@ void readBranches(git_repository* repo,Json& result,bool activity) {
     }
 }
 void readIdentity(git_repository* repo,Json& result) {
+    result["signingPolicy"]=signingPolicy(repo);
     Handle<git_signature,git_signature_free> signature;
     if(git_signature_default(signature.out(),repo)==0) {
         result["author"]=signature.ptr->name;
@@ -459,7 +460,7 @@ Json inspectRepository(const std::string& folder) {
     if(!work || !fs::equivalent(path,fs::u8path(work)))return {{"kind","invalid"}};
     return {{"kind","worktree"}};
 }
-Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* context) {
+Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* context,const CommitSigner* signer) {
     ensureGit();
     if(q.value("op","")=="inspectRepository") {
         try {return inspectRepository(folder);}
@@ -665,11 +666,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
                 throw std::runtime_error("请填写有效的提交姓名和邮箱");
             check(git_signature_now(author.out(),name.c_str(),email.c_str()),"提交身份无效");
         } else check(git_signature_default(author.out(),repo),"请填写 Git 提交身份");
-        Handle<git_config,git_config_free> config;
-        check(git_repository_config_snapshot(config.out(),repo));
-        int sign=0;
-        if(git_config_get_bool(&sign,config,"commit.gpgsign")==0 && sign)
-            throw std::runtime_error("仓库要求签名，请使用支持签名的 Git 工具提交");
+        checkSigning(repo,q,signer);
         git_oid id{},newId{};
         bool update=false;
         if(amend && q.at("files").empty())id=*git_tree_id(base);
@@ -681,10 +678,11 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             throw std::runtime_error("暂存区没有变更");
         const git_commit* parent=tip;
         auto ref="refs/heads/"+branch;
-        if(amend)amendTip(newId,repo,tip,next,author,version,q);
+        if(amend || signer)commitWithLock(newId,repo,tip,next,author,version,q,signer);
         else check(git_commit_create(&newId,repo,ref.c_str(),author,author,nullptr,message.c_str(),next,
             unborn?0:1,unborn?nullptr:&parent),"提交失败，请核对分支和写权限");
         Json result={{"commit",oid(&newId)}};
+        if(signer)result["signed"]=true;
         if(update && git_index_write(index)<0)
             result["warning"]="提交已创建，但索引写入失败，请检查工作区后再继续";
         return result;
@@ -1055,11 +1053,11 @@ bool validBranchName(const std::string& name) {
     return !name.empty() && name.front()!='-' && name!="HEAD" && name.find('\0')==std::string::npos &&
         git_branch_name_is_valid(&valid,name.c_str())==0 && valid;
 }
-Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffContext* context) {
+Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffContext* context,const CommitSigner* signer) {
     if(context)context->clear();
     if(images)*images={};
     try {
-        auto result=run(folder,request,images,context);
+        auto result=run(folder,request,images,context,signer);
         result["ok"]=!result.value("missing",false) && !result.value("chooseStrategy",false);
         if(result.value("missing",false))result["error"]="请选择包含 .git 的仓库根目录";
         return result;

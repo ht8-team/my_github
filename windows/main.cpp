@@ -535,7 +535,9 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(e->task.valid()) jobs.push_back({0,std::move(e->task)});
             EndDialog(h,IDCANCEL);return TRUE;
         case DELETE_ACCOUNT:
-            if (MessageBoxW(h,L"从本机移除此账号？",L"MyGitHub",MB_YESNO|MB_ICONQUESTION)==IDYES) {
+            if (MessageBoxW(h,preferences.forAccount(e->data.value("id","")).key.empty()?L"从本机移除此账号？":
+                L"移除此账号也会删除本机提交签名密钥，且无法通过账号备份恢复。确定移除？",
+                L"MyGitHub",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES) {
                 try {
                     auto updated=preferences;
                     if(updated.git.erase(e->data.at("id").get<std::string>())) {

@@ -33,7 +33,7 @@ INT_PTR CALLBACK lfsUploadProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             wide(plan.value("tip","").substr(0,12)));
         set(h,LFS_HELP,plan.value("created",false)?
             L"远端仓库已创建。取消会保留空仓库及 origin。列表可能包含历史版本，上传会占用 LFS 配额。":
-            L"仅列出远端缺少的原件，可能包含以前提交后已删除的文件。上传会占用 LFS 配额，推送失败时已上传的原件仍会保留。");
+            L"仅列出远端缺少的原件，可能包含历史中已删除的文件。\r\n上传会占用 LFS 配额。推送失败时，已上传的原件仍会保留。");
         for(auto& row:files) {
             auto value=wide(row.value("path",""))+L"    "+lfsByteSize(row.value("bytes",0ULL))+L"    "+
                 wide(row.value("commit","").substr(0,12));

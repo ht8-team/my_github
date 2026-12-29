@@ -11,6 +11,8 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+Windows 通过现有 OpenSSL EVP 接口生成 Ed25519 专用密钥，按 [OpenSSH SSHSIG](https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.sshsig) 生成 git 命名空间下的 SHA-512 签名。libgit2 构造、写入提交，更新分支前加锁并复核状态。私钥由 DPAPI 按档案 ID 绑定加密，仅保存在本机选项。档案隔离防止误用，无法防御已控制同一 Windows 用户的进程。程序不执行仓库配置中的命令。只有 Actions 测试使用 Git 和 OpenSSH 独立验证签名与指纹。参考 [Git 签名配置](https://git-scm.com/docs/git-config#Documentation/git-config.txt-gpgformat) 和 [GitHub 提交签名说明](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits)。
+
 Windows 的大文件提醒遵循 [GitHub.com 的普通文件限制](https://docs.github.com/repositories/working-with-files/managing-large-files/about-large-files-on-github)。暂存版本按 Git 对象头计算，工作区按磁盘字节计算。勾选提交时重新核对提醒涉及的大小。Git 属性中的 `filter=lfs` 由 libgit2 读取，原件通过 Windows「暂存 LFS」生成指针，不能作为普通文件直接勾选提交。空文件及已有标准指针可普通暂存。按行和按块操作不适用于 LFS 文件。
 
 Windows 的 LFS 暂存使用 256 KiB 缓冲区分块计算 SHA-256，预览和确认时分别核对原件。仅处理普通文件和默认本机存储。写入时保持源文件只读打开，在同目录落盘并无覆盖地发布缓存，重新核对对象后使用现有索引锁提交指针。分支、索引、已有对象或内容变化会使操作停止。已验证的缓存独立于索引保留。Windows 和 Linux 的变更列表按索引内的指针检查同路径、同模式的原件。匹配时仅排除对应的工作区变化，未匹配的修改和已暂存的指针仍可见。无新增依赖。

@@ -1,0 +1,36 @@
+"""Verify the native signer's output with Git and OpenSSH on a disposable runner."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    repo = base / "repo"
+    repo.mkdir()
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    subprocess.run([sys.argv[1]], check=True, cwd=repo, env=env)
+    bundled = Path(os.environ["ProgramFiles"]) / "Git/usr/bin/ssh-keygen.exe"
+    ssh = bundled if bundled.exists() else Path(shutil.which("ssh-keygen"))
+    env["PATH"] = str(ssh.parent) + os.pathsep + env["PATH"]
+    fp = subprocess.check_output([ssh, "-lf", base / "fixture.pub"], text=True)
+    assert (base / "fp").read_text() in fp
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-c", "gpg.ssh.allowedSignersFile=../allowed",
+             "-c", "gpg.ssh.program=ssh-keygen", *args],
+            cwd=repo, env=env, text=True, encoding="utf-8").strip()
+
+    for ref in ["HEAD", "HEAD^", "HEAD~2"]:
+        git("verify-commit", ref)
+    assert git("rev-list", "--count", "HEAD") == "3"
+    assert git("log", "-1", "--format=%an|%ae|%ce") == "Original Author|original@example.invalid|fixture@example.invalid"
+    assert git("log", "-1", "--format=%s", "ORIG_HEAD") == "before amend"
+    assert git("rev-parse", "ORIG_HEAD^") == git("rev-parse", "HEAD^")
+    assert git("diff", "--cached", "--name-only") == "pending.txt"
+    assert git("ls-tree", "--name-only", "HEAD").splitlines() == ["root.txt", "second.txt", "third.txt"]
+    assert git("diff", "--name-only") == ""
+    print("PASS Git verify-commit and OpenSSH fingerprint on all three commits")

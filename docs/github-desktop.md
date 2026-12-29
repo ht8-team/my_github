@@ -15,7 +15,7 @@
 | [带更改切换](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stash-changes) 与 [搁置预览](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/stashing) | [切换窗口](../windows/stash.inc)、[搁置记录](../core/stash.cpp) | 允许每个分支保留多条应用创建的记录，分别查看暂存、工作区和未跟踪文件。 |
 | [合并来源与状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/multi-commit-operation/choose-branch/merge-choose-branch-dialog.tsx) | [选择器](../windows/picker.inc)、[冲突编辑器](../windows/merge.inc)、[合并核心](../core/merge.cpp) | 后台预检提交和冲突，支持快进、双亲或压缩合并。在写入真实索引前解决冲突。 |
 | [提交信息补全](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/autocompletion) | [原生候选列表](../windows/completion.inc)、[解析与排序](../core/completion.cpp) | 摘要和说明均支持 #、@ 和表情。保留编辑焦点，以方向键、Tab、回车和鼠标选择，每次最多 25 项。按[上游样式](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_autocompletion.scss)分别使用 300、220 和 200 逻辑像素宽度，行高为 29。标题优先显示贡献目标，F1 可查看完整引用。网络候选限首批 100 条，表情为内置子集。共同作者可从同一用户目录中选取。 |
-| [变更与提交](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes) | [工作区](../windows/desktop.inc)、[按行差异](../windows/patch.inc) | 勾选文件后从 HEAD 构造提交树，保留未选中的暂存内容。可在确认框填写本次身份，暂不执行钩子和 GPG 签名。 |
+| [变更与提交](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes) | [工作区](../windows/desktop.inc)、[按行差异](../windows/patch.inc) | 勾选文件后从 HEAD 构造提交树，保留未选中的暂存内容。可核对本次身份与按档案保存的 SSH 签名密钥，暂不执行钩子和 GPG 签名。 |
 | [历史](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history) | git_revwalk、git_diff_tree_to_tree、原生列表和文本着色 | 每批加载 100 次提交，支持展开说明和拖动文件栏。合并提交与第一父提交比较。 |
 | [修改最近提交](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx)与撤销 | [提交核心](../core/history.cpp)、[原生交互](../windows/desktop.inc) | 修改保留原作者与父提交。改写前锁定分支并复核标签与远程跟踪引用。签名、带 mergetag 或显式编码、说明超过 60000 字节的提交不提供修改入口。 |
 | [重置到此提交](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/reset/warning-before-reset.tsx) | [历史菜单](../windows/desktop.inc)、[回退范围](../core/history.cpp) | 普通历史可回退到最后一次已推送的提交。每次都确认数量，保护本地标签及合并侧支。上游使用 mixed reset，本客户端有暂存内容时保留整个索引，以免丢失仅存在于暂存区的版本。 |
@@ -411,7 +411,7 @@
 - 在本机选择已有工作区的根目录，或确认在普通文件夹中初始化所选分支。仓库列表、别名和最近 10 条记录由 DPAPI 在本机按账号加密保存。文件菜单可以单独清空最近记录。提交说明草稿按账号、仓库、分支在进程内保存。Windows 同一系统用户可从不同在线账号访问同一工作区。Git 索引和文件由该工作区共享。
 - 仓库操作在后台串行执行。预览期间连续选择多个文件会合并请求。文字补丁最多显示约 256 KiB，超过 2 MiB 的文件按二进制处理。图片采用独立的预览上限。大于一万项的变更列表会提示缩小范围。
 - 写入前核对当前分支、HEAD 和索引校验值。暂存采用操作时磁盘上的文件内容。取消暂存只更新索引，不改工作区文件。检测到冲突、分离 HEAD 或未完成的操作时拒绝普通暂存与提交。
-- 分支切换使用安全检出。可以携带未提交的更改，或将它们搁置在原分支。提交默认采用当前档案的专用身份或本机 Git 身份，已配置强制签名的仓库会拒绝创建提交。需要钩子、LFS 过滤器或签名的工作流，请用原有 Git 工具完成写入。
+- 分支切换使用安全检出。可以携带未提交的更改，或将它们搁置在原分支。提交默认采用当前档案的专用身份或本机 Git 身份，确认窗口按仓库设置提示 SSH 签名要求。仅普通提交与允许的修改提交支持本机专用 Ed25519 密钥。需要外部程序、指定密钥文件、动态密钥、OpenPGP 或 X.509 时，请使用相应的 Git 工具。
 
 ## 分支、搁置与合并
 
@@ -589,4 +589,4 @@ Desktop 通过 [Git LFS 集成](https://github.com/desktop/desktop/blob/c946f77a
 
 [远程回归](../tests/remote.cpp)通过 [两种代理](../tests/proxies.py) 与隔离的 Git HTTP 服务往返，使用虚构身份验证读写、拒绝分叉、脏工作区保护、跟踪分支检出和服务器拒绝。Windows 在主分支构建中以匿名方式克隆公开仓库，未使用真实账号推送。
 
-后续优先补签名、钩子与 LFS 断点续传。Windows 本地工作区尚未接入 Android。
+后续可扩展签名操作范围、钩子与 LFS 断点续传。Windows 本地工作区尚未接入 Android。

@@ -1,3 +1,4 @@
+#include "signing.inc"
 // A modal draft owns every change until Save. The renderer can preview a
 // palette without changing the active profile, diff selection or stored theme.
 void updateTheme(HWND owner,HWND dialog,prefs::Theme theme,int style) {
@@ -199,7 +200,7 @@ struct OptionsForm {
         };
         for(int i=0;i<count;++i)ShowWindow(GetDlgItem(h,STYLE_FIRST+i),page==2?SW_SHOWNA:SW_HIDE);
         group(0,{OPT_ADD,STORAGE_INFO});
-        group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT,OPT_AUTO_LFS});
+        group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT,OPT_AUTO_LFS,OPT_SIGNING});
         group(2,{OPT_WORKTREES,OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE,
                  OPT_DATE_LABEL,OPT_DATE,OPT_TIME_LABEL,OPT_TIME,OPT_NUMBER_LABEL,OPT_NUMBER});
         group(4,{TOOL_LABEL,TOOL_CHOICE,TOOL_PATH,TOOL_BROWSE,OPT_EDITOR_NOTE,OPT_SHELL_LABEL,OPT_SHELL,OPT_SHELL_NOTE});
@@ -270,8 +271,12 @@ struct OptionsForm {
             if(optionsUnavailable)throw std::runtime_error("原选项不可读，无法保存");
             if(custom && (text(h,AUTHOR_NAME).empty() || text(h,AUTHOR_EMAIL).empty()))
                 throw std::runtime_error("请在 Git 页填写姓名和邮箱");
-            draft.update(settingsOwner(),{readField(h,NEW_BRANCH),custom?readField(h,AUTHOR_NAME):"",
-                custom?readField(h,AUTHOR_EMAIL):""});
+            auto profile=draft.forAccount(settingsOwner());
+            profile.branch=readField(h,NEW_BRANCH);
+            profile.name=custom?readField(h,AUTHOR_NAME):"";
+            profile.email=custom?readField(h,AUTHOR_EMAIL):"";
+            draft.update(settingsOwner(),profile);
+            set(h,OPT_SIGNING,profile.sign?L"签名已开启…":L"提交签名…");
             set(h,INFO,L"");enabled(h,IDOK,true);return true;
         } catch(const std::exception& e) {
             set(h,INFO,wide(e.what()));enabled(h,IDOK,false);return false;
@@ -395,6 +400,14 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto field=form->format(id);
         field.display(h,popup(h,id,field.menu()));
     } else if(id==OPT_WIDTH)form->width(h,true);
+    else if(id==OPT_SIGNING) {
+        if(!form->validate(h))return TRUE;
+        SigningForm signingForm{form->draft.forAccount(settingsOwner()),settingsOwner()};
+        if(DialogBoxParamW(app,MAKEINTRESOURCEW(SIGNING_DIALOG),h,SigningForm::window,(LPARAM)&signingForm)==IDOK) {
+            form->draft.update(signingForm.owner,signingForm.profile);
+            form->validate(h);
+        }
+    }
     else if(id==OPT_CUSTOM || id==OPT_AUTO_LFS || id==OPT_WORKTREES || id==OPT_SPLIT || id==OPT_ABSOLUTE ||
             ((id==AUTHOR_NAME || id==AUTHOR_EMAIL || id==NEW_BRANCH) && HIWORD(w)==EN_CHANGE))form->validate(h);
     else if(id==IDOK) {

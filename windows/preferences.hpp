@@ -1,5 +1,6 @@
 #pragma once
 #include "vault.hpp"
+#include "signing_key.hpp"
 #include "appearance.hpp"
 #include "formatting.hpp"
 #include "integrations.hpp"
@@ -16,10 +17,15 @@ using Filters=std::array<bool,4>;
 inline constexpr std::array<int,9> widths{1,2,3,4,5,6,8,10,12};
 struct GitSettings {
     std::string branch="main",name,email;
+    bool sign=false;
+    signing::Key key;
     bool operator==(const GitSettings&) const=default;
     bool custom() const {return !name.empty() || !email.empty();}
     void validate() const {
         mygh::gitdetail::initialBranch({{"initialBranch",branch}});
+        if(key.empty()!=key.sealed.empty() || (sign && key.empty()) || key.sealed.size()>8192)
+            throw std::runtime_error("提交签名设置不完整");
+        if(!key.empty())mygh::sshsig::fingerprint(key.publicKey);
         if(!custom())return;
         if(name.find_first_not_of(" \t")==name.npos || name.find_first_of("\r\n<>")!=name.npos ||
            name.find('\0')!=name.npos)throw std::runtime_error("请填写有效的提交姓名");
@@ -56,6 +62,7 @@ struct Settings {
         for(auto& [key,value]:git) {
             value.validate();
             profiles[key]={{"branch",value.branch},{"name",value.name},{"email",value.email}};
+            if(!value.key.empty())profiles[key]["signing"]={{"enabled",value.sign},{"public",value.key.publicKey},{"sealed",value.key.sealed}};
         }
         return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"split",split},
                 {"hideChanges",hideSpace[changesDiff]},{"hideHistory",hideSpace[historyDiff]},
@@ -97,8 +104,15 @@ struct Settings {
         result.commandPrompt=data.value("commandPrompt",false);
         if(!result.editor.empty() && !integrations::localProgram(vault::fs::u8path(result.editor)))
             throw std::runtime_error("无法读取外部编辑器路径");
-        for(auto& [key,entry]:data.at("identities").items())
-            result.update(key,{entry.at("branch").get<std::string>(),entry.at("name").get<std::string>(),entry.at("email").get<std::string>()});
+        for(auto& [key,entry]:data.at("identities").items()) {
+            GitSettings profile{entry.at("branch").get<std::string>(),entry.at("name").get<std::string>(),entry.at("email").get<std::string>()};
+            if(entry.contains("signing")) {
+                auto& record=entry.at("signing");
+                profile.sign=record.at("enabled").get<bool>();
+                profile.key={record.at("public").get<std::string>(),record.at("sealed").get<std::string>()};
+            }
+            result.update(key,profile);
+        }
         return result;
     }
     // Keep credentials in their existing vault. One atomic preferences record

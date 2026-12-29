@@ -7,6 +7,31 @@ struct OptionsDriver {
     static void require(bool ok,int line) {
         if(!ok){std::cerr<<"Options check failed at "<<line<<std::endl;std::exit(250);}
     }
+    static void CALLBACK signingTick(HWND owner,UINT,UINT_PTR timer,DWORD) {
+        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
+        require(h && h!=owner && GetDlgItem(h,SIGN_CREATE),__LINE__);
+        KillTimer(owner,timer);
+        if(timer==93) {
+            require(!IsWindowEnabled(GetDlgItem(h,SIGN_CREATE)) && IsWindowEnabled(GetDlgItem(h,SIGN_COPY)) &&
+                text(h,BODY_INPUT)==wide(gitSettings().key.publicKey) && snapshot(h,L"signing"),__LINE__);
+            send(h,SIGN_COPY,BM_CLICK);
+            require(text(h,SIGN_COPY)==L"已复制",__LINE__);
+            send(h,SIGN_ENABLED,BM_CLICK);
+            send(h,IDCANCEL,BM_CLICK);
+        } else {
+            require(!IsWindowEnabled(GetDlgItem(h,SIGN_ENABLED)),__LINE__);
+            send(h,SIGN_CREATE,BM_CLICK);
+            require(IsDlgButtonChecked(h,SIGN_ENABLED)==BST_CHECKED && !IsWindowEnabled(GetDlgItem(h,SIGN_COPY)) &&
+                text(h,SIGN_FINGERPRINT).starts_with(L"SHA256:") && gitSettings().key.empty(),__LINE__);
+            if(timer==92)require(snapshot(h,L"signing-created"),__LINE__);
+            send(h,timer==91?IDCANCEL:IDOK,BM_CLICK);
+        }
+    }
+    static void openSigning(HWND h,UINT_PTR timer) {
+        require(IsWindowVisible(GetDlgItem(h,OPT_SIGNING)) && SetTimer(h,timer,80,signingTick),__LINE__);
+        send(h,OPT_SIGNING,BM_CLICK);
+        KillTimer(h,timer);
+    }
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
         auto self=reinterpret_cast<OptionsDriver*>(GetPropW(owner,L"OptionsDriver"));
         if(!self || self->done)return;
@@ -47,6 +72,21 @@ struct OptionsDriver {
             select(OPT_NAV,1);
             require(IsDlgButtonChecked(h,OPT_AUTO_LFS)==BST_UNCHECKED && !form->draft.autoLfs,__LINE__);
             require(text(h,AUTHOR_NAME)==L"Lin Chen" && text(h,NEW_BRANCH)==L"team/develop",__LINE__);
+            require(gitSettings().sign && !gitSettings().key.empty(),__LINE__);
+            openSigning(h,93);
+            require(form->draft==preferences,__LINE__);
+            Json confirm={{"version",{{"branch","main"}}},{"message","修复仓库列表的显示顺序"},
+                {"author","Lin Chen"},{"email","lin@example.invalid"},{"signingPolicy",{{"required",true}}}};
+            auto dlg=CreateDialogParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&confirm);
+            require(dlg && IsDlgButtonChecked(dlg,SIGN_ENABLED)==BST_CHECKED &&
+                !IsWindowEnabled(GetDlgItem(dlg,SIGN_ENABLED)) && IsWindowEnabled(GetDlgItem(dlg,IDOK)) &&
+                snapshot(dlg,L"signing-commit"),__LINE__);
+            DestroyWindow(dlg);
+            confirm["signingPolicy"]["expected"]="different";
+            dlg=CreateDialogParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&confirm);
+            require(dlg && !IsWindowEnabled(GetDlgItem(dlg,IDOK)),__LINE__);
+            DestroyWindow(dlg);
+            std::cout<<"PASS SSH signing options, isolation and required commit confirmation"<<std::endl;
             select(OPT_NAV,0);select(ITEMS,1);
             menu=OptionsForm::accountMenu(1);
             require(GetMenuState(menu,OPT_SWITCH,MF_BYCOMMAND)==MF_ENABLED && form->choice==1,__LINE__);
@@ -98,6 +138,10 @@ struct OptionsDriver {
         require(IsWindowVisible(GetDlgItem(h,OPT_AUTO_LFS)) && IsDlgButtonChecked(h,OPT_AUTO_LFS)==BST_CHECKED,__LINE__);
         send(h,OPT_AUTO_LFS,BM_CLICK);
         require(!form->draft.autoLfs && preferences.autoLfs,__LINE__);
+        openSigning(h,91);
+        require(form->draft.forAccount(settingsOwner()).key.empty(),__LINE__);
+        openSigning(h,92);
+        require(form->draft.forAccount(settingsOwner()).sign && gitSettings().key.empty(),__LINE__);
         require(IsWindowEnabled(GetDlgItem(h,IDOK)) && snapshot(h,L"options-git"),__LINE__);
         select(OPT_NAV,2);
         form->draft.tabs=8;form->width(h,false);

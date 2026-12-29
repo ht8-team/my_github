@@ -79,6 +79,21 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
             set(h,INFO,L"提交内容无法完整显示，请取消并检查说明与所选文件。");
             enabled(h,IDOK,false);
         }
+        auto policy=q.value("signingPolicy",Json::object());
+        auto profile=gitSettings();
+        bool required=policy.value("required",false);
+        bool ready=!profile.key.empty();
+        auto error=policy.value("error","");
+        if(required && error.empty()) {
+            if(!ready)error="仓库要求 SSH 签名，请先在「选项 → Git」创建签名密钥。";
+            else if(policy.value("expected",profile.key.publicKey)!=profile.key.publicKey)
+                error="仓库指定了不同的签名密钥，请核对当前档案和 Git 配置。";
+        }
+        send(h,SIGN_STATUS,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        set(h,SIGN_STATUS,ready?wide(mygh::sshsig::fingerprint(profile.key.publicKey)):L"可在「选项 → Git」中创建专用密钥");
+        enabled(h,SIGN_ENABLED,ready && !required);
+        CheckDlgButton(h,SIGN_ENABLED,ready && (required || profile.sign)?BST_CHECKED:BST_UNCHECKED);
+        if(!error.empty()){set(h,INFO,wide(error));enabled(h,IDOK,false);}
         set(h,AUTHOR_NAME,wide(q.value("author","")));
         set(h,AUTHOR_EMAIL,wide(q.value("email","")));
         if(changeList.hidden)SetFocus(GetDlgItem(h,CF_REVIEW));
@@ -95,6 +110,7 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(q.contains("creditEmails"))for(auto& email:q.at("creditEmails"))if(primary.sameEmail(wide(email.get<std::string>()))) {
             set(h,INFO,L"提交邮箱与共同作者重复，请核对署名。");return TRUE;
         }
+        if(IsDlgButtonChecked(h,SIGN_ENABLED)==BST_CHECKED)q["signingKey"]=gitSettings().key.publicKey;
         q["author"]=toUtf8(primary.name);q["email"]=toUtf8(primary.email);
         EndDialog(h,IDOK);return TRUE;
     }
@@ -109,10 +125,12 @@ struct LocalResult {
 };
 std::future<LocalResult> readLocalAsync(const std::string& folder,Json request) {
     if(!preferences.autoLfs)request["autoLfs"]=false;
-    return std::async(std::launch::async,[folder,q=std::move(request)]{
+    std::optional<mygh::CommitSigner> signer;
+    if(request.contains("signingKey"))signer=signing::bindKey(settingsOwner(),gitSettings().key);
+    return std::async(std::launch::async,[folder,q=std::move(request),signer=std::move(signer)]{
         mygh::ImageDiff raw;
         LocalResult result;
-        result.data=mygh::local(folder,q,&raw,&result.context);
+        result.data=mygh::local(folder,q,&raw,&result.context,signer?&*signer:nullptr);
         if(!raw.lfsIssue.empty() && !result.data.contains("lineKeys"))
             result.data["text"]=raw.lfsIssue+"\n\n"+result.data.value("text","");
         if(raw.oversized)result.data["text"]="图片文件超过 16 MiB，已跳过预览。";
@@ -132,6 +150,7 @@ bool reviewBranchDelete(HWND h,const Json& plan);
 // Read-only history prefetch runs separately and never receives an account.
 struct Desktop {
     std::string path,pendingPath,relocating,operation,author,email,gitAuthor,gitEmail;
+    Json signingPolicy=Json::object();
     bool openingNewTree=false;
     void applyIdentity() {
         auto profile=gitSettings();
@@ -1052,6 +1071,7 @@ struct Desktop {
             displayDefault=result.value("displayDefault","");
         }
         gitAuthor=result.value("author","");gitEmail=result.value("email","");
+        signingPolicy=result.value("signingPolicy",Json::object());
         rows=result.at("rows");
         applyIdentity();
         if(!log)updateSelection(h,-1,true);
@@ -1566,6 +1586,8 @@ struct Desktop {
                 notice=L"已修改本地提交    ·    "+wide(result.value("commit","").substr(0,8));
                 if(result.contains("warning"))MessageBoxW(h,wide(result.value("warning","")).c_str(),L"提交已修改",MB_ICONWARNING);
             }
+            if((operation=="commit" || operation=="amend") && result.value("signed",false))
+                notice=L"已用 SSH 签名    ·    本地提交 "+wide(result.value("commit","").substr(0,8));
             if(operation=="checkoutCommit") {
                 cursor=0;localView.clearCompare();
                 notice=L"已检出 "+wide(result.value("checkedOut","").substr(0,8))+
@@ -1766,6 +1788,7 @@ struct Desktop {
                 }
                 q["files"].push_back(std::move(item));
             }
+            q["signingPolicy"]=signingPolicy;
             auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&q);
             if(answer==CF_REVIEW)filterCommand(h,CF_REVIEW);
             if(answer==IDOK) {

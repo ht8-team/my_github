@@ -29,12 +29,25 @@ void drawShortcut(HWND h,HDC dc,RECT r,const std::wstring& hint) {
     if(pos==hint.npos){label(dc,r,hint,uiFonts(h).compactFont,muted);return;}
     auto keys=hint.substr(pos+4);
     int width=labelWidth(dc,keys,uiFonts(h).compactFont)+u(12);
-    int left=std::min<int>(r.left+labelWidth(dc,hint.substr(0,pos),uiFonts(h).compactFont)+u(9),r.right-width);
-    label(dc,{r.left,r.top,left-u(6),r.bottom},hint.substr(0,pos),uiFonts(h).compactFont,muted);
+    auto path=hint.substr(0,pos);
+    int available=r.right-r.left-width-u(9);
+    auto fits=[&]{return labelWidth(dc,path,uiFonts(h).compactFont)<=available;};
+    if(!fits()) {
+        auto sep=path.find(L"  ›  ");
+        if(sep!=path.npos)path.erase(0,sep+5);
+    }
+    if(!fits()) {
+        if(keys==L"Ctrl+Shift+F")path=L"资源管理器";
+        if(keys==L"Ctrl+Shift+A")path=L"打开编辑器";
+        if(keys==L"Ctrl+Shift+G")path=L"查看仓库";
+    }
+    int left=std::min<int>(r.left+labelWidth(dc,path,uiFonts(h).compactFont)+u(9),r.right-width);
+    label(dc,{r.left,r.top,left-u(6),r.bottom},path,uiFonts(h).compactFont,muted);
     int mid=(r.top+r.bottom)/2;
     auto pen=SelectObject(dc,GetStockObject(DC_PEN)),brush=SelectObject(dc,GetStockObject(DC_BRUSH));
     SetDCPenColor(dc,border());SetDCBrushColor(dc,canvas);
-    RoundRect(dc,left,mid-u(9),left+width,mid+u(10),u(6),u(6));
+    int half=std::min<int>((r.bottom-r.top)/2,std::max(u(9),uiFonts(h).metrics.compact/2+u(1)));
+    RoundRect(dc,left,mid-half,left+width,mid+half+1,u(6),u(6));
     SelectObject(dc,pen);SelectObject(dc,brush);
     label(dc,{left,r.top,left+width,r.bottom},keys,uiFonts(h).compactFont,ink,DT_CENTER);
 }

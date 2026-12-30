@@ -225,6 +225,8 @@ Git、外观、集成、提示、辅助功能和高级选项点「保存」后�
 
 [没有本地更改](docs/screenshots/dark-clean-small.png)时，顶部会按仓库状态推荐发布、同步、查看搁置或预览拉取请求。下方可直接打开编辑器、资源管理器，或在浏览器中查看关联的 GitHub 仓库。
 
+已推送且与 origin 同步的非默认分支出现拉取请求建议时，点按钮右侧箭头，或在按钮上按 `Alt+↓`、`F4`。选择「预览拉取请求」可在本地查看差异，选择「创建拉取请求」可前往 GitHub 填写。用方向键选择、回车确认、Esc 取消。选择只改变本机默认操作，再点主按钮才会执行。创建时仍需在 GitHub 网页确认。
+
 - 按 `Ctrl+Shift+A` 打开整个仓库。要临时换一个编辑器，按 `Ctrl+Alt+Shift+A`，在[打开方式](docs/screenshots/dark-open-with.png)中选择程序。要更改默认值，点编辑器旁的「选项」。
 - 自动检测常见安装位置中的 Visual Studio Code、VS Code Insiders、Cursor、Sublime Text、Zed 和 Notepad++。如果[未找到编辑器](docs/screenshots/light-open-with-missing.png)，可浏览选择可信的本机 `.exe`。打开整个仓库需要编辑器支持文件夹参数。
 - 双击变更、历史、搁置、PR 或同步预览中的文件名，用外部编辑器打开。也可以右击文件选择「打开方式…」。双击冲突文件仍进入冲突处理。**打开的是工作区磁盘上的当前文件**，历史版本和搁置内容仍在应用中预览。已删除或路径不可用的文件无法打开。

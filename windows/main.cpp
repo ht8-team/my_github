@@ -934,6 +934,7 @@ struct LocalView {
     struct Suggestion {
         int button,command,icon;
         std::wstring title,subtitle,caption;
+        std::string compareUrl{};
     };
     std::vector<Suggestion> suggestions;
     Json worktrees=Json::array();
@@ -1072,6 +1073,7 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "shortcuts.inc"
 void toggleCommitSpelling(HWND h);
 #include "desktop.inc"
+#include "clean_pull.inc"
 #include "sync_panel.inc"
 #include "fetch_notice.inc"
 #include "fetch_progress_view.inc"
@@ -1105,6 +1107,9 @@ void updateBodyScroll(HWND h,int id) {
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(id==EMPTY_ACTION || id==EMPTY_PR_MORE || id==EMPTY_PR_CHOICES) {
+        if(auto result=cleanPull.input(h,item,id,msg,w,l))return *result;
+    }
     if(id==LOG_MESSAGE && commitLinks.input(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):msg==WM_SETCURSOR?TRUE:0;
     if((id==DIFF_NOTICE || id==DIFF_CONTEXT) && PatchView::noticeKey(item,msg,w,l))
@@ -1483,6 +1488,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE || msg==WM_MOUSEHOVER)commitButton.hover(h,h,msg,w,l);
     if(commitButton.until && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE || msg==WM_LBUTTONDOWN ||
        msg==WM_RBUTTONDOWN || msg==WM_COMMAND || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))commitButton.close(h);
+    cleanPull.outside(h,msg,w);
     filterPanel.outside(h,msg,w,l);
     diffPanel.outside(h,msg,w,l);
     if(whitespaceHint.open() && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE ||
@@ -1678,7 +1684,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         break;
     case WM_DRAWITEM: {
-        if(w==COMMIT_HELP)commitButton.drawHelp(h,*(DRAWITEMSTRUCT*)l);
+        if(w==EMPTY_PR_CHOICES)cleanPull.draw(h,*(DRAWITEMSTRUCT*)l);
+        else if(w==COMMIT_HELP)commitButton.drawHelp(h,*(DRAWITEMSTRUCT*)l);
         else if(w==HINT_LIST || w==HINT_TITLE)completion.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==DROP_BRANCHES)historyDrag.drawPanel(h,*(DRAWITEMSTRUCT*)l);
         else if(w==PICKER_LIST)compareSearch.draw(h,*(DRAWITEMSTRUCT*)l);
@@ -1726,6 +1733,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(id==EMPTY_PR_CHOICES)return TRUE;
+        if(id==EMPTY_PR_MORE) {
+            if(HIWORD(w)==BN_CLICKED)cleanPull.toggle(h);
+            return TRUE;
+        }
         if(FetchNotice::button(id) && HIWORD(w)==BN_CLICKED){fetchNotice.invoke(h,id);return TRUE;}
         if(id==SYNC_MORE && HIWORD(w)==BN_CLICKED) {
             if(fetching.visible())fetching.stop(h);else syncPanel.toggle(h);
@@ -1840,8 +1852,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && id==EMPTY_ACTION) {
-            if(!desktop.task.valid() && rows.empty() && !localLog && !localView.stash &&
-               !localView.suggestions.empty() && localView.suggestions.front().button==id)
+            if(HIWORD(w)==BN_CLICKED && !desktop.task.valid() && rows.empty() && !localLog && !localView.stash &&
+               !localView.suggestions.empty() && localView.suggestions.front().button==id &&
+               (localView.suggestions.front().compareUrl.empty() || cleanPull.available(h)))
                 SendMessageW(h,WM_COMMAND,localView.suggestions.front().command,0);
             return TRUE;
         }

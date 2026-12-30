@@ -1,4 +1,5 @@
 int popup(HWND h,int id,HMENU menu);
+std::string pullCompareUrl();
 #include "stash.inc"
 #include "rebase_draft.inc"
 #include "rebase_queue.inc"
@@ -382,8 +383,13 @@ struct Desktop {
         else if(github && onBranch && forkParent().is_object() && origin.value("ahead",-1)==0 && origin.value("behind",-1)==0)
             suggest(PULL_COMPARE,PICKER_PULLS,L"向上游发起拉取请求",wide(contributionRepo())+L"    ·    Ctrl+R",L"在 GitHub 比较");
         else if(github && onBranch && syncBranch()!=defaultBranch &&
-                (trackingNames.size()>1 || (trackingNames.size()==1 && trackingNames.front()!="origin/"+syncBranch())))
-            suggest(PR_PREVIEW,PICKER_PULLS,L"预览当前分支的拉取请求",L"分支  ›  预览拉取请求    Ctrl+Alt+P",L"预览拉取请求");
+                (trackingNames.size()>1 || (trackingNames.size()==1 && trackingNames.front()!="origin/"+syncBranch()))) {
+            auto url=pullCompareUrl();
+            if(preferences.webPullSuggestion && !url.empty())
+                suggest(PULL_COMPARE,PICKER_PULLS,L"在 GitHub 上创建拉取请求",L"在浏览器中核对并提交",L"创建拉取请求");
+            else suggest(PR_PREVIEW,PICKER_PULLS,L"预览当前分支的拉取请求",L"分支  ›  预览拉取请求    Ctrl+Alt+P",L"预览拉取请求");
+            list.back().compareUrl=std::move(url);
+        }
         else if(github && onBranch && trackingNames.empty())
             suggest(GIT_FETCH,RELOAD,L"获取 origin 的分支和提交",L"仓库  ›  抓取 origin    Ctrl+Shift+T",L"抓取 origin");
         list.push_back({TOOL_EDITOR,TOOL_EDITOR,TOOL_EDITOR,L"在编辑器中打开仓库",
@@ -1097,7 +1103,7 @@ struct Desktop {
         if(fetchNotice.visible())for(int id:{FETCH_ACTION,FETCH_HELP})enabled(h,id,!task.valid());
         enabled(h,BRANCH_PICK,ready);enabled(h,WORKTREE_PICK,ready);
         if(localView.detached)for(int id:{LOCAL_SUMMARY,LOCAL_BODY})enabled(h,id,false);
-        for(int id:{EMPTY_ACTION,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
+        for(int id:{EMPTY_ACTION,EMPTY_PR_MORE,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
         for(int id:{LOG_INCLUDED,LOG_EXCLUDED})enabled(h,id,!task.valid());
         enabled(h,LOG_FILES,ready);enabled(h,LOG_FILL,ready);

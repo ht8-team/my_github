@@ -358,6 +358,8 @@
 
 对照 [Desktop 工作区建议](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/no-changes.tsx)。[工作区](../windows/desktop.inc)优先显示当前分支的搁置记录，其次按分叉、领先、落后和发布状态提供操作。已同步的非默认分支可进入本地 PR 预览。[发布仓库](screenshots/light-publish-repo.png)和推送仍有确认步骤。新建分支和历史记录可从菜单或通过 `Ctrl+Shift+N` 和 `Ctrl+2` 进入。
 
+对照 [Desktop 建议操作下拉菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/suggested-actions/dropdown-suggested-action.tsx)，[Win32 分段按钮](../windows/clean_pull.inc)在可用的拉取请求建议中提供本地预览和网页创建。默认预览，选择后更新本机偏好，主按钮才执行。没有可用比较地址时保留原有建议，派生仓库继续走上游比较。[窗口回归](../tests/windows_clean_pull.inc)核对方向键、取消、鼠标、保存冲突和过期分支，浏览器调用由测试替身记录。
+
 参照[上游建议操作样式](https://github.com/desktop/desktop/tree/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/suggested-actions)，[原生绘制](../windows/clean_view.inc)使用上对齐的 600 像素内容区、轻字重标题和独立绘制的纸叠插图。推荐操作单独显示。下方的工具按编辑器、资源管理器和 GitHub 排列。[820 × 530 窗口](screenshots/dark-clean-small.png)缩减外边距与行高。
 
 ### 编辑器与终端

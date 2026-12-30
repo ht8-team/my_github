@@ -85,6 +85,11 @@ bool offered(const Json& row,const std::string& mode,int port) {
     if(it->is_boolean())return it->get<bool>();
     if(!it->is_string())return false;
     auto value=it->get<std::string>();
+    if(value.size()>128)return false;
+    auto start=value.find_first_not_of(" \t");
+    if(start==value.npos)return false;
+    value=value.substr(start,value.find_last_not_of(" \t")-start+1);
+    std::transform(value.begin(),value.end(),value.begin(),[](unsigned char c){return char(c>='A' && c<='Z'?c+32:c);});
     if(value.ends_with('/'))value.pop_back();
     // A URL is only an advertisement. Never pass it to curl or persist
     // any URL received from an unauthenticated local service.
@@ -139,12 +144,20 @@ Pool discover(int apiPort) {
     auto available=read(apiPort,"/api/proxies/available");
     // Current versions include protocol URLs, listener ports and exit
     // addresses in one snapshot. Split records need the second list.
+    bool advertised=false;
+    Json listeners=nullptr;
     for(auto& row:items(available)) {
         if(!active(row) || field(row,"source")!="multiPort")continue;
-        if(!row.contains("http") && !row.contains("socks5"))
-            return decode(available,read(apiPort,"/api/listeners"),apiPort);
+        advertised=true;
+        if(!row.contains("http") && !row.contains("socks5")) {
+            listeners=read(apiPort,"/api/listeners");
+            break;
+        }
     }
-    return decode(available,nullptr,apiPort);
+    auto pool=decode(available,listeners,apiPort);
+    if(advertised && pool.empty())
+        throw std::runtime_error("已发现独立监听，但无法核对本机 HTTP 或 SOCKS5 地址。请检查协议、监听端口和节点映射。");
+    return pool;
 }
 }
 }

@@ -449,6 +449,24 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,r,hot || hit?highlight:surface);
         glyph(dc,id,hint?u(2):u(3),mid-u(8),u(16),fg);
         if(!hint)label(dc,{u(25),0,r.right-u(4),r.bottom},text(h,id),uiFonts(h).compactFont,fg);
+    } else if(id==EMPTY_PR_MORE || (id==EMPTY_ACTION && !localView.suggestions.empty() &&
+              !localView.suggestions.front().compareUrl.empty())) {
+        bool arrow=id==EMPTY_PR_MORE,open=IsWindowVisible(GetDlgItem(h,EMPTY_PR_CHOICES));
+        auto bg=disabled?canvas:(hit || (arrow && open))?actionDown:hot?actionHover:blue;
+        auto fg=disabled?muted:white;
+        fill(dc,r,highlight);
+        auto pen=SelectObject(dc,GetStockObject(DC_PEN)),brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+        SetDCPenColor(dc,disabled?border():bg);SetDCBrushColor(dc,bg);
+        RoundRect(dc,arrow?-u(9):0,0,r.right+(arrow?0:u(9)),r.bottom,u(11),u(11));
+        SelectObject(dc,brush);SelectObject(dc,pen);
+        if(arrow) {
+            fill(dc,{0,0,1,r.bottom},disabled?border():mygh::appearance::blend(blue,white,36));
+            Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            Gdiplus::SolidBrush marker(rgb(fg));
+            int x=r.right/2,dy=open?-u(2):u(2);
+            Gdiplus::Point triangle[]={{x-u(4),mid-dy},{x+u(4),mid-dy},{x,mid+dy}};
+            g.FillPolygon(&marker,triangle,3);
+        } else label(dc,r,text(h,id),uiFonts(h).compactFont,fg,DT_CENTER);
     } else if(id==TOOL_SETTINGS) {
         fill(dc,r,hot || hit?highlight:surface);
         label(dc,r,L"选项",uiFonts(h).compactFont,disabled?muted:accent,DT_CENTER);
@@ -642,7 +660,14 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             glyph(dc,id,u(16),mid-u(9),u(18),fg);
         auto box=r;
         if(welcomeAction)box.left=u(42);
-        if(id==LOCAL_COMMIT)paintCommitCaption(h,dc,box,fg);
+        if(id==TOOL_EDITOR) {
+            auto caption=text(h,id);
+            auto fits=[&]{return labelWidth(dc,caption,uiFonts(h).compactFont)+u(20)<=r.right;};
+            if(!fits() && caption.starts_with(L"在 ") && caption.ends_with(L" 中打开"))
+                caption=caption.substr(2,caption.size()-6);
+            if(!fits())caption=L"在编辑器中打开";
+            label(dc,box,caption,uiFonts(h).compactFont,fg,DT_CENTER);
+        } else if(id==LOCAL_COMMIT)paintCommitCaption(h,dc,box,fg);
         else if(id==LOCAL_CHANGES) {
             countTab(h,dc,r,L"变更",changeTabNumber(text(h,id)),uiFonts(h).compactFont,ink);
             fill(dc,{r.right-1,0,r.right,r.bottom-1},border());

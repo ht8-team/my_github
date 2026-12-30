@@ -474,6 +474,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_title.inc"
 #include "windows_fullscreen.inc"
 #include "windows_zoom.inc"
+#include "windows_clean_pull.inc"
 #include "windows_recent_commit.inc"
 #include "windows_proxy_assignment.inc"
 #include "windows_menu.inc"
@@ -860,7 +861,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!settle() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
        text(h,LOCAL_SUMMARY)!=L"保留当前工作区草稿")return 48;
     desktop.restoreDraft(h,{});
-    if(!snapshot(h,L"clean"))return 48;
+    if(IsWindowVisible(GetDlgItem(h,EMPTY_PR_MORE)) || !snapshot(h,L"clean"))return 48;
     toolsWindows(h,settle);
     desktop.open(h,"sample-desktop");
     if(!waitForGit() || text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序" || repoLibrary.recent.size()!=2)return 49;
@@ -888,6 +889,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     }
     GetWindowRect(GetDlgItem(h,EMPTY_WEB),&buttons);
     if(buttons.bottom>=frame.top)return 246;
+    cleanPullWindows(h);
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     if(auto error=previewWindows(h))return error;
     const std::string folder=night?"merge-dark":"merge-light";

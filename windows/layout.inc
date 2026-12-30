@@ -33,7 +33,18 @@ SuggestionLayout emptyPanel(HWND h,int split,int width,int bar,int bottom) {
     int gap=u(10),header=u(88);
     int y=bar+u(bottom-bar<u(440)?16:32);
     int height=std::clamp((bottom-y-header-gap-u(12))/count,u(56),u(80));
-    return {x,x+w,y,y+header,height,gap,w<u(520)?u(166):u(178)};
+    int button=u(166),limit=w-u(86);
+    auto dc=GetDC(h);
+    for(const auto& item:localView.suggestions) {
+        int extra=item.compareUrl.empty()?0:u(30);
+        button=std::max(button,labelWidth(dc,item.caption,uiFonts(h).compactFont)+u(24)+extra);
+        int title=labelWidth(dc,item.title,uiFonts(h).compactBold)+(item.button==TOOL_EDITOR?u(43):0);
+        // A long branch name may elide. Reserve room for normal headings
+        // and the editor settings link, independent of the editor name.
+        limit=std::min(limit,w-u(86)-std::min(title,u(202)));
+    }
+    ReleaseDC(h,dc);
+    return {x,x+w,y,y+header,height,gap,std::min(button,std::clamp(limit,u(158),u(234)))};
 }
 int composerHeight(HWND h) {
     if(localView.merging())return px(h,96);
@@ -118,6 +129,9 @@ void arrange(HWND h) {
     if(cloning.job || !trees)
         ShowWindow(GetDlgItem(h,WORKTREE_PICK),SW_HIDE);
     if(!localMode || !localView.syncMenu || cloning.job)ShowWindow(GetDlgItem(h,SYNC_MORE),SW_HIDE);
+    bool showChoices=localMode && !cloning.job && !localLog && rows.empty() && !localView.stash &&
+        !localView.merging() && !localView.suggestions.empty() && !localView.suggestions.front().compareUrl.empty();
+    if(!showChoices)ShowWindow(GetDlgItem(h,EMPTY_PR_MORE),SW_HIDE);
     if(cloning.job){cloning.layout(h);return;}
     titleBar.layout(h);
     RECT r{};GetClientRect(h,&r);
@@ -275,7 +289,13 @@ void arrange(HWND h) {
     if(reading) {
         place(FIND_TERM,u(14),top+u(5),x-u(20),u(28));top+=u(40);
     } else hide(FIND_TERM);
-    for(int id:{LOCAL_INFO,TOOL_EDITOR,TOOL_SETTINGS,EMPTY_ACTION,EMPTY_WEB})hide(id);
+    for(int id:{LOCAL_INFO,TOOL_EDITOR,TOOL_SETTINGS,EMPTY_ACTION,EMPTY_WEB}) {
+        bool present=changes && !stash && rows.empty() && !localView.merging() &&
+            std::any_of(localView.suggestions.begin(),localView.suggestions.end(),[&](const auto& item) {
+                return item.button==id || (item.button==TOOL_EDITOR && id==TOOL_SETTINGS);
+            });
+        if(!present)hide(id);
+    }
     int sideTop=top+1,patchLeft=split+u(2),patchTop=top+1;
     hide(LOCAL_HUNK);hide(DIFF_REVEAL);
     bool noMatch=changes && !stash && changeList.emptyResult();
@@ -530,7 +550,9 @@ void arrange(HWND h) {
             auto panel=emptyPanel(h,split,width,bar,bottom);
             int mid=panel.first+panel.height/2;
             for(const auto& row:localView.suggestions) {
-                place(row.button,panel.right-panel.button-u(16),mid-u(14),panel.button,u(29));
+                int arrow=row.compareUrl.empty()?0:u(30);
+                place(row.button,panel.right-panel.button-u(16),mid-u(14),panel.button-arrow,u(29));
+                if(arrow)place(EMPTY_PR_MORE,panel.right-u(16)-arrow,mid-u(14),arrow,u(29));
                 if(row.button==TOOL_EDITOR) {
                     auto dc=GetDC(h);
                     int end=panel.left+u(56)+labelWidth(dc,row.title,uiFonts(h).compactBold);

@@ -53,6 +53,7 @@ struct Settings {
     Filters hideSpace{};
     std::string editor; // An empty path selects the first detected editor.
     bool commandPrompt=false;
+    bool webPullSuggestion=false;
     std::map<std::string,GitSettings> git;
     bool operator==(const Settings&) const=default;
     GitSettings forAccount(const std::string& id) const {
@@ -81,7 +82,7 @@ struct Settings {
             if(!value.key.empty())profiles[key]["signing"]={{"enabled",value.sign},{"public",value.key.publicKey},{"sealed",value.key.sealed}};
         }
         return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"zoom",zoom},{"textSize",textSize},{"proxyApiPort",proxyApiPort},{"split",split},
-                {"commitSpelling",commitSpelling},{"highlightCode",highlightCode},{"repositoryIndicators",repositoryIndicators},{"underlineLinks",underlineLinks},{"showDiffCheckMarks",showDiffCheckMarks},
+                {"webPullSuggestion",webPullSuggestion},{"commitSpelling",commitSpelling},{"highlightCode",highlightCode},{"repositoryIndicators",repositoryIndicators},{"underlineLinks",underlineLinks},{"showDiffCheckMarks",showDiffCheckMarks},
                 {"hideChanges",hideSpace[changesDiff]},{"hideHistory",hideSpace[historyDiff]},
                 {"hideStash",hideSpace[stashDiff]},{"hidePull",hideSpace[pullDiff]},
                 {"dateFormat",formats.date},{"timeFormat",formats.time},{"numberFormat",formats.number},
@@ -106,6 +107,7 @@ struct Settings {
             for(int value:{12,13,14})if(*size==value)result.textSize=value;
         if(auto it=data.find("proxyApiPort");it!=data.end() && it->is_number_integer() && *it>=1 && *it<=65535)
             result.proxyApiPort=it->get<int>();
+        if(auto flag=data.find("webPullSuggestion");flag!=data.end() && flag->is_boolean())result.webPullSuggestion=flag->get<bool>();
         result.style=data.value("style",0);
         if(unsigned(result.style)>=mygh::appearance::styles.size())result.style=0;
         result.split=data.at("split").get<bool>();

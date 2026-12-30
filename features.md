@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.135 Windows 干净工作区 · implemented
+
+- windows/clean_pull.inc 提供本地预览和网页创建拉取请求的分段按钮，按本机用户记住选择。windows/layout.inc 按字体宽度排列工具按钮和编辑器选项，窄屏保留快捷键。
+- tests/windows_clean_pull.inc 覆盖键鼠操作、取消、焦点、保存冲突和分支变化。tests/local_proxy_api.py 补充本机代理地址大小写、空格及地址不匹配的回环 HTTP 用例。
+
 ### v0.134 Windows 一键分配本机代理 · implemented
 
 - core/local_proxy_api.cpp 读取本机只读 API，core/proxy_pool.cpp 独立执行节点保留、按出口分散、端口降级和重复分配。windows/proxy_assignment.inc 提供单账号填入、筛选后的批量预览和确认。预览按实测字体为五位端口预留空间，混合监听尊重账号的 SOCKS5 选择。新请求使用保存后的配置。
@@ -792,6 +797,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.135.0 Windows 新增拉取请求建议下拉菜单，改善窄窗口和大字号排版，区分本机代理无监听与无法核对地址。
 - 2026-12-30 v0.134.0 Windows 可从本地只读 API 一键分配代理，支持保留节点、分散出口和复用端口。
 - 2026-12-30 v0.134.0 Windows 最近提交栏适配较大字号和窄侧栏，支持查看摘要和跳转历史。
 - 2026-12-30 v0.133.0 Windows 支持用 F7 逐处审阅当前差异，Tab 可定位修改组和折叠行。

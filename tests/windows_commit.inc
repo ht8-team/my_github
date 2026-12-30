@@ -249,8 +249,14 @@ void commitWindows(HWND h,bool night,Settle settle) {
     driver.run(h,2);
     check(desktop.version==before && desktop.people.size()==2 && text(h,LOCAL_SUMMARY).empty(),__LINE__);
     driver.run(h,3);
+    check(desktop.task.valid() && commitButton.state==CommitButton::Writing &&
+        text(h,LOCAL_COMMIT)==L"正在提交…" && !IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) &&
+        snapshot(h,L"commit-writing"),__LINE__);
     check(settle() && desktop.version.at("head")!=before.at("head") && rows.empty() &&
         desktop.draft(h).empty() && !IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    set(h,LOCAL_SUMMARY,L"没有更改");
+    check(commitButton.state==CommitButton::Empty && !IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    set(h,LOCAL_SUMMARY,L"");
     send(h,LOCAL_HISTORY,BM_CLICK);
     check(settle() && localLog && rows.size()==2 && localView.summary.people.size()==3 &&
         text(h,LOG_PEOPLE)==L"查看提交署名    3 人" && creditCaption(rows.at(1))==L"Mina Park、Lin Chen",__LINE__);

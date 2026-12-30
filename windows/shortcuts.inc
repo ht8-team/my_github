@@ -57,6 +57,7 @@ struct ShortcutGuide {
         {Branches,0,L"分支面板中切换至拉取请求或返回",L"Ctrl+Tab"},
         {Changes,CF_TOGGLE_BAR,L"显示或隐藏变更筛选栏",L"Ctrl+L"},
         {Changes,0,L"在路径筛选框中打开筛选条件",L"Alt+↓"},
+        {Changes,0,L"在提交框查看提交条件或完整分支名",L"F1"},
         {Changes,0,L"提交框内选择下一处拼写提示",L"F7"},
         {Changes,0,L"提交框内选择上一处拼写提示",L"Shift+F7"},
         {Changes,0,L"打开提交框的编辑和拼写菜单",L"Shift+F10"},

@@ -458,6 +458,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_tools.inc"
 #include "windows_panes.inc"
 #include "windows_commit.inc"
+#include "windows_commit_button.inc"
 #include "windows_commit_address.inc"
 #include "windows_commit_push.inc"
 #include "windows_completion.inc"
@@ -650,8 +651,10 @@ int captureWindows(bool night,int rebasePhase=0) {
     auto originalVersion=desktop.version;
     send(h,PICK_ALL,BM_CLICK);
     if(localView.selection!=int(rows.size()) || !desktop.summary(h).empty() || IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)))return 37;
+    commitButtonWindows(h,false);
     send(h,PICK_ALL,BM_CLICK);
     if(localView.selection!=0 || !desktop.summary(h).empty() || IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)))return 38;
+    commitButtonWindows(h,true);
     SendMessageW(h,WM_COMMAND,LOCAL_TOGGLE,0);
     if(localView.selection!=1 || desktop.version!=originalVersion || !localView.chosen(rows.at(1)))return 39;
     set(h,LOCAL_SUMMARY,L"调整仓库列表的显示顺序");
@@ -1025,6 +1028,10 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!settle() || localLog || text(h,LOCAL_SUMMARY)!=L"按更新时间排列仓库" ||
        text(h,LOCAL_BODY)!=L"保留置顶仓库的原有顺序。" || IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) ||
        IsWindowVisible(GetDlgItem(h,LOG_UNDO)))return 107;
+    if(commitButton.state!=CommitButton::Unchanged)return 449;
+    send(h,LOCAL_SUMMARY,WM_KEYDOWN,VK_F1);
+    if(!IsWindowVisible(GetDlgItem(h,COMMIT_HELP)) || !snapshot(h,L"commit-help-amend"))return 449;
+    send(h,LOCAL_SUMMARY,WM_KEYDOWN,VK_ESCAPE);
     send(h,LOG_AMEND,BM_CLICK);
     if(text(h,LOCAL_SUMMARY)!=L"保留普通草稿" || text(h,LOCAL_BODY)!=L"原来的说明" ||
        !localView.amendSha.empty() || desktop.version!=beforeEdit)return 108;

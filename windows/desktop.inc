@@ -303,7 +303,7 @@ struct Desktop {
         if(localView.merging()) {
             auto n=localView.remaining();
             set(h,MERGE_OVERVIEW,localView.externalRebase()?L"变基详情":L"合并详情");
-            set(h,LOCAL_COMMIT,!localView.canContinue()?L"请在原工具中继续":
+            commitButton.title(h,!localView.canContinue()?L"请在原工具中继续":
                 n?L"解决冲突（"+displayCount(n)+L"）…":localView.externalRebase()?L"核对变基步骤…":L"继续合并…");
             return;
         }
@@ -311,9 +311,10 @@ struct Desktop {
         set(h,LOG_AMEND,amend?L"取消修改":L"修改");
         auto count=localView.selection?L" "+displayCount(localView.selection)+L" 个文件":L"";
         auto branch=wide(version.value("branch",""));
-        set(h,LOCAL_COMMIT,localView.detached?L"从此提交新建分支…":amend?L"修改提交 "+wide(localView.amendSha.substr(0,8)):
+        commitButton.title(h,localView.detached?L"从此提交新建分支…":amend?L"修改提交 "+wide(localView.amendSha.substr(0,8)):
             localView.pushAfterCommit?(emptyCommit()?L"空提交并推送…":L"提交"+count+L"并推送…"):
-            emptyCommit()?L"创建空提交…":L"提交"+count+(branch.empty()?L"":L"到 "+branch));
+            emptyCommit()?L"创建空提交…":L"提交"+count+(branch.empty()?L"":L"到 "+branch),
+            localView.detached || amend || localView.pushAfterCommit || emptyCommit()?L"":branch);
         auto cue=localView.detached?L"新建分支后可提交":!amend && !suggestion.empty()?suggestion:L"提交摘要（必填）";
         send(h,LOCAL_SUMMARY,EM_SETCUEBANNER,TRUE,(LPARAM)cue.c_str());
         InvalidateRect(GetDlgItem(h,LOCAL_SUMMARY),nullptr,TRUE);
@@ -1044,6 +1045,24 @@ struct Desktop {
     bool previewQueued=false;
     std::future<LocalResult> task;
     bool busy() const {return task.valid() && operation!="diff";}
+    CommitButton::State commitState(HWND h) const {
+        using State=CommitButton::State;
+        if(!localMode || localLog || localView.stash)return State::Inactive;
+        if(task.valid()) {
+            if(operation=="commit")return State::Writing;
+            if(operation=="amend")return State::Amending;
+            if(operation=="finishMerge")return State::Merging;
+            return operation=="diff"?State::Reading:State::Working;
+        }
+        if(localView.merging())return localView.canContinue()?State::Ready:State::External;
+        if(localView.detached)return State::Ready;
+        if(trimCommitField(summary(h)).empty())return State::Summary;
+        if(localView.selection || emptyCommit())return State::Ready;
+        if(!localView.amendSha.empty())return messageChanged(h) || localView.signOff?State::Ready:State::Unchanged;
+        if(rows.empty())return State::Empty;
+        if(changeList.eligible)return State::Files;
+        return changeList.active()?State::Filtered:State::Unselectable;
+    }
     void controls(HWND h) {
         bool ready=!busy();
         for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,SYNC_MORE,LOCAL_OPEN,CREATE_REPO})
@@ -1091,9 +1110,7 @@ struct Desktop {
         enabled(h,COMMIT_IDENTITY,ready && !localLog);
         for(int id:{CREDIT_EDIT,COMMIT_OPTIONS})
             enabled(h,id,!localView.detached && ready && !localLog && !localView.stash && !localView.merging());
-        enabled(h,LOCAL_COMMIT,ready && !localLog && !localView.stash && !task.valid() &&
-            (localView.merging()?localView.canContinue():localView.detached || ((localView.selection || emptyCommit() || (!localView.amendSha.empty() && (messageChanged(h) || localView.signOff))) &&
-            !trimCommitField(summary(h)).empty())));
+        commitButton.update(h,commitState(h));
     }
     void start(HWND h,Json request,bool resumeHistory=false) {
         pendingHistory.reset();
@@ -1127,6 +1144,8 @@ struct Desktop {
         else if(operation=="deleteBranchPreview")set(h,STATUS,L"正在核对工作树与未合入的提交…");
         else if(operation=="abortMerge")set(h,STATUS,L"正在备份文件并中止合并…");
         else if(operation=="resolveMergeFile")set(h,STATUS,L"正在核对工作区并暂存解决结果…");
+        else if(operation=="commit")set(h,STATUS,L"正在创建本地提交…");
+        else if(operation=="amend")set(h,STATUS,L"正在修改最近提交…");
         else if(operation=="finishMerge")set(h,STATUS,L"正在创建合并提交…");
         else if(operation=="rebasePreview") {
             pendingReplay=request;set(h,STATUS,L"正在检查变基范围并预览重放结果…");

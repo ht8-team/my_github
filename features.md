@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.130 Windows 提交按钮与操作提示 · implemented
+
+- windows/desktop.inc 统一判断可提交状态和原因。windows/commit_button.inc 绘制分支名、后台写入进度和不抢焦点的提示，兼容父窗口接收禁用控件的鼠标消息。支持悬停、F1、Ctrl+Enter 和 Esc。
+- tests/windows_commit_button.inc、windows_screens.inc 和 windows_commit.inc 覆盖缺少摘要、未勾选、未修改、空工作区、长分支名、选区与草稿保留、真实提交中的按钮状态。
+
 ### v0.129 Windows 提交拼写检查 · implemented
 
 - core/commit_spelling.hpp 提取英文词并保留原文位置。windows/spelling.hpp 在后台调用 Windows 拼写 API。windows/commit_spelling.inc 支持波浪线、右键建议、忽略、撤销和 F7 定位。开关保存在本机偏好中。
@@ -756,6 +761,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-30 v0.130.0 Windows 提交按钮展示不可用原因、当前操作和长分支名提示。
 
 - 2026-12-30 v0.129.0 Windows 提交摘要和说明支持英文拼写建议、键盘定位和本机开关。
 

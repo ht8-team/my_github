@@ -1039,7 +1039,9 @@ bool canDiscardLines();
 void togglePatchGroup(HWND,int);
 void discardPatchLines(HWND,const std::vector<int>&);
 bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
+void paintCommitCaption(HWND,HDC,RECT,COLORREF);
 #include "theme.inc"
+#include "commit_button.inc"
 #include "module_preview.inc"
 #include "diff_panel.inc"
 #include "filter_panel.inc"
@@ -1086,7 +1088,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(id==DIFF_NOTICE && PatchView::noticeKey(item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==PATCH_VIEW && patchView.transition.handle(item,msg,w))return TRUE;
-    if((id==FULLSCREEN_HINT || id==ZOOM_HINT) && msg==WM_NCHITTEST)return HTTRANSPARENT;
+    if((id==FULLSCREEN_HINT || id==ZOOM_HINT || id==COMMIT_HELP) && msg==WM_NCHITTEST)return HTTRANSPARENT;
     if(msg==WM_GETDLGCODE || msg==WM_KEYDOWN) {
         if(auto command=WorkspaceZoom::shortcut(w)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
@@ -1188,7 +1190,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             return 0;
         }
     }
-    if(completion.input(h,id,msg,w,l) || spelling.input(h,id,msg,w,l))
+    // TranslateMessage can deliver a line feed after Ctrl+Enter. A submit
+    // shortcut must not insert a newline into the description.
+    if(msg==WM_CHAR && w==L'\n' && (id==LOCAL_SUMMARY || id==LOCAL_BODY) && GetKeyState(VK_CONTROL)<0)return 0;
+    if(completion.input(h,id,msg,w,l) || spelling.input(h,id,msg,w,l) || commitButton.input(h,item,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if((id==COMPARE_QUERY || id==PICKER_LIST || id==COMPARE_END) && compareSearch.input(h,item,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
@@ -1380,8 +1385,14 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             if(ctrl && w=='N' && (GetKeyState(VK_SHIFT)&0x8000) && !desktop.task.valid()){
                 createBranch(h);return 0;
             }
+            if(ctrl && w==VK_RETURN && !localLog) {
+                if(completion.composing || (l&(1L<<30)))return 0;
+                if(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)))commitButton.show(h,false);
+                else PostMessageW(h,WM_COMMAND,LOCAL_COMMIT,0);
+                return 0;
+            }
             int action=ctrl && w=='1'?LOCAL_CHANGES:ctrl && w=='2'?LOCAL_HISTORY:ctrl && w=='B'?BRANCH_PICK:
-                ctrl && w=='T'?REPOSITORY:ctrl && w==VK_RETURN?LOCAL_COMMIT:
+                ctrl && w=='T'?REPOSITORY:
                 !localLog && id==ITEMS && w==VK_SPACE?LOCAL_TOGGLE:0;
             if(action){PostMessageW(h,WM_COMMAND,action,0);return 0;}
         }
@@ -1442,6 +1453,9 @@ bool overDivider(HWND h,const RECT& area=divider) {
 }
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE || msg==WM_MOUSEHOVER)commitButton.hover(h,h,msg,w,l);
+    if(commitButton.until && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE || msg==WM_LBUTTONDOWN ||
+       msg==WM_RBUTTONDOWN || msg==WM_COMMAND || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))commitButton.close(h);
     filterPanel.outside(h,msg,w,l);
     diffPanel.outside(h,msg,w,l);
     if(whitespaceHint.open() && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE ||
@@ -1637,7 +1651,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         break;
     case WM_DRAWITEM: {
-        if(w==HINT_LIST || w==HINT_TITLE)completion.draw(h,*(DRAWITEMSTRUCT*)l);
+        if(w==COMMIT_HELP)commitButton.drawHelp(h,*(DRAWITEMSTRUCT*)l);
+        else if(w==HINT_LIST || w==HINT_TITLE)completion.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==DROP_BRANCHES)historyDrag.drawPanel(h,*(DRAWITEMSTRUCT*)l);
         else if(w==PICKER_LIST)compareSearch.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==BINARY_VIEW)imageReview.binary.draw(h,*(DRAWITEMSTRUCT*)l);
@@ -1648,6 +1663,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     case WM_TIMER:
         desktop.poll(h);
+        commitButton.tick(h);
         patchView.transition.tick(h);
         fetching.poll(h);
         syncPanel.tick(h);
@@ -1749,6 +1765,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(localMode && localView.detached && id==RETURN_BRANCH) {
             desktop.returnToBranch(h);return TRUE;
+        }
+        if(localMode && id==LOCAL_COMMIT && !localLog && !IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT))) {
+            commitButton.show(h,false);return TRUE;
         }
         if(localMode && localView.detached && !localView.merging() && id==LOCAL_COMMIT && !localLog) {
             if(!desktop.task.valid())createBranch(h);

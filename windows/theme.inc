@@ -549,6 +549,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             fill(dc,{0,r.bottom-(active?u(3):1),r.right,r.bottom},active?blue:border());
         } else {
             auto bg=disabled?canvas:primary?(hit?actionDown:hot?actionHover:blue):hit?highlight:hot?canvas:surface;
+            if(disabled && id==LOCAL_COMMIT)bg=mygh::appearance::blend(canvas,blue,dark?26:12);
             auto b=CreateSolidBrush(bg);auto p=CreatePen(PS_SOLID,1,primary && !disabled?bg:border());
             auto ob=SelectObject(dc,b),op=SelectObject(dc,p);
             RoundRect(dc,0,0,r.right,r.bottom,u(11),u(11));
@@ -559,7 +560,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             glyph(dc,id,u(16),mid-u(9),u(18),fg);
         auto box=r;
         if(welcomeAction)box.left=u(42);
-        if(id==LOCAL_CHANGES) {
+        if(id==LOCAL_COMMIT)paintCommitCaption(h,dc,box,fg);
+        else if(id==LOCAL_CHANGES) {
             countTab(h,dc,r,L"变更",changeTabNumber(text(h,id)),uiFonts(h).compactFont,ink);
             fill(dc,{r.right-1,0,r.right,r.bottom-1},border());
         } else label(dc,box,text(h,id),localMode?uiFonts(h).compactFont:uiFonts(h).bodyFont,fg,welcomeAction?DT_LEFT:DT_CENTER);

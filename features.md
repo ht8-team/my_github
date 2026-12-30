@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.144 Windows 找回缺失仓库 · implemented
+
+- 仓库列表为不可用的行提供「重新定位仓库…」。windows/add_local.inc 和 windows/clone.inc 提供「重新克隆…」，显示原 GitHub 来源、当前档案和代理。预览支持改用新位置和重名建议。
+- windows/repositories.hpp 在写入时核对来源和路径，保留别名、Fork 贡献目标，清除绑定旧目录身份的设置。tests/windows_reclone.inc 和 tests/windows_vault.cpp 覆盖真实匿名 HTTPS 克隆、取消、重试、目标冲突和档案隔离。
+
 ### v0.143 Windows 从仓库列表选择账号 · implemented
 
 - windows/picker.inc 将右键菜单和 Ctrl+Shift+K 绑定到筛选后的仓库。windows/repository_account_picker.inc 异步读取目标目录的分支和 Git 署名，可共用所选目录、新建独立工作树或返回目标账号已登记的工作树。筛选账号时保留仍可见的选择。
@@ -837,6 +842,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.144.0 Windows 支持从缺失仓库的修复窗口重新克隆原 GitHub 来源，保留别名与贡献目标。
 - 2026-12-31 v0.143.0 Windows 支持从仓库列表指定账号打开所选目录或工作树，保留原账号的草稿与仓库记录。
 - 2026-12-31 v0.142.0 Windows 五种差异视图共用文件标题栏，支持状态图标、完整路径提示、复制和右键菜单。
 

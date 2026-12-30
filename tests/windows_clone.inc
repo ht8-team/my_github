@@ -309,6 +309,7 @@ int publicClone() {
             text(h,LOCAL_SUMMARY)==L"抓取中保留的草稿";
         if(!fetched)std::cerr<<"Fetch failed: "<<toUtf8(text(h,STATUS))<<std::endl;
         if(fetched)fetched=publicScheduledFetch(h,driver.target);
+        if(fetched)fetched=publicReclone(h,driver.target);
         fetching.shutdown();
     }
     if(cloning.job){cloning.job->progress.cancel=true;cloning.job.reset();}

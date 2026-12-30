@@ -555,7 +555,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(!id)return TRUE;
         }
         if(id==CREATE_REPO || id==GIT_CLONE || id==LOCAL_OPEN){EndDialog(h,id);return TRUE;}
-        if(repositoryAction(id)) {
+        if(id==LIB_LOCATE || repositoryAction(id)) {
             auto index=state->selectedRow(h);
             if(size_t(index)<state->entries.size()){state->choice=index;EndDialog(h,id);}
             return TRUE;
@@ -572,6 +572,9 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         int source=state->selectedRow(h);
         if(source<0 && state->canCreate() && !state->search.query.empty()) {
             state->proposed=readField(h,QUERY);EndDialog(h,PICKER_ADD);return TRUE;
+        }
+        if(state->repository() && state->status.unavailable(source)) {
+            state->choice=source;EndDialog(h,LIB_LOCATE);return TRUE;
         }
         if(state->merge && (source!=state->running || source!=state->requested || !state->plan.is_object()))return TRUE;
         if(size_t(source)<state->entries.size()){state->choice=source;EndDialog(h,IDOK);}
@@ -695,6 +698,7 @@ void pickLocal(HWND h,int id,std::string ref) {
         else if(size_t(picker.choice)<picker.entries.size()) {
             auto path=toUtf8(picker.entries[picker.choice]);
             if(answer==IDOK && picker.choice!=picker.current)desktop.open(h,path);
+            else if(answer==LIB_LOCATE && repoLibrary.contains(path) && !desktop.task.valid())desktop.promptFolder(h,path,path);
             else if(answer==REPO_ACCOUNT && repoLibrary.contains(path))switchRepositoryAccount(h,path);
             else if(answer==REPOSITORY_SETTINGS)openListedRepositorySettings(h,path);
             else if(repositoryAction(int(answer)))repositoryCommand(h,int(answer),path);

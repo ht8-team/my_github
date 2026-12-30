@@ -160,6 +160,23 @@ public:
         remember(path,origin);
         if(!retained.is_null())parents[path]=retained;
     }
+    bool canReclone(const std::string& old,const std::string& target,const std::string& repo) const {
+        if(target.empty() || !contains(old) || !origins.contains(old) || origins.at(old)!=repo)return false;
+        auto normalized=fs::u8path(target).lexically_normal().make_preferred().wstring();
+        for(const auto& path:paths) {
+            if(path==old)continue;
+            auto entry=fs::u8path(path).lexically_normal().make_preferred().wstring();
+            if(CompareStringOrdinal(entry.c_str(),-1,normalized.c_str(),-1,TRUE)==CSTR_EQUAL)return false;
+        }
+        return true;
+    }
+    void reclone(const std::string& old,const std::string& target,const std::string& repo,const Json& origin) {
+        if(!canReclone(old,target,repo) || originName(origin)!=repo)throw std::runtime_error("仓库记录已变化");
+        relocate(old,target,origin);
+        // Reusing the same directory name does not restore its old checkout identity.
+        fetchCheckouts.erase(target);pushCheckouts.erase(target);
+        rememberLocation(target);
+    }
     static Json identity(const std::string& id) {
         Json key={{"id",id}};
         if(id.starts_with("ssh-"))key["sshRepo"]="";

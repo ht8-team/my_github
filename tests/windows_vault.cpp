@@ -117,6 +117,33 @@ int main(int argc,char** argv) {
     forked.remember(legacy,{{"repo","other/repo"}});
     if(!forked.parents.empty())return 73;
     Json reference={{"path",source},{"directory",{1,2,3}},{"admin",{1,2,4}}};
+    {
+        auto original=Library::update(storage,"40",[&](Library& list){
+            list=reopenedFork;
+            list.setAutomatic(source,"octo/legacy",reference,true);
+            list.setPushAfterCommit(source,"octo/legacy",reference,true);
+        });
+        for(auto target:{std::string("d:/CODE/REPO-1"),legacy}) {
+            try {
+                Library::update(storage,"40",[&](Library& list){
+                    list.reclone(source,target,"octo/legacy",{{"repo",target==legacy?"other/repo":"octo/legacy"}});
+                });
+                return 118;
+            }catch(const std::runtime_error&){}
+            if(Library::read(storage,"40")!=original)return 119;
+        }
+        auto recovered=Library::update(storage,"40",[&](Library& list){
+            list.reclone(source,source,"octo/legacy",{{"repo","octo/legacy"}});
+        });
+        if(!recovered.fetchCheckouts.empty() || !recovered.pushCheckouts.empty() ||
+           recovered.aliases.at(source)!="桌面客户端" || recovered.parent(source,"octo/legacy")!=parent)return 120;
+        recovered=Library::update(storage,"40",[&](Library& list){
+            list.reclone(source,legacy,"octo/legacy",{{"repo","octo/legacy"}});
+        });
+        if(recovered.contains(source) || !recovered.lastOpened(legacy) || recovered.aliases.at(legacy)!="桌面客户端" ||
+           recovered.parent(legacy,"octo/legacy")!=parent || Library::read(storage,"40")!=recovered ||
+           Library::read(storage,"10")!=reopenedFork)return 121;
+    }
     auto timed=Library::update(storage,"10",[&](Library& list){list.setAutomatic(source,"octo/legacy",reference,true);});
     if(!Library::read(storage,"10").automatic(source,"octo/legacy",reference) ||
        Library::read(storage,"20").automatic(source,"octo/legacy",reference) ||

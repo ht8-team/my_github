@@ -251,6 +251,7 @@ struct Desktop {
         } catch(...) {return false;}
     }
     std::optional<RepositoryAccountChange> accountChange;
+    std::optional<CloneRecovery> recloned;
     void applyIdentity(HWND h) {
         auto profile=gitSettings();
         author=profile.custom()?profile.name:gitAuthor;
@@ -1408,6 +1409,13 @@ struct Desktop {
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto [result,pictures,context]=task.get();
         const bool newRepository=std::exchange(openingCreatedRepository,false);
+        auto recovered=std::exchange(recloned,std::nullopt);
+        if(recovered && (!recovered->matches(repoLibrary,pendingPath) || !result.value("ok",false) ||
+           result.value("origin",Json::object()).value("repo","")!=recovered->repo)) {
+            auto folder=std::exchange(pendingPath,{});
+            notice.clear();controls(h);if(!localMode)syncToolbar(h);
+            set(h,STATUS,L"已克隆到 "+wide(folder)+L"，无法核对账号或来源，原仓库记录已保留。");return;
+        }
         auto opening=std::exchange(treeOpen,std::nullopt);
         if(opening && (opening->owner!=recentOwner() || opening->target!=pendingPath ||
                        (opening->source!=path && !repoLibrary.contains(opening->source)))) {
@@ -1774,6 +1782,10 @@ struct Desktop {
                 auto source=result.value("origin",Json::object());
                 auto reference=result.value("checkoutReference",Json(nullptr));
                 if(!resumed && !switching && !editLibrary(h,[&](auto& list){
+                    if(recovered) {
+                        list.reclone(recovered->original,target,recovered->repo,source);
+                        return;
+                    }
                     if(!old.empty()){list.relocate(old,target,source);return;}
                     // A new checkout shares origin. Inherit only this account's
                     // contribution choice, never replace a saved destination.
@@ -1783,7 +1795,10 @@ struct Desktop {
                     list.remember(target,source,newRepository);
                     if(parent.is_object())list.setParent(target,repo,nullptr,parent);
                 })) {
-                    if(!old.empty()){controls(h);if(!localMode)syncToolbar(h);return;}
+                    if(recovered || !old.empty()) {
+                        if(recovered)set(h,STATUS,L"已克隆到 "+wide(target)+L"，未能更新列表，原记录已保留。");
+                        notice.clear();controls(h);if(!localMode)syncToolbar(h);return;
+                    }
                     reference=nullptr;
                     notice=L"已打开仓库，但无法保存本机仓库列表。原记录已保留。";
                 }
@@ -1959,6 +1974,16 @@ struct Desktop {
         auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(form.repair()?LOCATE_REPO_DIALOG:ADD_LOCAL_DIALOG),
             h,localFolderProc,(LPARAM)&form);
         if(result==LIB_REMOVE){repositoryCommand(h,LIB_REMOVE,old);return;}
+        if(result==LIB_RECLONE && form.recovery && !task.valid() && !fetching.job) {
+            GitJob job;
+            if(selected>=0)job.account=accounts.at(selected);
+            job.query={{"op","clone"},{"repo",form.recovery->repo}};
+            CloneForm review{job};review.recovery=form.recovery;
+            if(DialogBoxParamW(app,MAKEINTRESOURCEW(RECLONE_DIALOG),h,cloneProc,(LPARAM)&review)==IDOK &&
+               !task.valid() && !fetching.job && form.recovery->accepts(job))
+                cloning.begin(h,job,selected,std::move(form.recovery));
+            return;
+        }
         if(result!=IDOK || form.path.empty() || task.valid())return;
         relocating=std::move(old);pendingPath=std::move(form.path);
         if(form.kind=="plain")start(h,{{"op","init"},{"initialBranch",gitSettings().branch},{"checked",true}});

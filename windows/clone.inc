@@ -3,6 +3,7 @@
 struct CloneForm {
     GitJob& job;
     int profile=selected;
+    std::optional<CloneRecovery> recovery;
     bool url=false,updating=false,more=false,valid=false;
     int page=0,requested=0;
     std::wstring error;
@@ -135,6 +136,14 @@ struct CloneForm {
             set(h,INFO,url?L"请输入 owner/repo 或 GitHub HTTPS 地址。":signedIn()?L"请选择要克隆的仓库。":L"也可以在 URL 页克隆公开仓库。");return;
         }
         if(!destination.is_absolute()){set(h,INFO,L"请输入完整的本地路径。");return;}
+        if(recovery) {
+            if(destination.lexically_normal()!=destination) {
+                set(h,INFO,L"请使用完整目录，不要包含 . 或 .. 路径段。");return;
+            }
+            if(!recovery->matches(repoLibrary,utfPath(destination))) {
+                set(h,INFO,L"目标已登记或原记录已变化，请核对账号和仓库路径。");return;
+            }
+        }
         set(h,INFO,L"正在检查本地路径…");due=GetTickCount64()+120;
     }
     void suggest(HWND h) {
@@ -177,7 +186,8 @@ struct CloneForm {
                     suggestion.show(h,result.value("alternative",""));
                 } else {
                     job.query["repo"]=repository;job.path=result.at("path").get<std::string>();
-                    set(h,INFO,profile!=selected?L"克隆成功后切换到 "+wide(display(job.account)):wide(repository));
+                    if(recovery)set(h,INFO,L"克隆成功后更新此账号的仓库位置，保留别名和贡献目标。");
+                    else set(h,INFO,profile!=selected?L"克隆成功后切换到 "+wide(display(job.account)):wide(repository));
                 }
             }
         }
@@ -316,6 +326,19 @@ struct CloneForm {
     }
     void init(HWND h) {
         styleDialog(h);GetWindowRect(h,&window);
+        if(recovery) {
+            send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+            for(int id:{CLONE_NOTE,REPO_GUIDE,CLONE_FOLDER_NAME,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
+            set(h,HEADING,L"重新克隆    ·    "+repositoryTitle(recovery->original));
+            set(h,CLONE_SOURCE,L"https://github.com/"+wide(recovery->repo)+L".git");
+            set(h,REPO_GUIDE,job.route());
+            url=true;repository=recovery->repo;
+            resetTargets();
+            targets[1].value=wide(recovery->original);targets[1].custom=true;
+            suggest(h);
+            SetFocus(GetDlgItem(h,CLONE_TARGET));
+            send(h,CLONE_TARGET,EM_SETSEL,0,-1);return;
+        }
         for(int id:{ITEMS,CLONE_EMPTY,QUICK_LOGIN,CLONE_NOTE,CLONE_STATUS,CLONE_MORE,CLONE_RULE,
                     CLONE_PATH_LABEL,CLONE_FOLDER_NAME,CLONE_TARGET,REPO_RECENT,CLONE_PICK,INFO,REPO_ALTERNATIVE,REPO_DIVIDER,IDOK,IDCANCEL})
             bounds[id]=dialogFieldRect(h,GetDlgItem(h,id),0);
@@ -357,6 +380,8 @@ INT_PTR CALLBACK cloneProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg!=WM_COMMAND || form->updating)return FALSE;
     int id=LOWORD(w),event=HIWORD(w);
     if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if(form->recovery && (id==CLONE_GITHUB || id==CLONE_URL || id==CLONE_ACCOUNT || id==QUICK_LOGIN ||
+       id==CLONE_REFRESH || id==CLONE_MORE || id==QUERY || id==ITEMS || id==CLONE_SOURCE))return TRUE;
     if(id==CLONE_GITHUB || id==CLONE_URL)form->tab(h,id==CLONE_URL);
     else if(id==CLONE_ACCOUNT || id==QUICK_LOGIN)form->chooseAccount(h,id==QUICK_LOGIN);
     else if(id==CLONE_REFRESH)form->fetchPage(h,1);
@@ -376,7 +401,12 @@ INT_PTR CALLBACK cloneProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto& target=form->targets[form->url];
         target.value=text(h,id);target.custom=true;form->checkPath(h);
     } else if(id==ITEMS && event==LBN_SELCHANGE)form->source(h);
-    else if(id==IDOK && form->valid && !form->due && !form->checking.valid())EndDialog(h,IDOK);
+    else if(id==IDOK && form->valid && !form->due && !form->checking.valid()) {
+        if(form->recovery && !form->recovery->accepts(form->job)) {
+            enabled(h,IDOK,false);set(h,INFO,L"账号、代理或仓库记录已变化，请重新选择。");return TRUE;
+        }
+        EndDialog(h,IDOK);
+    }
     else return FALSE;
     return TRUE;
 }

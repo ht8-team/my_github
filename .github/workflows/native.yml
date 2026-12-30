@@ -196,9 +196,16 @@ jobs:
           name: windows-migration-sample
           path: windows-sample.zip
           if-no-files-found: error
-      - name: Clone and fetch a public repository manually and on schedule through Win32
+      - name: Clone, fetch and recover a missing public repository through Win32
         if: runner.os == 'Windows' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: build/Release/windows_reader_tests.exe --public-clone
+        shell: bash
+        run: |
+          set -euo pipefail
+          build/Release/windows_reader_tests.exe --public-clone
+          test "$(git -C public-clone remote get-url origin)" = https://github.com/octocat/Hello-World.git
+          test -z "$(git -C public-clone status --porcelain)"
+          test "$(cat public-clone-preserved/local-only.txt)" = keep
+          test ! -e public-clone/local-only.txt
       - name: Apply the executable size threshold
         if: runner.os == 'Windows'
         run: bash .github/pack.sh build/Release/MyGitHub.exe

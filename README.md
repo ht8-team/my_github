@@ -308,6 +308,8 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 - 右键单击仓库可[设置别名](docs/screenshots/light-repository-alias.png)、复制真实名称或路径、打开资源管理器或前往 GitHub。[移除仓库](docs/screenshots/dark-repository-remove.png)只移除当前账号的记录，磁盘文件和远程仓库都会保留。
 - 每个账号的完整列表与最近 10 条记录在本机用 Windows DPAPI 加密保存。仓库超过 7 个时，顶部列出最近用过的 3 个其他仓库。「文件 → 清空最近记录」同时清除最近打开的仓库和最近使用的新建、克隆位置，保留完整列表和别名。
 - [找不到原目录](docs/screenshots/dark-repository-missing.png)时，可重试原路径或[选择移动后的仓库](docs/screenshots/light-repository-locate.png)。请核对新位置，打开成功后会保留原别名。重新定位不会初始化新仓库。
+- 如果本地副本已丢失，在「不可用」的仓库上按回车或右键选「重新定位仓库…」，点「重新克隆…」。核对 GitHub 地址、账号、代理和目标路径。默认使用上次位置，已有目录不会被覆盖。可以改用建议名称或另选父目录。
+- **重新克隆只能下载已推送到 GitHub 的内容。** 未推送的提交、搁置记录和本地改动仍需从旧目录或备份找回。成功后保留别名和 Fork 贡献目标。自动抓取、提交后推送需要为新工作区重新开启。没有记录 GitHub 来源或当前是 SSH 只读档案时，不显示此入口。
 - 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选。[没有匹配项](docs/screenshots/light-foldout-create.png)时按 Enter 会把输入内容带入[新建分支窗口](docs/screenshots/light-branch-proposed.png)，取消不会创建分支。
 - 需要合并时，在列表底部选「选择分支合并到…」，核对目标分支和冲突预览。
 - 分支名显示不全时，可拖动「当前分支」右边缘[加宽按钮](docs/screenshots/dark-toolbar-wide.png)。同步按钮也可单独调整。双击边缘恢复默认宽度，临时缩小窗口会保留设置。

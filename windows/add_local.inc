@@ -3,6 +3,7 @@ bool repositoryDivider(WPARAM,LPARAM);
 struct LocalFolder {
     std::string original,path,kind;
     std::future<Json> inspection;
+    std::optional<CloneRecovery> recovery;
     unsigned revision=0,running=0;
     ULONGLONG due=0;
     bool repair() const {return !original.empty();}
@@ -73,6 +74,13 @@ INT_PTR CALLBACK localFolderProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,INFO,WM_SETFONT,(WPARAM)smallFont,TRUE);
         send(h,LIB_PATH,EM_SETCUEBANNER,TRUE,(LPARAM)L"仓库路径");
         if(form->repair()) {
+            form->recovery=CloneRecovery::capture(form->original);
+            if(form->recovery) {
+                send(h,LIB_REMOTE,WM_SETFONT,(WPARAM)smallFont,TRUE);
+                set(h,LIB_REMOTE,L"GitHub    ·    "+wide(form->recovery->repo));
+                ShowWindow(GetDlgItem(h,LIB_RECLONE),SW_SHOWNA);
+                enabled(h,LIB_RECLONE,!fetching.job);
+            }
             set(h,LIB_TITLE,L"找不到 “"+repositoryTitle(form->original)+L"”");
             set(h,HEADING,L"上次位置    "+wide(form->original));
             form->path=form->original;
@@ -84,13 +92,22 @@ INT_PTR CALLBACK localFolderProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(!form)return FALSE;
     if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
     if(msg==WM_DESTROY){KillTimer(h,14);CloneForm::discard(form->inspection);return TRUE;}
-    if(msg==WM_TIMER && w==14){form->poll(h);return TRUE;}
+    if(msg==WM_TIMER && w==14) {
+        if(form->recovery)enabled(h,LIB_RECLONE,!fetching.job);
+        form->poll(h);return TRUE;
+    }
     if(msg!=WM_COMMAND)return FALSE;
     int id=LOWORD(w);
     if(id==LIB_PATH && HIWORD(w)==EN_CHANGE){form->changed(h);return TRUE;}
     if(id==LIB_BROWSE) {
         auto folder=chooseDirectory(h,L"选择仓库根目录");
         if(!folder.empty())set(h,LIB_PATH,folder);
+        return TRUE;
+    }
+    if(id==LIB_RECLONE && form->recovery) {
+        if(fetching.job)set(h,INFO,L"请等当前抓取结束后再重新克隆。");
+        else if(!form->recovery->matches(repoLibrary,form->original))set(h,INFO,L"账号或仓库记录已变化，请重新选择。");
+        else EndDialog(h,LIB_RECLONE);
         return TRUE;
     }
     if(id==LIB_RETRY && form->repair()) {

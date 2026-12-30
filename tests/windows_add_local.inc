@@ -41,7 +41,8 @@ struct FolderDriver {
                 snapshot(h,L"repository-add"),__LINE__);
             ++step;send(h,IDCANCEL,BM_CLICK);
         } else if(step==4) {
-            require(!ready && form->repair() && form->kind=="unavailable" && snapshot(h,L"repository-missing"),__LINE__);
+            require(!ready && form->repair() && form->kind=="unavailable" && !IsWindowVisible(GetDlgItem(h,LIB_RECLONE)) &&
+                snapshot(h,L"repository-missing"),__LINE__);
             ++step;send(h,LIB_RETRY,BM_CLICK);
         } else if(step==5) {
             require(!ready && form->kind=="unavailable",__LINE__);

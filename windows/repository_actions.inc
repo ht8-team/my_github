@@ -14,6 +14,7 @@ void switchRepositoryAccount(HWND h,const std::string& folder);
 void openListedRepositorySettings(HWND h,const std::string& path);
 HMENU repositoryMenu(const std::string& path,bool toolbar=false,bool unavailable=false) {
     auto menu=CreatePopupMenu();
+    if(unavailable)AppendMenuW(menu,MF_STRING,LIB_LOCATE,L"重新定位仓库…\tEnter");
     AppendMenuW(menu,MF_STRING,RELOAD,toolbar?L"刷新当前仓库\tF5":preferences.repositoryIndicators?L"刷新仓库状态\tF5":L"检查此仓库状态\tF5");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING|(fetching.job?MF_GRAYED:0),REPOSITORY_SETTINGS,L"仓库设置…");

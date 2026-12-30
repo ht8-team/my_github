@@ -1,4 +1,5 @@
-void CloneProgress::begin(HWND h,const GitJob& source,int owner) {
+void CloneProgress::begin(HWND h,const GitJob& source,int owner,std::optional<CloneRecovery> repair) {
+    recovery=std::move(repair);
     profile=owner;closing=false;focus=GetFocus();
     job=std::make_unique<GitJob>();
     job->result=Json::object();
@@ -12,6 +13,9 @@ void CloneProgress::begin(HWND h,const GitJob& source,int owner) {
 void CloneProgress::launch(HWND h) {
     // A retry retains the exact same identity and destination. The transport
     // checks the path again before creating a temporary checkout.
+    if(recovery && !recovery->accepts(*job)) {
+        finish(h,false);set(h,STATUS,L"账号、代理或仓库记录已变化，请重新选择。");return;
+    }
     auto& p=job->progress;
     p.cancel=false;p.bytes=0;p.objects=0;p.received=0;p.indexed=0;p.files=0;p.checkedOut=0;
     job->result=Json::object();message.clear();percent=-1;
@@ -121,11 +125,18 @@ void CloneProgress::stop(HWND h,bool close) {
 }
 void CloneProgress::finish(HWND h,bool success) {
     auto completed=std::move(job);
+    auto repair=std::exchange(recovery,std::nullopt);
     if(closing){EndDialog(h,0);return;}
     for(int id:{CLONE_DETAILS,CLONE_CANCEL,CLONE_RETRY})ShowWindow(GetDlgItem(h,id),SW_HIDE);
     arrange(h);
     if(focus && IsWindowVisible(focus) && IsWindowEnabled(focus))SetFocus(focus);
     if(!success)return;
+    if(repair) {
+        if(profile!=selected || !repair->accepts(*completed) || desktop.task.valid()) {
+            set(h,STATUS,L"已克隆到 "+wide(completed->path)+L"，当前档案或仓库记录已变化，未切换工作区。");return;
+        }
+        desktop.recloned=std::move(repair);
+    }
     if(profile!=selected){remember(h);selectAccount(h,profile);}
     desktop.notice=L"克隆完成    ·    "+wide(completed->query.value("repo",""));
     desktop.open(h,completed->path,true);

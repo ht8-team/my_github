@@ -505,6 +505,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_sync_preview.inc"
 #include "windows_fetch_progress.inc"
 #include "windows_automatic_fetch.inc"
+#include "windows_reclone.inc"
 #include "windows_clone.inc"
 #include "windows_signin.inc"
 #include "windows_preferences.inc"
@@ -919,6 +920,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     desktop.open(h,utfPath(std::filesystem::absolute("clean-desktop")));
     if(!settle() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
        text(h,LOCAL_SUMMARY)!=L"保留当前工作区草稿")return 48;
+    recloneWindows(h);
     desktop.restoreDraft(h,{});
     if(IsWindowVisible(GetDlgItem(h,EMPTY_PR_MORE)) || !snapshot(h,L"clean"))return 48;
     toolsWindows(h,settle);

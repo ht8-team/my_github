@@ -4,10 +4,14 @@
 #include <iostream>
 #include <cstdlib>
 bool snapshot(HWND window,const wchar_t* name);
+HMENU commitMenu(size_t row) {
+    CommitTagMenu tags;
+    return commitMenu(row,tags);
+}
 struct HistoryDriver {
     int command,step=0;
     ULONGLONG deadline=GetTickCount64()+10000;
-    bool cancel=false,switched=false;
+    bool cancel=false,switched=false,byName=false;
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
         auto state=reinterpret_cast<HistoryDriver*>(GetPropW(owner,L"HistoryDriver"));
         if(!state)return;
@@ -31,6 +35,16 @@ struct HistoryDriver {
             ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);
         } else if(GetDlgItem(dlg,TAG_CHOICE)) {
             bool publish=state->command==TAG_PUSH,remove=state->command==TAG_DELETE;
+            if(state->byName) {
+                if(send(dlg,TAG_CHOICE,CB_GETCOUNT)!=1 || IsWindowVisible(GetDlgItem(dlg,TAG_CHOICE)) ||
+                   IsWindowVisible(GetDlgItem(dlg,TAG_COPY_ALL)))std::exit(457);
+                if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)))return;
+                auto detail=text(dlg,TAG_DETAILS);
+                if(detail.find(L"v0.9.0")==detail.npos || detail.find(L"v0.8.0")!=detail.npos ||
+                   detail.find(L"轻量标签")==detail.npos || (remove && GetFocus()!=GetDlgItem(dlg,IDCANCEL)) ||
+                   !snapshot(dlg,remove?L"tag-named-delete":L"tag-named-details"))std::exit(458);
+                ++state->step;send(dlg,state->cancel?IDCANCEL:IDOK,BM_CLICK);return;
+            }
             if(send(dlg,TAG_CHOICE,CB_GETCOUNT)==2 && !state->switched) {
                 state->switched=true;
                 send(dlg,TAG_CHOICE,CB_SETCURSEL,1);
@@ -44,7 +58,7 @@ struct HistoryDriver {
                 if(detail.find(L"v0.9.0")==std::wstring::npos || detail.find(L"轻量")==std::wstring::npos ||
                    bool(IsWindowVisible(GetDlgItem(dlg,TAG_COPY_ALL)))==remove || publish)std::exit(195);
                 if(!remove && !snapshot(dlg,L"tag-multiple"))std::exit(198);
-                ++state->step;send(dlg,remove?IDOK:TAG_COPY_ALL,BM_CLICK);return;
+                ++state->step;send(dlg,state->cancel?IDCANCEL:remove?IDOK:TAG_COPY_ALL,BM_CLICK);return;
             }
             if(send(dlg,TAG_CHOICE,CB_GETCOUNT)!=1 || detail.find(L"v1.0.0")==std::wstring::npos ||
                detail.find(L"标签对象")==std::wstring::npos || detail.find(L"Lin Chen")==std::wstring::npos ||
@@ -466,6 +480,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_diff_header.inc"
 #include "windows_file_jump.inc"
 #include "windows_history_range.inc"
+#include "windows_tag_menu.inc"
 #include "windows_range_details.inc"
 #include "windows_move_preview.inc"
 #include "windows_pick_series.inc"
@@ -1050,10 +1065,11 @@ int captureWindows(bool night,int rebasePhase=0) {
     desktop.open(h,night?"history-dark":"history-light");
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
     recentCommitWindows(h,settle);
-    auto runHistory=[&](int command,bool cancel=false) {
-        HistoryDriver driver{command};driver.cancel=cancel;
+    auto runHistory=[&](int command,bool cancel=false,const TagChoice* target=nullptr) {
+        HistoryDriver driver{command};driver.cancel=cancel;driver.byName=target!=nullptr;
         if(!SetPropW(h,L"HistoryDriver",&driver) || !SetTimer(h,89,40,HistoryDriver::tick))return false;
-        if(command==LOG_AMEND)send(h,LOCAL_COMMIT,BM_CLICK);
+        if(target)desktop.chooseTag(h,*target);
+        else if(command==LOG_AMEND)send(h,LOCAL_COMMIT,BM_CLICK);
         else if(command==LOG_TAGS)send(h,LOG_TAGS,BM_CLICK);
         else if(command==LOG_UNDO)send(h,LOG_UNDO,BM_CLICK);
         else SendMessageW(h,WM_COMMAND,command,0);
@@ -1081,6 +1097,9 @@ int captureWindows(bool night,int rebasePhase=0) {
         panes.resize(h,Pane::sidebar,sidebar);
     }
     actions=commitMenu(0);
+    wchar_t deleteLabel[96]{};
+    if(!GetMenuStringW(actions,TAG_DELETE,deleteLabel,96,MF_BYCOMMAND) ||
+       std::wstring_view(deleteLabel).find(L"v1.0.0")==std::wstring_view::npos)return 459;
     if(GetMenuState(actions,LOG_UNDO,MF_BYCOMMAND)!=UINT(-1) || GetMenuState(actions,LOG_AMEND,MF_BYCOMMAND)!=UINT(-1) ||
        (GetMenuState(actions,LOG_COPY_TAGS,MF_BYCOMMAND)&MF_GRAYED) ||
        (GetMenuState(actions,TAG_PUSH,MF_BYCOMMAND)&MF_GRAYED) || (GetMenuState(actions,TAG_DELETE,MF_BYCOMMAND)&MF_GRAYED))return 190;
@@ -1203,7 +1222,9 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(names)GlobalUnlock(copiedTags);
     CloseClipboard();
     if(!copied)return 197;
-    if(!runHistory(TAG_DELETE) || desktop.cursor!=1 || localView.tagTitle!=L"v0.8.0" ||
+    if(!runHistory(TAG_DELETE,true) || localView.tagNames.size()!=2)return 460;
+    checkTagMenu(h,runHistory,settle);
+    if(desktop.cursor!=1 || localView.tagTitle!=L"v0.8.0" ||
        localView.tagNames.contains("v0.9.0"))return 199;
     if(!runHistory(LOG_BRANCH,true) || !localLog || desktop.version.at("head")!=initialTip)return 129;
     if(!runHistory(LOG_BRANCH) || localLog || !rows.empty() || desktop.version.at("head")!=startPoint ||

@@ -532,12 +532,28 @@ struct Desktop {
         localView.tagTitle=title;
         set(h,LOG_TAGS,title);arrange(h);
     }
-    void tagAction(HWND h,int id,const Json& row) {
+    std::optional<TagChoice> queuedTag;
+    void chooseTag(HWND h,const TagChoice& choice) {
+        if(!localMode || !localLog || localView.commits.multiple() || size_t(cursor)>=rows.size() ||
+           choice.accountGeneration!=generation || choice.viewRevision!=revision || busy() ||
+           rows.at(cursor).at("sha")!=choice.tag.at("sha"))return;
+        auto group=localView.byCommit.find(choice.tag.value("sha",""));
+        if(group==localView.byCommit.end() || std::find(group->second.begin(),group->second.end(),choice.tag)==group->second.end()) {
+            set(h,STATUS,L"标签已变化，请刷新后重新选择");return;
+        }
+        if(localView.detached && (choice.action==TAG_DELETE || choice.action==TAG_PUSH))return;
+        if(choice.action==TAG_DELETE && localView.comparing() && localView.incoming)return;
+        if(task.valid() && choice.action!=LOG_COPY_TAGS) {
+            queuedTag=choice;deferred=0;return;
+        }
+        tagAction(h,choice.action,rows.at(cursor),&choice.tag);
+    }
+    void tagAction(HWND h,int id,const Json& row,const Json* chosen=nullptr) {
         auto sha=row.value("sha","");
         auto group=localView.byCommit.find(sha);
         if(id!=TAG_CREATE && group==localView.byCommit.end())return;
         if(id==LOG_COPY_TAGS) {
-            Reader copy;copy.original=joinedTags(group->second);copy.copy(h,L"已复制标签名");return;
+            Reader copy;copy.original=chosen?chosen->value("name",""):joinedTags(group->second);copy.copy(h,L"已复制标签名");return;
         }
         bool publish=id==TAG_PUSH;
         GitJob job;
@@ -553,7 +569,8 @@ struct Desktop {
         if(id==TAG_CREATE && !gitAuthor.empty() && !gitEmail.empty())
             form.request["tagger"]={{"name",gitAuthor},{"email",gitEmail}};
         form.route=wide(version.value("branch",""))+L"    ·    "+wide(sha.substr(0,12));
-        if(id!=TAG_CREATE)form.tags=group->second;
+        if(chosen)form.tags=Json::array({*chosen});
+        else if(id!=TAG_CREATE)form.tags=group->second;
         if(publish) {
             form.route=job.route();
             form.request["repo"]=origin.at("repo");
@@ -673,7 +690,7 @@ struct Desktop {
         if(localView.detached && (id==LOG_REVERT || id==LOG_PICK || id==LOG_BRANCH || id==TAG_CREATE ||
            id==TAG_DELETE || id==TAG_PUSH))return;
         if(localView.comparing() && localView.incoming &&
-           (id==LOG_REVERT || id==LOG_BRANCH || id==TAG_CREATE))return;
+           (id==LOG_REVERT || id==LOG_BRANCH || id==TAG_CREATE || id==TAG_DELETE))return;
         if(task.valid()) {
             if(operation=="diff")deferred=id;
             return;
@@ -1154,7 +1171,7 @@ struct Desktop {
         if(localView.externalRebase() && localView.canContinue() &&
            (operation=="mergeFilePreview" || operation=="resolveMergeFile" || (operation=="diff" && request.value("conflict",false))))
             request["rebaseState"]=localView.mergeState.at("rebaseState");
-        if(operation!="diff"){patchView.transition.finish(h);++revision;historyDrag.cancel(h);queuedDrop=nullptr;}
+        if(operation!="diff"){patchView.transition.finish(h);++revision;historyDrag.cancel(h);queuedDrop=nullptr;queuedTag.reset();}
         if(operation!="diff")dismissCompareSearch(h);
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
         if(operation=="changes")request["fileTimes"]=true;
@@ -1445,7 +1462,7 @@ struct Desktop {
         }
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
-            if(!localMode){patchView.transition.finish(h);previewQueued=false;deferred=0;queuedComparison=nullptr;queuedDrop=nullptr;return;}
+            if(!localMode){patchView.transition.finish(h);previewQueued=false;queuedTag.reset();deferred=0;queuedComparison=nullptr;queuedDrop=nullptr;return;}
             if(deferred==COMPARE_ACCEPT) {
                 deferred=0;previewQueued=false;
                 start(h,std::exchange(queuedComparison,Json(nullptr)));return;
@@ -1469,7 +1486,11 @@ struct Desktop {
                     pendingReplay=request;start(h,std::move(request));return;
                 }
             }
-            if(deferred)PostMessageW(h,WM_COMMAND,std::exchange(deferred,0),0);
+            auto tagChoice=std::exchange(queuedTag,std::nullopt);
+            if(deferred) {
+                tagChoice.reset();
+                PostMessageW(h,WM_COMMAND,std::exchange(deferred,0),0);
+            }
             if(localLog && !localView.commits.contiguous()){controls(h);return;}
             if(!localLog && (changeList.emptyResult() || changeList.multiple())){controls(h);return;}
             if(pictures.ready())imageReview.replace(h,std::move(pictures));
@@ -1529,7 +1550,9 @@ struct Desktop {
                hasCheckoutNotice() || IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT)) ||
                imageReview.ready() || IsWindowVisible(GetDlgItem(h,MOVE_VIEW)) ||
                (localLog && unchangedMove(h,localView.files)))arrange(h);
-            controls(h);return;
+            controls(h);
+            if(tagChoice)chooseTag(h,*tagChoice);
+            return;
         }
         if(operation=="checkout" && result.contains("branchWorktree")) {
             auto& tree=result.at("branchWorktree");
@@ -2135,7 +2158,7 @@ struct Desktop {
                     return true;
                 }
                 if(id==ITEMS && localLog) {
-                    historyDrag.cancel(h);queuedDrop=nullptr;
+                    historyDrag.cancel(h);queuedDrop=nullptr;queuedTag.reset();
                     if(deferred==LOG_REORDER || deferred==LOG_PICK || deferred==LOG_SQUASH || deferred==LOG_UNDO_REWRITE)deferred=0;
                     squashAnchor.clear();
                     int next=int(send(h,ITEMS,LB_GETCURSEL));
@@ -2256,7 +2279,7 @@ struct Desktop {
 } desktop;
 void refreshStageControls(HWND h){desktop.stageControls(h);}
 
-HMENU commitMenu(size_t row) {
+HMENU commitMenu(size_t row,CommitTagMenu& tagMenu) {
     auto menu=CreatePopupMenu();
     auto add=[&](int id,const wchar_t* caption,bool enabled=true) {
         AppendMenuW(menu,MF_STRING|(enabled?MF_ENABLED:MF_GRAYED),id,caption);
@@ -2299,16 +2322,18 @@ HMENU commitMenu(size_t row) {
     auto group=localView.byCommit.find(rows.at(row).value("sha",""));
     bool tagged=group!=localView.byCommit.end();
     if(tagged) {
-        add(LOG_TAGS,L"查看标签详情…");
-        add(TAG_PUSH,L"发布标签到 origin…",!localView.detached && desktop.origin.contains("repo") && selected>=0 && !accounts.at(selected).contains("sshRepo"));
-        add(TAG_DELETE,L"删除本地标签…",!localView.detached);
+        bool publish=!localView.detached && desktop.origin.contains("repo") && selected>=0 && !accounts.at(selected).contains("sshRepo");
+        tagMenu.append(menu,group->second,LOG_TAGS,L"查看标签详情",true,desktop.revision);
+        tagMenu.append(menu,group->second,TAG_PUSH,L"发布标签到 origin",publish,desktop.revision);
+        tagMenu.append(menu,group->second,TAG_DELETE,L"删除本地标签",own,desktop.revision);
     }
     add(LOG_PICK,own?L"拣选到其他分支…":L"拣选提交…",own?(desktop.branches.size()>1 || rows.at(row).value("parents",0)>0):
         localView.comparing() && desktop.branchTips.contains(desktop.version.value("branch","")));
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     add(LOG_PEOPLE,L"查看提交署名…");
     add(LOG_COPY,L"复制提交 ID\tCtrl+C");
-    add(LOG_COPY_TAGS,tagged && group->second.size()>1?L"复制全部标签名":L"复制标签名",tagged);
+    if(tagged)tagMenu.append(menu,group->second,LOG_COPY_TAGS,L"复制标签名",true,desktop.revision);
+    if(!tagged || group->second.size()>1)add(LOG_COPY_TAGS,tagged?L"复制全部标签名":L"复制标签名",tagged);
     historyLinkMenu(menu,!mygh::historyUrl(desktop.origin.value("repo",""),rows.at(row)).empty(),false);
     return menu;
 }
@@ -2330,10 +2355,15 @@ void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     if(row<0 || size_t(row)>=rows.size())return;
     auto sha=rows.at(row).at("sha");
     auto opened=generation;
-    auto menu=commitMenu(row);
+    CommitTagMenu tags;
+    auto menu=commitMenu(row,tags);
     auto command=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON|(toolbar?TPM_RIGHTALIGN:0),pt.x,pt.y,0,h,nullptr);
     DestroyMenu(menu);
     if(!command || opened!=generation || !localLog || size_t(row)>=rows.size() || rows.at(row).at("sha")!=sha)return;
+    if(auto choice=tags.choices.find(command);choice!=tags.choices.end()) {
+        if(row==desktop.cursor)desktop.chooseTag(h,choice->second);
+        return;
+    }
     if((command==LOG_WEB || command==LOG_COPY_WEB) && row!=desktop.cursor)return;
     if(command==LOG_SQUASH)desktop.squashAnchor=sha.get<std::string>();
     if(command==LOG_INCLUDED)showRangeDetails(h,false);

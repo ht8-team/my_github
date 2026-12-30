@@ -138,3 +138,41 @@ INT_PTR CALLBACK tagProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     form->request["confirmed"]=true;
     EndDialog(h,IDOK);return TRUE;
 }
+
+// Keep the direct object ID as well as the commit. A menu can outlive a
+// background refresh, and a name alone cannot identify an annotated tag.
+struct TagChoice {
+    int action;
+    Json tag;
+    unsigned accountGeneration,viewRevision;
+};
+std::wstring menuText(std::wstring name);
+struct CommitTagMenu {
+    static constexpr int first=30000,limit=24;
+    std::map<int,TagChoice> choices;
+
+    void append(HMENU menu,const Json& tags,int action,const wchar_t* label,bool enabled,unsigned revision) {
+        const auto flags=enabled?MF_ENABLED:MF_GRAYED;
+        bool copy=action==LOG_COPY_TAGS;
+        auto add=[&](HMENU parent,int command,const Json& tag,std::wstring caption) {
+            if(AppendMenuW(parent,MF_STRING|flags,command,menuText(caption).c_str()))
+                choices.emplace(command,TagChoice{action,tag,generation,revision});
+        };
+        // Keep very large lists and long names in the full-size picker.
+        if(tags.size()>limit || std::any_of(tags.begin(),tags.end(),[](const Json& tag) {
+            return wide(tag.value("name","")).size()>48;
+        })) {
+            if(!copy || tags.size()==1)AppendMenuW(menu,MF_STRING|flags,action,(std::wstring(label)+(copy?L"":L"…")).c_str());
+            return;
+        }
+        if(tags.size()==1) {
+            add(menu,action,tags.front(),std::wstring(label)+L"  "+wide(tags.front().value("name",""))+(copy?L"":L"…"));
+            return;
+        }
+        auto sub=CreatePopupMenu();
+        if(!sub)return;
+        for(const auto& tag:tags)
+            add(sub,first+int(choices.size()),tag,wide(tag.value("name",""))+(copy?L"":L"…"));
+        if(!AppendMenuW(menu,MF_POPUP|flags,UINT_PTR(sub),label))DestroyMenu(sub);
+    }
+};

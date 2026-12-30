@@ -91,7 +91,15 @@ try {
     Start-StartupWindow
     Assert-StartupBranch 'side'
     if (![MyGitHubWindow]::PostMessageW($main,0x111,1850,0)) { throw 'Options command failed' }
-    $options = Wait-MyGitHubDialog 2185
+    $options = Wait-MyGitHubDialog 1851
+    $navigation = [MyGitHubWindow]::GetDlgItem($options,1851)
+    # LB_SELECTSTRING changes the selected row but does not send LBN_SELCHANGE.
+    $advanced = [MyGitHubWindow]::SendMessageW($navigation,0x018C,[IntPtr](-1),'高级')
+    if ($advanced.ToInt64() -lt 0 -or ![MyGitHubWindow]::PostMessageW($options,0x111,(0x10000 -bor 1851),$navigation)) {
+        throw 'Failed to select Advanced preferences'
+    }
+    $null = Wait-MyGitHubDialog 2185
+    $null = Wait-MyGitHubDialog 2202
     Invoke-MyGitHubButton $options 2185
     Invoke-MyGitHubButton $options 1
     $null = Wait-MyGitHubDialog 1602

@@ -209,7 +209,12 @@ bool reviewBranchDelete(HWND h,const Json& plan);
 struct Desktop {
     std::string path,pendingPath,relocating,operation,author,email,gitAuthor,gitEmail;
     Json signingPolicy=Json::object();
-    bool openingNewTree=false,openingCreatedRepository=false;
+    bool openingCreatedRepository=false;
+    struct TreeOpen {
+        std::string owner,source,target;
+        bool showList;
+    };
+    std::optional<TreeOpen> treeOpen;
     // Only used to avoid repainting an unchanged snapshot. Repository and
     // operation identity checks are independent of this rendering shortcut.
     size_t viewKey=0;
@@ -1403,6 +1408,13 @@ struct Desktop {
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto [result,pictures,context]=task.get();
         const bool newRepository=std::exchange(openingCreatedRepository,false);
+        auto opening=std::exchange(treeOpen,std::nullopt);
+        if(opening && (opening->owner!=recentOwner() || opening->target!=pendingPath ||
+                       (opening->source!=path && !repoLibrary.contains(opening->source)))) {
+            pendingPath.clear();notice.clear();controls(h);
+            if(!localMode)syncToolbar(h);
+            set(h,STATUS,L"档案或仓库列表已变化，请重新选择工作树");return;
+        }
         auto push=std::move(pendingCommitPush);
         auto resumed=std::exchange(restoring,std::nullopt);
         if(resumed) {
@@ -1549,7 +1561,6 @@ struct Desktop {
                     notice+=L"    ·    缺失记录已移除，可从「仓库」菜单恢复";
                 start(h,{{"op","changes"}});return;
             }
-            openingNewTree=false;
             auto attempted=std::exchange(pendingPath,{});
             auto old=std::exchange(relocating,{});
             notice.clear();
@@ -1760,14 +1771,14 @@ struct Desktop {
                 auto target=std::exchange(pendingPath,{});
                 auto old=std::exchange(relocating,{});
                 auto source=result.value("origin",Json::object());
-                bool created=std::exchange(openingNewTree,false);
                 auto reference=result.value("checkoutReference",Json(nullptr));
                 if(!resumed && !switching && !editLibrary(h,[&](auto& list){
                     if(!old.empty()){list.relocate(old,target,source);return;}
                     // A new checkout shares origin. Inherit only this account's
                     // contribution choice, never replace a saved destination.
                     auto repo=source.value("repo","");
-                    auto parent=created && !list.contains(target)?list.parent(path,repo):Json(nullptr);
+                    auto parent=opening && !opening->showList && !list.contains(target)?
+                        list.parent(opening->source,repo):Json(nullptr);
                     list.remember(target,source,newRepository);
                     if(parent.is_object())list.setParent(target,repo,nullptr,parent);
                 })) {
@@ -1802,6 +1813,10 @@ struct Desktop {
 #endif
             if(std::exchange(searchAfterHistory,false) && localLog)focusCompareSearch(h);
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
+            if(opening && opening->showList) {
+                if(localView.worktrees.empty())set(h,STATUS,L"无法读取工作树列表，请按 F5 重试");
+                else SendMessageW(h,WM_COMMAND,WORKTREE_PICK,0);
+            }
         } else {
             if(operation=="undo" || operation=="reset" || operation=="replay") {
                 localView.clearCompare();cursor=0;
@@ -1955,6 +1970,11 @@ struct Desktop {
         pendingPath=std::move(folder);
         start(h,{{"op","changes"}});
     }
+    void showListedTrees(HWND h,const std::string& folder) {
+        if(task.valid() || !repoLibrary.contains(folder))return;
+        treeOpen=TreeOpen{recentOwner(),folder,folder,true};
+        open(h,folder);
+    }
     void openAs(HWND h,const std::string& folder,int index,bool created=false) {
         if(task.valid() || folder.empty() || index < -1 || index>=int(accounts.size()))return;
         if(index==selected){open(h,folder,created);return;}
@@ -1969,7 +1989,8 @@ struct Desktop {
             RepositoryAccountChange::snapshot(nullptr,origin,gitAuthor,gitEmail,signingPolicy),true};
     }
     void switchTree(HWND h,const Json& tree,bool created=false,
-                    std::optional<RepositoryAccountChange> destination=std::nullopt) {
+                    std::optional<RepositoryAccountChange> destination=std::nullopt,
+                    const std::string& source={}) {
         if(task.valid() || !tree.contains("identity") || tree.value("current",false))return;
         if(!localView.amendSha.empty()){set(h,STATUS,L"请先完成或取消修改最近提交，再切换工作树");return;}
         auto target=tree.value("path","");
@@ -1980,7 +2001,8 @@ struct Desktop {
             auto absolute=std::filesystem::absolute(wide(path),ec);
             if(!ec && absolute.lexically_normal()==std::filesystem::path(wide(target))) {target=path;break;}
         }
-        relocating.clear();pendingPath=target;openingNewTree=created && !destination;
+        relocating.clear();pendingPath=target;
+        if(created && !destination)treeOpen=TreeOpen{recentOwner(),source.empty()?path:source,target,false};
         accountChange=std::move(destination);
         start(h,{{"op","changes"},{"worktreeTarget",tree.at("identity")}});
     }
@@ -2308,11 +2330,11 @@ bool canNewBranch() {
     return !localView.merging() && (initialBranch() || localView.detached ||
         (desktop.version.is_object() && desktop.branchTips.contains(desktop.version.value("branch",""))));
 }
-const wchar_t* branchNameProblem(const std::string& name) {
+const wchar_t* branchNameProblem(const std::string& name,const Json& branches=desktop.branches) {
     if(name.empty())return L"请填写分支名称。";
     if(!mygh::validBranchName(name) || name=="@" || name.starts_with("refs/"))
         return L"名称无效。请检查空格、连续的点或斜杠等字符。";
-    for(const auto& branch:desktop.branches) {
+    for(const auto& branch:branches) {
         const auto& other=branch.get_ref<const std::string&>();
         if(name==other)return L"已有同名本地分支，请换一个名称。";
         if(name.starts_with(other+"/") || other.starts_with(name+"/"))

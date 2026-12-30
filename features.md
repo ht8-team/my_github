@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.138 Windows 从仓库列表管理工作树 · implemented
+
+- windows/picker.inc 按筛选行处理查看和新建命令。查看时打开目标仓库并展开工作树，创建窗口先显示来源路径、所选分支和提交，成功检出才切换。支持 Ctrl+Alt+W 和 Ctrl+Shift+W。
+- core/local.cpp 独立读取来源工作树的版本、本地分支和 origin 引用，确认前重新核对。windows/desktop.inc 从来源仓库继承当前档案的 Fork 目标。tests/windows_listed_worktrees.inc 和 Native CI 检查同名分支、嵌套目录、目录失效、跨档案拦截、取消、远程跟踪关系、草稿和暂存内容。
+
 ### v0.137 Windows 仓库列表与工具栏右键菜单 · implemented
 
 - windows/repository_actions.inc 和 windows/picker.inc 让仓库按钮与列表共用原生菜单。可以直接修改另一仓库的设置，保留当前工作区、草稿和最近顺序。账号切换和工作树命令仅放在当前仓库按钮上。
@@ -807,6 +812,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.138.0 Windows 仓库列表可查看和新建所选仓库的工作树，支持筛选后直接使用快捷键。
 - 2026-12-31 v0.137.0 Windows 可从列表直接编辑其他仓库的设置，工具栏仓库按钮增加上下文菜单。
 - 2026-12-31 v0.136.0 Windows 支持聚焦工具栏 PR 编号、查看状态及复制链接，避免为已知开放请求重复推荐创建。
 - 2026-12-30 v0.135.0 Windows 新增拉取请求建议下拉菜单，改善窄窗口和大字号排版，区分本机代理无监听与无法核对地址。

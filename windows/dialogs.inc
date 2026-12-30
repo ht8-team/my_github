@@ -123,7 +123,7 @@ LRESULT CALLBACK dialogColors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN || msg==WM_CTLCOLORLISTBOX) {
         int id=GetDlgCtrlID((HWND)l);
         bool hint=id==OPT_SWITCH_HINT || id==OPT_SUMMARY_NOTE || id==OPT_INDICATORS_HINT || id==OPT_INDICATORS_KEY || id==OPT_REFRESH_HINT || id==OPT_UNDERLINE_HINT || id==OPT_MARKS_HINT || id==RULES_PENDING || id==DISCARD_SCOPE || id==IGNORE_SCOPE || id==COMMIT_SOURCE || id==COMMIT_PROFILE || id==TOOL_PATH || id==OPT_EDITOR_NOTE || id==OPT_SHELL_NOTE || id==CLONE_FOLDER_NAME || id==CLONE_NOTE || id==CLONE_EMPTY || id==CLONE_STATUS || id==OPT_ACCOUNT_HINT || id==OPT_REOPEN_HINT || id==OPT_EMPTY || id==OPT_ABOUT || id==OPT_GIT_HINT || id==OPT_NETWORK_HINT || (id==INFO && !GetDlgItem(h,PR_FOOTNOTE)) || id==PR_FOOTNOTE || id==PULL_META ||
-            id==PULL_ROUTE || id==NETWORK_HINT || id==WEB_HINT || id==WEB_SETUP_HINT || id==REPO_GUIDE || id==PUBLISH_HINT || id==DEVICE_STEP || id==DEVICE_TIME;
+            id==PULL_ROUTE || id==NETWORK_HINT || id==WEB_HINT || id==WEB_SETUP_HINT || id==REPO_GUIDE || id==TREE_SOURCE || id==PUBLISH_HINT || id==DEVICE_STEP || id==DEVICE_TIME;
         SetTextColor((HDC)w,id==COMMIT_EMAIL_WARNING?(dark?RGB(227,179,65):RGB(154,103,0)):
             id==VERIFY_CODE?accent:hint || id==COMMIT_EMAIL_HINT?muted:ink);
         SetBkColor((HDC)w,surface);

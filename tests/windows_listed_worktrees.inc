@@ -1,0 +1,153 @@
+// Start in a different repository. Neither the branch set nor the worktree
+// path for the modal may come from the active workspace.
+struct ListedTreeDriver {
+    enum Mode {Missing,Preview,Create,Show} mode;
+    std::string source,active;
+    int step=0;
+    Json reviewed;
+    ULONGLONG deadline=GetTickCount64()+18000;
+    static void check(bool ok,int line) {
+        if(!ok){std::cerr<<"Listed worktree failed at "<<line<<std::endl;std::exit(484);}
+    }
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto s=reinterpret_cast<ListedTreeDriver*>(GetPropW(owner,L"ListedTree"));
+        if(!s)return;
+        auto h=pickerTestPopup(owner);
+        auto require=[&](bool ok,int line) {
+            if(!ok)std::cerr<<"Listed tree mode "<<s->mode<<" step "<<s->step<<" "
+                <<toUtf8(text(h,INFO))<<" "<<toUtf8(text(owner,STATUS))<<std::endl;
+            check(ok,line);
+        };
+        require(GetTickCount64()<s->deadline,__LINE__);
+        if(!h || h==owner || !IsWindowVisible(h))return;
+        if(GetDlgItem(h,PICKER_LIST)) {
+            auto picker=reinterpret_cast<Picker*>(GetWindowLongPtrW(h,DWLP_USER));
+            if(!s->step) {
+                require(picker->repository() && desktop.path==s->active,__LINE__);
+                set(h,QUERY,wide(s->source));
+                int i=picker->selectedRow(h);
+                require(size_t(i)<picker->entries.size() && picker->entries[i]==wide(s->source),__LINE__);
+                ++s->step;
+                if(s->mode==Preview || s->mode==Show) {
+                    BYTE prior[256]{},keys[256]{};
+                    keys[VK_CONTROL]=keys[s->mode==Show?VK_MENU:VK_SHIFT]=0x80;
+                    require(GetKeyboardState(prior) && SetKeyboardState(keys),__LINE__);
+                    send(h,QUERY,WM_KEYDOWN,'W');
+                    require(SetKeyboardState(prior),__LINE__);
+                } else SendMessageW(h,WM_COMMAND,TREE_NEW,0);
+                return;
+            }
+            require(s->mode==Show && s->step==1 && picker->trees() && desktop.path==s->source &&
+                picker->entries.size()==2 && picker->current==picker->selectedRow(h) &&
+                desktop.version.at("branch")=="trunk" && desktop.staged==1,__LINE__);
+            set(h,QUERY,L"preview/sidebar");
+            require(send(h,PICKER_LIST,LB_GETCOUNT)==1 && picker->selectedRow(h)!=picker->current &&
+                snapshot(owner,L"foldout-listed-worktrees"),__LINE__);
+            ++s->step;SendMessageW(h,WM_COMMAND,IDCANCEL,0);return;
+        }
+        if(!GetDlgItem(h,TREE_BRANCHES))return;
+        auto form=reinterpret_cast<WorktreeForm*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(!form || form->writing || form->pending || form->task.valid())return;
+        bool ready=IsWindowEnabled(GetDlgItem(h,IDOK))!=FALSE;
+        require(form->listed && form->folder==s->source && desktop.path==s->active &&
+                text(owner,LOCAL_SUMMARY)==L"原仓库草稿" && text(h,TREE_SOURCE).ends_with(wide(s->source)),__LINE__);
+        if(s->mode==Missing) {
+            require(!ready && form->error && !IsWindowEnabled(GetDlgItem(h,TREE_BRANCHES)) &&
+                !IsWindowEnabled(GetDlgItem(h,REPO_NAME)) && text(h,IDCANCEL)==L"关闭",__LINE__);
+            ++s->step;send(h,IDCANCEL,BM_CLICK);return;
+        }
+        auto parent=std::filesystem::u8path(s->source).parent_path().wstring();
+        if(s->step==1) {
+            require(!ready && text(h,CLONE_TARGET)==parent && form->version.value("branch","")=="trunk" &&
+                form->branchTips.contains("topic/layout") && !form->branchTips.contains("main") &&
+                desktop.branchTips.contains("main") && text(h,REPO_GUIDE)==L"设计原型",__LINE__);
+            ++s->step;
+            set(h,REPO_NAME,s->mode==Create?L"sidebar":L"cancel-tree");
+            set(h,NEW_BRANCH,s->mode==Create?L"origin/preview/sidebar":L"main");return;
+        }
+        if(s->mode==Create) {
+            require(s->step==2 && ready && form->request.at("mode")=="origin" &&
+                form->request.at("expectedTip")==form->trackingTips.at("origin/preview/sidebar") &&
+                form->request.at("expectedTip")!=form->version.at("head") && text(h,IDOK)==L"创建并切换" &&
+                snapshot(h,L"worktree-listed-origin"),__LINE__);
+            ++s->step;send(h,IDOK,BM_CLICK);return;
+        }
+        if(s->step==2) {
+            require(ready && form->request.at("mode")=="new" &&
+                form->request.at("expectedTip")==form->version.at("head"),__LINE__);
+            ++s->step;set(h,NEW_BRANCH,L"topic");return;
+        }
+        if(s->step==3) {
+            require(!ready && form->error && text(h,INFO).find(L"冲突")!=std::wstring::npos,__LINE__);
+            ++s->step;set(h,NEW_BRANCH,L"topic/layout");
+            set(h,CLONE_TARGET,std::filesystem::absolute(wide(s->active)).wstring());return;
+        }
+        if(s->step==4) {
+            require(!ready && form->error && text(h,INFO).find(L"当前工作区")!=std::wstring::npos,__LINE__);
+            ++s->step;set(h,CLONE_TARGET,parent);return;
+        }
+        require(s->step==5 && ready && form->request.at("mode")=="local" &&
+            form->request.at("expectedTip")==form->branchTips.at("topic/layout") &&
+            snapshot(h,L"worktree-listed-local"),__LINE__);
+        s->reviewed=form->request;
+        int prior=selected;
+        accounts.push_back({{"id","908"},{"login","other-profile"},{"mode","direct"}});
+        selected=int(accounts.size())-1;
+        send(h,IDOK,BM_CLICK);
+        selected=prior;accounts.pop_back();
+        require(!form->writing && !form->task.valid() && !IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+        ++s->step;send(h,IDCANCEL,BM_CLICK);
+    }
+};
+
+void listedWorktreeWindows(HWND h,bool night,const auto& settle) {
+    using Driver=ListedTreeDriver;
+    auto check=Driver::check;
+    auto original=repoLibrary;
+    auto parent=std::filesystem::absolute(night?"tree-source-dark":"tree-source-light");
+    auto source=utfPath(parent/"notes"),missing=utfPath(parent/"missing"/"notes");
+    auto active=desktop.path,owner=recentOwner();
+    auto version=desktop.version;
+    repoLibrary.remember(missing,Json::object());
+    repoLibrary.remember(source,{{"repo","design/example"}});
+    repoLibrary.aliases[source]="设计原型";
+    Json upstream={{"repo","team/prototypes"},{"branch","main"},{"id","203"},{"originId","201"}};
+    repoLibrary.setParent(source,"design/example",nullptr,upstream);
+    repoLibrary.remember(active,desktop.origin);
+    auto initial=repoLibrary;
+    set(h,LOCAL_SUMMARY,L"原仓库草稿");
+    auto run=[&](Driver::Mode mode,int expected) {
+        Driver driver{mode,mode==Driver::Missing?missing:source,active};
+        check(SetPropW(h,L"ListedTree",&driver) && SetTimer(h,232,40,Driver::tick),__LINE__);
+        pickLocal(h,REPOSITORY);
+        check(settle(),__LINE__);
+        if(mode==Driver::Show && driver.step==1) {
+            // A dirty checkout finishes its first diff before showing the list.
+            MSG cmd{};
+            check(PeekMessageW(&cmd,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) && LOWORD(cmd.wParam)==WORKTREE_PICK,__LINE__);
+            DispatchMessageW(&cmd);
+        }
+        KillTimer(h,232);RemovePropW(h,L"ListedTree");
+        check(driver.step==expected && recentOwner()==owner && !desktop.treeOpen && !desktop.task.valid(),__LINE__);
+        return driver.reviewed;
+    };
+    run(Driver::Missing,2);
+    auto stale=run(Driver::Preview,6);
+    stale["confirmed"]=true;stale["worktreeCheckout"]["admin"]=Json::array();
+    auto refused=mygh::local(source,stale);
+    check(!refused.value("ok",false) && refused.value("error","").find("来源目录")!=std::string::npos &&
+        !std::filesystem::exists(parent/"cancel-tree") && initial==repoLibrary && desktop.path==active &&
+        desktop.version==version && text(h,LOCAL_SUMMARY)==L"原仓库草稿",__LINE__);
+    run(Driver::Create,3);
+    check(desktop.path==utfPath(parent/"sidebar") && desktop.version.at("branch")=="preview/sidebar" &&
+        text(h,LOCAL_SUMMARY).empty() && rows.empty() && desktop.staged==0 &&
+        desktop.forkParent()==upstream && repoLibrary.recent.front()==desktop.path && localView.worktrees.size()==2,__LINE__);
+    desktop.open(h,active);
+    check(settle() && text(h,LOCAL_SUMMARY)==L"原仓库草稿" && desktop.version==version,__LINE__);
+    run(Driver::Show,2);
+    check(desktop.path==source && desktop.staged==1 && text(h,LOCAL_SUMMARY).empty(),__LINE__);
+    desktop.open(h,active);
+    check(settle() && desktop.version==version && text(h,LOCAL_SUMMARY)==L"原仓库草稿",__LINE__);
+    set(h,LOCAL_SUMMARY,L"");repoLibrary=std::move(original);
+    std::cout<<"PASS listed worktree preview, cancellation, checked creation, source fork and show worktrees"<<std::endl;
+}

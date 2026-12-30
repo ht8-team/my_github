@@ -16,12 +16,12 @@ HMENU repositoryMenu(const std::string& path,bool toolbar=false) {
     AppendMenuW(menu,MF_STRING,RELOAD,toolbar?L"刷新当前仓库\tF5":preferences.repositoryIndicators?L"刷新仓库状态\tF5":L"检查此仓库状态\tF5");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING|(fetching.job?MF_GRAYED:0),REPOSITORY_SETTINGS,L"仓库设置…");
-    if(toolbar) {
-        AppendMenuW(menu,MF_STRING|(canSwitchRepositoryAccount()?0:MF_GRAYED),REPO_ACCOUNT,L"切换仓库账号…\tCtrl+Shift+K");
-        AppendMenuW(menu,MF_STRING,WORKTREE_PICK,L"查看工作树…\tCtrl+Alt+W");
-        AppendMenuW(menu,MF_STRING|(canAddWorktree()?0:MF_GRAYED),TREE_NEW,L"新建工作树…\tCtrl+Shift+W");
-        AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-    }
+    if(toolbar)AppendMenuW(menu,MF_STRING|(canSwitchRepositoryAccount()?0:MF_GRAYED),REPO_ACCOUNT,L"切换仓库账号…\tCtrl+Shift+K");
+    bool active=localMode && path==desktop.path;
+    bool switching=!localMode || localView.amendSha.empty();
+    AppendMenuW(menu,MF_STRING|(active || switching?0:MF_GRAYED),WORKTREE_PICK,L"查看工作树…\tCtrl+Alt+W");
+    AppendMenuW(menu,MF_STRING|((active?canAddWorktree():switching)?0:MF_GRAYED),TREE_NEW,L"新建工作树…\tCtrl+Shift+W");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     bool alias=repoLibrary.aliases.contains(path);
     std::wstring rename=alias?L"更改仓库别名…":L"创建仓库别名…";
     if(!toolbar)rename+=L"\tF2";

@@ -399,7 +399,7 @@ void readFetchTime(git_repository* repo,Json& result) {
     auto seconds=std::chrono::duration_cast<std::chrono::seconds>(time.time_since_epoch()).count();
     if(seconds>0 && seconds<=32503679999LL)result["lastFetched"]=seconds;
 }
-void readBranches(git_repository* repo,Json& result,bool activity) {
+void readBranches(git_repository* repo,Json& result,bool activity,bool tipsOnly=false) {
     auto branches=Json::array(),remoteBranches=Json::array(),trackingNames=Json::array(),tips=Json::object();
     std::set<std::string> localNames;
     Json trackingTips=Json::object();
@@ -413,7 +413,7 @@ void readBranches(git_repository* repo,Json& result,bool activity) {
         check(rc);
         branches.push_back(git_reference_shorthand(item));
         if(auto id=git_reference_target(item))tips[git_reference_shorthand(item)]=oid(id);
-        localNames.emplace(git_reference_shorthand(item));
+        if(!tipsOnly)localNames.emplace(git_reference_shorthand(item));
     }
     Handle<git_branch_iterator,git_branch_iterator_free> tracking;
     check(git_branch_iterator_new(tracking.out(),repo,GIT_BRANCH_REMOTE));
@@ -425,14 +425,19 @@ void readBranches(git_repository* repo,Json& result,bool activity) {
         check(rc);
         std::string name=git_reference_shorthand(item);
         if(!name.starts_with("origin/") || !git_reference_target(item) || name=="origin/HEAD")continue;
-        trackingNames.push_back(name);
         if(activity)trackingTips[name]=oid(git_reference_target(item));
+        if(tipsOnly)continue;
+        trackingNames.push_back(name);
         name.erase(0,7);
         if(!localNames.contains(name))
             remoteBranches.push_back({{"name",name},{"tip",oid(git_reference_target(item))}});
     }
     result["branches"]=std::move(branches);
     result["branchTips"]=std::move(tips);
+    if(tipsOnly) {
+        result["trackingTips"]=std::move(trackingTips);
+        return;
+    }
     result["defaultBranch"]=defaultBranch(repo);
     result["trackingNames"]=std::move(trackingNames);
     result["remoteBranches"]=std::move(remoteBranches);
@@ -598,7 +603,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     if(opened==GIT_ENOTFOUND)return {{"missing",true}};
     check(opened,"无法读取本地仓库，请检查目录和权限");
     if(git_repository_is_bare(repo))throw std::runtime_error("裸仓库没有工作区");
-    if(q.value("op","")=="repositorySummary" || q.contains("restoreCheckout") || q.contains("settingsCheckout")) {
+    if(q.value("op","")=="repositorySummary" || q.value("op","")=="worktreeSource" ||
+       q.contains("restoreCheckout") || q.contains("settingsCheckout") || q.contains("worktreeCheckout")) {
         auto root=git_repository_workdir(repo);
         std::error_code ec;
         if(!root || !std::filesystem::equivalent(std::filesystem::u8path(folder),std::filesystem::u8path(root),ec))
@@ -633,6 +639,14 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
     if(detached)version["detached"]=true;
+    if(op=="worktreeSource") {
+        if(unborn)throw std::runtime_error("请先在来源仓库完成首次提交");
+        if(git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
+            throw std::runtime_error("请先在来源仓库处理冲突或未完成的 Git 操作");
+        Json result={{"version",version}};
+        readBranches(repo,result,true,true);
+        return result;
+    }
     if(op=="syncStatus") {
         Json result={{"version",version},{"origin",originState(repo,branch,sha)}};
         readBranches(repo,result,true);
@@ -1240,6 +1254,9 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
         if(request.contains("settingsCheckout") && (!request.at("settingsCheckout").is_object() ||
            gitdetail::checkoutReference(folder)!=request.at("settingsCheckout")))
             throw std::runtime_error("工作树已变化，请重新打开仓库设置");
+        if(request.contains("worktreeCheckout") && (request.value("op","")!="addWorktree" ||
+           !request.at("worktreeCheckout").is_object() || gitdetail::checkoutReference(folder)!=request.at("worktreeCheckout")))
+            throw std::runtime_error("来源目录已变化，请重新选择仓库");
         if(request.contains("commitCheckout") && (request.value("op","")!="commit" ||
            !request.at("commitCheckout").is_object() || gitdetail::checkoutReference(folder)!=request.at("commitCheckout")))
             throw std::runtime_error("提交前工作树已变化，请重新打开仓库");

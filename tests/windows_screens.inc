@@ -436,6 +436,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_drop.inc"
 #include "windows_repository_settings.inc"
 #include "windows_listed_settings.inc"
+#include "windows_listed_worktrees.inc"
 #include "windows_branch_start.inc"
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
@@ -986,6 +987,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!abortWindows(h,night,settle))return 363;
     if(!repositorySettingsWindows(h,night,settle))return 367;
     listedSettingsWindows(h,night);
+    listedWorktreeWindows(h,night,settle);
     if(!branchStartWindows(h,night,settle))return 371;
     desktop.open(h,night?"history-dark":"history-light");
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;

@@ -5,8 +5,29 @@ bool canAddWorktree() {
         !localView.merging() && localView.amendSha.empty();
 }
 struct WorktreeForm {
-    std::string folder=desktop.path;
-    Json version=desktop.version,request,created;
+    const std::string folder,workspace=localMode?desktop.path:"",owner=recentOwner();
+    const bool listed=folder!=workspace;
+    Json version,branches,branchTips,trackingTips,checkout,request,created;
+    explicit WorktreeForm(std::string path):folder(std::move(path)) {
+        if(!listed) {
+            version=desktop.version;branches=desktop.branches;branchTips=desktop.branchTips;
+            trackingTips=desktop.trackingTips;checkout=desktop.checkout;
+        }
+    }
+    bool matchesSource() const {
+        if(owner!=recentOwner() || workspace!=(localMode?desktop.path:""))return false;
+        if(listed)return repoLibrary.contains(folder) && (!localMode || localView.amendSha.empty());
+        return canAddWorktree() && desktop.version==version;
+    }
+    void fields(HWND h,bool ready) const {
+        for(int id:{REPO_NAME,CLONE_TARGET,CLONE_PICK,NEW_BRANCH,TREE_BRANCHES})enabled(h,id,ready);
+    }
+    void readSource(HWND h) {
+        fields(h,false);enabled(h,IDOK,false);
+        message(h,L"正在读取来源仓库的本地分支和远程跟踪分支…");
+        set(h,REPO_LOCATION,L"创建成功后才会切换工作区。");
+        task=readLocalAsync(folder,{{"op","worktreeSource"},{"rememberCheckout",true}});
+    }
     std::future<LocalResult> task;
     std::wstring initial;
     Json pull;
@@ -31,7 +52,7 @@ struct WorktreeForm {
         error=failed;set(h,INFO,value);
     }
     void changed(HWND h) {
-        if(writing)return;
+        if(writing || !version.is_object())return;
         enabled(h,IDOK,false);request=nullptr;
         auto name=text(h,REPO_NAME);
         std::replace(name.begin(),name.end(),L' ',L'-');
@@ -43,11 +64,11 @@ struct WorktreeForm {
         set(h,REPO_LOCATION,L"原目录的文件、暂存区和提交草稿会保留。");
     }
     void choose(HWND h) {
-        if(reviewing())return;
+        if(reviewing() || !version.is_object())return;
         auto menu=CreatePopupMenu();
         std::vector<std::wstring> names;
         auto query=ChangeList::fold(text(h,NEW_BRANCH));
-        for(auto* tips:{&desktop.branchTips,&desktop.trackingTips}) {
+        for(auto* tips:{&branchTips,&trackingTips}) {
             bool first=true;
             for(const auto& [name,id]:tips->items()) {
                 auto title=wide(name);
@@ -77,11 +98,23 @@ struct WorktreeForm {
         if(task.valid()) {
             if(task.wait_for(0s)!=std::future_status::ready)return;
             auto data=task.get().data;
+            if(!version.is_object()) {
+                if(!data.value("ok",false) || !data.contains("checkoutReference") || !matchesSource()) {
+                    message(h,wide(data.value("error","无法核对来源工作树，请先打开目标仓库。")),true);
+                    set(h,REPO_LOCATION,L"没有创建目录或分支。");set(h,IDCANCEL,L"关闭");return;
+                }
+                version=std::move(data.at("version"));checkout=std::move(data.at("checkoutReference"));
+                branches=std::move(data.at("branches"));
+                branchTips=std::move(data.at("branchTips"));trackingTips=std::move(data.at("trackingTips"));
+                fields(h,true);changed(h);
+                SendMessageW(h,WM_NEXTDLGCTL,(WPARAM)GetDlgItem(h,REPO_NAME),TRUE);
+                SendMessageW(h,DM_SETDEFID,IDOK,0);return;
+            }
             if(writing) {
                 if(data.value("ok",false)){created=std::move(data);EndDialog(h,IDOK);return;}
                 writing=false;request=nullptr;
-                for(int id:{REPO_NAME,CLONE_TARGET,CLONE_PICK,NEW_BRANCH,TREE_BRANCHES,IDCANCEL})enabled(h,id,true);
-                set(h,IDOK,destination?L"创建并切换":L"创建工作树");message(h,wide(data.value("error","创建工作树失败")),true);
+                fields(h,true);enabled(h,IDCANCEL,true);
+                set(h,IDOK,destination || listed?L"创建并切换":L"创建工作树");message(h,wide(data.value("error","创建工作树失败")),true);
                 set(h,REPO_LOCATION,L"修改输入后重新核对，或取消并刷新仓库。");return;
             }
             if(!pending && request.is_object()) {
@@ -90,7 +123,7 @@ struct WorktreeForm {
                 request["plan"]=plan;
                 auto branch=wide(plan.value("branch",""));
                 auto mode=plan.value("mode","");
-                auto hint=mode=="new"?L"从当前提交新建分支  "+branch:
+                auto hint=mode=="new"?L"从来源提交新建分支  "+branch:
                     mode=="local"?L"检出本地分支  "+branch:L"新建本地分支并跟踪  origin/"+branch;
                 auto tip=wide(plan.value("tip","").substr(0,8));
                 if(reviewing())message(h,L"PR #"+wide(pull.value("number",""))+L"    ·    "+tip+
@@ -109,30 +142,34 @@ struct WorktreeForm {
         if(reviewing()) {
             if(!matchesReview()){message(h,L"账号或 PR 仓库已变化，请重新抓取。",true);return;}
             mode="pull";tip=pull.value("sha","");
-        } else if(desktop.branchTips.contains(branch)) {
-            mode="local";tip=desktop.branchTips.value(branch,"");
+        } else if(branchTips.contains(branch)) {
+            mode="local";tip=branchTips.value(branch,"");
         } else if(branch.starts_with("origin/")) {
-            if(!desktop.trackingTips.contains(branch)){message(h,L"未找到此远程跟踪分支，请先抓取 origin。",true);return;}
-            mode="origin";tip=desktop.trackingTips.value(branch,"");branch.erase(0,7);
+            if(!trackingTips.contains(branch)){message(h,L"未找到此远程跟踪分支，请先抓取 origin。",true);return;}
+            mode="origin";tip=trackingTips.value(branch,"");branch.erase(0,7);
         }
-        if(mode!="local" && !(reviewing() && desktop.branchTips.contains(branch))) {
-            if(auto issue=branchNameProblem(branch)){message(h,issue,true);return;}
+        if(mode!="local" && !(reviewing() && branchTips.contains(branch))) {
+            if(auto issue=branchNameProblem(branch,branches)){message(h,issue,true);return;}
         }
         request={{"op","addWorktree"},{"version",version},{"parent",readField(h,CLONE_TARGET)},{"name",name},
                  {"mode",mode},{"target",branch},{"expectedTip",tip}};
         if(reviewing())request["pullBase"]=pull;
-        if(destination)request["separate"]=true;
+        if(checkout.is_object())request["worktreeCheckout"]=checkout;
+        if(listed || destination)request["separate"]=true;
+        if(listed && !workspace.empty())request["protectWorkspace"]=workspace;
         task=readLocalAsync(folder,request);
     }
     void create(HWND h) {
-        if(writing || pending || task.valid() || !request.contains("plan") || desktop.task.valid() ||
-           desktop.path!=folder || desktop.version!=version || !canAddWorktree())return;
+        if(writing || pending || task.valid() || !request.contains("plan") || desktop.task.valid())return;
+        if(!matchesSource()) {
+            enabled(h,IDOK,false);message(h,L"来源仓库或账号已变化，请重新选择。",true);return;
+        }
         if(!matchesReview()){enabled(h,IDOK,false);message(h,L"账号或 PR 仓库已变化，请重新抓取。",true);return;}
         if(destination && !destination->matches()) {
             enabled(h,IDOK,false);message(h,L"账号已变化，请取消后重新选择。",true);return;
         }
         writing=true;
-        for(int id:{REPO_NAME,CLONE_TARGET,CLONE_PICK,NEW_BRANCH,TREE_BRANCHES,IDCANCEL,IDOK})enabled(h,id,false);
+        fields(h,false);enabled(h,IDCANCEL,false);enabled(h,IDOK,false);
         set(h,IDOK,L"正在创建…");message(h,L"正在检出文件，完成后将切换到新目录…");
         request["confirmed"]=true;task=readLocalAsync(folder,request);
     }
@@ -143,24 +180,29 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         form=reinterpret_cast<WorktreeForm*>(l);
         styleDialog(h);SetWindowSubclass(h,WorktreeForm::colors,3,DWORD_PTR(form));
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
-        for(int id:{REPO_GUIDE,REPO_LOCATION,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        for(int id:{REPO_GUIDE,TREE_SOURCE,REPO_LOCATION,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         send(h,REPO_NAME,EM_SETLIMITTEXT,255);
         send(h,REPO_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 sidebar-preview");
         send(h,CLONE_TARGET,EM_SETCUEBANNER,TRUE,(LPARAM)L"选择父目录");
         auto path=wide(form->folder);
-        for(const auto& tree:localView.worktrees)if(tree.value("current",false))path=wide(tree.value("path",""));
+        if(!form->listed)for(const auto& tree:localView.worktrees)
+            if(tree.value("current",false))path=wide(tree.value("path",""));
+        set(h,TREE_SOURCE,L"来源    ·    "+path);
         std::error_code ec;
         auto parent=std::filesystem::absolute(path,ec).parent_path();
         if(!ec)set(h,CLONE_TARGET,parent.wstring());
-        set(h,REPO_GUIDE,folderName(form->folder));
-        if(form->destination) {
+        set(h,REPO_GUIDE,repositoryTitle(form->folder));
+        if(form->listed) {
+            set(h,IDOK,L"创建并切换");
+            SetWindowTextW(h,(L"新建工作树  ·  "+repositoryTitle(form->folder)).c_str());
+        } else if(form->destination) {
             auto index=form->destination->index;
             SetWindowTextW(h,L"为其他档案新建工作树");
             set(h,HEADING,L"新建独立工作树");
             set(h,REPO_GUIDE,profileTitle(index)+(index<0?std::wstring{}:L"    ·    "+routeName(accounts.at(index))));
             set(h,IDOK,L"创建并切换");
             int suffix=2;
-            while(desktop.branchTips.contains("workspace-"+std::to_string(suffix)))++suffix;
+            while(form->branchTips.contains("workspace-"+std::to_string(suffix)))++suffix;
             auto branch=L"workspace-"+std::to_wstring(suffix);
             form->suggest(h,branch);set(h,NEW_BRANCH,branch);
         } else if(form->reviewing()) {
@@ -177,8 +219,10 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             SetWindowPos(GetDlgItem(h,NEW_BRANCH),nullptr,0,0,full.right-full.left,field.bottom-field.top,
                          SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
         } else if(!form->initial.empty()){form->suggest(h,form->initial);set(h,NEW_BRANCH,form->initial);}
-        SetWindowLongPtrW(h,DWLP_USER,l);form->changed(h);
+        SetWindowLongPtrW(h,DWLP_USER,l);
         if(!SetTimer(h,1,40,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
+        if(form->listed){form->readSource(h);return TRUE;}
+        form->changed(h);
         SetFocus(GetDlgItem(h,REPO_NAME));send(h,REPO_NAME,EM_SETSEL,0,-1);return FALSE;
     }
     if(!form)return FALSE;
@@ -205,18 +249,30 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(HIWORD(w)==EN_CHANGE){form->changed(h);return TRUE;}
     return FALSE;
 }
+void showWorktreeForm(HWND h,WorktreeForm& form) {
+    auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(TREE_DIALOG),h,worktreeFormProc,(LPARAM)&form);
+    if(form.task.valid()){desktop.operation="discardPreview";desktop.task=std::move(form.task);desktop.controls(h);}
+    if(answer==IDOK && form.created.contains("identity")) {
+        if(!form.matchesSource()) {
+            set(h,STATUS,L"工作树已创建，来源或账号已变化，请手动打开  "+wide(form.created.value("path","")));return;
+        }
+        desktop.notice=wide(form.created.value("warning",form.destination?std::string{}:
+            "已创建并切换工作树    ·    "+form.created.at("identity").value("branch","")));
+        appendLfsStatus(desktop.notice,form.created);
+        desktop.switchTree(h,form.created,true,std::move(form.destination),form.folder);
+    }
+}
+void newListedWorktree(HWND h,const std::string& folder) {
+    if(desktop.task.valid() || !repoLibrary.contains(folder))return;
+    WorktreeForm form(folder);
+    if(form.listed && form.matchesSource())showWorktreeForm(h,form);
+}
 void newWorktree(HWND h,std::wstring initial={},Json pull=nullptr,std::string account={},
                  std::optional<RepositoryAccountChange> destination=std::nullopt) {
     if(desktop.task.valid())return;
     if(!canAddWorktree()){set(h,STATUS,L"请先完成首次提交、修改提交或未完成的 Git 操作");return;}
-    WorktreeForm form;form.initial=std::move(initial);form.pull=std::move(pull);form.account=std::move(account);
+    WorktreeForm form(desktop.path);
+    form.initial=std::move(initial);form.pull=std::move(pull);form.account=std::move(account);
     form.destination=std::move(destination);
-    auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(TREE_DIALOG),h,worktreeFormProc,(LPARAM)&form);
-    if(form.task.valid()){desktop.operation="discardPreview";desktop.task=std::move(form.task);desktop.controls(h);}
-    if(answer==IDOK && form.created.contains("identity")) {
-        desktop.notice=wide(form.created.value("warning",form.destination?std::string{}:
-            "已创建并切换工作树    ·    "+form.created.at("identity").value("branch","")));
-        appendLfsStatus(desktop.notice,form.created);
-        desktop.switchTree(h,form.created,true,std::move(form.destination));
-    }
+    showWorktreeForm(h,form);
 }

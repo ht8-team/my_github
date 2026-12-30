@@ -989,6 +989,24 @@ jobs:
               git commit --allow-empty -m '准备从仓库列表编辑'
               git remote add origin https://github.com/design/notes.git
             )
+            (
+              git init -b trunk "tree-source-$theme/notes"
+              cd "tree-source-$theme/notes"
+              git config core.autocrlf false
+              git config user.name "Source Author"
+              git config user.email source@example.invalid
+              git remote add origin https://github.com/design/example.git
+              echo tracking > layout.txt
+              git add layout.txt
+              git commit -m '远程工作树起点'
+              git update-ref refs/remotes/origin/preview/sidebar HEAD
+              git branch topic/layout
+              echo source > layout.txt
+              git commit -am '本地工作树起点'
+              echo staged > layout.txt
+              git add layout.txt
+              echo draft > layout.txt
+            )
             git init -b main "initial-$theme"
             echo staged > "initial-$theme/notes"
             git -C "initial-$theme" add notes
@@ -1276,6 +1294,20 @@ jobs:
               test "$(git remote get-url origin)" = https://github.com/design/next.git
               test "$(cat .gitignore)" = '*.sketch'
               test "$(git status --porcelain)" = '?? .gitignore'
+            )
+            (
+              cd "tree-source-$theme/notes"
+              test "$(git branch --show-current)" = trunk
+              test "$(git show :layout.txt)" = staged
+              test "$(cat layout.txt)" = draft
+              test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
+              test -z "$(git branch --list main)"
+              test ! -e ../cancel-tree
+              test "$(git -C ../sidebar branch --show-current)" = preview/sidebar
+              test "$(git -C ../sidebar rev-parse --abbrev-ref '@{upstream}')" = origin/preview/sidebar
+              test "$(cat ../sidebar/layout.txt)" = tracking
+              test -z "$(git -C ../sidebar status --porcelain)"
+              git fsck --no-dangling
             )
             test "$(git -C "companion-$theme" config --local user.name)" = Original
             test "$(cat "companion-$theme/.gitignore")" = '*.tmp'

@@ -99,7 +99,8 @@ void listedSettingsWindows(HWND h,bool night) {
     DestroyMenu(menu);
     menu=repositoryMenu(path);
     check(GetMenuState(menu,REPOSITORY_SETTINGS,MF_BYCOMMAND)==MF_ENABLED &&
-        GetMenuState(menu,TREE_NEW,MF_BYCOMMAND)==UINT(-1),__LINE__);
+        GetMenuState(menu,TREE_NEW,MF_BYCOMMAND)==MF_ENABLED &&
+        GetMenuState(menu,WORKTREE_PICK,MF_BYCOMMAND)==MF_ENABLED,__LINE__);
     DestroyMenu(menu);
     set(h,LOCAL_SUMMARY,L"保留原仓库草稿");
     auto draft=desktop.draft(h);

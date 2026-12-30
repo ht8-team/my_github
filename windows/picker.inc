@@ -131,6 +131,14 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     if(!state)return DefSubclassProc(item,msg,w,l);
     bool search=GetDlgCtrlID(item)==QUERY;
     bool list=GetDlgCtrlID(item)==PICKER_LIST;
+    // A keyboard action in the repository list belongs to the filtered row.
+    // Clicking a different toolbar button still changes panels for the active checkout.
+    if(state->repository() && (search || list) && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN) &&
+       w=='W' && GetKeyState(VK_CONTROL)<0 && ((GetKeyState(VK_SHIFT)<0)!=(GetKeyState(VK_MENU)<0))) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(!(l&(1L<<30)))SendMessageW(dialog,WM_COMMAND,GetKeyState(VK_SHIFT)<0?TREE_NEW:WORKTREE_PICK,0);
+        return 0;
+    }
     if(state->toolbar() && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
         bool ctrl=GetKeyState(VK_CONTROL)<0,shift=GetKeyState(VK_SHIFT)<0;
         int target=ctrl && !shift && w=='W' && GetKeyState(VK_MENU)<0?WORKTREE_PICK:
@@ -485,6 +493,13 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         return TRUE;
     }
+    if(state->repository() && (id==WORKTREE_PICK || id==TREE_NEW)) {
+        int index=state->selectedRow(h);
+        if(size_t(index)<state->entries.size() && state->status.owner==recentOwner()) {
+            state->choice=index;EndDialog(h,id);
+        }
+        return TRUE;
+    }
     if(id==TREE_NEW && state->toolbar()) {
         if(canAddWorktree()) {
             if(state->branchPanel()) {
@@ -606,6 +621,18 @@ void pickLocal(HWND h,int id,std::string ref) {
     }
     auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
     if(picker.trees()){localView.showTrees=false;arrange(h);}
+    if(picker.repository() && size_t(picker.choice)<picker.entries.size() &&
+       (answer==WORKTREE_PICK || answer==TREE_NEW)) {
+        auto folder=toUtf8(picker.entries.at(picker.choice));
+        if(picker.status.owner!=recentOwner() || !repoLibrary.contains(folder) || desktop.task.valid())return;
+        if(localMode && folder==desktop.path) {
+            if(answer==TREE_NEW)newWorktree(h);
+            else desktop.start(h,{{"op","worktrees"}});
+        } else if(localMode && !localView.amendSha.empty())set(h,STATUS,L"请先完成或取消修改最近提交");
+        else if(answer==TREE_NEW)newListedWorktree(h,folder);
+        else desktop.showListedTrees(h,folder);
+        return;
+    }
     if(picker.toolbar() && (answer==REPOSITORY || answer==BRANCH_PICK || answer==WORKTREE_PICK)) {
         PostMessageW(h,WM_COMMAND,answer,0);return;
     }

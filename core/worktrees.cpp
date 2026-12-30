@@ -393,6 +393,11 @@ Json addWorktree(git_repository* repo,const Json& q) {
     // A nested checkout would appear as untracked content in another
     // profile's working directory. Recheck the canonical parent on confirm.
     if(q.value("separate",false)) {
+        auto workspace=q.value("protectWorkspace","");
+        if(!workspace.empty()) {
+            auto active=fs::canonical(fs::u8path(workspace),ec);
+            if(ec || inside(root,active))throw std::runtime_error("请选择当前工作区之外的目录");
+        }
         for(const auto& row:readWorktrees(repo,true))
             if(inside(root,fs::u8path(row.value("path",""))))
                 throw std::runtime_error("请把新目录放在现有工作树之外，例如与原目录同级");

@@ -970,7 +970,12 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             }
         }
     }
-    if(op=="repositorySummary")return repositorySummary(repo,head,version,count,git_index_has_conflicts(index)!=0);
+    if(op=="repositorySummary") {
+        auto summary=repositorySummary(repo,head,version,count,git_index_has_conflicts(index)!=0);
+        // A long status scan can overlap a branch change in another client.
+        if(q.contains("worktreeTarget"))checkWorktree(repo,q.at("worktreeTarget"));
+        return summary;
+    }
 #ifdef _WIN32
     if(op=="previewFiles" || op=="changeFiles")return changeFiles(repo,index,base,list,folder,q);
     if(op=="appendIgnore")return appendIgnore(repo,index,base,list,folder,q);

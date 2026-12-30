@@ -1,5 +1,6 @@
+#include "windows_worktree_details.inc"
 struct WorktreeDriver {
-    enum Action { Inspect,Linked,Detached,Main,Refresh } action;
+    enum Action { Inspect,Linked,Detached,Main,Refresh,CopyBranch,CopyHead } action;
     bool seen=false;
     ULONGLONG deadline=GetTickCount64()+8000;
     static void CALLBACK tick(HWND h,UINT,UINT_PTR,DWORD) {
@@ -22,7 +23,14 @@ struct WorktreeDriver {
             return row.value("locked",false) && row.contains("identity") && row.at("identity").value("branch","x").empty();
         }),__LINE__);
         if(self->action==Refresh) {send(dlg,QUERY,WM_KEYDOWN,VK_F5);return;}
+        if(self->action==CopyBranch || self->action==CopyHead) {
+            set(dlg,QUERY,self->action==CopyBranch?L"侧栏预览":L"inspect-copy-");
+            require(send(dlg,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
+            SendMessageW(dlg,WM_COMMAND,self->action==CopyBranch?TREE_COPY_BRANCH:TREE_COPY_HEAD,0);return;
+        }
         if(self->action==Inspect) {
+            inspectTreeDetails(h,dlg,*picker,require);
+            set(dlg,QUERY,L"");
             require(snapshot(h,L"foldout-worktrees"),__LINE__);
             set(dlg,QUERY,L"not-a-registered-folder");
             require(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) && !IsWindowVisible(GetDlgItem(dlg,PICKER_LIST)) &&
@@ -96,7 +104,18 @@ bool worktreeWindows(HWND h,bool night,const auto& settle) {
     bool ok=value && std::filesystem::equivalent(std::filesystem::path(value),linked);
     if(value)GlobalUnlock(memory);
     EmptyClipboard();CloseClipboard();
-    if(!ok || !run(Driver::Linked) || desktop.version.at("branch")!="feature/sidebar" ||
+    auto copied=[&](Driver::Action action,const std::wstring& expected) {
+        if(!run(action) || !OpenClipboard(h))return false;
+        auto data=GetClipboardData(CF_UNICODETEXT);
+        auto ptr=data?static_cast<const wchar_t*>(GlobalLock(data)):nullptr;
+        bool same=ptr && expected==ptr;
+        if(ptr)GlobalUnlock(data);
+        EmptyClipboard();CloseClipboard();
+        return same && desktop.version==before && text(h,LOCAL_SUMMARY)==L"主工作树的草稿";
+    };
+    if(!ok || !copied(Driver::CopyBranch,L"feature/sidebar") ||
+       !copied(Driver::CopyHead,wide(before.value("head",""))))return fail(__LINE__);
+    if(!run(Driver::Linked) || desktop.version.at("branch")!="feature/sidebar" ||
        desktop.staged!=1 || rows.size()!=1 || !text(h,LOCAL_SUMMARY).empty() ||
        text(h,WORKTREE_PICK)!=linked.filename().wstring())return fail(__LINE__);
     set(h,LOCAL_SUMMARY,L"仅留在侧栏分支");

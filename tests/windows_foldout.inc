@@ -46,7 +46,7 @@ bool printFoldout(HWND h,HDC target,HWND picker) {
     bool ok=PrintWindow(picker,layer,PW_CLIENTONLY)!=FALSE;
     if(ok)ok=BitBlt(target,panel.left,panel.top,width,height,layer,0,0,SRCCOPY)!=FALSE;
     SelectObject(layer,saved);DeleteObject(image);DeleteDC(layer);ReleaseDC(picker,dc);
-    if(ok && (state.repository() || state.branchPanel()) && state.repoTips.card && IsWindowVisible(state.repoTips.card)) {
+    if(ok && (state.directories() || state.branchPanel()) && state.repoTips.card && IsWindowVisible(state.repoTips.card)) {
         auto card=state.repoTips.card;
         auto bounds=rect(card);
         int savedDc=SaveDC(target);

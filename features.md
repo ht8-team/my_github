@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.148 Windows 工作树详情与提交查找 · implemented
+
+- windows/worktree_details.inc 在原生列表中显示路径、分支、提交、锁定、缺失与本地改动，支持 F1 跟随选择、SHA 前缀筛选和分支名、提交号复制。windows/repository_status.inc 复用单个读取任务，core/local.cpp 在扫描前后核对工作树身份。
+- tests/windows_worktree_details.inc、tests/windows_worktrees.inc 和 tests/worktrees.cpp 覆盖键鼠导航、按需读取、已暂存与未暂存改动、分离 HEAD、缺失记录、失效命令和系统剪贴板。
+
 ### v0.147 Windows 仓库账号子菜单 · implemented
 
 - windows/repository_profile_menu.inc、windows/repository_actions.inc 与 windows/picker.inc 让当前仓库和筛选后的仓库行直接预选账号，保留完整搜索、署名与工作目录确认。windows/repository_account_picker.inc 按档案数量调整列表高度，搜索时保持按钮位置。
@@ -857,6 +862,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.148.0 Windows 工作树列表支持查看本地改动、搜索提交号、复制分支名和 SHA。
 - 2026-12-31 v0.147.0 Windows 可从仓库右键菜单预选账号，核对署名和工作目录后切换。
 - 2026-12-31 v0.146.0 Windows 支持沿用已有标签名称，改进历史列表多标签提示和标签确认窗口。
 - 2026-12-31 v0.145.0 Windows 历史菜单支持按标签名称查看、复制、发布和删除本地引用。

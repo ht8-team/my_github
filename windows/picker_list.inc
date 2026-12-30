@@ -25,12 +25,13 @@ const BranchPullIndex::Badge* pullBadge(size_t index) const {
     return branchPulls.find(ref);
 }
 #include "branch_details.inc"
+#include "worktree_details.inc"
 void describeRepository(HWND h,int row,bool keys=false) {
     auto index=send(h,PICKER_LIST,LB_GETITEMDATA,row);
     RECT r{};
     if(size_t(index)>=items.size() || send(h,PICKER_LIST,LB_GETITEMRECT,row,(LPARAM)&r)==LB_ERR)return;
     auto& item=items[index];
-    if(keys && (repository() || branchPanel())) {
+    if(keys && (directories() || branchPanel())) {
         RECT view{};GetClientRect(GetDlgItem(h,PICKER_LIST),&view);
         if(r.bottom<=0 || r.top>=view.bottom) {
             send(h,PICKER_LIST,LB_SETTOPINDEX,row);
@@ -47,16 +48,7 @@ void describeRepository(HWND h,int row,bool keys=false) {
         repoTips.present(h,row,r,keys);
         return;
     }
-    std::wstring tip=item.title;
-    if(!item.remote.empty())tip+=L"    ·    "+item.remote;
-    tip+=L"\r\n"+entries[index];
-    if(trees()) {
-        auto& tree=localView.worktrees.at(index);
-        if(tree.contains("identity"))tip+=L"\r\n"+wide(tree.at("identity").value("head",""));
-    }
-    repoTips.clear();
-    repoTips.list=GetDlgItem(h,PICKER_LIST);repoTips.index=row;
-    repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
+    if(trees())showTreeDetails(h,int(index),row,r,keys);
 }
 ToolbarFoldout foldout;
 bool trees() const {return anchor==WORKTREE_PICK;}
@@ -83,8 +75,9 @@ void prepare() {
         auto name=tree.contains("identity")?tree.at("identity").value("branch",""):tree.value("reservedBranch","");
         if(!name.empty())occupied.emplace(name,&tree);
     }
-    if(repository()) {
-        status.automatic=preferences.repositoryIndicators;
+    if(trees())treeRows=localView.worktrees;
+    if(directories()) {
+        status.automatic=repository() && preferences.repositoryIndicators;
         status.owner=recentOwner();
         status.values.resize(entries.size());
     }
@@ -93,18 +86,20 @@ void prepare() {
         auto& item=items[i];
         item.folded=ChangeList::fold(entries[i]);
         if(trees()) {
-            const auto& tree=localView.worktrees.at(i);
+            const auto& tree=treeRows.at(i);
             item.title=folderName(tree.value("path",""));
             item.sortName=ChangeList::fold(item.title);
             item.group=tree.value("main",false)?L"主工作树":L"关联工作树";
             if(tree.value("unavailable",false)) {
-                item.description=L"目录不可用";
+                item.unavailable=true;
+                item.description=tree.contains("missingTree")?L"目录缺失":L"目录不可用";
                 if(tree.contains("reservedBranch"))item.description+=L"  ·  "+wide(tree.value("reservedBranch",""));
             }
             else {
                 auto& key=tree.at("identity");
                 auto branch=key.value("branch","");
-                item.description=branch.empty()?L"分离 HEAD  "+wide(key.value("head","").substr(0,8)):wide(branch);
+                item.branchHead=key.value("head","");
+                item.description=branch.empty()?L"分离 HEAD  "+wide(item.branchHead.substr(0,8)):wide(branch);
             }
             if(tree.value("locked",false))item.description=L"已锁定  ·  "+item.description;
             item.remote=item.description;
@@ -338,6 +333,8 @@ void filter(HWND h) {
         if(directories() && !search.query.empty()) {
             auto& item=items[i];
             score=std::max({score,search.rank(item.sortName),search.rank(item.remoteKey)});
+            if(trees() && search.query.size()>=4 && wide(item.branchHead).starts_with(search.query))
+                score=std::max(score,60000);
         }
         if(score)matches.emplace_back(score,i);
     }
@@ -419,9 +416,16 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     fill(dc,r,active?blue:picked?highlight:int(d.itemID)==hot?canvas:surface);
     int mid=(r.top+r.bottom)/2;
     int icon=checked?PICKER_LIST:(trees() || !item.worktreePath.empty())?WORKTREE_PICK:!repository()?BRANCH_PICK:item.remote.empty()?LOCAL_OPEN:REPOSITORY;
-    glyph(dc,icon,u(10),mid-u(8),u(16),checked && !active?accent:secondary);
+    if(trees() && item.unavailable)icon=FETCH_NOTICE;
+    glyph(dc,icon,u(10),mid-u(8),u(16),checked && !active?accent:
+        trees() && item.unavailable && !active?RepositoryTip::warning():secondary);
     r.left=u(31);r.right-=u(10);
     const auto& value=directories()?item.title:entries[d.itemData];
+    if(trees()) {
+        const auto& summary=status.values.at(d.itemData);
+        if(summary.is_object() && summary.value("ok",false))
+            drawRepositoryIndicators(h,dc,r,0,0,summary.value("changed",size_t{})!=0,active,picked);
+    }
     if(repository()) {
         auto& summary=status.values.at(d.itemData);
         if(status.automatic && summary.is_null())status.wake(h);
@@ -458,7 +462,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
             int room=int(r.right-r.left);
             int name=labelWidth(dc,item.title,checked?uiFonts(h).compactBold:uiFonts(h).compactFont)+u(12);
             w=std::min(w,std::max(room/2,room-name));
-            if(localView.worktrees.at(d.itemData).value("unavailable",false) && !active)
+            if(item.unavailable && !active)
                 secondary=dark?RGB(255,183,86):RGB(146,84,0);
         }
         label(dc,{r.right-w,r.top,r.right,r.bottom},item.description,uiFonts(h).smallFont,secondary,DT_RIGHT);

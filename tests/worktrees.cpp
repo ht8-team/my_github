@@ -55,8 +55,12 @@ int main() {
     change(linked,"stage");
     if(call(linked,query).at("staged")!=1 || local(main.string(),query).at("ok") ||
        call(main,{{"op","changes"}}).at("staged")!=0)return fail(__LINE__);
+    Json inspect={{"op","repositorySummary"},{"worktreeTarget",trees[1].at("identity")}};
+    auto linkedSummary=call(linked,inspect);
+    if(linkedSummary.at("changed")!=1 || linkedSummary.at("branch")!="topic" ||
+       linkedSummary.contains("rows") || local(main.string(),inspect).at("ok"))return fail(__LINE__);
     change(linked,"commit");
-    if(local(linked.string(),query).at("ok"))return fail(__LINE__);
+    if(local(linked.string(),query).at("ok") || local(linked.string(),inspect).at("ok"))return fail(__LINE__);
     auto version=call(main,{{"op","changes"}}).at("version");
     auto head=version.value("head","");
     Json create={{"op","addWorktree"},{"version",version},{"parent",root.string()},{"name","review copy"},

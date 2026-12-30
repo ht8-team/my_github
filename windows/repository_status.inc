@@ -1,16 +1,18 @@
 // All picker instances share one read slot. Only the UI thread accesses it.
-// The worker owns just the path. Closing a popup retires its ticket without
+// The worker owns a path and optional checkout identity. Closing a popup retires its ticket without
 // blocking on a large checkout or handing its result to another profile.
 struct RepositoryReader {
     std::future<Json> task;
     uint64_t serial=0;
-    static Json read(const std::wstring& folder) {
+    static Json read(const std::wstring& folder,Json target) {
         try {
             auto path=std::filesystem::absolute(folder);
             auto root=path.root_path();
             if(root.native().size()!=3 || root.native()[1]!=L':' || GetDriveTypeW(root.c_str())!=DRIVE_FIXED)
                 return {{"skipped",true}};
-            return mygh::local(utfPath(path),{{"op","repositorySummary"}});
+            Json request={{"op","repositorySummary"}};
+            if(!target.is_null())request["worktreeTarget"]=std::move(target);
+            return mygh::local(utfPath(path),request);
         } catch(...) {return {{"ok",false}};}
     }
 } repositoryReader;
@@ -91,7 +93,7 @@ struct RepositoryStatus {
         }
         return first;
     }
-    int poll(HWND h,const std::vector<std::wstring>& entries) {
+    int poll(HWND h,const std::vector<std::wstring>& entries,const Json* trees=nullptr) {
         if(!ticking)return -1; // A queued WM_TIMER may outlive KillTimer.
         auto& reader=repositoryReader;
         if(owner!=recentOwner()){stop(h);return -1;}
@@ -110,7 +112,10 @@ struct RepositoryStatus {
         if(index<0)stop(h);
         else {
             pending=index;ticket=++reader.serial;
-            try {reader.task=std::async(std::launch::async,RepositoryReader::read,entries[index]);}
+            try {
+                auto target=trees?trees->at(index).at("identity"):Json(nullptr);
+                reader.task=std::async(std::launch::async,RepositoryReader::read,entries.at(index),std::move(target));
+            }
             catch(...) {values[index]={{"ok",false}};pending=-1;updated=index;}
         }
         if(updated>=0)InvalidateRect(GetDlgItem(h,PICKER_LIST),nullptr,FALSE);

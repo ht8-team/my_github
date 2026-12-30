@@ -59,6 +59,9 @@ struct RepositoryTip : ListTips {
         auto branch=wide(summary.value("branch",""));
         if(summary.value("unborn",false))branch+=L"    ·    尚无提交";
         add(BRANCH_PICK,summary.value("detached",false)?L"分离":L"分支",branch,ink);
+        changes(summary);
+    }
+    void changes(const Json& summary) {
         if(summary.contains("upstream")) {
             add(BRANCH_MERGE,summary.value("inferred",false)?L"对比":L"跟踪",wide(summary.value("upstream","")),ink);
             auto ahead=summary.value("ahead",size_t{}),behind=summary.value("behind",size_t{});

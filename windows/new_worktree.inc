@@ -78,32 +78,7 @@ struct WorktreeForm : TreeDialog {
         message(h,pending?L"正在核对分支和目录…":reviewing()?L"请填写工作树名称。":L"填写工作树名称，或先选择已有分支。");
         set(h,REPO_LOCATION,L"原目录的文件、暂存区和提交草稿会保留。");
     }
-    void choose(HWND h) {
-        if(reviewing() || !version.is_object())return;
-        auto menu=CreatePopupMenu();
-        std::vector<std::wstring> names;
-        auto query=ChangeList::fold(text(h,NEW_BRANCH));
-        for(auto* tips:{&branchTips,&trackingTips}) {
-            bool first=true;
-            for(const auto& [name,id]:tips->items()) {
-                auto title=wide(name);
-                if(!query.empty() && ChangeList::fold(title).find(query)==std::wstring::npos)continue;
-                if(first && !names.empty())AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-                first=false;names.push_back(title);
-                title=menuText(std::move(title));
-                title+=L"\t"+wide(id.get<std::string>().substr(0,8));
-                AppendMenuW(menu,MF_STRING,names.size(),title.c_str());
-                if(names.size()>=50)break;
-            }
-            if(names.size()>=50)break;
-        }
-        if(names.empty() || names.size()==50)AppendMenuW(menu,MF_GRAYED,0,names.empty()?L"没有匹配分支，试试清空输入":L"输入更多字符以缩小范围");
-        int index=popup(h,TREE_BRANCHES,menu);
-        if(index>0 && size_t(index)<=names.size()) {
-            set(h,NEW_BRANCH,names[index-1]);
-            if(text(h,REPO_NAME).empty())suggest(h,names[index-1]);
-        }
-    }
+    #include "worktree_completion.inc"
     void suggest(HWND h,std::wstring name) {
         if(name.starts_with(L"origin/"))name.erase(0,7);
         std::replace(name.begin(),name.end(),L'/',L'-');
@@ -145,10 +120,10 @@ struct WorktreeForm : TreeDialog {
                     (plan.value("reuse",false)?L"    ·    复用本地分支  ":L"    ·    新建本地分支  ")+branch);
                 else message(h,hint+L"    ·    "+tip);
                 set(h,REPO_LOCATION,wide(plan.value("path","")));
-                enabled(h,IDOK,true);
+                enabled(h,IDOK,!hints.open);
             }
         }
-        if(!pending || GetTickCount64()<due)return;
+        if(!pending || hints.open || hints.composing || GetTickCount64()<due)return;
         pending=false;
         auto name=readField(h,REPO_NAME),branch=readField(h,NEW_BRANCH);
         if(branch.empty() && reviewing())branch=toUtf8(initial);
@@ -157,7 +132,7 @@ struct WorktreeForm : TreeDialog {
         if(reviewing()) {
             if(!matchesReview()){message(h,L"账号或 PR 仓库已变化，请重新抓取。",true);return;}
             mode="pull";tip=pull.value("sha","");
-        } else if(branchTips.contains(branch)) {
+        } else if(branchTips.contains(branch) && !hints.remoteChoice) {
             mode="local";tip=branchTips.value(branch,"");
         } else if(branch.starts_with("origin/")) {
             if(!trackingTips.contains(branch)){message(h,L"未找到此远程跟踪分支，请先抓取 origin。",true);return;}
@@ -175,7 +150,7 @@ struct WorktreeForm : TreeDialog {
         task=readLocalAsync(folder,request);
     }
     void create(HWND h) {
-        if(writing || pending || task.valid() || !request.contains("plan") || desktop.task.valid())return;
+        if(writing || hints.open || hints.composing || pending || task.valid() || !request.contains("plan") || desktop.task.valid())return;
         if(!matchesSource()) {
             enabled(h,IDOK,false);message(h,L"来源仓库或账号已变化，请重新选择。",true);return;
         }
@@ -235,13 +210,19 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                          SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
         } else if(!form->initial.empty()){form->suggest(h,form->initial);set(h,NEW_BRANCH,form->initial);}
         SetWindowLongPtrW(h,DWLP_USER,l);
+        if(!form->reviewing())for(int id:{NEW_BRANCH,HINT_LIST})
+            SetWindowSubclass(GetDlgItem(h,id),WorktreeForm::hintInput,4,DWORD_PTR(form));
         if(!SetTimer(h,1,40,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
         if(form->listed){form->readSource(h);return TRUE;}
         form->changed(h);
         SetFocus(GetDlgItem(h,REPO_NAME));send(h,REPO_NAME,EM_SETSEL,0,-1);return FALSE;
     }
     if(!form)return FALSE;
+    if(msg==WM_DRAWITEM && (w==HINT_TITLE || w==HINT_LIST)) {
+        form->hints.draw(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
+    }
     if(msg==WM_DRAWITEM)return TreeDialog::draw(h,w,l);
+    if(msg==WM_LBUTTONDOWN || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE))form->hideHints(h);
     if(msg==WM_TIMER && w==1){form->poll(h);return TRUE;}
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)) {
         if(!form->writing)EndDialog(h,IDCANCEL);
@@ -254,8 +235,24 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(!dir.empty())set(h,CLONE_TARGET,dir);
         return TRUE;
     }
-    if(LOWORD(w)==TREE_BRANCHES){form->choose(h);return TRUE;}
-    if(HIWORD(w)==EN_CHANGE){form->changed(h);return TRUE;}
+    if(LOWORD(w)==TREE_BRANCHES) {
+        if(!form->reviewing() && form->version.is_object()) {
+            SetFocus(GetDlgItem(h,NEW_BRANCH));
+            if(!form->hints.open || !form->hints.search.query.empty())form->showHints(h,true);
+        }
+        return TRUE;
+    }
+    if(LOWORD(w)==NEW_BRANCH && HIWORD(w)==EN_SETFOCUS && text(h,NEW_BRANCH).empty()) {
+        form->showHints(h);return TRUE;
+    }
+    if(HIWORD(w)==EN_CHANGE && !form->hints.inserting) {
+        form->changed(h);
+        if(LOWORD(w)==NEW_BRANCH) {
+            form->hints.remoteChoice=false;
+            form->showHints(h);
+        }
+        return TRUE;
+    }
     return FALSE;
 }
 void showWorktreeForm(HWND h,WorktreeForm& form) {

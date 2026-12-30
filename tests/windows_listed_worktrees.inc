@@ -1,7 +1,7 @@
 // Start in a different repository. Neither the branch set nor the worktree
 // path for the modal may come from the active workspace.
 struct ListedTreeDriver {
-    enum Mode {Missing,Preview,Create,Show,Clipped} mode;
+    enum Mode {Missing,Preview,Create,Show,Clipped,Complete} mode;
     std::string source,active;
     int step=0;
     Json reviewed;
@@ -70,13 +70,85 @@ struct ListedTreeDriver {
             ++s->step;send(h,IDCANCEL,BM_CLICK);return;
         }
         auto parent=std::filesystem::u8path(s->source).parent_path().wstring();
+        auto edit=GetDlgItem(h,NEW_BRANCH),list=GetDlgItem(h,HINT_LIST);
+        auto visible=[&]{return IsWindowVisible(list)!=FALSE;};
+        auto key=[&](int k) {
+            require(send(h,NEW_BRANCH,WM_GETDLGCODE,k)&DLGC_WANTMESSAGE,__LINE__);
+            send(h,NEW_BRANCH,WM_KEYDOWN,k,1);
+            if(k==VK_TAB || k==VK_RETURN || k==VK_ESCAPE)send(h,NEW_BRANCH,WM_CHAR,k,1);
+            send(h,NEW_BRANCH,WM_KEYUP,k,1);
+        };
+        if(s->mode==Complete) {
+            if(s->step==1) {
+                send(h,TREE_BRANCHES,BM_CLICK);
+                int count=int(send(h,HINT_LIST,LB_GETCOUNT));
+                RECT frame{},ok{};
+                GetWindowRect(list,&frame);GetWindowRect(GetDlgItem(h,IDOK),&ok);
+                require(visible() && GetFocus()==edit && count>64 && frame.bottom<ok.top &&
+                    !IsWindowVisible(GetDlgItem(h,REPO_LOCATION)) && snapshot(h,L"worktree-branches-all"),__LINE__);
+                key(VK_NEXT);require(send(h,HINT_LIST,LB_GETCURSEL)>0,__LINE__);
+                key(VK_PRIOR);key(VK_UP);
+                require(send(h,HINT_LIST,LB_GETCURSEL)==count-1 && send(h,HINT_LIST,LB_GETTOPINDEX)>0,__LINE__);
+                key(VK_ESCAPE);require(!visible() && text(h,NEW_BRANCH).empty() && GetFocus()==edit,__LINE__);
+                set(h,NEW_BRANCH,L"no-such-reference");require(!visible(),__LINE__);
+                key(VK_DOWN);require(visible() && send(h,HINT_LIST,LB_GETCOUNT)==count,__LINE__);
+                send(h,NEW_BRANCH,WM_IME_STARTCOMPOSITION);
+                set(h,NEW_BRANCH,L"tly");
+                require(!visible(),__LINE__);
+                send(h,NEW_BRANCH,WM_IME_ENDCOMPOSITION);
+                require(visible() && send(h,HINT_LIST,LB_GETCOUNT)==1,__LINE__);
+                key(VK_TAB);
+                require(!visible() && text(h,NEW_BRANCH)==L"topic/layout" && text(h,REPO_NAME)==L"notes-topic-layout" &&
+                    GetFocus()==edit && !IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+                send(h,NEW_BRANCH,WM_UNDO);
+                require(visible() && text(h,NEW_BRANCH)==L"tly",__LINE__);
+                set(h,REPO_NAME,L"cancel-tree");
+                set(h,NEW_BRANCH,L"origin/dual");
+                require(visible() && send(h,HINT_LIST,LB_GETCOUNT)==2,__LINE__);
+                key(VK_DOWN);key(VK_RETURN);
+                require(!visible() && form->hints.remoteChoice && text(h,REPO_NAME)==L"cancel-tree" &&
+                    !form->writing && !form->task.valid(),__LINE__);
+                ++s->step;return;
+            }
+            if(s->step==2) {
+                require(ready && form->request.at("mode")=="origin" && form->request.at("target")=="dual" &&
+                    form->request.at("expectedTip")==form->trackingTips.at("origin/dual"),__LINE__);
+                set(h,NEW_BRANCH,L"dual");
+                require(visible() && !IsWindowEnabled(GetDlgItem(h,IDOK)) && send(h,HINT_LIST,LB_GETCOUNT)==2,__LINE__);
+                RECT first{};send(h,HINT_LIST,LB_GETITEMRECT,0,(LPARAM)&first);
+                auto pt=MAKELPARAM(20,(first.top+first.bottom)/2);
+                send(h,HINT_LIST,WM_LBUTTONDOWN,MK_LBUTTON,pt);send(h,HINT_LIST,WM_LBUTTONUP,0,pt);
+                require(!visible() && !form->hints.remoteChoice && GetFocus()==edit && text(h,NEW_BRANCH)==L"origin/dual",__LINE__);
+                ++s->step;return;
+            }
+            require(s->step==3 && ready && form->request.at("mode")=="local" &&
+                form->request.at("expectedTip")==form->branchTips.at("origin/dual") &&
+                form->request.at("expectedTip")!=form->trackingTips.at("origin/dual"),__LINE__);
+            send(h,TREE_BRANCHES,BM_CLICK);
+            require(visible() && !IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+            SendMessageW(h,WM_COMMAND,IDOK,0);
+            require(!form->writing && !form->task.valid(),__LINE__);
+            SetFocus(GetDlgItem(h,REPO_NAME));
+            require(!visible() && IsWindowVisible(GetDlgItem(h,REPO_LOCATION)) && IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+            ++s->step;send(h,IDCANCEL,BM_CLICK);return;
+        }
         if(s->step==1) {
             require(!ready && text(h,CLONE_TARGET)==parent && form->version.value("branch","")=="trunk" &&
                 form->branchTips.contains("topic/layout") && !form->branchTips.contains("main") &&
                 desktop.branchTips.contains("main") && text(h,REPO_GUIDE)==L"设计原型",__LINE__);
             ++s->step;
             set(h,REPO_NAME,s->mode==Create?L"sidebar":L"cancel-tree");
-            set(h,NEW_BRANCH,s->mode==Create?L"origin/preview/sidebar":L"main");return;
+            if(s->mode==Create) {
+                SetFocus(edit);
+                for(auto ch:std::wstring_view(L"SdB"))send(h,NEW_BRANCH,WM_CHAR,ch,1);
+                require(visible() && send(h,HINT_LIST,LB_GETCOUNT)==2 && !IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+                key(VK_DOWN);
+                require(snapshot(h,L"worktree-branches-filtered"),__LINE__);
+                key(VK_RETURN);
+                require(!visible() && text(h,NEW_BRANCH)==L"origin/preview/sidebar" &&
+                    text(h,REPO_NAME)==L"sidebar" && !form->writing,__LINE__);
+            } else set(h,NEW_BRANCH,L"main");
+            return;
         }
         if(s->mode==Create) {
             require(s->step==2 && ready && form->request.at("mode")=="origin" &&
@@ -145,6 +217,9 @@ void listedWorktreeWindows(HWND h,bool night,const auto& settle) {
         return driver.reviewed;
     };
     run(Driver::Missing,2);
+    run(Driver::Complete,4);
+    check(initial==repoLibrary && desktop.path==active && desktop.version==version,__LINE__);
+    std::cout<<"PASS worktree branch completion, over 50 refs, IME, mouse, keyboard and ambiguous names"<<std::endl;
     auto stale=run(Driver::Preview,6);
     stale["confirmed"]=true;stale["worktreeCheckout"]["admin"]=Json::array();
     auto refused=mygh::local(source,stale);

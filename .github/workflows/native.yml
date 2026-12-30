@@ -1000,9 +1000,13 @@ jobs:
               git add layout.txt
               git commit -m '远程工作树起点'
               git update-ref refs/remotes/origin/preview/sidebar HEAD
+              git update-ref refs/remotes/origin/dual HEAD
               git branch topic/layout
+              git branch feature/sidebar-navigation
+              for i in {01..64}; do printf 'create refs/heads/release/build-%s HEAD\n' "$i"; done | git update-ref --stdin
               echo source > layout.txt
               git commit -am '本地工作树起点'
+              git branch origin/dual
               echo staged > layout.txt
               git add layout.txt
               echo draft > layout.txt
@@ -1303,6 +1307,9 @@ jobs:
               test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
               test -z "$(git branch --list main)"
               test ! -e ../cancel-tree
+              test ! -e ../notes-dual
+              test -z "$(git branch --list dual)"
+              test "$(git rev-parse refs/heads/origin/dual)" != "$(git rev-parse refs/remotes/origin/dual)"
               test "$(git -C ../sidebar branch --show-current)" = preview/sidebar
               test "$(git -C ../sidebar rev-parse --abbrev-ref '@{upstream}')" = origin/preview/sidebar
               test "$(cat ../sidebar/layout.txt)" = tracking

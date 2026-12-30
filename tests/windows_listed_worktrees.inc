@@ -1,7 +1,7 @@
 // Start in a different repository. Neither the branch set nor the worktree
 // path for the modal may come from the active workspace.
 struct ListedTreeDriver {
-    enum Mode {Missing,Preview,Create,Show} mode;
+    enum Mode {Missing,Preview,Create,Show,Clipped} mode;
     std::string source,active;
     int step=0;
     Json reviewed;
@@ -34,15 +34,28 @@ struct ListedTreeDriver {
                     require(GetKeyboardState(prior) && SetKeyboardState(keys),__LINE__);
                     send(h,QUERY,WM_KEYDOWN,'W');
                     require(SetKeyboardState(prior),__LINE__);
-                } else SendMessageW(h,WM_COMMAND,TREE_NEW,0);
+                } else SendMessageW(h,WM_COMMAND,s->mode==Clipped?WORKTREE_PICK:TREE_NEW,0);
                 return;
             }
-            require(s->mode==Show && s->step==1 && picker->trees() && desktop.path==s->source &&
+            require((s->mode==Show || s->mode==Clipped) && s->step==1 && picker->trees() && desktop.path==s->source &&
                 picker->entries.size()==2 && picker->current==picker->selectedRow(h) &&
                 desktop.version.at("branch")=="trunk" && desktop.staged==1,__LINE__);
             set(h,QUERY,L"preview/sidebar");
-            require(send(h,PICKER_LIST,LB_GETCOUNT)==1 && picker->selectedRow(h)!=picker->current &&
-                snapshot(owner,L"foldout-listed-worktrees"),__LINE__);
+            require(send(h,PICKER_LIST,LB_GETCOUNT)==1 && picker->selectedRow(h)!=picker->current,__LINE__);
+            if(s->mode==Clipped) {
+                MONITORINFO monitor{sizeof monitor};
+                RECT button{},panel{},body{};
+                GetWindowRect(GetDlgItem(owner,WORKTREE_PICK),&button);
+                GetWindowRect(h,&panel);GetClientRect(owner,&body);
+                MapWindowPoints(owner,nullptr,reinterpret_cast<POINT*>(&body),2);
+                require(GetMonitorInfoW(MonitorFromWindow(owner,MONITOR_DEFAULTTONEAREST),&monitor) &&
+                    body.bottom>monitor.rcWork.bottom && panel.bottom==monitor.rcWork.bottom &&
+                    panel.top==button.bottom && panel.left==button.left,__LINE__);
+                for(auto shade:{picker->foldout.left,picker->foldout.right}) {
+                    RECT r{};
+                    require(shade && GetWindowRect(shade,&r) && r.top==panel.top && r.bottom==panel.bottom,__LINE__);
+                }
+            } else require(snapshot(owner,L"foldout-listed-worktrees"),__LINE__);
             ++s->step;SendMessageW(h,WM_COMMAND,IDCANCEL,0);return;
         }
         if(!GetDlgItem(h,TREE_BRANCHES))return;
@@ -121,7 +134,7 @@ void listedWorktreeWindows(HWND h,bool night,const auto& settle) {
         check(SetPropW(h,L"ListedTree",&driver) && SetTimer(h,232,40,Driver::tick),__LINE__);
         pickLocal(h,REPOSITORY);
         check(settle(),__LINE__);
-        if(mode==Driver::Show && driver.step==1) {
+        if((mode==Driver::Show || mode==Driver::Clipped) && driver.step==1) {
             // A dirty checkout finishes its first diff before showing the list.
             MSG cmd{};
             check(PeekMessageW(&cmd,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) && LOWORD(cmd.wParam)==WORKTREE_PICK,__LINE__);
@@ -144,10 +157,21 @@ void listedWorktreeWindows(HWND h,bool night,const auto& settle) {
         desktop.forkParent()==upstream && repoLibrary.recent.front()==desktop.path && localView.worktrees.size()==2,__LINE__);
     desktop.open(h,active);
     check(settle() && text(h,LOCAL_SUMMARY)==L"原仓库草稿" && desktop.version==version,__LINE__);
-    run(Driver::Show,2);
-    check(desktop.path==source && desktop.staged==1 && text(h,LOCAL_SUMMARY).empty(),__LINE__);
-    desktop.open(h,active);
-    check(settle() && desktop.version==version && text(h,LOCAL_SUMMARY)==L"原仓库草稿",__LINE__);
+    RECT previous{};GetWindowRect(h,&previous);
+    MONITORINFO monitor{sizeof monitor};
+    check(GetMonitorInfoW(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),&monitor)!=FALSE,__LINE__);
+    auto area=monitor.rcWork;
+    for(auto mode:{Driver::Clipped,Driver::Show}) {
+        // Test the work-area boundary separately from a fully visible window.
+        int height=mode==Driver::Clipped?area.bottom-area.top+64:std::min<int>(680,area.bottom-area.top);
+        check(SetWindowPos(h,nullptr,area.left,area.top,std::min<int>(960,area.right-area.left),
+            height,SWP_NOZORDER)!=FALSE,__LINE__);
+        run(mode,2);
+        check(desktop.path==source && desktop.staged==1 && text(h,LOCAL_SUMMARY).empty(),__LINE__);
+        desktop.open(h,active);
+        check(settle() && desktop.version==version && text(h,LOCAL_SUMMARY)==L"原仓库草稿",__LINE__);
+    }
+    SetWindowPos(h,nullptr,previous.left,previous.top,previous.right-previous.left,previous.bottom-previous.top,SWP_NOZORDER);
     set(h,LOCAL_SUMMARY,L"");repoLibrary=std::move(original);
     std::cout<<"PASS listed worktree preview, cancellation, checked creation, source fork and show worktrees"<<std::endl;
 }

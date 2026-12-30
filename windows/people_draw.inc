@@ -21,7 +21,7 @@ void personAvatar(HWND h,HDC dc,int x,int y,int size,const Json& person,COLORREF
     else {
         if(IS_HIGH_SURROGATE(name.front()) && name.size()>1)name.resize(2);
         else name=std::wstring(1,wchar_t(towupper(name.front())));
-        label(dc,{x,y,x+size,y+size},name,size>=px(h,23)?bodyFont:smallFont,white,DT_CENTER);
+        label(dc,{x,y,x+size,y+size},name,size>=px(h,23)?uiFonts(h).bodyFont:uiFonts(h).smallFont,white,DT_CENTER);
     }
 }
 // Return the first free pixel after the stack. Expand on hover only when
@@ -50,8 +50,8 @@ void drawPeopleLink(HWND h,HDC dc,RECT r,bool hot,bool hit,bool disabled) {
     int left=drawPeople(h,dc,u(4),(r.bottom-u(16))/2,r.right,summary.people,summary.author,bg,hot);
     int right=r.right-u(3);
     auto& title=summary.author;
-    int date=std::min(left+labelWidth(dc,title,compactFont)+u(10),right-labelWidth(dc,summary.when,smallFont));
-    bool showDate=date>=left+std::min(u(50),labelWidth(dc,title,compactFont)+u(9));
-    if(right>left)label(dc,{left,0,showDate?date-u(8):right,r.bottom},title,compactFont,disabled?muted:hot?accent:ink);
-    if(showDate)label(dc,{date,0,right,r.bottom},summary.when,smallFont,muted);
+    int date=std::min(left+labelWidth(dc,title,uiFonts(h).compactFont)+u(10),right-labelWidth(dc,summary.when,uiFonts(h).smallFont));
+    bool showDate=date>=left+std::min(u(50),labelWidth(dc,title,uiFonts(h).compactFont)+u(9));
+    if(right>left)label(dc,{left,0,showDate?date-u(8):right,r.bottom},title,uiFonts(h).compactFont,disabled?muted:hot?accent:ink);
+    if(showDate)label(dc,{date,0,right,r.bottom},summary.when,uiFonts(h).smallFont,muted);
 }

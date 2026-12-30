@@ -129,16 +129,16 @@ void paintPictures(HWND h,const DRAWITEMSTRUCT& d,ImageReview& review=imageRevie
                 if(!p.present())return;
                 std::wstring title=current?(pair.paired()?L"新版":L"新增图片"):(pair.paired()?L"旧版":L"已删除图片");
                 if(p.cachedLfs)title+=width<u(170)?L" · LFS":L"    ·    Git LFS 本地缓存";
-                center(x,top-u(32),width,title,compactBold,current?green:red);
+                center(x,top-u(32),width,title,uiFonts(h).compactBold,current?green:red);
                 imageArea(h,dc,{x+u(12),top,x+width-u(12),bottom},p,empty,PIC_TWO,current?green:red);
                 auto info=pictureInfo(p);
                 if(width<u(162))info=displayCount(p.width)+L" × "+displayCount(p.height);
-                center(x,bottom+u(6),width,info,compactFont,muted);
+                center(x,bottom+u(6),width,info,uiFonts(h).compactFont,muted);
             };
             if(pair.paired()) {
                 pane(0,w/2,pair.before,false);pane(w/2,w-w/2,pair.after,true);
                 int delta=pair.after.bytes-pair.before.bytes;
-                center(0,bottom+u(32),w,sizeChange(pair.before.bytes,pair.after.bytes),compactBold,
+                center(0,bottom+u(32),w,sizeChange(pair.before.bytes,pair.after.bytes),uiFonts(h).compactBold,
                        delta>0?green:delta<0?red:muted);
             } else {
                 pane(0,w,pair.before,false);pane(0,w,pair.after,true);
@@ -149,12 +149,12 @@ void paintPictures(HWND h,const DRAWITEMSTRUCT& d,ImageReview& review=imageRevie
                       review.mode==PIC_BLEND?L"新版不透明度    "+value:L"相同像素显示为黑色";
             if(pair.before.cachedLfs || pair.after.cachedLfs)hint+=L"    ·    Git LFS";
             imageArea(h,dc,{u(18),u(35),w-u(18),ht-u(40)},pair.before,pair.after,review.mode,border());
-            center(0,review.bounds.top-u(34),w,hint,compactFont,ink);
-            center(0,review.bounds.bottom+u(11),w,pictureInfo(pair.before)+L"    →    "+pictureInfo(pair.after),compactFont,muted);
+            center(0,review.bounds.top-u(34),w,hint,uiFonts(h).compactFont,ink);
+            center(0,review.bounds.bottom+u(11),w,pictureInfo(pair.before)+L"    →    "+pictureInfo(pair.after),uiFonts(h).compactFont,muted);
         }
     } catch(const std::exception&) {
         fill(dc,d.rcItem,surface);
-        center(0,ht/2,w,L"无法缩放图片，请调整窗口大小",bodyFont,muted);
+        center(0,ht/2,w,L"无法缩放图片，请调整窗口大小",uiFonts(h).bodyFont,muted);
     }
     BitBlt(d.hDC,0,0,w,ht,dc,0,0,SRCCOPY);
     SelectObject(dc,original);DeleteObject(bitmap);DeleteDC(dc);

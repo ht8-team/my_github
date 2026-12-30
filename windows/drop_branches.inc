@@ -21,22 +21,22 @@ void HistoryDrag::drawPanel(HWND h,const DRAWITEMSTRUCT& d) const {
     int width=r.right,head=u(46),height=rowHeight(h),end=r.bottom+1-u(36);
     fill(dc,{1,head-1,width,head},border());
     if(pulls.repo.empty()) {
-        label(dc,{u(15),0,width-u(95),head},L"拣选 "+displayCount(source.size())+L" 个提交到…",bodyFont,ink);
-        label(dc,{width-u(96),0,width-u(15),head},L"本地分支",smallFont,muted,DT_RIGHT);
+        label(dc,{u(15),0,width-u(95),head},L"拣选 "+displayCount(source.size())+L" 个提交到…",uiFonts(h).bodyFont,ink);
+        label(dc,{width-u(96),0,width-u(15),head},L"本地分支",uiFonts(h).smallFont,muted,DT_RIGHT);
     } else {
         int middle=(width+1)/2;
         auto title=std::wstring(pulls.parent.is_object()?L"上游拉取请求":L"拉取请求");
         auto count=pulls.page?displayCount(pulls.items.size())+(pulls.more?L"+":L""):L"";
-        label(dc,{1,1,middle,head},L"本地分支",compactBold,pulls.active?muted:accent,DT_CENTER);
-        countTab(h,dc,{middle,1,width,head},title,count,compactBold,pulls.active?accent:muted);
+        label(dc,{1,1,middle,head},L"本地分支",uiFonts(h).compactBold,pulls.active?muted:accent,DT_CENTER);
+        countTab(h,dc,{middle,1,width,head},title,count,uiFonts(h).compactBold,pulls.active?accent:muted);
         fill(dc,{pulls.active?middle:1,head-u(2),pulls.active?width:middle,head},blue);
     }
     if(!visible) {
         auto message=!pulls.active?L"没有其他本地分支":pulls.task.valid()?L"正在加载拉取请求…":
             !pulls.error.empty()?pulls.error.c_str():L"暂无开放的拉取请求";
         int mid=(head+end)/2;
-        label(dc,{u(12),mid-u(24),width-u(12),mid},wide(pulls.repo),compactBold,ink,DT_CENTER);
-        label(dc,{u(12),mid,width-u(12),mid+u(24)},message,smallFont,muted,DT_CENTER);
+        label(dc,{u(12),mid-u(24),width-u(12),mid},wide(pulls.repo),uiFonts(h).compactBold,ink,DT_CENTER);
+        label(dc,{u(12),mid,width-u(12),mid+u(24)},message,uiFonts(h).smallFont,muted,DT_CENTER);
     }
     for(int i=0;i<visible;++i) {
         const auto& entry=targets().at(top+i);
@@ -52,17 +52,17 @@ void HistoryDrag::drawPanel(HWND h,const DRAWITEMSTRUCT& d) const {
             auto by=wide(entry.value("author",""))+L"  ·  "+wide(entry.value("head",""));
             if(same)by=L"当前提交  ·  "+by;
             else if(entry.value("draft",false))by=L"草稿  ·  "+by;
-            label(dc,{u(39),y+u(3),width-u(79),y+height/2},wide(entry.value("title","")),compactBold,same?muted:selected?white:ink);
-            label(dc,{width-u(78),y+u(3),width-u(13),y+height/2},tag,smallFont,detail,DT_RIGHT);
-            label(dc,{u(39),y+height/2,width-u(13),y+height-u(3)},by,smallFont,detail);
+            label(dc,{u(39),y+u(3),width-u(79),y+height/2},wide(entry.value("title","")),uiFonts(h).compactBold,same?muted:selected?white:ink);
+            label(dc,{width-u(78),y+u(3),width-u(13),y+height/2},tag,uiFonts(h).smallFont,detail,DT_RIGHT);
+            label(dc,{u(39),y+height/2,width-u(13),y+height-u(3)},by,uiFonts(h).smallFont,detail);
         } else {
             auto name=entry.value("name","");
             auto tip=wide(entry.value("tip","").substr(0,8));
             if(name==desktop.version.value("branch",""))tip=L"当前分支";
             else if(name==desktop.displayDefault)tip=L"默认分支";
             glyph(dc,BRANCH_PICK,u(14),y+(height-u(16))/2,u(16),detail);
-            label(dc,{u(40),y,width-u(96),y+height},wide(name),compactBold,selected?white:ink);
-            label(dc,{width-u(92),y,width-u(16),y+height},tip,smallFont,detail,DT_RIGHT);
+            label(dc,{u(40),y,width-u(96),y+height},wide(name),uiFonts(h).compactBold,selected?white:ink);
+            label(dc,{width-u(92),y,width-u(16),y+height},tip,uiFonts(h).smallFont,detail,DT_RIGHT);
         }
     }
     if(visible && int(targets().size())>visible) {
@@ -83,7 +83,7 @@ void HistoryDrag::drawPanel(HWND h,const DRAWITEMSTRUCT& d) const {
         else if(pulls.more && top+visible==int(pulls.items.size()))note=L"向下滚动加载更多拉取请求";
     }
     if(!pulls.active && !visible)note=L"悬停「拉取请求」查看其他目标";
-    label(dc,{u(14),end,width-u(12),r.bottom},note,smallFont,muted);
+    label(dc,{u(14),end,width-u(12),r.bottom},note,uiFonts(h).smallFont,muted);
 }
 bool HistoryDrag::hoverBranch(HWND h,POINT pt) {
     auto list=GetDlgItem(h,ITEMS);

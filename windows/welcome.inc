@@ -90,11 +90,11 @@ void welcomeFrame(HWND h,HDC dc,RECT r) {
     auto a=welcomeLayout(h,r);
     welcomeSky(dc,{a.split,0,r.right,r.bottom});
     int x=a.left,y=a.top,end=x+a.width;
-    label(dc,{x,y,end,y+u(46)},L"欢迎使用 MyGitHub",brandFont,ink);
-    label(dc,{x,u(5),end,u(28)},wide("v" MYGH_VERSION),smallFont,muted);
-    label(dc,{x,y+u(58),end,y+u(81)},L"登录 GitHub.com，管理仓库、议题和拉取请求。",bodyFont,ink);
-    label(dc,{x,y+u(82),end,y+u(105)},L"在官网使用账号密码或通行密钥，授权后自动记住账号。",bodyFont,muted);
-    label(dc,{x,y+u(196),end,y+u(220)},L"也可以直接使用本地 Git",compactBold,ink);
+    label(dc,{x,y,end,y+u(46)},L"欢迎使用 MyGitHub",uiFonts(h).brandFont,ink);
+    label(dc,{x,u(5),end,u(28)},wide("v" MYGH_VERSION),uiFonts(h).smallFont,muted);
+    label(dc,{x,y+u(58),end,y+u(81)},L"登录 GitHub.com，管理仓库、议题和拉取请求。",uiFonts(h).bodyFont,ink);
+    label(dc,{x,y+u(82),end,y+u(105)},L"在官网使用账号密码或通行密钥，授权后自动记住账号。",uiFonts(h).bodyFont,muted);
+    label(dc,{x,y+u(196),end,y+u(220)},L"也可以直接使用本地 Git",uiFonts(h).compactBold,ink);
     fill(dc,{x,r.bottom-u(76),end,r.bottom-u(76)+1},border());
-    label(dc,{x,r.bottom-u(67),end,r.bottom-u(45)},L"账号凭据由 Windows 加密保存。每个账号可单独设置代理。",smallFont,muted);
+    label(dc,{x,r.bottom-u(67),end,r.bottom-u(45)},L"账号凭据由 Windows 加密保存。每个账号可单独设置代理。",uiFonts(h).smallFont,muted);
 }

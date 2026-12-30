@@ -220,7 +220,7 @@ void layout(HWND h) const {
     RECT r{};GetClientRect(h,&r);
     auto place=[&](int id,int left,int top,int w,int size){
         MoveWindow(GetDlgItem(h,id),left,top,w,size,TRUE);
-        send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
+        send(h,id,WM_SETFONT,(WPARAM)uiFonts(h).compactFont,TRUE);
     };
     for(int id:{PICKER_BRANCHES,PICKER_PULLS})ShowWindow(GetDlgItem(h,id),tabs()?SW_SHOWNA:SW_HIDE);
     if(tabs()) {
@@ -269,8 +269,8 @@ void background(HWND h,HDC dc) const {
         if(headings.empty()) {
             int center=(r.bottom+u(49))/2;
             glyph(dc,WORKTREE_PICK,r.right/2-u(13),center-u(48),u(26),muted);
-            label(dc,{0,center-u(15),r.right,center+u(12)},L"没有匹配的工作树",compactBold,ink,DT_CENTER);
-            label(dc,{0,center+u(11),r.right,center+u(36)},L"尝试其他目录名或分支，或按 F5 刷新",compactFont,muted,DT_CENTER);
+            label(dc,{0,center-u(15),r.right,center+u(12)},L"没有匹配的工作树",uiFonts(h).compactBold,ink,DT_CENTER);
+            label(dc,{0,center+u(11),r.right,center+u(36)},L"尝试其他目录名或分支，或按 F5 刷新",uiFonts(h).compactFont,muted,DT_CENTER);
         }
         return;
     }
@@ -278,9 +278,9 @@ void background(HWND h,HDC dc) const {
         if(headings.empty()) {
             int center=(r.bottom+u(49))/2;
             glyph(dc,REPOSITORY,r.right/2-u(13),center-u(53),u(26),muted);
-            label(dc,{0,center-u(18),r.right,center+u(6)},entries.empty()?L"尚未添加本地仓库":L"找不到匹配的仓库",compactBold,ink,DT_CENTER);
-            label(dc,{0,center+u(9),r.right,center+u(31)},L"添加本地仓库   Ctrl+O",compactFont,muted,DT_CENTER);
-            label(dc,{0,center+u(30),r.right,center+u(52)},L"克隆仓库   Ctrl+Shift+O",compactFont,muted,DT_CENTER);
+            label(dc,{0,center-u(18),r.right,center+u(6)},entries.empty()?L"尚未添加本地仓库":L"找不到匹配的仓库",uiFonts(h).compactBold,ink,DT_CENTER);
+            label(dc,{0,center+u(9),r.right,center+u(31)},L"添加本地仓库   Ctrl+O",uiFonts(h).compactFont,muted,DT_CENTER);
+            label(dc,{0,center+u(30),r.right,center+u(52)},L"克隆仓库   Ctrl+Shift+O",uiFonts(h).compactFont,muted,DT_CENTER);
         }
         return;
     }
@@ -288,7 +288,7 @@ void background(HWND h,HDC dc) const {
         int y=top+u(49);
         fill(dc,{0,y,r.right,y+u(38)},canvas);
         glyph(dc,BRANCH_PICK,u(12),y+u(11),u(16),accent);
-        label(dc,{u(35),y,r.right-u(97),y+u(38)},L"origin/"+wide(scopeRef),compactBold,ink);
+        label(dc,{u(35),y,r.right-u(97),y+u(38)},L"origin/"+wide(scopeRef),uiFonts(h).compactBold,ink);
         fill(dc,{0,y+u(38)-1,r.right,y+u(38)},border());
     }
     if(pullTab && headings.empty())drawEmptyPulls(h,dc,r);
@@ -313,9 +313,9 @@ void background(HWND h,HDC dc) const {
             }
             glyph(dc,BRANCH_PICK,cx-u(16),y-u(16),u(32),accent);
         }
-        label(dc,{u(12),cy-u(35),r.right-u(12),cy-u(9)},L"没有匹配的分支",heading,ink,DT_CENTER);
+        label(dc,{u(12),cy-u(35),r.right-u(12),cy-u(9)},L"没有匹配的分支",uiFonts(h).heading,ink,DT_CENTER);
         if(create && cy+u(95)<bottom)
-            label(dc,{u(10),cy+u(69),r.right-u(10),cy+u(93)},L"按 Ctrl+Shift+N 快速新建分支",compactFont,muted,DT_CENTER);
+            label(dc,{u(10),cy+u(69),r.right-u(10),cy+u(93)},L"按 Ctrl+Shift+N 快速新建分支",uiFonts(h).compactFont,muted,DT_CENTER);
     }
     if(branchPanel() && !canCreate())return;
     if(!pullTab || !headings.empty() || more)fill(dc,{0,r.bottom-u(49),r.right,r.bottom-u(49)+1},border());
@@ -395,7 +395,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     if(d.itemID<headings.size() && !headings[d.itemID].empty()) {
         auto end=r.top+headerHeight(h);
         fill(dc,{0,r.top,r.right,end},toolbar()?surface:canvas);
-        label(dc,{u(10),r.top,r.right-u(8),end},headings[d.itemID],compactBold,muted);
+        label(dc,{u(10),r.top,r.right-u(8),end},headings[d.itemID],uiFonts(h).compactBold,muted);
         r.top=end;
     }
     bool picked=(d.itemState&ODS_SELECTED)!=0;
@@ -425,48 +425,48 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
                 r.right-=u(15);
             }
             if(!sync.empty()) {
-                auto width=labelWidth(dc,sync,compactFont)+u(8);
+                auto width=labelWidth(dc,sync,uiFonts(h).compactFont)+u(8);
                 RECT box{r.right-width,mid-u(8),r.right,mid+u(8)};
                 fill(dc,box,active?RGB(6,77,166):picked?(dark?RGB(54,80,110):RGB(187,216,250)):canvas);
-                label(dc,box,sync,compactFont,fg,DT_CENTER);
+                label(dc,box,sync,uiFonts(h).compactFont,fg,DT_CENTER);
                 r.right-=width+u(6);
             }
         } else if(summary.is_object() && !summary.value("skipped",false)) {
             auto color=active?white:dark?RGB(255,183,86):RGB(146,84,0);
-            label(dc,{r.right-u(52),r.top,r.right,r.bottom},L"不可用",smallFont,color,DT_RIGHT);
+            label(dc,{r.right-u(52),r.top,r.right,r.bottom},L"不可用",uiFonts(h).smallFont,color,DT_RIGHT);
             r.right-=u(54);
         }
         if(!item.context.empty() && (!search.query.empty() || d.itemID<lastUsed.size() || item.context.back()==L'\\')) {
-            auto width=std::min<int>(labelWidth(dc,item.context,compactFont),(r.right-r.left)/2);
-            label(dc,{r.left,r.top,r.left+width,r.bottom},item.context,compactFont,secondary);
+            auto width=std::min<int>(labelWidth(dc,item.context,uiFonts(h).compactFont),(r.right-r.left)/2);
+            label(dc,{r.left,r.top,r.left+width,r.bottom},item.context,uiFonts(h).compactFont,secondary);
             r.left+=width;
         }
     }
     if(auto pr=pullBadge(d.itemData)) {
         auto badge=pr->caption();
-        auto width=labelWidth(dc,badge,compactBold)+u(9);
+        auto width=labelWidth(dc,badge,uiFonts(h).compactBold)+u(9);
         if(r.right-r.left>width+u(135)) {
-            label(dc,{r.right-width,r.top,r.right,r.bottom},badge,compactBold,active?white:accent,DT_RIGHT);
+            label(dc,{r.right-width,r.top,r.right,r.bottom},badge,uiFonts(h).compactBold,active?white:accent,DT_RIGHT);
             r.right-=width+u(4);
         }
     }
     if(!item.description.empty()) {
-        int w=labelWidth(dc,item.description,smallFont);
+        int w=labelWidth(dc,item.description,uiFonts(h).smallFont);
         if(!item.worktreePath.empty()) {
             w=std::min(w,int(r.right-r.left)*2/5);
             if(item.unavailable && !active)secondary=dark?RGB(255,183,86):RGB(146,84,0);
         } else if(trees()) {
             int room=int(r.right-r.left);
-            int name=labelWidth(dc,item.title,checked?compactBold:compactFont)+u(12);
+            int name=labelWidth(dc,item.title,checked?uiFonts(h).compactBold:uiFonts(h).compactFont)+u(12);
             w=std::min(w,std::max(room/2,room-name));
             if(localView.worktrees.at(d.itemData).value("unavailable",false) && !active)
                 secondary=dark?RGB(255,183,86):RGB(146,84,0);
         }
-        label(dc,{r.right-w,r.top,r.right,r.bottom},item.description,smallFont,secondary,DT_RIGHT);
+        label(dc,{r.right-w,r.top,r.right,r.bottom},item.description,uiFonts(h).smallFont,secondary,DT_RIGHT);
         r.right-=w+u(10);
     }
     ChangeList::Spans spans;
-    auto font=item.alias?aliasFont:checked?compactBold:compactFont;
+    auto font=item.alias?uiFonts(h).aliasFont:checked?uiFonts(h).compactBold:uiFonts(h).compactFont;
     if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(directories()?item.sortName:item.folded,&spans)) {
         if(directories() || branchPanel() || anchor==LOG_COMPARE || anchor==LOG_PICK) {
             int start=0;
@@ -476,7 +476,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
                 label(dc,r,part,face,fg);
                 r.left+=labelWidth(dc,part,face);start=end;
             };
-            for(auto [begin,end]:spans){segment(begin,font);segment(end,compactBold);}
+            for(auto [begin,end]:spans){segment(begin,font);segment(end,uiFonts(h).compactBold);}
             segment(int(value.size()),font);
             return;
         }

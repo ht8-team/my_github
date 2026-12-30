@@ -92,7 +92,7 @@ static int boundary(const std::wstring& value,int pos,int direction) {
 int textOffset(HWND item,int index,int x) const {
     const auto& value=lines[index].value;
     if(x<=0 || value.empty())return 0;
-    auto dc=GetDC(item);auto old=SelectObject(dc,mono);
+    auto dc=GetDC(item);auto old=SelectObject(dc,uiFonts(item).mono);
     SIZE size{};int count=0;
     if(GetTextExtentExPointW(dc,value.data(),int(value.size()),x,&count,nullptr,&size) && count<int(value.size())) {
         count=boundary(value,count,-1);
@@ -137,7 +137,7 @@ void extendCode(HWND h,HWND item,WPARAM key) {
     }
     send(h,PATCH_VIEW,LB_SETCURSEL,p.row);
     int visible=std::max(1,width(h)/(split()?2:1)-gutter(h,textRight)-codePadding(h)-px(h,4));
-    auto dc=GetDC(item);auto old=SelectObject(dc,mono);
+    auto dc=GetDC(item);auto old=SelectObject(dc,uiFonts(item).mono);
     SIZE extent{};
     if(p.column)GetTextExtentPoint32W(dc,lines[codeLine(p.row,textRight)].value.data(),p.column,&extent);
     SelectObject(dc,old);ReleaseDC(item,dc);

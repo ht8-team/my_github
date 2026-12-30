@@ -64,12 +64,12 @@ struct MenuPane {
         auto fg=selected?white:entry.enabled?ink:disabled;
         int right=r.right-px(h,10);
         if(!entry.shortcut.empty()) {
-            int width=labelWidth(dc,entry.shortcut,compactFont);
-            label(dc,{right-width-2,r.top,right,r.bottom},entry.shortcut,compactFont,
+            int width=labelWidth(dc,entry.shortcut,uiFonts(h).compactFont);
+            label(dc,{right-width-2,r.top,right,r.bottom},entry.shortcut,uiFonts(h).compactFont,
                   selected?white:entry.enabled?muted:disabled,DT_RIGHT);
             right-=width+px(h,10);
         }
-        label(dc,{r.left+px(h,20),r.top,right,r.bottom},entry.title,compactFont,fg);
+        label(dc,{r.left+px(h,20),r.top,right,r.bottom},entry.title,uiFonts(h).compactFont,fg);
     }
     void open(HWND h,int id,int direction) {
         if(!list) {
@@ -99,8 +99,8 @@ struct MenuPane {
         int names=0,keys=0,height=0;
         for(int n=0;n<int(entries.size());++n) {
             const auto& entry=entries[n];
-            names=std::max(names,labelWidth(dc,entry.title,compactFont));
-            keys=std::max(keys,labelWidth(dc,entry.shortcut,compactFont));
+            names=std::max(names,labelWidth(dc,entry.title,uiFonts(h).compactFont));
+            keys=std::max(keys,labelWidth(dc,entry.shortcut,uiFonts(h).compactFont));
             auto name=entry.title+(entry.shortcut.empty()?L"":L"\t"+entry.shortcut);
             if(entry.command && !entry.enabled)name+=L"（不可用）";
             int row=entry.command?u(30):2*u(5)+1;
@@ -130,6 +130,7 @@ struct MenuPane {
         RedrawWindow(list,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_FRAME);
     }
     void key(HWND h,WPARAM w,LPARAM l) {
+        if(auto command=WorkspaceZoom::shortcut(w)){close(h);PostMessageW(h,WM_COMMAND,command,0);return;}
         int id=titleBar.openMenu;
         switch(w) {
         case VK_UP:case VK_DOWN:step(w==VK_DOWN?1:-1);break;

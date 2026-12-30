@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.107 Windows 工作区缩放 · implemented
+
+- windows/workspace_zoom.inc 与 windows/workspace_zoom_view.inc 支持十档缩放、视图菜单、快捷键、短时提示及本机保存。小窗口自动降低显示比例，扩大后恢复目标值。
+- tests/windows_zoom.inc 与 tests/windows_vault.cpp 覆盖选区和勾选、行高、独立对话框、设置冲突及旧配置兼容。混合 DPI 多显示器仍待实测。
+
 ### v0.106 Windows 全屏工作区 · implemented
 
 - windows/fullscreen.inc、windows/fullscreen_view.inc 及标题栏布局支持 F11 和「视图」菜单切换全屏，临时显示菜单、账号和退出入口，切换后保留原始窗口状态。中央提示不截获点击。
@@ -638,6 +643,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.107.0 Windows 支持工作区缩放、恢复比例和分栏同步调整。
 - 2026-12-30 v0.106.0 Windows 支持 F11 全屏、临时菜单和恢复窗口位置。
 - 2026-12-30 v0.105.0 Windows 新增从默认分支更新，支持异名跟踪、远程缓存和 Fork 直接上游。
 - 2026-12-30 v0.104.0 Windows 支持按连续增删行勾选、按组丢弃和就近恢复空白显示。

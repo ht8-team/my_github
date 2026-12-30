@@ -9,9 +9,9 @@ void drawEnding(HWND h,HDC dc,const Line& line,RECT area,int x) const {
     auto caption=endingLabel(line);
     if(!caption)return;
     auto u=[&](int n){return px(h,n);};
-    int left=x+labelWidth(dc,line.value,mono)+u(10);
+    int left=x+labelWidth(dc,line.value,uiFonts(h).mono)+u(10);
     if(left>=area.right)return;
-    int right=left+labelWidth(dc,caption,smallFont)+u(12);
+    int right=left+labelWidth(dc,caption,uiFonts(h).smallFont)+u(12);
     if(right<=area.left)return;
     bool missing=line.ending==Ending::Missing;
     auto fg=missing?(dark?RGB(255,207,111):RGB(124,72,0)):(dark?RGB(191,219,254):RGB(9,76,154));
@@ -21,7 +21,7 @@ void drawEnding(HWND h,HDC dc,const Line& line,RECT area,int x) const {
     SetDCBrushColor(dc,bg);
     RoundRect(dc,left,area.top+u(1),right,area.bottom-u(1),u(7),u(7));
     SelectObject(dc,brush);SelectObject(dc,pen);
-    label(dc,{left,area.top,right,area.bottom},caption,smallFont,fg,DT_CENTER);
+    label(dc,{left,area.top,right,area.bottom},caption,uiFonts(h).smallFont,fg,DT_CENTER);
 }
 std::wstring noticeText() const {
     std::wstring message;
@@ -48,9 +48,9 @@ void drawNotice(HWND h,const DRAWITEMSTRUCT& item) const {
     r.left+=u(33);r.right-=u(6);
     if(splitAt!=caption.npos) {
         auto mid=(r.top+r.bottom)/2;
-        label(dc,{r.left,r.top+u(4),r.right,mid},caption.substr(0,splitAt),compactFont,fg);
+        label(dc,{r.left,r.top+u(4),r.right,mid},caption.substr(0,splitAt),uiFonts(h).compactFont,fg);
         r.top=mid;r.bottom-=u(4);
         caption.erase(0,splitAt+2);
     }
-    label(dc,r,caption,compactFont,fg);
+    label(dc,r,caption,uiFonts(h).compactFont,fg);
 }

@@ -96,7 +96,7 @@ bool paintBranchBadge(HWND h,HDC dc,RECT& caption,int mid,bool open) {
     auto u=[&](int n){return px(h,n);};
     auto value=badge->caption();
     bool status=!badge->state.empty() && badge->state!="none" && badge->state!="unknown";
-    int width=labelWidth(dc,value,compactBold)+u(status?36:18);
+    int width=labelWidth(dc,value,uiFonts(h).compactBold)+u(status?36:18);
     if(caption.right-caption.left-width<u(55))return true;
     RECT box{caption.right-width,mid-u(11),caption.right,mid+u(11)};
     auto pen=SelectObject(dc,GetStockObject(NULL_PEN)),brush=SelectObject(dc,GetStockObject(DC_BRUSH));
@@ -108,7 +108,7 @@ bool paintBranchBadge(HWND h,HDC dc,RECT& caption,int mid,bool open) {
         checkIcon(dc,box.right-u(22),mid-u(7),u(14),badge->state,false,!open);
         box.right-=u(18);
     }
-    label(dc,box,value,compactBold,open?ink:white,DT_CENTER);
+    label(dc,box,value,uiFonts(h).compactBold,open?ink:white,DT_CENTER);
     caption.right-=width+u(8);
     return true;
 }

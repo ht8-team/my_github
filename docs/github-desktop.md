@@ -192,6 +192,12 @@
 - 本地工作区按 Alt 或 F10 进入菜单栏。[深色菜单](screenshots/dark-title-keys.png)显示访问键。左右键在六个入口之间循环，Esc 返回进入菜单前的控件。普通对话框和以高对比度模式启动的主窗口保留系统标题栏。
 - [原生测试](../tests/windows_title.inc)同时读取客户区与窗口外框坐标，核对顶部缩放区、菜单和拖动区，检查最小化、最大化、双击还原和原始窗口位置。测试还检查菜单焦点、命令投递、草稿及逐行选择。[启动测试](../tests/windows-ui.ps1)通过实际应用的关闭按钮退出。[Actions 记录](https://github.com/ht8-team/my_github/actions/runs/52291061353)包含两种主题的实图。尚未在实体多显示器和不同缩放比例之间拖动验证。
 
+## 工作区缩放
+
+参考 Desktop 的[缩放档位和视图菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L667)和[百分比提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/window/zoom-info.tsx)。[Win32 实现](../windows/workspace_zoom.inc)支持 67%、75%、80%、90%、100%、110%、125%、150%、175%、200%。快捷键为 Ctrl+=、Ctrl+-、Ctrl+0，也支持数字键盘。中央提示显示约 750 毫秒，点击可穿透。
+
+为了保留文件列表和差异栏的可用空间，超过 100% 的档位要求客户区能容纳至少 800 × 500 个逻辑像素。不足时临时使用较低档位，提示和菜单同时标出当前比例与目标比例。[原生窗口回归](../tests/windows_zoom.inc)覆盖缩放上限、窗口大小变化、独立对话框、草稿、文本选择和偏好冲突。
+
 ## 全屏工作区
 
 参考 Desktop 的[视图菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L236)、[Windows 全屏标题栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx#L1463)和[退出提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/window/full-screen-info.tsx)。[Win32 全屏控制](../windows/fullscreen_view.inc)保存窗口原有位置和最大化状态，使用当前显示器的完整区域。全屏隐藏系统按钮，仓库工具栏起点上移。中央提示不接收点击，约 3 秒后消失。

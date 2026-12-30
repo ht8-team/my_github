@@ -26,25 +26,25 @@ void drawPaperStack(HWND h,HDC dc,int x,int y) {
 void drawShortcut(HWND h,HDC dc,RECT r,const std::wstring& hint) {
     auto u=[&](int n){return px(h,n);};
     auto pos=hint.rfind(L"    ");
-    if(pos==hint.npos){label(dc,r,hint,compactFont,muted);return;}
+    if(pos==hint.npos){label(dc,r,hint,uiFonts(h).compactFont,muted);return;}
     auto keys=hint.substr(pos+4);
-    int width=labelWidth(dc,keys,compactFont)+u(12);
-    int left=std::min<int>(r.left+labelWidth(dc,hint.substr(0,pos),compactFont)+u(9),r.right-width);
-    label(dc,{r.left,r.top,left-u(6),r.bottom},hint.substr(0,pos),compactFont,muted);
+    int width=labelWidth(dc,keys,uiFonts(h).compactFont)+u(12);
+    int left=std::min<int>(r.left+labelWidth(dc,hint.substr(0,pos),uiFonts(h).compactFont)+u(9),r.right-width);
+    label(dc,{r.left,r.top,left-u(6),r.bottom},hint.substr(0,pos),uiFonts(h).compactFont,muted);
     int mid=(r.top+r.bottom)/2;
     auto pen=SelectObject(dc,GetStockObject(DC_PEN)),brush=SelectObject(dc,GetStockObject(DC_BRUSH));
     SetDCPenColor(dc,border());SetDCBrushColor(dc,canvas);
     RoundRect(dc,left,mid-u(9),left+width,mid+u(10),u(6),u(6));
     SelectObject(dc,pen);SelectObject(dc,brush);
-    label(dc,{left,r.top,left+width,r.bottom},keys,compactFont,ink,DT_CENTER);
+    label(dc,{left,r.top,left+width,r.bottom},keys,uiFonts(h).compactFont,ink,DT_CENTER);
 }
 void drawCleanView(HWND h,HDC dc,const SuggestionLayout& panel) {
     auto u=[&](int n){return px(h,n);};
     int x=panel.left,y=panel.top,end=panel.right;
     bool editing=!localView.amendSha.empty();
-    label(dc,{x,y,end-u(90),y+u(35)},localView.detached?L"正在查看历史版本":editing?L"修改最近提交":L"没有本地更改",cleanFont,ink);
+    label(dc,{x,y,end-u(90),y+u(35)},localView.detached?L"正在查看历史版本":editing?L"修改最近提交":L"没有本地更改",uiFonts(h).cleanFont,ink);
     label(dc,{x,y+u(36),end-u(80),y+u(60)},localView.detached?L"当前不在分支上。要继续开发，请从此提交新建分支。":editing?L"在左侧编辑提交说明，本次不会改动文件。":
-        L"此仓库没有未提交的更改。接下来，你可以执行以下操作。",compactFont,muted);
+        L"此仓库没有未提交的更改。接下来，你可以执行以下操作。",uiFonts(h).compactFont,muted);
     drawPaperStack(h,dc,end-u(73),y);
     int row=panel.first;
     for(auto& item:localView.suggestions) {
@@ -65,7 +65,7 @@ void drawCleanView(HWND h,HDC dc,const SuggestionLayout& panel) {
         }
         glyph(dc,item.icon,x+u(16),mid-u(12),u(24),primary?accent:muted);
         int limit=end-panel.button-u(30);
-        label(dc,{x+u(56),mid-u(23),panel.titleEnd(h,item.button==TOOL_EDITOR),mid-u(1)},item.title,compactBold,ink);
+        label(dc,{x+u(56),mid-u(23),panel.titleEnd(h,item.button==TOOL_EDITOR),mid-u(1)},item.title,uiFonts(h).compactBold,ink);
         drawShortcut(h,dc,{x+u(56),mid+u(1),limit,mid+u(23)},item.subtitle);
         row=last+(primary?panel.gap:0);
     }
@@ -107,6 +107,6 @@ void drawSelectedFiles(HWND h,HDC dc,RECT area) {
         }
     }
     label(dc,{area.left,y+u(44),area.right,y+u(72)},L"已选中 "+displayCount(changeList.marked.size())+
-        L" 项变更",heading,ink,DT_CENTER);
-    label(dc,{area.left,y+u(76),area.right,y+u(97)},L"空格切换勾选    ·    Ctrl+C 复制路径",compactFont,muted,DT_CENTER);
+        L" 项变更",uiFonts(h).heading,ink,DT_CENTER);
+    label(dc,{area.left,y+u(76),area.right,y+u(97)},L"空格切换勾选    ·    Ctrl+C 复制路径",uiFonts(h).compactFont,muted,DT_CENTER);
 }

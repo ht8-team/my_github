@@ -47,6 +47,13 @@ struct CompareSearch {
         ++revision;
         filter(h);
     }
+    void resizeRows(HWND h) const {
+        if(!picker || !localView.choosingBranch())return;
+        for(size_t n=0;n<picker->headings.size();++n) {
+            int extra=picker->headings[n].empty()?0:picker->headerHeight(h);
+            send(h,PICKER_LIST,LB_SETITEMHEIGHT,n,picker->rowHeight(h)+extra);
+        }
+    }
     void filter(HWND h) {
         if(!picker || !localView.choosingBranch())return;
         listTips.clear();
@@ -119,7 +126,7 @@ struct CompareSearch {
         auto list=GetDlgItem(h,PICKER_LIST);
         const auto& entry=picker->entries[index];
         auto dc=GetDC(list);
-        bool clipped=labelWidth(dc,entry,compactFont)+labelWidth(dc,picker->items[index].description,smallFont)+px(h,51)>r.right;
+        bool clipped=labelWidth(dc,entry,uiFonts(h).compactFont)+labelWidth(dc,picker->items[index].description,uiFonts(h).smallFont)+px(h,51)>r.right;
         ReleaseDC(list,dc);
         if(!always && !clipped)return;
         listTips.clear();listTips.list=list;listTips.index=row;

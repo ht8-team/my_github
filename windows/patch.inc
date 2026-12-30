@@ -226,12 +226,12 @@ struct PatchView {
     }
     void measure(HWND h) {
         auto dc=GetDC(h);
-        auto old=SelectObject(dc,mono);
+        auto old=SelectObject(dc,uiFonts(h).mono);
         longest=0;
         int padding=px(h,22);
-        int lfWidth=padding+labelWidth(dc,L"LF",smallFont);
-        int crlfWidth=padding+labelWidth(dc,L"CRLF",smallFont);
-        int missingWidth=padding+labelWidth(dc,L"末尾无换行",smallFont);
+        int lfWidth=padding+labelWidth(dc,L"LF",uiFonts(h).smallFont);
+        int crlfWidth=padding+labelWidth(dc,L"CRLF",uiFonts(h).smallFont);
+        int missingWidth=padding+labelWidth(dc,L"末尾无换行",uiFonts(h).smallFont);
         for(const auto& line:lines) {
             if(line.gap>=0 && !shown(line))continue;
             SIZE sz{};
@@ -245,7 +245,7 @@ struct PatchView {
     void code(HWND h,HDC dc,const Line& line,RECT area,int scroll,bool right) const {
         int saved=SaveDC(dc);
         IntersectClipRect(dc,area.left,area.top,area.right,area.bottom);
-        SelectObject(dc,mono);SetBkMode(dc,TRANSPARENT);
+        SelectObject(dc,uiFonts(h).mono);SetBkMode(dc,TRANSPARENT);
         int x=int(area.left)-scroll;
         drawEnding(h,dc,line,area,x);
         std::vector<int> advances;
@@ -330,11 +330,11 @@ struct PatchView {
                 g.DrawLine(&mark,x(6),mid,x(10),mid+px(h,4));
                 g.DrawLine(&mark,x(10),mid+px(h,4),x(17),mid-px(h,4));
             } else if(line.key)fill(dc,{x(9),r.top+px(h,7),x(14),r.top+px(h,12)},muted);
-            label(dc,{edge+1,r.top,edge+codePadding(h),r.bottom},plus?L"+":L"−",mono,ink,DT_CENTER);
+            label(dc,{edge+1,r.top,edge+codePadding(h),r.bottom},plus?L"+":L"−",uiFonts(h).mono,ink,DT_CENTER);
         }
-        if(hunk && total)label(dc,{r.left+px(h,2),r.top,edge,r.bottom},compactColumns(h)?L"整块":L"选择整块",compactFont,accent,DT_CENTER);
+        if(hunk && total)label(dc,{r.left+px(h,2),r.top,edge,r.bottom},compactColumns(h)?L"整块":L"选择整块",uiFonts(h).compactFont,accent,DT_CENTER);
         auto number=[&](int n,int offset) {
-            if(n)label(dc,{std::max(int(r.left),edge-px(h,offset+42)),r.top,edge-px(h,offset),r.bottom},std::to_wstring(n),mono,included?white:muted,DT_RIGHT);
+            if(n)label(dc,{std::max(int(r.left),edge-px(h,offset+42)),r.top,edge-px(h,offset),r.bottom},std::to_wstring(n),uiFonts(h).mono,included?white:muted,DT_RIGHT);
         };
         if(split())number(right?line.newLine:line.oldLine,5);
         else {number(line.oldLine,51);number(line.newLine,6);}

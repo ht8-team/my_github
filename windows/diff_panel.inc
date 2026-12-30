@@ -52,15 +52,15 @@ struct DiffPanel {
         auto textRow=[&](int top,const wchar_t* value,HFONT font,COLORREF color) {
             label(dc,{u(14),u(top),r.right-u(10),u(top+20)},value,font,color);
         };
-        textRow(7,L"差异选项",compactBold,ink);
-        if(temporary)label(dc,{u(94),u(7),r.right-u(14),u(27)},L"未保存 · 仅本次有效",smallFont,muted,DT_RIGHT);
+        textRow(7,L"差异选项",uiFonts(panel).compactBold,ink);
+        if(temporary)label(dc,{u(94),u(7),r.right-u(14),u(27)},L"未保存 · 仅本次有效",uiFonts(panel).smallFont,muted,DT_RIGHT);
         line(34);
-        textRow(42,L"空白字符",compactBold,ink);
+        textRow(42,L"空白字符",uiFonts(panel).compactBold,ink);
         if(interactive) {
-            textRow(87,L"隐藏空白时，无法单独操作行或块。",smallFont,muted);
-            textRow(104,L"整文件操作仍会包含空白变更。",smallFont,muted);
+            textRow(87,L"隐藏空白时，无法单独操作行或块。",uiFonts(panel).smallFont,muted);
+            textRow(104,L"整文件操作仍会包含空白变更。",uiFonts(panel).smallFont,muted);
         }
-        textRow(displayTop(),L"差异显示方式",compactBold,ink);
+        textRow(displayTop(),L"差异显示方式",uiFonts(panel).compactBold,ink);
         line(displayTop()+78);
     }
     static LRESULT CALLBACK key(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
@@ -105,8 +105,8 @@ struct DiffPanel {
             auto r=d.rcItem;
             fill(d.hDC,r,(d.itemState&ODS_SELECTED)?highlight:surface);
             r.left+=px(h,5);r.right-=px(h,5);
-            label(d.hDC,r,L"在差异中查找",compactFont,accent);
-            label(d.hDC,r,L"Ctrl+F",compactFont,muted,DT_RIGHT);
+            label(d.hDC,r,L"在差异中查找",uiFonts(h).compactFont,accent);
+            label(d.hDC,r,L"Ctrl+F",uiFonts(h).compactFont,muted,DT_RIGHT);
             if(d.itemState&ODS_FOCUS)DrawFocusRect(d.hDC,&d.rcItem);
             return TRUE;
         }
@@ -131,7 +131,7 @@ struct DiffPanel {
         int x=std::max(0,int(button.right)-width);
         int y=std::min<int>(button.bottom+u(5),parent.bottom-height-u(4));
         auto place=[&](int id,int at) {
-            send(panel,id,WM_SETFONT,(WPARAM)compactFont,FALSE);
+            send(panel,id,WM_SETFONT,(WPARAM)uiFonts(h).compactFont,FALSE);
             MoveWindow(GetDlgItem(panel,id),u(10),u(at),width-u(20),u(24),FALSE);
         };
         place(DIFF_SPACE,62);place(DIFF_UNIFIED,top+21);place(DIFF_SPLIT,top+46);

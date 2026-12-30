@@ -52,18 +52,18 @@ void drawGap(HWND h,const DRAWITEMSTRUCT& item,RECT r,const Gap& gap) const {
     auto action=[&](int x,bool up,const std::wstring& value) {
         int mid=(r.top+r.bottom)/2;
         glyph(dc,up?DIFF_PREV:DIFF_NEXT,x,mid-u(8),u(16),accent);
-        label(dc,{x+u(20),r.top,r.right-u(4),r.bottom},value,compactFont,accent);
+        label(dc,{x+u(20),r.top,r.right-u(4),r.bottom},value,uiFonts(h).compactFont,accent);
     };
     if(gap.both()) {
         action(r.left+u(8),false,L"向下展开 20 行");
         action(r.right-u(116),true,L"向上展开 20 行");
-        label(dc,{r.left+u(112),r.top,r.right-u(118),r.bottom},L"已折叠 "+count+L" 行",compactFont,muted,DT_CENTER);
+        label(dc,{r.left+u(112),r.top,r.right-u(118),r.bottom},L"已折叠 "+count+L" 行",uiFonts(h).compactFont,muted,DT_CENTER);
     } else {
         bool up=gap.first;
         auto caption=gap.hidden()<=20?L"展开 "+count+L" 行":std::wstring(up?L"向上展开 20 行":L"向下展开 20 行");
         action(r.left+u(8),up,caption);
         if(gap.hidden()>20)label(dc,{r.left+u(120),r.top,r.right-u(12),r.bottom},
-            L"已折叠 "+count+L" 行",compactFont,muted,DT_RIGHT);
+            L"已折叠 "+count+L" 行",uiFonts(h).compactFont,muted,DT_RIGHT);
     }
     if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
 }

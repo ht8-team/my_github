@@ -106,11 +106,11 @@ int main(int argc,char** argv) {
     if(second.paths.size()!=1 || !second.aliases.empty() || fs::file_size(storage/"10.dpapi")!=7)return 38;
     auto settingsDir=dir/"options";
     prefs::Settings first;
-    auto prior=first.encode();prior.erase("style");prior.erase("editor");prior.erase("commandPrompt");
+    auto prior=first.encode();prior.erase("zoom");prior.erase("style");prior.erase("editor");prior.erase("commandPrompt");
     for(auto key:{"hideChanges","hideHistory","hideStash","hidePull","dateFormat","timeFormat","numberFormat"})prior.erase(key);
     save(prior,settingsDir);
     if(prefs::Settings::read(settingsDir)!=first)return 39;
-    prior["dateFormat"]="unknown";prior["timeFormat"]=false;prior["numberFormat"]=nullptr;
+    prior["zoom"]=126;prior["dateFormat"]="unknown";prior["timeFormat"]=false;prior["numberFormat"]=nullptr;
     save(prior,settingsDir);
     if(prefs::Settings::read(settingsDir)!=first)return 40;
     auto configured=first;
@@ -118,7 +118,7 @@ int main(int argc,char** argv) {
     configured.update("10",{"team/work","Fixture Alpha","a@example.invalid"});
     configured.update("20",{"main","Fixture Beta","b@example.invalid"});
     configured.update("0",{"offline"});
-    configured.style=10;configured.theme=prefs::night;configured.split=true;configured.tabs=8;configured.absolute=true;
+    configured.zoom=150;configured.style=10;configured.theme=prefs::night;configured.split=true;configured.tabs=8;configured.absolute=true;
     configured.formats={"dd.MM.yy","h:mm:ss aaa","# ##0,0"};
     configured.hideSpace={true,false,false,true};
     configured.save(settingsDir,first);

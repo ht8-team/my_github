@@ -231,15 +231,15 @@ struct CommitCompletion {
         r.left+=u(10);r.right-=u(10);
         if(title) {
             if(!matches.empty()) {
-                auto room=r.right-r.left-labelWidth(dc,caption,compactBold)-u(12);
+                auto room=r.right-r.left-labelWidth(dc,caption,uiFonts(h).compactBold)-u(12);
                 for(auto keys:{L"↑↓ 选择    Tab 插入",L"Tab 插入"}) {
-                    int width=labelWidth(dc,keys,smallFont);
+                    int width=labelWidth(dc,keys,uiFonts(h).smallFont);
                     if(width>room)continue;
-                    label(dc,r,keys,smallFont,muted,DT_RIGHT);
+                    label(dc,r,keys,uiFonts(h).smallFont,muted,DT_RIGHT);
                     r.right-=width+u(12);break;
                 }
             }
-            label(dc,r,caption,compactBold,muted);return;
+            label(dc,r,caption,uiFonts(h).compactBold,muted);return;
         }
         if(d.itemID>=matches.size())return;
         const auto& item=items().at(matches[d.itemID]);
@@ -247,17 +247,17 @@ struct CommitCompletion {
         if(token.trigger==L'@') {
             avatar(h,dc,r.left,(r.top+r.bottom-u(16))/2,u(16),item.key);r.left+=u(22);
         } else if(token.trigger==L':') {
-            label(dc,r,item.label,emojiFont,color);r.left+=u(29);
+            label(dc,r,item.label,uiFonts(h).emojiFont,color);r.left+=u(29);
         } else {
             glyph(dc,item.pull?PICKER_PULLS:FORK_ISSUE,r.left,(r.top+r.bottom-u(15))/2,u(15),on?white:muted);
             r.left+=u(23);
         }
         auto titleText=key(item);
         bool issue=token.trigger==L'#';
-        auto font=issue?compactFont:compactBold;
+        auto font=issue?uiFonts(h).compactFont:uiFonts(h).compactBold;
         label(dc,r,titleText,font,on?white:issue?muted:ink);
         r.left+=labelWidth(dc,titleText,font)+u(8);
-        if(token.trigger!=L':' && r.right>r.left)label(dc,r,item.label,issue?compactBold:compactFont,issue?color:on?white:muted);
+        if(token.trigger!=L':' && r.right>r.left)label(dc,r,item.label,issue?uiFonts(h).compactBold:uiFonts(h).compactFont,issue?color:on?white:muted);
     }
 } completion;
 void resetCompletion(HWND h){completion.reset(h);}

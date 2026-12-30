@@ -81,8 +81,8 @@ void FetchProgress::draw(HWND h,HDC dc,RECT r,int id,bool hit,bool hot,bool disa
         return;
     }
     fill(dc,{0,0,1,r.bottom},line);
-    label(dc,{u(36),u(5),r.right-u(6),mid+u(2)},title,compactBold,white);
-    label(dc,{u(36),mid-u(2),r.right-u(6),r.bottom-u(5)},detail,smallFont,RGB(195,205,217));
+    label(dc,{u(36),u(5),r.right-u(6),mid+u(2)},title,uiFonts(h).compactBold,white);
+    label(dc,{u(36),mid-u(2),r.right-u(6),r.bottom-u(5)},detail,uiFonts(h).smallFont,RGB(195,205,217));
     auto tint=RGB(95,178,255);
     if(percent>=0)fill(dc,{1,r.bottom-u(2),1+(r.right-2)*percent/100,r.bottom},tint);
     Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);

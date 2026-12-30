@@ -31,6 +31,7 @@ void FullScreen::toggle(HWND h) {
     if(!active && (!bounds(h,monitor) || !GetWindowPlacement(h,&saved))) {
         set(h,STATUS,L"无法读取显示器或窗口位置");return;
     }
+    workspaceZoom.hide(h);
     changing=true;
     if(titleBar.openMenu)menuPane.close(h);
     if(TitleBar::menuFocused(h))titleBar.exitMenu(h);
@@ -84,16 +85,16 @@ void FullScreen::draw(HWND h,const DRAWITEMSTRUCT& d,bool hot) const {
             fill(dc,{a,lineY,a+size,lineY+stroke},white);
             fill(dc,{lineX,b,lineX+stroke,b+size},white);
         }
-        label(dc,{u(29),0,r.right-u(5),r.bottom},L"退出全屏   F11",compactFont,white,DT_CENTER);
+        label(dc,{u(29),0,r.right-u(5),r.bottom},L"退出全屏   F11",uiFonts(h).compactFont,white,DT_CENTER);
         return;
     }
     auto bg=dark?RGB(9,13,18):RGB(49,56,65);
     fill(dc,r,bg);
     int left=u(54),right=u(101),pad=u(9);
-    label(dc,{u(13),0,left,r.bottom},L"按",bodyFont,white,DT_CENTER);
+    label(dc,{u(13),0,left,r.bottom},L"按",uiFonts(h).bodyFont,white,DT_CENTER);
     auto brush=CreateSolidBrush(RGB(184,195,207));
     RECT key{left,pad,right,r.bottom-pad};
     FrameRect(dc,&key,brush);DeleteObject(brush);
-    label(dc,key,L"F11",compactBold,white,DT_CENTER);
-    label(dc,{right,0,r.right-u(14),r.bottom},L"退出全屏",bodyFont,white,DT_CENTER);
+    label(dc,key,L"F11",uiFonts(h).compactBold,white,DT_CENTER);
+    label(dc,{right,0,r.right-u(14),r.bottom},L"退出全屏",uiFonts(h).bodyFont,white,DT_CENTER);
 }

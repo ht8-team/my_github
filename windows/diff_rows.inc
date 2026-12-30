@@ -94,7 +94,7 @@ void locate(HWND h,int step=0) {
         int top=int(send(h,PATCH_VIEW,LB_GETTOPINDEX));
         if(row<=top || row>=top+count-1)send(h,PATCH_VIEW,LB_SETTOPINDEX,std::max(0,row-count/3));
         HDC dc=GetDC(list);
-        auto old=SelectObject(dc,mono);
+        auto old=SelectObject(dc,uiFonts(h).mono);
         SIZE left{},end{};
         auto value=lines[hit.line].value.c_str();
         GetTextExtentPoint32W(dc,value,hit.offset,&left);

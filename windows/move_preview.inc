@@ -10,7 +10,7 @@ void previewPaths(HWND h,HDC dc,RECT box,const std::wstring& oldPath,const std::
             int split=box.left+std::min(first,std::max(room/2,room-last));
             pathLabel(dc,{box.left,box.top,split,box.bottom},oldPath,fg,secondary,font,
                       index<0?nullptr:h,index,focused,previous);
-            label(dc,{split,box.top,split+arrow,box.bottom},L"→",compactBold,secondary,DT_CENTER);
+            label(dc,{split,box.top,split+arrow,box.bottom},L"→",uiFonts(h).compactBold,secondary,DT_CENTER);
             box.left=split+arrow;
         }
     }
@@ -47,16 +47,16 @@ void drawMove(HWND h,const DRAWITEMSTRUCT& item,const Json& files) {
         }
     }
     if(compactHeight)y-=u(18);
-    label(dc,{r.left,y-u(31),r.right,y-u(6)},copy?L"文件已复制":L"文件已重命名",heading,ink,DT_CENTER);
+    label(dc,{r.left,y-u(31),r.right,y-u(6)},copy?L"文件已复制":L"文件已重命名",uiFonts(h).heading,ink,DT_CENTER);
     label(dc,{r.left,y-u(5),r.right,y+u(15)},row->value("modeChanged",false)?
-        L"文件内容未变，文件模式已更改":L"文件内容未变",compactFont,muted,DT_CENTER);
+        L"文件内容未变，文件模式已更改":L"文件内容未变",uiFonts(h).compactFont,muted,DT_CENTER);
     int top=y+u(28),left=mid-half,right=mid+half;
     fill(dc,{left,top,right,top+u(60)},canvas);
     fill(dc,{left,top+u(30),right,top+u(30)+1},border());
     for(int i:{0,1}) {
         int line=top+i*u(30);
-        label(dc,{left+u(10),line,left+u(57),line+u(30)},i?L"新路径":L"原路径",compactFont,muted);
+        label(dc,{left+u(10),line,left+u(57),line+u(30)},i?L"新路径":L"原路径",uiFonts(h).compactFont,muted);
         pathLabel(dc,{left+u(60),line,right-u(9),line+u(30)},wide(row->value(i?"title":"oldPath","")),
-                  ink,muted,i?compactBold:compactFont);
+                  ink,muted,i?uiFonts(h).compactBold:uiFonts(h).compactFont);
     }
 }

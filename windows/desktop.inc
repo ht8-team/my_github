@@ -1120,7 +1120,7 @@ struct Desktop {
         returnBranch=result.value("returnBranch","");
         updateSyncStatus(h,result);
         changeDraft(h,version);
-        send(h,HEADING,WM_SETFONT,(WPARAM)compactBold,TRUE);
+        send(h,HEADING,WM_SETFONT,(WPARAM)uiFonts(h).compactBold,TRUE);
         if(!log) {
             localView.stashes=localView.merging()?Json::array():result.at("stashes");
             set(h,STASH_VIEW,L"已搁置的更改    "+displayCount(localView.stashes.size()));
@@ -2174,6 +2174,10 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");
             add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改\tCtrl+H":L"显示已搁置的更改\tCtrl+H",!localView.stashes.empty());
             add(VIEW_FULLSCREEN,fullScreen.active?L"退出全屏\tF11":L"进入全屏\tF11");
+            separator();
+            add(VIEW_ZOOM_RESET,L"重置缩放   "+workspaceZoom.caption()+L"\tCtrl+0");
+            add(VIEW_ZOOM_IN,L"放大\tCtrl+=",workspaceZoom.requested<prefs::zoomLevels.back());
+            add(VIEW_ZOOM_OUT,L"缩小\tCtrl+-",workspaceZoom.requested>prefs::zoomLevels.front());
             separator();add(PANE_SHRINK,L"缩窄当前栏\tCtrl+8");add(PANE_EXPAND,L"加宽当前栏\tCtrl+9");
             add(PANE_RESET,panes.spec(panes.active(panes.lastControl)).reset);
             separator();add(RELOAD,L"刷新\tF5");break;

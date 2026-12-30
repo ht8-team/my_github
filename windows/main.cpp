@@ -46,8 +46,7 @@ namespace {
 using mygh::Json;
 using namespace std::chrono_literals;
 HINSTANCE app;
-HFONT heading, mono;
-HFONT emojiFont{},cleanFont{},bodyFont{},smallFont{},brandFont{},cloneFont{},aliasFont{},compactFont{},compactBold{};
+#include "workspace_zoom.inc"
 HBRUSH rail, paper;
 bool dark=false,localMode=false,localLog=false;
 COLORREF canvas,surface,ink,accent,highlight,muted,toolbar,blue,actionHover,actionDown;
@@ -783,7 +782,7 @@ void selectAccount(HWND h,int i,bool persist=true) {
     if(persist)rememberAccount(h,i);
 #endif
     loadRecent();
-    send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+    send(h,HEADING,WM_SETFONT,(WPARAM)uiFonts(h).heading,TRUE);
     enabled(h,RELOAD,true);
     set(h,ACCOUNTS,i<0?L"登录与设置":wide(display(accounts[i])));
     set(h,QUERY,L"");
@@ -1038,6 +1037,7 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "preferences.inc"
 #include "repository_settings.inc"
 #include "fullscreen_view.inc"
+#include "workspace_zoom_view.inc"
 
 void updateBodyScroll(HWND h,int id) {
     auto body=GetDlgItem(h,id);
@@ -1054,7 +1054,14 @@ void updateBodyScroll(HWND h,int id) {
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
-    if(id==FULLSCREEN_HINT && msg==WM_NCHITTEST)return HTTRANSPARENT;
+    if((id==FULLSCREEN_HINT || id==ZOOM_HINT) && msg==WM_NCHITTEST)return HTTRANSPARENT;
+    if(msg==WM_GETDLGCODE || msg==WM_KEYDOWN) {
+        if(auto command=WorkspaceZoom::shortcut(w)) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            PostMessageW(h,WM_COMMAND,command,0);
+            return 0;
+        }
+    }
     if(id==VIEW_FULLSCREEN && msg==WM_LBUTTONDOWN)titleBar.priorFocus=GetFocus();
     if((msg==WM_KEYDOWN || msg==WM_GETDLGCODE) && FullScreen::shortcut(w)) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
@@ -1335,7 +1342,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         auto dc=msg==WM_PAINT?GetDC(item):(HDC)w;
         RECT rect{};GetClientRect(item,&rect);
         rect.bottom=px(h,17);
-        label(dc,rect,L"说明（可选）",compactFont,muted);
+        label(dc,rect,L"说明（可选）",uiFonts(h).compactFont,muted);
         if(msg==WM_PAINT)ReleaseDC(item,dc);
     }
     if(id==LOCAL_BODY && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS))InvalidateRect(item,nullptr,TRUE);
@@ -1366,7 +1373,16 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
        msg==WM_LBUTTONDOWN || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))completion.close(h);
     if(titleBar.openMenu && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE ||
        msg==WM_DROPFILES || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))menuPane.close(h);
-    if(msg==WM_TIMER && w==1 && fullScreen.active)fullScreen.tick(h);
+    if(msg==WM_TIMER && w==1) {
+        if(fullScreen.active)fullScreen.tick(h);
+        if(workspaceZoom.until && GetTickCount64()>=workspaceZoom.until)workspaceZoom.hide(h);
+    }
+    if(msg==WM_COMMAND && LOWORD(w)>=VIEW_ZOOM_RESET && LOWORD(w)<=VIEW_ZOOM_OUT && HIWORD(w)==BN_CLICKED) {
+        workspaceZoom.change(h,LOWORD(w));return TRUE;
+    }
+    if(msg==WM_KEYDOWN) {
+        if(auto command=WorkspaceZoom::shortcut(w)){workspaceZoom.change(h,command);return TRUE;}
+    }
     if(msg==WM_COMMAND && LOWORD(w)==VIEW_FULLSCREEN && HIWORD(w)==BN_CLICKED) {
         fullScreen.toggle(h);return TRUE;
     }
@@ -1403,6 +1419,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetWindowTextW(h,wide("MyGitHub v" MYGH_VERSION).c_str());
         BOOL useDark=dark;
         DwmSetWindowAttribute(h,20,&useDark,sizeof(useDark));
+        workspaceZoom.window=h;
+        workspaceZoom.requested=preferences.zoom;
+        workspaceZoom.percent=workspaceZoom.fit(h);
         panes.load();fonts(h);externalTools.scan();
         localView.splitDiff=preferences.split;
         localView.filters=preferences.hideSpace;
@@ -1498,12 +1517,15 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         mm->ptMinTrackSize={MulDiv(820,GetDpiForWindow(h),96),MulDiv(530,GetDpiForWindow(h),96)};
         return TRUE;
     }
-    case WM_SIZE: historyDrag.cancel(h);if(GetDlgItem(h,DETAIL) && w!=SIZE_MINIMIZED)arrange(h);return TRUE;
+    case WM_SIZE:
+        historyDrag.cancel(h);
+        if(GetDlgItem(h,DETAIL) && w!=SIZE_MINIMIZED){workspaceZoom.resize(h);arrange(h);}
+        return TRUE;
     case WM_DPICHANGED: {
         historyDrag.cancel(h);
         auto pos=reinterpret_cast<RECT*>(l);
         fonts(h);patchView.measure(h);patchView.extent(h);
-        if(localView.choosingBranch())compareSearch.filter(h);
+        compareSearch.resizeRows(h);
         if(fullScreen.active)fullScreen.refit(h);
         else SetWindowPos(h,nullptr,pos->left,pos->top,pos->right-pos->left,pos->bottom-pos->top,SWP_NOZORDER|SWP_NOACTIVATE);
         arrange(h);return TRUE;
@@ -1938,6 +1960,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     if(compareSearch.worker.valid())compareSearch.worker.wait();
     if(SUCCEEDED(com))CoUninitialize();
     Gdiplus::GdiplusShutdown(graphics);
-    for (HGDIOBJ obj : { (HGDIOBJ)rail,(HGDIOBJ)paper,(HGDIOBJ)heading,(HGDIOBJ)mono,(HGDIOBJ)compactFont,(HGDIOBJ)compactBold,(HGDIOBJ)smallFont,(HGDIOBJ)brandFont,(HGDIOBJ)cloneFont,(HGDIOBJ)aliasFont,(HGDIOBJ)bodyFont,(HGDIOBJ)cleanFont })DeleteObject(obj);
+    workspaceFonts.release();dialogFonts.release();
+    DeleteObject(rail);DeleteObject(paper);
     return result==-1?1:0;
 }

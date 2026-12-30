@@ -99,11 +99,11 @@ struct SyncPanel {
         auto u=[&](int n){return px(panel,n);};
         fill(dc,r,border());InflateRect(&r,-1,-1);fill(dc,r,canvas);
         int right=r.right-u(12);
-        int split=right-std::min<int>(r.right/2,labelWidth(dc,route,compactFont));
-        label(dc,{u(12),u(7),split-u(8),u(27)},repository,compactBold,ink);
-        label(dc,{split,u(7),right,u(27)},route,compactFont,muted,DT_RIGHT);
-        label(dc,{u(12),u(27),right,u(47)},branches,compactBold,accent);
-        label(dc,{u(12),u(47),right,u(67)},localView.fetchLabel(true),smallFont,muted);
+        int split=right-std::min<int>(r.right/2,labelWidth(dc,route,uiFonts(panel).compactFont));
+        label(dc,{u(12),u(7),split-u(8),u(27)},repository,uiFonts(panel).compactBold,ink);
+        label(dc,{split,u(7),right,u(27)},route,uiFonts(panel).compactFont,muted,DT_RIGHT);
+        label(dc,{u(12),u(27),right,u(47)},branches,uiFonts(panel).compactBold,accent);
+        label(dc,{u(12),u(47),right,u(67)},localView.fetchLabel(true),uiFonts(panel).smallFont,muted);
         fill(dc,{1,u(74)-1,r.right,u(74)},border());
     }
     void draw(const DRAWITEMSTRUCT& d) const {
@@ -116,10 +116,10 @@ struct SyncPanel {
             if(focus)fill(dc,{0,0,u(3),r.bottom},blue);
             glyph(dc,row.icon,u(12),r.bottom/2-u(8),u(16),hot?accent:muted);
             int right=r.right-u(12);
-            label(dc,{u(38),u(6),right-labelWidth(dc,row.shortcut,compactFont)-u(6),u(27)},
-                row.title,compactBold,hot?accent:row.available?ink:muted);
-            label(dc,{u(38),u(6),right,u(27)},row.shortcut,compactFont,muted,DT_RIGHT);
-            label(dc,{u(38),u(26),right,u(47)},row.detail,smallFont,muted);
+            label(dc,{u(38),u(6),right-labelWidth(dc,row.shortcut,uiFonts(panel).compactFont)-u(6),u(27)},
+                row.title,uiFonts(panel).compactBold,hot?accent:row.available?ink:muted);
+            label(dc,{u(38),u(6),right,u(27)},row.shortcut,uiFonts(panel).compactFont,muted,DT_RIGHT);
+            label(dc,{u(38),u(26),right,u(47)},row.detail,uiFonts(panel).smallFont,muted);
             fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
             return;
         }

@@ -14,12 +14,12 @@ struct CheckoutNotice {
         glyph(dc,FETCH_NOTICE,u(10),mid-u(8),u(16),fg);
         constexpr wchar_t action[]=L"查看详情";
         RECT extent{};
-        auto old=SelectObject(dc,smallFont);
+        auto old=SelectObject(dc,uiFonts(h).smallFont);
         DrawTextW(dc,action,-1,&extent,DT_SINGLELINE|DT_NOPREFIX|DT_CALCRECT);
         SelectObject(dc,old);
         int start=r.right-u(12)-extent.right;
-        label(dc,{u(33),r.top,start-u(8),r.bottom},patchView.checkoutSummary(),compactFont,fg);
-        label(dc,{start,r.top,r.right-u(10),r.bottom},action,smallFont,accent,DT_RIGHT);
+        label(dc,{u(33),r.top,start-u(8),r.bottom},patchView.checkoutSummary(),uiFonts(h).compactFont,fg);
+        label(dc,{start,r.top,r.right-u(10),r.bottom},action,uiFonts(h).smallFont,accent,DT_RIGHT);
         if((d.itemState&ODS_FOCUS) && !(d.itemState&ODS_NOFOCUSRECT)) {
             InflateRect(&r,-2,-2);DrawFocusRect(dc,&r);
         }
@@ -36,10 +36,10 @@ struct CheckoutNotice {
             RECT r{0,bounds.bottom*i/4,edge,bounds.bottom*(i+1)/4};
             fill(dc,r,!i?canvas:i==3?highlight:surface);
             fill(dc,{0,r.bottom-1,edge,r.bottom},border());
-            label(dc,{u(12),r.top,col1,r.bottom},i?phases[i-1]:L"版本",i?bodyFont:compactBold,i?ink:muted);
+            label(dc,{u(12),r.top,col1,r.bottom},i?phases[i-1]:L"版本",i?uiFonts(h).bodyFont:uiFonts(h).compactBold,i?ink:muted);
             for(int n=0;n<2;++n) {
                 auto value=i?displayCount(data.at(keys[i-1]).value(n?"crlf":"lf",0)):std::wstring(n?L"CRLF":L"LF");
-                label(dc,{n?col2:col1,r.top,(n?edge:col2)-u(16),r.bottom},value,i?mono:compactBold,
+                label(dc,{n?col2:col1,r.top,(n?edge:col2)-u(16),r.bottom},value,i?uiFonts(h).mono:uiFonts(h).compactBold,
                       i==3?accent:i?ink:muted,DT_RIGHT);
             }
         }
@@ -49,7 +49,7 @@ struct CheckoutNotice {
         if(msg==WM_INITDIALOG) {
             SetWindowLongPtrW(h,DWLP_USER,l);styleDialog(h);
             auto& detail=*reinterpret_cast<const Json*>(l);
-            send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+            send(h,HEADING,WM_SETFONT,(WPARAM)uiFonts(h).heading,TRUE);
             set(h,HEADING,L"预计有 "+displayCount(detail.value("count",0))+L" 处换行从 "+
                 wide(detail.value("from",""))+L" 转为 "+wide(detail.value("to","")));
             set(h,EOL_PATH,wide(detail.value("path","")));
@@ -66,7 +66,7 @@ struct CheckoutNotice {
                 auto value=detail.value(key,"");
                 return value.empty()?std::wstring(L"默认"):wide(value);
             };
-            send(h,EOL_CONFIG,WM_SETFONT,(WPARAM)smallFont,TRUE);
+            send(h,EOL_CONFIG,WM_SETFONT,(WPARAM)uiFonts(h).smallFont,TRUE);
             set(h,EOL_CONFIG,L"core.autocrlf="+setting("autocrlf")+L"     core.eol="+setting("eol")+
                 L"     core.safecrlf="+setting("safecrlf"));
             set(h,INFO,detail.value("safecrlf","")=="true"?

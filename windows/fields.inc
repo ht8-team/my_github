@@ -10,7 +10,7 @@ LRESULT CALLBACK darkCue(HWND field,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PT
     if(!dc)return result;
     auto saved=SaveDC(dc);
     RECT r{};GetClientRect(field,&r);FillRect(dc,&r,paper);
-    r.left+=MulDiv(2,GetDpiForWindow(field),96);
+    r.left+=px(field,2);
     SelectObject(dc,(HFONT)SendMessageW(field,WM_GETFONT,0,0));
     SetBkMode(dc,TRANSPARENT);SetTextColor(dc,muted);
     DrawTextW(dc,cue,-1,&r,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
@@ -19,12 +19,11 @@ LRESULT CALLBACK darkCue(HWND field,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PT
     return result;
 }
 void inputFrame(HWND owner,HDC dc,RECT rect,bool focus) {
-    int dpi=GetDpiForWindow(owner);
     auto brush=CreateSolidBrush(surface);
-    auto pen=CreatePen(PS_SOLID,MulDiv(focus?2:1,dpi,96),
+    auto pen=CreatePen(PS_SOLID,px(owner,focus?2:1),
         focus?(dark?accent:blue):dark?RGB(65,75,88):RGB(190,201,213));
     auto oldPen=SelectObject(dc,pen),oldBrush=SelectObject(dc,brush);
-    int diameter=MulDiv(10,dpi,96);
+    int diameter=px(owner,10);
     RoundRect(dc,rect.left,rect.top,rect.right,rect.bottom,diameter,diameter);
     SelectObject(dc,oldBrush);SelectObject(dc,oldPen);
     DeleteObject(brush);DeleteObject(pen);

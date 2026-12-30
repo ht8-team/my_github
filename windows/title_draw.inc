@@ -6,9 +6,9 @@ void TitleBar::draw(HWND h,HDC dc,RECT r) const {
     fill(dc,{0,height-1,r.right,height},RGB(0,0,0));
     glyph(dc,BRAND,px(h,9),px(h,6),px(h,16),tone);
     if(!localMode || cloning.job)
-        label(dc,{px(h,35),0,r.right-controlsWidth(h),height},wide("MyGitHub v" MYGH_VERSION),compactFont,tone);
+        label(dc,{px(h,35),0,r.right-controlsWidth(h),height},wide("MyGitHub v" MYGH_VERSION),uiFonts(h).compactFont,tone);
     else
-        label(dc,{px(h,345),0,r.right-controlsWidth(h)-px(h,188),height},wide("v" MYGH_VERSION),smallFont,tone);
+        label(dc,{px(h,345),0,r.right-controlsWidth(h)-px(h,188),height},wide("v" MYGH_VERSION),uiFonts(h).smallFont,tone);
 }
 void TitleBar::button(HWND h,const DRAWITEMSTRUCT& item,bool hot,bool pressed) const {
     auto dc=item.hDC;

@@ -2,27 +2,40 @@ constexpr COLORREF white=RGB(255,255,255);
 
 HWND hovered=nullptr;
 COLORREF border(){return dark?RGB(52,61,72):RGB(213,220,228);}
-void fonts(HWND h) {
-    auto font=[&](HFONT& f,int n,int weight,const wchar_t* face=L"Microsoft YaHei UI",bool italic=false) {
-        if(f)DeleteObject(f);
-        f=CreateFontW(-px(h,n),0,0,0,weight,italic,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,face);
+FontSet createFonts(int dpi) {
+    FontSet f;
+    auto font=[&](HFONT& dest,int n,int weight,const wchar_t* face=L"Microsoft YaHei UI",bool italic=false) {
+        dest=CreateFontW(-MulDiv(n,dpi,9600),0,0,0,weight,italic,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,face);
     };
-    font(compactFont,12,FW_NORMAL,L"Segoe UI");font(compactBold,13,FW_SEMIBOLD,L"Segoe UI");
-    font(aliasFont,12,FW_NORMAL,L"Segoe UI",true);
-    font(cleanFont,24,FW_LIGHT);font(emojiFont,17,FW_NORMAL,L"Segoe UI Emoji");
-    font(heading,16,FW_BOLD);font(brandFont,28,FW_BOLD);
-    font(cloneFont,32,FW_LIGHT,L"Microsoft YaHei UI");
-    font(bodyFont,14,FW_NORMAL);font(smallFont,12,FW_NORMAL);font(mono,14,FW_NORMAL,L"Consolas");
-    for(int id:{QUERY,FIND_TERM,DIFF_QUERY,DIFF_COUNT,LOCAL_SUMMARY,LOCAL_BODY,HEADING,STATUS})
-        send(h,id,WM_SETFONT,(WPARAM)(id==HEADING?heading:(id==STATUS || id==DIFF_COUNT)?smallFont:bodyFont),TRUE);
+    font(f.compactFont,12,FW_NORMAL,L"Segoe UI");font(f.compactBold,13,FW_SEMIBOLD,L"Segoe UI");
+    font(f.aliasFont,12,FW_NORMAL,L"Segoe UI",true);
+    font(f.cleanFont,24,FW_LIGHT);font(f.emojiFont,17,FW_NORMAL,L"Segoe UI Emoji");
+    font(f.heading,16,FW_BOLD);font(f.brandFont,28,FW_BOLD);
+    font(f.cloneFont,32,FW_LIGHT,L"Microsoft YaHei UI");
+    font(f.bodyFont,14,FW_NORMAL);font(f.smallFont,12,FW_NORMAL);font(f.mono,14,FW_NORMAL,L"Consolas");
+    return f;
+}
+void fonts(HWND h,bool systemChanged=true) {
+    if(systemChanged) {
+        dialogFonts.release();
+        dialogFonts=createFonts(GetDpiForWindow(h)*100);
+    }
+    auto old=std::exchange(workspaceFonts,createFonts(workspaceDpi(h)));
+    auto& f=workspaceFonts;
+    for(int id:{QUERY,FIND_TERM,DIFF_QUERY,DIFF_COUNT,HEADING,STATUS}) {
+        auto face=id==HEADING?(localMode?f.compactBold:f.heading):(id==STATUS || id==DIFF_COUNT)?f.smallFont:f.bodyFont;
+        send(h,id,WM_SETFONT,(WPARAM)face,TRUE);
+    }
     for(int id:{LOCAL_SUMMARY,LOCAL_BODY,CF_QUERY,COMPARE_QUERY}) {
-        send(h,id,WM_SETFONT,(WPARAM)compactFont,TRUE);
+        send(h,id,WM_SETFONT,(WPARAM)f.compactFont,TRUE);
         send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
     }
-    send(h,LOG_MESSAGE,WM_SETFONT,(WPARAM)compactFont,TRUE);
+    send(h,LOG_MESSAGE,WM_SETFONT,(WPARAM)f.compactFont,TRUE);
+    send(h,DETAIL,EM_SETZOOM,workspaceZoom.percent,100);
     send(h,PATCH_VIEW,LB_SETITEMHEIGHT,0,px(h,19));
     send(h,LOG_FILES,LB_SETITEMHEIGHT,0,px(h,29));
-    send(h,ITEMS,LB_SETITEMHEIGHT,0,px(h,56));
+    if(!localMode)send(h,ITEMS,LB_SETITEMHEIGHT,0,px(h,56));
+    old.release();
 }
 void fill(HDC dc,RECT r,COLORREF color) {
     SetDCBrushColor(dc,color);FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
@@ -146,8 +159,8 @@ void drawDirectory(HWND h,const Directory& directory,const DRAWITEMSTRUCT& item)
         int mid=(rect.top+rect.bottom)/2;
         if(picked)fill(dc,{0,rect.top,u(3),rect.bottom},blue);
         glyph(dc,REPOSITORY,u(18),mid-u(11),u(22),muted);
-        label(dc,{u(56),rect.top+u(4),rect.right-u(16),mid},selected<0?L"本地档案   ·   当前":L"本地档案",bodyFont,picked?accent:ink);
-        label(dc,{u(56),mid,rect.right-u(16),rect.bottom-u(5)},L"不使用已登录账号",smallFont,muted);
+        label(dc,{u(56),rect.top+u(4),rect.right-u(16),mid},selected<0?L"本地档案   ·   当前":L"本地档案",uiFonts(h).bodyFont,picked?accent:ink);
+        label(dc,{u(56),mid,rect.right-u(16),rect.bottom-u(5)},L"不使用已登录账号",uiFonts(h).smallFont,muted);
         return;
     }
     const auto& profile=directory.items().at(i);
@@ -163,10 +176,10 @@ void drawDirectory(HWND h,const Directory& directory,const DRAWITEMSTRUCT& item)
     int mid=(rect.top+rect.bottom)/2;
     if(picked)fill(dc,{0,rect.top,u(3),rect.bottom},blue);
     avatar(h,dc,u(14),mid-u(15),u(30),wide(profile.value(directory.routes?"name":"login","")));
-    label(dc,{u(56),rect.top+u(4),rect.right-u(102),mid},title,bodyFont,picked?accent:ink);
-    label(dc,{u(56),mid,rect.right-u(102),rect.bottom-u(5)},detail,smallFont,muted);
+    label(dc,{u(56),rect.top+u(4),rect.right-u(102),mid},title,uiFonts(h).bodyFont,picked?accent:ink);
+    label(dc,{u(56),mid,rect.right-u(102),rect.bottom-u(5)},detail,uiFonts(h).smallFont,muted);
     RECT badge{rect.right-u(89),mid-u(12),rect.right-u(15),mid+u(12)};
-    fill(dc,badge,picked?surface:canvas);label(dc,badge,routeName(profile),compactBold,ink,DT_CENTER);
+    fill(dc,badge,picked?surface:canvas);label(dc,badge,routeName(profile),uiFonts(h).compactBold,ink,DT_CENTER);
     fill(dc,{u(56),rect.bottom-1,rect.right,rect.bottom},border());
 }
 void drawDiffSearch(HWND h,HDC dc) {
@@ -196,7 +209,7 @@ bool diffSearchButton(HWND h,const DRAWITEMSTRUCT& d) {
     auto fg=(d.itemState&ODS_DISABLED)?border():hot || id==DIFF_CLEAR?accent:ink;
     fill(d.hDC,r,hot?highlight:surface);
     if(id==DIFF_CLEAR) {
-        if(!(d.itemState&ODS_DISABLED))label(d.hDC,r,L"清空",compactFont,fg,DT_CENTER);
+        if(!(d.itemState&ODS_DISABLED))label(d.hDC,r,L"清空",uiFonts(h).compactFont,fg,DT_CENTER);
     } else {
         int size=px(h,16);
         glyph(d.hDC,id,(r.right-size)/2,(r.bottom-size)/2,size,fg);
@@ -248,7 +261,7 @@ void diffButton(HWND h,const DRAWITEMSTRUCT& d,bool filtered,COLORREF background
     auto fg=(d.itemState&ODS_DISABLED)?muted:filtered || hot?accent:ink;
     fill(dc,r,hot?highlight:background);
     int mid=(r.top+r.bottom)/2;
-    if(filtered)label(dc,{r.left,0,r.right-u(33),r.bottom},L"已过滤",compactFont,fg,DT_CENTER);
+    if(filtered)label(dc,{r.left,0,r.right-u(33),r.bottom},L"已过滤",uiFonts(h).compactFont,fg,DT_CENTER);
     glyph(dc,DIFF_OPTIONS,r.right-u(32),mid-u(8),u(16),fg);
     auto x=r.right-u(9);
     POINT arrow[]={{x-u(4),mid-u(2)},{x+u(4),mid-u(2)},{x,mid+u(2)}};
@@ -263,7 +276,7 @@ std::wstring changeTabNumber(const std::wstring& caption) {
 void countTab(HWND h,HDC dc,RECT r,const std::wstring& title,const std::wstring& number,HFONT font,COLORREF color) {
     if(number.empty()){label(dc,r,title,font,color,DT_CENTER);return;}
     auto u=[&](int n){return px(h,n);};
-    int w=std::max(u(19),labelWidth(dc,number,smallFont)+u(10));
+    int w=std::max(u(19),labelWidth(dc,number,uiFonts(h).smallFont)+u(10));
     int gap=u(5),mid=(r.top+r.bottom)/2;
     int width=std::min(labelWidth(dc,title,font),std::max(0,int(r.right-r.left)-w-gap));
     int left=(r.left+r.right-w-width-gap)/2,start=left+width+gap;
@@ -274,7 +287,7 @@ void countTab(HWND h,HDC dc,RECT r,const std::wstring& title,const std::wstring&
     SetDCBrushColor(dc,dark?RGB(52,61,72):RGB(231,235,239));
     RoundRect(dc,badge.left,badge.top,badge.right,badge.bottom,u(16),u(16));
     SelectObject(dc,pen);SelectObject(dc,brush);
-    label(dc,badge,number,smallFont,ink,DT_CENTER);
+    label(dc,badge,number,uiFonts(h).smallFont,ink,DT_CENTER);
 }
 void fileJumpButton(HWND h,const DRAWITEMSTRUCT& d) {
     auto r=d.rcItem;
@@ -293,11 +306,16 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     bool hit=(d.itemState&ODS_SELECTED)!=0;
     bool hot=hovered==d.hwndItem;
     bool disabled=(d.itemState&ODS_DISABLED)!=0;
+    if(id==ZOOM_HINT) {
+        fill(dc,r,dark?RGB(9,13,18):RGB(49,56,65));
+        label(dc,r,text(h,id),uiFonts(h).heading,white,DT_CENTER);
+        return;
+    }
     if(id==VIEW_FULLSCREEN || id==FULLSCREEN_HINT){fullScreen.draw(h,d,hot || hit);return;}
     if(TitleBar::control(id)){titleBar.button(h,d,hot,hit);return;}
     if(welcome() && (id==IMPORT_ZIP || id==ACCOUNT_CENTER || id==ROUTE_CENTER || id==APP_OPTIONS || id==RECENT_LOCAL)) {
         fill(dc,r,surface);
-        label(dc,r,text(h,id),smallFont,hot?blue:accent);
+        label(dc,r,text(h,id),uiFonts(h).smallFont,hot?blue:accent);
         if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
         return;
     }
@@ -319,7 +337,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,{0,0,r.right,1},line);fill(dc,{0,r.bottom-1,r.right,r.bottom},line);
         fill(dc,{0,0,1,r.bottom},line);
         if(id==PIC_DIFF)fill(dc,{r.right-1,0,r.right,r.bottom},line);
-        label(dc,r,text(h,id),compactFont,active?white:ink,DT_CENTER);
+        label(dc,r,text(h,id),uiFonts(h).compactFont,active?white:ink,DT_CENTER);
     } else if(id==COMMIT_IDENTITY) {
         fill(dc,r,hot || hit?highlight:canvas);
         avatar(h,dc,u(1),u(1),u(23),localView.author);
@@ -328,13 +346,13 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         auto fg=disabled?muted:hot || hit?accent:hint?(dark?RGB(227,179,65):RGB(154,103,0)):muted;
         fill(dc,r,hot || hit?highlight:surface);
         glyph(dc,id,hint?u(2):u(3),mid-u(8),u(16),fg);
-        if(!hint)label(dc,{u(25),0,r.right-u(4),r.bottom},text(h,id),compactFont,fg);
+        if(!hint)label(dc,{u(25),0,r.right-u(4),r.bottom},text(h,id),uiFonts(h).compactFont,fg);
     } else if(id==TOOL_SETTINGS) {
         fill(dc,r,hot || hit?highlight:surface);
-        label(dc,r,L"选项",compactFont,disabled?muted:accent,DT_CENTER);
+        label(dc,r,L"选项",uiFonts(h).compactFont,disabled?muted:accent,DT_CENTER);
     } else if(id==COMPARE_END) {
         fill(dc,r,hot || hit?highlight:surface);
-        label(dc,r,L"×",bodyFont,hot?accent:muted,DT_CENTER);
+        label(dc,r,L"×",uiFonts(h).bodyFont,hot?accent:muted,DT_CENTER);
     } else if(id>=COMPARE_BEHIND && id<=COMPARE_OPTIONS) {
         bool merge=id==COMPARE_MERGE || id==COMPARE_OPTIONS;
         bool left=id==COMPARE_BEHIND || id==COMPARE_MERGE;
@@ -348,23 +366,23 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         SelectObject(dc,brush);SelectObject(dc,pen);
         if(id==COMPARE_OPTIONS) {
             fill(dc,{0,0,1,r.bottom},RGB(91,159,233));
-            label(dc,r,L"▾",bodyFont,fg,DT_CENTER);
+            label(dc,r,L"▾",uiFonts(h).bodyFont,fg,DT_CENTER);
         } else {
             RECT box=r;
             if(merge){glyph(dc,BRANCH_MERGE,u(10),mid-u(8),u(16),fg);box.left+=u(30);box.right-=u(10);}
-            label(dc,box,text(h,id),compactFont,fg,DT_CENTER);
+            label(dc,box,text(h,id),uiFonts(h).compactFont,fg,DT_CENTER);
         }
     } else if(id==LOG_INCLUDED || id==LOG_EXCLUDED) {
         fill(dc,r,hit?highlight:hot?canvas:surface);
-        label(dc,r,text(h,id),compactBold,disabled?muted:accent,DT_CENTER);
+        label(dc,r,text(h,id),uiFonts(h).compactBold,disabled?muted:accent,DT_CENTER);
         if(hot || hit)fill(dc,{u(8),r.bottom-u(2),r.right-u(8),r.bottom},accent);
     } else if(id==LOG_PEOPLE) {
         drawPeopleLink(h,dc,r,hot,hit,disabled);
     } else if(id==LOG_COPY) {
         auto fg=disabled?muted:hot?accent:ink;
         fill(dc,r,hit?highlight:hot?canvas:surface);
-        if(localView.commits.multiple())label(dc,{u(4),0,r.right-u(22),r.bottom},L"复制全部 ID",compactFont,fg);
-        else label(dc,{u(4),0,r.right-u(22),r.bottom},wide(localView.summary.sha.substr(0,8)),mono,fg);
+        if(localView.commits.multiple())label(dc,{u(4),0,r.right-u(22),r.bottom},L"复制全部 ID",uiFonts(h).compactFont,fg);
+        else label(dc,{u(4),0,r.right-u(22),r.bottom},wide(localView.summary.sha.substr(0,8)),uiFonts(h).mono,fg);
         glyph(dc,id,r.right-u(19),mid-u(8),u(16),fg);
     } else if(id==LOG_TAGS) {
         fill(dc,r,surface);
@@ -374,33 +392,33 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,r,localView.stash?blue:hot?highlight:surface);
         fill(dc,{0,0,r.right,1},border());
         glyph(dc,REPOSITORY,u(10),mid-u(8),u(16),fg);
-        label(dc,{u(34),0,r.right-u(22),r.bottom},text(h,id),compactBold,fg);
-        label(dc,{r.right-u(21),0,r.right,r.bottom},localView.stash?L"‹":L"›",bodyFont,fg,DT_CENTER);
+        label(dc,{u(34),0,r.right-u(22),r.bottom},text(h,id),uiFonts(h).compactBold,fg);
+        label(dc,{r.right-u(21),0,r.right,r.bottom},localView.stash?L"‹":L"›",uiFonts(h).bodyFont,fg,DT_CENTER);
     } else if(id==CF_TOGGLE_BAR || id==CF_CLEAR) {
         bool toggle=id==CF_TOGGLE_BAR;
         fill(dc,r,hot || hit?highlight:toggle?canvas:surface);
         if(toggle) {
             glyph(dc,id,(r.right-u(17))/2,mid-u(8),u(17),changeList.open?accent:muted);
             fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
-        } else label(dc,r,L"×",bodyFont,disabled?muted:ink,DT_CENTER);
+        } else label(dc,r,L"×",uiFonts(h).bodyFont,disabled?muted:ink,DT_CENTER);
     } else if(id==MERGE_OVERVIEW) {
         fill(dc,r,hot || hit?highlight:canvas);
-        label(dc,r,text(h,id)+L"  ›",compactFont,disabled?muted:accent,DT_CENTER);
+        label(dc,r,text(h,id)+L"  ›",uiFonts(h).compactFont,disabled?muted:accent,DT_CENTER);
     } else if(id==CF_REVIEW) {
         auto fg=dark?RGB(255,210,119):RGB(124,76,0);
         fill(dc,r,dark?(hot?RGB(85,66,32):RGB(61,48,26)):(hot?RGB(255,232,169):RGB(255,245,210)));
         fill(dc,{0,0,r.right,1},border());
-        label(dc,r,text(h,id),compactFont,fg,DT_CENTER);
+        label(dc,r,text(h,id),uiFonts(h).compactFont,fg,DT_CENTER);
     } else if(id==PICK_ALL) {
         fill(dc,r,hot?highlight:canvas);
         if(!localView.merging())tickBox(h,dc,u(10),mid,changeList.all(),changeList.partial ||
             (changeList.checked && changeList.checked<changeList.eligible),false);
-        label(dc,{u(localView.merging()?6:30),0,r.right-u(4),r.bottom},text(h,id),compactFont,ink,changeList.open?DT_LEFT:DT_CENTER);
+        label(dc,{u(localView.merging()?6:30),0,r.right-u(4),r.bottom},text(h,id),uiFonts(h).compactFont,ink,changeList.open?DT_LEFT:DT_CENTER);
         fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
     } else if(localMode && ((id>=MENU_FILE && id<=MENU_HELP) || id==ACCOUNTS)) {
         if(id==titleBar.openMenu) {
             fill(dc,r,surface);
-            label(dc,r,text(h,id),compactFont,ink,DT_CENTER);
+            label(dc,r,text(h,id),uiFonts(h).compactFont,ink,DT_CENTER);
             return;
         }
         bool menuFocus=TitleBar::menu(id) && TitleBar::menuFocused(h);
@@ -410,17 +428,17 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,{0,r.bottom-1,r.right,r.bottom},RGB(0,0,0));
         if(id==ACCOUNTS) {
             auto name=text(h,id);
-            int left=std::max<int>(u(34),r.right-u(30)-labelWidth(dc,name,compactFont));
+            int left=std::max<int>(u(34),r.right-u(30)-labelWidth(dc,name,uiFonts(h).compactFont));
             glyph(dc,id,left-u(22),mid-u(8),u(16),color);
-            label(dc,{left,0,r.right-u(28),r.bottom},name,compactFont,color);
-            label(dc,{r.right-u(24),0,r.right-u(8),r.bottom},L"▾",compactFont,color,DT_CENTER);
+            label(dc,{left,0,r.right-u(28),r.bottom},name,uiFonts(h).compactFont,color);
+            label(dc,{r.right-u(24),0,r.right-u(8),r.bottom},L"▾",uiFonts(h).compactFont,color,DT_CENTER);
         } else if(menuFocus) {
             auto name=text(h,id)+L"(&"+TitleBar::accessKeys[id-MENU_FILE]+L")";
-            auto old=SelectObject(dc,compactFont);
+            auto old=SelectObject(dc,uiFonts(h).compactFont);
             SetBkMode(dc,TRANSPARENT);SetTextColor(dc,color);
             DrawTextW(dc,name.c_str(),-1,&r,DT_SINGLELINE|DT_VCENTER|DT_CENTER);
             SelectObject(dc,old);
-        } else label(dc,r,text(h,id),compactFont,color,DT_CENTER);
+        } else label(dc,r,text(h,id),uiFonts(h).compactFont,color,DT_CENTER);
     } else if(id==ITEMS) {
         fill(dc,r,hit?highlight:surface);
         if(d.itemID>=rows.size())return;
@@ -431,8 +449,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         glyph(dc,icon,u(14),mid-u(9),u(18),staged?(dark?RGB(63,199,114):RGB(18,131,66)):hit?accent:muted);
         auto sub=wide(row.value("detail","").substr(0,200));
         sub.resize(std::min(sub.size(),sub.find_first_of(L"\r\n")));
-        label(dc,{u(43),r.top+u(4),r.right-u(10),sub.empty()?r.bottom:mid+u(1)},wide(row.value("title","")),bodyFont,hit?accent:ink);
-        label(dc,{u(43),mid,r.right-u(10),r.bottom-u(5)},sub,smallFont,muted);
+        label(dc,{u(43),r.top+u(4),r.right-u(10),sub.empty()?r.bottom:mid+u(1)},wide(row.value("title","")),uiFonts(h).bodyFont,hit?accent:ink);
+        label(dc,{u(43),mid,r.right-u(10),r.bottom-u(5)},sub,uiFonts(h).smallFont,muted);
     } else if(localMode && fetching.visible() && (id==RELOAD || id==SYNC_MORE)) {
         fetching.draw(h,dc,r,id,hit,hot,disabled);
     } else if(id==SYNC_MORE) {
@@ -462,20 +480,20 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             detail.top=mid-u(2);detail.bottom=r.bottom-u(5);
             caption.top=u(5);caption.bottom=mid+u(2);
         }
-        label(dc,detail,id==RELOAD && localMode?localView.syncTitle.c_str():title,smallFont,open?muted:RGB(183,193,205));
+        label(dc,detail,id==RELOAD && localMode?localView.syncTitle.c_str():title,uiFonts(h).smallFont,open?muted:RGB(183,193,205));
         if(localMode && id==RELOAD) {
             auto at=value.find(L"  ↓");
             if(at==value.npos)at=value.find(L"  ↑");
             if(at!=value.npos) {
                 auto counts=value.substr(at);
                 value.resize(at);
-                label(dc,caption,counts,smallFont,fg,DT_RIGHT);
-                caption.right-=labelWidth(dc,counts,smallFont)+u(4);
-                if(labelWidth(dc,value,compactBold)>caption.right-caption.left && value.ends_with(L" origin"))
+                label(dc,caption,counts,uiFonts(h).smallFont,fg,DT_RIGHT);
+                caption.right-=labelWidth(dc,counts,uiFonts(h).smallFont)+u(4);
+                if(labelWidth(dc,value,uiFonts(h).compactBold)>caption.right-caption.left && value.ends_with(L" origin"))
                     value.resize(value.size()-7);
             }
         }
-        label(dc,caption,value,compactBold,fg);
+        label(dc,caption,value,uiFonts(h).compactBold,fg);
         if(id!=RELOAD && !disabled) {
             Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
             Gdiplus::SolidBrush arrow(rgb(fg));
@@ -506,9 +524,9 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         auto box=r;
         if(welcomeAction)box.left=u(42);
         if(id==LOCAL_CHANGES) {
-            countTab(h,dc,r,L"变更",changeTabNumber(text(h,id)),compactFont,ink);
+            countTab(h,dc,r,L"变更",changeTabNumber(text(h,id)),uiFonts(h).compactFont,ink);
             fill(dc,{r.right-1,0,r.right,r.bottom-1},border());
-        } else label(dc,box,text(h,id),localMode?compactFont:bodyFont,fg,welcomeAction?DT_LEFT:DT_CENTER);
+        } else label(dc,box,text(h,id),localMode?uiFonts(h).compactFont:uiFonts(h).bodyFont,fg,welcomeAction?DT_LEFT:DT_CENTER);
     }
     if((d.itemState&ODS_FOCUS) && !(d.itemState&ODS_NOFOCUSRECT)){
         InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);

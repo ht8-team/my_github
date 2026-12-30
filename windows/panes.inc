@@ -69,13 +69,13 @@ struct PaneWidths {
         int start=pane==Pane::sidebar?0:pane==Pane::tree?divider.left:pane==Pane::branch?divider.left+treeWidth:
                   pane==Pane::sync?divider.left+treeWidth+branchWidth:divider.right;
         int space=r.right-start-px(h,spec(pane).reserve);
-        int upper=std::clamp(MulDiv(space,96,GetDpiForWindow(h)),spec(pane).minimum,limit);
+        int upper=std::clamp(unpx(h,space),spec(pane).minimum,limit);
         int next=std::clamp(width,spec(pane).minimum,upper);
         if(next!=value(pane)){value(pane)=next;arrange(h);}
     }
     void step(HWND h,Pane pane,int delta) {
         if(delta) {
-            int current=MulDiv(displayed(pane),96,GetDpiForWindow(h));
+            int current=unpx(h,displayed(pane));
             if(delta>0 && current<value(pane))return;
             resize(h,pane,current+delta);
         } else {value(pane)=spec(pane).standard;arrange(h);}
@@ -110,7 +110,7 @@ struct DividerDrag {
         if(online) {
             splitPercent=std::clamp(100*(x-splitStart)/splitWidth,24,72);
             arrange(h);
-        } else if(x!=startX)panes.resize(h,pane,MulDiv(visible+x-startX,96,GetDpiForWindow(h)));
+        } else if(x!=startX)panes.resize(h,pane,unpx(h,visible+x-startX));
         else if(panes.value(pane)!=original){panes.value(pane)=original;arrange(h);}
     }
     void finish(HWND h,bool commit) {

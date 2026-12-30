@@ -1,5 +1,3 @@
-// Coordinates are device pixels derived from the window's current DPI.
-int px(HWND h,int n){return MulDiv(n,GetDpiForWindow(h),96);}
 // Allow room for the three-character filter label, gear, arrow and insets.
 constexpr int diffButtonWidth(bool filtered){return filtered?86:42;}
 #include "panes.inc"
@@ -333,11 +331,11 @@ void arrange(HWND h) {
                 auto dc=GetDC(h);
                 auto& meta=localView.summary;
                 int stack=u(31+18*std::max(0,std::min(3,int(meta.people.size()))-1));
-                int wanted=stack+labelWidth(dc,meta.author,compactFont)+u(10)+labelWidth(dc,meta.when,smallFont);
+                int wanted=stack+labelWidth(dc,meta.author,uiFonts(h).compactFont)+u(10)+labelWidth(dc,meta.when,uiFonts(h).smallFont);
                 int counts=u(24);
                 if(meta.totals.is_object()) {
-                    counts+=labelWidth(dc,L"+"+displayCount(meta.totals.value("added",0ULL)),compactBold);
-                    counts+=labelWidth(dc,L"−"+displayCount(meta.totals.value("removed",0ULL)),compactBold);
+                    counts+=labelWidth(dc,L"+"+displayCount(meta.totals.value("added",0ULL)),uiFonts(h).compactBold);
+                    counts+=labelWidth(dc,L"−"+displayCount(meta.totals.value("removed",0ULL)),uiFonts(h).compactBold);
                 }
                 ReleaseDC(h,dc);
                 localView.peopleWidth=std::min(wanted,room>=counts+u(78)?room-counts:room);
@@ -479,7 +477,7 @@ void arrange(HWND h) {
                 place(row.button,panel.right-panel.button-u(16),mid-u(14),panel.button,u(29));
                 if(row.button==TOOL_EDITOR) {
                     auto dc=GetDC(h);
-                    int end=panel.left+u(56)+labelWidth(dc,row.title,compactBold);
+                    int end=panel.left+u(56)+labelWidth(dc,row.title,uiFonts(h).compactBold);
                     ReleaseDC(h,dc);
                     place(TOOL_SETTINGS,std::min(end,panel.titleEnd(h,true))+u(6),mid-u(22),u(37),u(21));
                 }

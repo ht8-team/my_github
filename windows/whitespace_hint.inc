@@ -92,8 +92,8 @@ struct WhitespaceHint {
             send(panel,id,WM_SETFONT,(WPARAM)font,FALSE);
             MoveWindow(GetDlgItem(panel,id),u(x),u(y),u(w),u(h),FALSE);
         };
-        place(HEADING,14,11,268,21,bodyFont);place(INFO,14,37,268,37,smallFont);
-        place(IDCANCEL,105,80,66,27,smallFont);place(IDOK,179,80,103,27,smallFont);
+        place(HEADING,14,11,268,21,uiFonts(owner).bodyFont);place(INFO,14,37,268,37,uiFonts(owner).smallFont);
+        place(IDCANCEL,105,80,66,27,uiFonts(owner).smallFont);place(IDOK,179,80,103,27,uiFonts(owner).smallFont);
         SetWindowPos(panel,HWND_TOP,x,y,width,height,SWP_SHOWWINDOW|SWP_NOACTIVATE);
         SetFocus(GetDlgItem(panel,IDOK));
         RedrawWindow(panel,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_ALLCHILDREN);

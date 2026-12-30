@@ -143,7 +143,7 @@ struct Reader {
     void gutter(HWND h,const DRAWITEMSTRUCT& d) const {
         FillRect(d.hDC,&d.rcItem,rail);
         if(!active || !source)return;
-        auto font=SelectObject(d.hDC,mono);
+        auto font=SelectObject(d.hDC,uiFonts(h).mono);
         SetTextColor(d.hDC,muted);SetBkMode(d.hDC,TRANSPARENT);
         POINTL top{0,0};
         auto first=send(h,DETAIL,EM_CHARFROMPOS,0,(LPARAM)&top);

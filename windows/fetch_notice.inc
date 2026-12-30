@@ -65,8 +65,8 @@ void FetchNotice::draw(HWND h,const DRAWITEMSTRUCT& d,bool hot,bool hit,bool dis
     auto tone=incoming()?(dark?RGB(121,192,255):RGB(9,105,218)):(dark?RGB(255,143,136):RGB(181,32,42));
     if(id==FETCH_NOTICE) {
         glyph(dc,incoming()?GIT_PULL:FETCH_NOTICE,u(13),mid-u(9),u(18),tone);
-        label(dc,{u(40),u(4),r.right-u(8),mid+u(1)},title,compactBold,ink);
-        label(dc,{u(40),mid,r.right-u(8),r.bottom-u(4)},detail,smallFont,ink);
+        label(dc,{u(40),u(4),r.right-u(8),mid+u(1)},title,uiFonts(h).compactBold,ink);
+        label(dc,{u(40),mid,r.right-u(8),r.bottom-u(4)},detail,uiFonts(h).smallFont,ink);
     } else if(id==FETCH_DISMISS) {
         if(hot || hit)fill(dc,r,highlight);
         glyph(dc,DIFF_CLOSE,(r.right-u(16))/2,mid-u(8),u(16),ink);
@@ -77,6 +77,6 @@ void FetchNotice::draw(HWND h,const DRAWITEMSTRUCT& d,bool hot,bool hit,bool dis
         SetDCPenColor(dc,primary?bg:border());SetDCBrushColor(dc,bg);
         RoundRect(dc,0,0,r.right,r.bottom,u(10),u(10));
         SelectObject(dc,brush);SelectObject(dc,pen);
-        label(dc,r,text(h,id),compactFont,disabled?muted:primary?white:ink,DT_CENTER);
+        label(dc,r,text(h,id),uiFonts(h).compactFont,disabled?muted:primary?white:ink,DT_CENTER);
     }
 }

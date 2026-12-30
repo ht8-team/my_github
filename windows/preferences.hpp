@@ -14,6 +14,7 @@ using mygh::Json;
 enum Theme { light,night,systemDefault };
 enum DiffPage { changesDiff,historyDiff,stashDiff,pullDiff };
 using Filters=std::array<bool,4>;
+inline constexpr std::array<int,10> zoomLevels{67,75,80,90,100,110,125,150,175,200};
 inline constexpr std::array<int,9> widths{1,2,3,4,5,6,8,10,12};
 struct GitSettings {
     std::string branch="main",name,email;
@@ -39,6 +40,7 @@ struct Settings {
     Theme theme=systemDefault;
     int style=0;
     int tabs=4;
+    int zoom=100;
     bool split=false,absolute=false,alwaysTrees=false,autoLfs=true;
     mygh::formatting::Formats formats;
     Filters hideSpace{};
@@ -64,7 +66,7 @@ struct Settings {
             profiles[key]={{"branch",value.branch},{"name",value.name},{"email",value.email}};
             if(!value.key.empty())profiles[key]["signing"]={{"enabled",value.sign},{"public",value.key.publicKey},{"sealed",value.key.sealed}};
         }
-        return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"split",split},
+        return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"zoom",zoom},{"split",split},
                 {"hideChanges",hideSpace[changesDiff]},{"hideHistory",hideSpace[historyDiff]},
                 {"hideStash",hideSpace[stashDiff]},{"hidePull",hideSpace[pullDiff]},
                 {"dateFormat",formats.date},{"timeFormat",formats.time},{"numberFormat",formats.number},
@@ -83,6 +85,8 @@ struct Settings {
            std::find(widths.begin(),widths.end(),result.tabs)==widths.end() || !data.at("identities").is_object())
             throw std::runtime_error("无法识别选项");
         result.theme=Theme(mode);
+        if(auto zoom=data.find("zoom");zoom!=data.end() && zoom->is_number_integer())
+            for(int level:zoomLevels)if(*zoom==level)result.zoom=level;
         result.style=data.value("style",0);
         if(unsigned(result.style)>=mygh::appearance::styles.size())result.style=0;
         result.split=data.at("split").get<bool>();

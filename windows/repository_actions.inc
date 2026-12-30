@@ -10,17 +10,18 @@ std::string repositoryWebUrl(const std::string& path,int command) {
 }
 bool canAddWorktree();
 bool canSwitchRepositoryAccount(bool listed=false);
-void switchRepositoryAccount(HWND h,const std::string& folder);
 void openListedRepositorySettings(HWND h,const std::string& path);
-HMENU repositoryMenu(const std::string& path,bool toolbar=false,bool unavailable=false) {
+#include "repository_profile_menu.inc"
+void switchRepositoryAccount(HWND h,const std::string& folder,const std::optional<RepositoryProfile>& preferred=std::nullopt);
+HMENU RepositoryMenu::build(bool toolbar,bool unavailable) {
+    profiles.clear();
     auto menu=CreatePopupMenu();
     if(unavailable)AppendMenuW(menu,MF_STRING,LIB_LOCATE,L"重新定位仓库…\tEnter");
     AppendMenuW(menu,MF_STRING,RELOAD,toolbar?L"刷新当前仓库\tF5":preferences.repositoryIndicators?L"刷新仓库状态\tF5":L"检查此仓库状态\tF5");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING|(fetching.job?MF_GRAYED:0),REPOSITORY_SETTINGS,L"仓库设置…");
     bool active=localMode && path==desktop.path;
-    AppendMenuW(menu,MF_STRING|(canSwitchRepositoryAccount(!active)?0:MF_GRAYED),REPO_ACCOUNT,
-        active?L"切换仓库账号…\tCtrl+Shift+K":L"使用其他账号打开…\tCtrl+Shift+K");
+    appendProfiles(menu,active,unavailable);
     bool switching=!localMode || localView.amendSha.empty();
     AppendMenuW(menu,MF_STRING|(active || switching?0:MF_GRAYED),WORKTREE_PICK,L"查看工作树…\tCtrl+Alt+W");
     AppendMenuW(menu,MF_STRING|((active?canAddWorktree():switching)?0:MF_GRAYED),TREE_NEW,L"新建工作树…\tCtrl+Shift+W");
@@ -51,11 +52,14 @@ void showCurrentRepositoryMenu(HWND h,LPARAM location) {
         RECT r{};GetWindowRect(GetDlgItem(h,REPOSITORY),&r);
         point={r.left,r.bottom};
     }
-    auto menu=repositoryMenu(path,true);
+    RepositoryMenu popup{path};
+    auto menu=popup.build(true);
     int id=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,point.x,point.y,0,h,nullptr);
     DestroyMenu(menu);
-    if(id && localMode && !desktop.busy() && desktop.path==path && recentOwner()==owner)
-        SendMessageW(h,WM_COMMAND,id,0);
+    if(!id || !localMode || desktop.busy() || desktop.path!=path || recentOwner()!=owner)return;
+    if(auto it=popup.profiles.find(id);it!=popup.profiles.end())
+        switchRepositoryAccount(h,path,it->second);
+    else SendMessageW(h,WM_COMMAND,id,0);
 }
 bool repositoryDivider(WPARAM w,LPARAM l) {
     if(w!=REPO_DIVIDER)return false;

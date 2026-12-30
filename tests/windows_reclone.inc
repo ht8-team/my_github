@@ -23,7 +23,7 @@ struct RecloneDriver {
             int index=picker->selectedRow(h);
             check(s->step==1 && size_t(index)<picker->entries.size() && picker->entries[index]==wide(s->path),__LINE__);
             if(!picker->status.unavailable(index))return;
-            auto menu=repositoryMenu(s->path,false,true);
+            auto menu=RepositoryMenu{s->path}.build(false,true);
             check(GetMenuState(menu,LIB_LOCATE,MF_BYCOMMAND)==MF_ENABLED,__LINE__);
             DestroyMenu(menu);++s->step;
             SendMessageW(h,WM_COMMAND,s->mode==Cancel?LIB_LOCATE:IDOK,0);return;

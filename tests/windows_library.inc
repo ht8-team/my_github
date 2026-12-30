@@ -47,10 +47,10 @@ bool libraryWindows(HWND h) {
     std::string target="C:\\Dev\\archive\\desktop";
     pickLocal(h,REPOSITORY);
     if(driver.step!=2 || repositoryTitle(target)!=L"Desktop Preview" || desktop.path!=path)return false;
-    auto menu=repositoryMenu(target);
+    auto menu=RepositoryMenu{target}.build();
     bool ok=GetMenuState(menu,LIB_RESET,MF_BYCOMMAND)!=UINT(-1) && !(GetMenuState(menu,LIB_WEB,MF_BYCOMMAND)&MF_GRAYED);
     DestroyMenu(menu);
-    menu=repositoryMenu("C:\\Dev\\offline");
+    menu=RepositoryMenu{"C:\\Dev\\offline"}.build();
     ok=ok && (GetMenuState(menu,LIB_WEB,MF_BYCOMMAND)&MF_GRAYED);
     DestroyMenu(menu);
     if(!ok)return false;

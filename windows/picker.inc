@@ -29,6 +29,15 @@ struct Picker {
     ULONGLONG due=0;
     std::future<LocalResult> task;
     Json request,plan;
+    std::optional<RepositoryProfile> preferredProfile;
+    void chooseProfile(HWND h,const RepositoryProfile& profile) {
+        int index=selectedRow(h);
+        if(!repository() || size_t(index)>=entries.size() || status.unavailable(index) ||
+           status.owner!=recentOwner() || !profile.matches(toUtf8(entries.at(index))))return;
+        preferredProfile=profile;
+        choice=index;
+        EndDialog(h,REPO_ACCOUNT);
+    }
     int selectedRow(HWND h) const {
         auto pos=send(h,PICKER_LIST,LB_GETCURSEL);
         return pos<0?-1:int(send(h,PICKER_LIST,LB_GETITEMDATA,pos));
@@ -302,6 +311,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
                 SendMessageW(item,LB_SETCURSEL,row,0);
             }
             HMENU menu{};
+            std::optional<RepositoryMenu> repositoryPopup;
             if(state->trees()) {
                 menu=CreatePopupMenu();
                 AppendMenuW(menu,MF_STRING,TREE_REFRESH,L"刷新工作树列表\tF5");
@@ -319,7 +329,8 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             } else if(state->repository()) {
                 auto index=state->selectedRow(dialog);
                 if(size_t(index)>=state->entries.size())return 0;
-                menu=repositoryMenu(toUtf8(state->entries[index]),false,state->status.unavailable(index));
+                repositoryPopup.emplace(toUtf8(state->entries[index]));
+                menu=repositoryPopup->build(false,state->status.unavailable(index));
             } else if(state->branchPanel()) {
                 int index=state->selectedRow(dialog);
                 if(size_t(index)>=state->entries.size())return 0;
@@ -333,7 +344,15 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             }
             int id=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,point.x,point.y,0,dialog,nullptr);
             DestroyMenu(menu);
-            if(id)SendMessageW(dialog,WM_COMMAND,id,0);
+            if(!id || !IsWindow(dialog))return 0;
+            if(repositoryPopup) {
+                auto index=state->selectedRow(dialog);
+                if(size_t(index)>=state->entries.size() || toUtf8(state->entries[index])!=repositoryPopup->path)return 0;
+                if(auto it=repositoryPopup->profiles.find(id);it!=repositoryPopup->profiles.end()) {
+                    state->chooseProfile(dialog,it->second);return 0;
+                }
+            }
+            SendMessageW(dialog,WM_COMMAND,id,0);
             return 0;
         }
         int result=state->pointer(dialog,item,msg,w,l);
@@ -699,7 +718,7 @@ void pickLocal(HWND h,int id,std::string ref) {
             auto path=toUtf8(picker.entries[picker.choice]);
             if(answer==IDOK && picker.choice!=picker.current)desktop.open(h,path);
             else if(answer==LIB_LOCATE && repoLibrary.contains(path) && !desktop.task.valid())desktop.promptFolder(h,path,path);
-            else if(answer==REPO_ACCOUNT && repoLibrary.contains(path))switchRepositoryAccount(h,path);
+            else if(answer==REPO_ACCOUNT && repoLibrary.contains(path))switchRepositoryAccount(h,path,picker.preferredProfile);
             else if(answer==REPOSITORY_SETTINGS)openListedRepositorySettings(h,path);
             else if(repositoryAction(int(answer)))repositoryCommand(h,int(answer),path);
         }

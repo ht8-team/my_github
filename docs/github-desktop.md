@@ -303,7 +303,7 @@
 
 对照 [Desktop 仓库设置的账号选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repository-settings/repository-settings.tsx)。MyGitHub 允许同一路径分别加入多个账号的仓库列表。通过 [Win32 档案选择窗口](../windows/repository_account_picker.inc) 搜索账号和预览有效 Git 署名、代理类型及签名设置。可从账号菜单、仓库菜单、提交头像或 Ctrl+Shift+K 进入。
 
-- 对照 [Desktop 仓库列表的账号菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repositories-list/repository-list-item-context-menu.ts)。在列表中右键或按 Ctrl+Shift+K 可为筛选后的目标选择账号。确认后在目标档案登记，原档案保留记录。列表只显示该档案自己的别名。[列表账号回归](../tests/windows_listed_account.inc) 覆盖取消、目录标识或署名过期、共用、新建和返回已登记工作树。
+- 对照 [Desktop 仓库列表的账号菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repositories-list/repository-list-item-context-menu.ts)。[原生子菜单](../windows/repository_profile_menu.inc) 在当前仓库按钮和筛选后的仓库行提供账号预选，标出当前档案、代理类型和 SSH 只读状态。Ctrl+Shift+K 直接进入全部档案搜索。确认署名与目录后在目标档案登记，原档案保留记录。列表只显示该档案自己的别名。[列表账号回归](../tests/windows_listed_account.inc) 覆盖取消、目录标识或署名过期、共用、新建和返回已登记工作树。
 - 参考 Desktop 的[工作树创建交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/worktrees/add-worktree-dialog.tsx)，在账号选择窗口增加「工作目录」。沿用当前目录、为目标账号创建新工作树或打开它已登记的关联目录。再次选择账号会重置目录选择。只有新建流程会写入新目录和 Git 工作树记录。
 - [切换逻辑](../windows/repository_account.inc) 在后台重新读取工作区，比对 HEAD、分支、索引、GitHub 来源、Git 身份和签名策略。目标账号的加密列表保存成功后再切换，保留原账号的仓库条目。跨目录切换时，另行核对目标工作树目录、Git 管理路径、分支和提交。已有工作树还需在保存时复核目标档案中仍有该目录。
 - 不恢复目标账号此前的在线页面，避免请求其他仓库。丢弃旧页面的后台结果、PR 徽标和历史改写撤销信息，按档案、目录和分支恢复内存中的提交草稿。切换后回到变更页，重新计算文件选择。

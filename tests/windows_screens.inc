@@ -550,6 +550,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_preview_files.inc"
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
+#include "windows_repository_profiles.inc"
 #include "windows_repository_account.inc"
 #include "windows_listed_account.inc"
 #include "windows_account_worktree.inc"

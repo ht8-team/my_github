@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.147 Windows 仓库账号子菜单 · implemented
+
+- windows/repository_profile_menu.inc、windows/repository_actions.inc 与 windows/picker.inc 让当前仓库和筛选后的仓库行直接预选账号，保留完整搜索、署名与工作目录确认。windows/repository_account_picker.inc 按档案数量调整列表高度，搜索时保持按钮位置。
+- tests/windows_repository_profiles.inc、tests/windows_repository_account.inc 和 tests/windows_listed_account.inc 覆盖原生菜单、账号与目录变化、取消、本地档案、共用与独立工作树。tests/proxy_pool.cpp 补充查询端口 62345 与同端口双协议裸地址的解析回归。
+
 ### v0.146 Windows 标签建议与紧凑确认 · implemented
 
 - core/tags.cpp 在本地索引中匹配名称片段。windows/tags.inc 在创建窗口提供最多三个可编辑的参考名称，复用后选中末尾数字，继续阻止同名创建。标签详情按类型和字体预留高度，标题突出操作与名称，删除按钮使用警示色。
@@ -852,6 +857,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.147.0 Windows 可从仓库右键菜单预选账号，核对署名和工作目录后切换。
 - 2026-12-31 v0.146.0 Windows 支持沿用已有标签名称，改进历史列表多标签提示和标签确认窗口。
 - 2026-12-31 v0.145.0 Windows 历史菜单支持按标签名称查看、复制、发布和删除本地引用。
 - 2026-12-31 v0.144.0 Windows 支持从缺失仓库的修复窗口重新克隆原 GitHub 来源，保留别名与贡献目标。

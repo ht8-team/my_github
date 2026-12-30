@@ -6,12 +6,14 @@ bool canSwitchRepositoryAccount(bool listed) {
 struct RepositoryAccountPicker {
     const std::string folder,from=recentOwner(),workspace=localMode?desktop.path:"";
     const bool listed;
+    const unsigned opened=generation,revision=desktop.revision;
+    int initial=-2;
     std::future<LocalResult> task;
     Json source;
     std::wstring problem;
     explicit RepositoryAccountPicker(const std::string& path):folder(path),listed(path!=workspace) {}
     bool matches() const {
-        return from==recentOwner() && workspace==(localMode?desktop.path:"") &&
+        return opened==generation && revision==desktop.revision && from==recentOwner() && workspace==(localMode?desktop.path:"") &&
             (!listed || repoLibrary.contains(folder)) && canSwitchRepositoryAccount(listed);
     }
     bool ready() const {return !listed || source.contains("checkoutReference");}
@@ -104,18 +106,16 @@ struct RepositoryAccountPicker {
         if(item==2 && canCreate())destination(h,Location::Create);
         if(item>=3 && size_t(item-3)<trees.size())destination(h,Location::Existing,trees[item-3]);
     }
-    static std::wstring route(int index) {
-        if(index<0)return L"未选择登录账号";
-        const auto& profile=accounts.at(index);
-        auto via=routeName(profile);
-        if(profile.contains("sshRepo"))return L"SSH 只读    ·    "+via;
-        return via;
-    }
     void preview(HWND h) {
         auto at=send(h,ITEMS,LB_GETCURSEL);
         auto previous=choice;
         choice=size_t(at)<list.visible.size()?list.visible.at(size_t(at)):-2;
         bool empty=choice==-2;
+        if(!empty && (choice>=int(accounts.size()) || (previous==choice && owner!=profileId(choice)))) {
+            enabled(h,REPO_ACCOUNT_PATH,false);enabled(h,IDOK,false);
+            for(int id:{REPO_ACCOUNT_ROUTE,IDENTITY_PREVIEW,SIGN_STATUS})set(h,id,L"");
+            set(h,INFO,L"账号列表已变化，请关闭后重新选择。");return;
+        }
         if(previous!=choice) {
             owner=empty?"":profileId(choice);
             destination(h,Location::Current);
@@ -138,7 +138,7 @@ struct RepositoryAccountPicker {
         const auto& policy=listed?source.at("signingPolicy"):desktop.signingPolicy;
         auto issue=signingIssue(policy,profile);
         auto title=choice==selected?L"当前    ":L"切换到    ";
-        set(h,REPO_ACCOUNT_ROUTE,title+profileTitle(choice)+L"    ·    "+route(choice));
+        set(h,REPO_ACCOUNT_ROUTE,title+profileTitle(choice)+L"    ·    "+RepositoryProfile::route(choice));
         auto identity=name.empty() || email.empty()?L"提交时填写姓名和邮箱":wide(name+" <"+email+">");
         set(h,IDENTITY_PREVIEW,(profile.custom()?L"档案署名    ":L"Git 配置    ")+identity);
         auto state=policy.value("required",false)?L"必须签名    ":profile.sign?L"默认签名    ":L"按需签名    ";
@@ -150,7 +150,7 @@ struct RepositoryAccountPicker {
         send(h,ITEMS,LB_RESETCONTENT);list.visible.clear();
         for(int i=0;i<=int(accounts.size());++i) {
             int index=i==int(accounts.size())?-1:i;
-            auto value=profileTitle(index)+L"    "+route(index);
+            auto value=profileTitle(index)+L"    "+RepositoryProfile::route(index);
             if(index>=0)for(auto field:{"group","note"})value+=L"    "+wide(accounts.at(index).value(field,""));
             auto profile=preferences.forAccount(profileId(index));
             if(profile.custom())value+=L"    "+wide(profile.name+" "+profile.email);
@@ -161,7 +161,8 @@ struct RepositoryAccountPicker {
             }
             list.visible.push_back(index);
         }
-        auto current=std::find(list.visible.begin(),list.visible.end(),choice);
+        int preferred=initial==-2?choice:std::exchange(initial,-2);
+        auto current=std::find(list.visible.begin(),list.visible.end(),preferred);
         if(current==list.visible.end())current=std::find(list.visible.begin(),list.visible.end(),selected);
         if(!list.visible.empty())send(h,ITEMS,LB_SETCURSEL,current==list.visible.end()?0:int(current-list.visible.begin()));
         preview(h);
@@ -190,6 +191,14 @@ struct RepositoryAccountPicker {
             SetWindowSubclass(GetDlgItem(h,QUERY),keyboard,4,0);
             RECT area{};GetClientRect(GetDlgItem(h,ITEMS),&area);
             send(h,ITEMS,LB_SETITEMHEIGHT,0,area.bottom/4);
+            // Size once for this account list. Filtering must keep the search
+            // field and confirmation buttons stationary.
+            fitDialogRows(h,ITEMS,accounts.size()+1);
+            auto listBox=dialogFieldRect(h,GetDlgItem(h,ITEMS),0);
+            auto empty=GetDlgItem(h,REPO_ACCOUNT_EMPTY);
+            auto message=dialogFieldRect(h,empty,0);
+            SetWindowPos(empty,nullptr,message.left,(listBox.top+listBox.bottom-message.bottom+message.top)/2,
+                0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
             self->filter(h);
             SetFocus(GetDlgItem(h,QUERY));return FALSE;
         }
@@ -213,9 +222,15 @@ struct RepositoryAccountPicker {
         return FALSE;
     }
 };
-void switchRepositoryAccount(HWND h,const std::string& folder) {
+void switchRepositoryAccount(HWND h,const std::string& folder,const std::optional<RepositoryProfile>& preferred) {
     if(desktop.task.valid() || folder.empty())return;
     RepositoryAccountPicker picker(folder);
+    if(preferred) {
+        if(!preferred->matches(folder)) {
+            set(h,STATUS,L"账号或仓库已变化，请重新打开菜单选择。");return;
+        }
+        picker.initial=preferred->index;
+    }
     if(!picker.matches()) {
         set(h,STATUS,accounts.empty()?L"请先添加账号":L"请先完成或取消当前的修改提交、合并或变基操作。");return;
     }

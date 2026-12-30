@@ -109,7 +109,7 @@ void repositoryStatusWindows(HWND h,bool night) {
     check(picker.repoTips.visible && picker.repoTips.content.find(L"F5")!=std::wstring::npos,__LINE__);
     check(snapshot(card,L"repository-details-missing"),__LINE__);
     check(picker.status.unavailable(3) && !picker.status.unavailable(0) && !picker.status.unavailable(-1),__LINE__);
-    auto offline=repositoryMenu(toUtf8(picker.entries.at(3)),false,picker.status.unavailable(3));
+    auto offline=RepositoryMenu{toUtf8(picker.entries.at(3))}.build(false,picker.status.unavailable(3));
     for(int id:{REPOSITORY_SETTINGS,REPO_ACCOUNT,WORKTREE_PICK,TREE_NEW,TOOL_EDITOR,TOOL_SHELL,LIB_REVEAL})
         check(GetMenuState(offline,id,MF_BYCOMMAND)!=UINT(-1) && (GetMenuState(offline,id,MF_BYCOMMAND)&MF_GRAYED),__LINE__);
     for(int id:{RELOAD,LIB_COPY_PATH,LIB_REMOVE})check(GetMenuState(offline,id,MF_BYCOMMAND)==MF_ENABLED,__LINE__);

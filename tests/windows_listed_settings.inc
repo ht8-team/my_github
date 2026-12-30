@@ -93,11 +93,13 @@ void listedSettingsWindows(HWND h,bool night) {
     repoLibrary.remember(desktop.path,desktop.origin);
     repoLibrary.aliases[path]="设计笔记";
     auto before=repoLibrary;
-    auto menu=repositoryMenu(desktop.path,true);
-    for(int id:{REPOSITORY_SETTINGS,REPO_ACCOUNT,WORKTREE_PICK,TREE_NEW})
+    auto menu=RepositoryMenu{desktop.path}.build(true);
+    for(int id:{REPOSITORY_SETTINGS,WORKTREE_PICK,TREE_NEW})
         check(GetMenuState(menu,id,MF_BYCOMMAND)!=UINT(-1),__LINE__);
+    auto profiles=GetSubMenu(menu,3);
+    check(GetMenuState(profiles?profiles:menu,REPO_ACCOUNT,MF_BYCOMMAND)!=UINT(-1),__LINE__);
     DestroyMenu(menu);
-    menu=repositoryMenu(path);
+    menu=RepositoryMenu{path}.build();
     check(GetMenuState(menu,REPOSITORY_SETTINGS,MF_BYCOMMAND)==MF_ENABLED &&
         GetMenuState(menu,TREE_NEW,MF_BYCOMMAND)==MF_ENABLED &&
         GetMenuState(menu,WORKTREE_PICK,MF_BYCOMMAND)==MF_ENABLED,__LINE__);

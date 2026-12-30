@@ -28,6 +28,12 @@ struct ListedAccountDriver {
                 check(send(h,field,WM_GETDLGCODE,'K')&DLGC_WANTMESSAGE,__LINE__);
                 send(h,field,WM_KEYDOWN,'K');
                 check(SetKeyboardState(saved),__LINE__);
+            } else if(s->mode==Create || s->mode==Return || s->mode==Replaced) {
+                auto target=profileFromMenu(s->folder,1-selected,false);
+                auto stale=target;stale.folder=desktop.path;
+                picker->chooseProfile(h,stale);
+                check(!picker->preferredProfile && picker->choice==-1,__LINE__);
+                picker->chooseProfile(h,target);
             } else SendMessageW(h,WM_COMMAND,REPO_ACCOUNT,0);
             return;
         }
@@ -49,8 +55,14 @@ struct ListedAccountDriver {
         }
         ++s->step;
         check(picker->listed && picker->folder==s->folder && text(h,REPO_LOCATION)==wide(s->folder),__LINE__);
-        set(h,QUERY,s->mode==Return?L"lin-demo":L"cloud-demo");
-        set(h,QUERY,L"");
+        if(s->mode==Create || s->mode==Return || s->mode==Replaced) {
+            check(picker->choice==1-selected && picker->owner==profileId(1-selected) && text(h,QUERY).empty() &&
+                text(h,REPO_ACCOUNT_ROUTE).find(profileTitle(1-selected))!=std::wstring::npos,__LINE__);
+            if(s->mode==Create)check(snapshot(h,L"listed-account-menu"),__LINE__);
+        } else {
+            set(h,QUERY,L"cloud-demo");
+            set(h,QUERY,L"");
+        }
         if(s->mode==Missing) {
             check(!picker->ready() && !IsWindowEnabled(GetDlgItem(h,IDOK)) && text(h,IDENTITY_PREVIEW).empty() &&
                   text(h,IDCANCEL)==L"关闭",__LINE__);

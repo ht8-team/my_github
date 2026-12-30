@@ -2,7 +2,7 @@
 // calls are needed to choose a profile, load its drafts or inspect publishing.
 struct RepositoryAccountDriver {
     int target;
-    bool cancel=false,seen=false,avatar=false;
+    bool cancel=false,seen=false,avatar=false,preset=false;
     ULONGLONG deadline=GetTickCount64()+10000;
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
         auto self=reinterpret_cast<RepositoryAccountDriver*>(GetPropW(owner,L"RepositoryAccountDriver"));
@@ -18,11 +18,22 @@ struct RepositoryAccountDriver {
         if(!GetDlgItem(h,REPO_ACCOUNT_ROUTE))return;
         self->seen=true;
         auto picker=reinterpret_cast<RepositoryAccountPicker*>(GetWindowLongPtrW(h,DWLP_USER));
-        require(picker && picker->choice==selected && !IsWindowEnabled(GetDlgItem(h,IDOK)) &&
-            send(h,ITEMS,LB_GETCOUNT)==3,__LINE__);
+        require(picker && picker->choice==(self->preset?self->target:selected) &&
+            bool(IsWindowEnabled(GetDlgItem(h,IDOK)))==self->preset && send(h,ITEMS,LB_GETCOUNT)==3,__LINE__);
+        RECT list{};GetClientRect(GetDlgItem(h,ITEMS),&list);
+        require(list.bottom==3*send(h,ITEMS,LB_GETITEMHEIGHT),__LINE__);
+        if(self->preset) {
+            require(picker->owner==profileId(self->target) && text(h,QUERY).empty() &&
+                text(h,REPO_ACCOUNT_ROUTE).find(profileTitle(self->target))!=std::wstring::npos &&
+                snapshot(h,self->target<0?L"repo-account-menu-local":L"repo-account-menu"),__LINE__);
+            send(h,self->cancel?IDCANCEL:IDOK,BM_CLICK);return;
+        }
         if(self->cancel) {
             require(snapshot(h,L"repo-account"),__LINE__);
+            RECT before{},after{};GetWindowRect(GetDlgItem(h,IDOK),&before);
             set(h,QUERY,L"no-match");
+            GetWindowRect(GetDlgItem(h,IDOK),&after);
+            require(EqualRect(&before,&after),__LINE__);
             require(!IsWindowEnabled(GetDlgItem(h,IDOK)) && IsWindowVisible(GetDlgItem(h,REPO_ACCOUNT_EMPTY)) &&
                 text(h,SIGN_STATUS).empty() && text(h,IDENTITY_PREVIEW).empty(),__LINE__);
             set(h,QUERY,L"研发");
@@ -48,11 +59,13 @@ bool repositoryAccountWindows(HWND h,Settle settle) {
     auto count=jobs.size();
     auto menu=menuEntries(h,MENU_REPO);
     check(std::any_of(menu.begin(),menu.end(),[](auto& item){return item.command==REPO_ACCOUNT && item.enabled;}),__LINE__);
-    auto choose=[&](int target,bool cancel=false) {
+    checkRepositoryProfiles(h);
+    auto choose=[&](int target,bool cancel=false,bool preset=false) {
         auto before=selected;
-        RepositoryAccountDriver driver{target,cancel};
+        RepositoryAccountDriver driver{target,cancel};driver.preset=preset;
         check(SetPropW(h,L"RepositoryAccountDriver",&driver) && SetTimer(h,88,40,RepositoryAccountDriver::tick),__LINE__);
-        if(cancel)send(h,COMMIT_IDENTITY,BM_CLICK);
+        if(preset)switchRepositoryAccount(h,folder,profileFromMenu(folder,target,true));
+        else if(cancel)send(h,COMMIT_IDENTITY,BM_CLICK);
         else if(target==0) {
             BYTE saved[256]{},keys[256]{};
             keys[VK_CONTROL]=keys[VK_SHIFT]=0x80;
@@ -64,7 +77,7 @@ bool repositoryAccountWindows(HWND h,Settle settle) {
             DispatchMessageW(&message);
         } else menuCommand(h,REPO_ACCOUNT);
         KillTimer(h,88);RemovePropW(h,L"RepositoryAccountDriver");
-        check(driver.seen && driver.avatar==cancel && settle() && desktop.path==folder &&
+        check(driver.seen && driver.avatar==(cancel && !preset) && settle() && desktop.path==folder &&
             desktop.version==version && jobs.size()==count && selected==(cancel?before:target) && localMode,__LINE__);
         if(!cancel)check(vault::initialAccount(accounts,sessionFolder())==target &&
             repositories::Library::read(recentFolder(),profileId(target))==repoLibrary &&
@@ -73,6 +86,7 @@ bool repositoryAccountWindows(HWND h,Settle settle) {
     auto original=selected;
     set(h,LOCAL_SUMMARY,L"保留原草稿");
     choose(1-original,true);
+    choose(1-original,true,true);
     check(text(h,LOCAL_SUMMARY)==L"保留原草稿",__LINE__);
     // Re-reading a stale Git identity must not register the directory or
     // switch the workspace. Simulate a stale preview without editing Git.
@@ -102,10 +116,10 @@ bool repositoryAccountWindows(HWND h,Settle settle) {
     if(selected!=0)choose(0);
     check(desktop.email=="lin@example.invalid" && gitSettings().sign && text(h,REPOSITORY)==L"个人笔记" &&
         text(h,ACCOUNTS)==L"@lin-demo" && !publishWindows(h),__LINE__);
-    choose(-1);
+    choose(-1,false,true);
     check(text(h,LOCAL_SUMMARY).empty() && gitSettings().key.empty() && !repoLibrary.aliases.contains(folder) &&
         !publishWindows(h),__LINE__);
-    choose(1);
+    choose(1,false,true);
     check(text(h,LOCAL_SUMMARY)==(original==1?L"保留原草稿":L"另一份草稿") && !repoLibrary.aliases.contains(folder) &&
         text(h,REPOSITORY)==L"desktop-notes" && text(h,ACCOUNTS)==L"@cloud-demo" && gitSettings().key.empty(),__LINE__);
     preferences.update("101",{});

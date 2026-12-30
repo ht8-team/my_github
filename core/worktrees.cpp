@@ -267,6 +267,44 @@ struct TreeLock {
     ~TreeLock(){clear();}
 };
 }
+#ifdef _WIN32
+// A restart may cross commits or branch changes. Bind it to the checkout
+// and Git directories, never to a branch name or a path alone.
+Json checkoutReference(const std::string& folder) {
+    try {
+        auto fixed=[](const fs::path& path) {
+            if(!localPath(path) || path.native().find(L':',2)!=std::wstring::npos ||
+               path.native().find(L'\0')!=std::wstring::npos || GetDriveTypeW(path.root_path().c_str())!=DRIVE_FIXED)return false;
+            auto current=path.root_path();
+            for(const auto& part:path.relative_path()) {
+                if(part==L"." || part==L"..")return false;
+                current/=part;
+                auto flags=GetFileAttributesW(current.c_str());
+                if(flags==INVALID_FILE_ATTRIBUTES || (flags&FILE_ATTRIBUTE_REPARSE_POINT))return false;
+            }
+            return true;
+        };
+        auto root=fs::u8path(folder),admin=root/".git";
+        if(!fixed(admin))return nullptr;
+        Json result={{"path",folder},{"directory",directoryId(root)}};
+        if(!fs::is_directory(admin)) {
+            admin=fs::u8path(readTreeLink(admin,"gitdir: "));
+            if(!fixed(admin) || admin.parent_path().filename()!=L"worktrees")return nullptr;
+            auto common=admin.parent_path().parent_path();
+            if(!fixed(admin/"commondir") || !fixed(admin/"gitdir") ||
+               pathText(fs::u8path(readTreeLink(admin/"gitdir","")))!=pathText(root/".git"))return nullptr;
+            std::ifstream input(admin/"commondir",std::ios::binary);
+            std::string value;
+            if(fs::file_size(admin/"commondir")>16 || !std::getline(input,value) || input.peek()!=EOF)return nullptr;
+            if(value.ends_with('\r'))value.pop_back();
+            if(value!="../.." && value!="..\\..")return nullptr;
+            result["common"]=directoryId(common);
+        } else if(fs::symlink_status(admin/"commondir").type()!=fs::file_type::not_found)return nullptr;
+        result["admin"]=directoryId(admin);
+        return result;
+    } catch(const std::exception&) {return nullptr;}
+}
+#endif
 Json renameWorktree(git_repository* repo,const Json& q) {
     const auto& key=q.at("tree");
     auto name=q.value("name","");

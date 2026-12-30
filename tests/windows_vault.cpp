@@ -106,7 +106,7 @@ int main(int argc,char** argv) {
     if(second.paths.size()!=1 || !second.aliases.empty() || fs::file_size(storage/"10.dpapi")!=7)return 38;
     auto settingsDir=dir/"options";
     prefs::Settings first;
-    auto prior=first.encode();prior.erase("zoom");prior.erase("style");prior.erase("editor");prior.erase("commandPrompt");
+    auto prior=first.encode();prior.erase("reopenRepository");prior.erase("zoom");prior.erase("style");prior.erase("editor");prior.erase("commandPrompt");
     for(auto key:{"hideChanges","hideHistory","hideStash","hidePull","dateFormat","timeFormat","numberFormat"})prior.erase(key);
     save(prior,settingsDir);
     if(prefs::Settings::read(settingsDir)!=first)return 39;
@@ -118,6 +118,7 @@ int main(int argc,char** argv) {
     configured.update("10",{"team/work","Fixture Alpha","a@example.invalid"});
     configured.update("20",{"main","Fixture Beta","b@example.invalid"});
     configured.update("0",{"offline"});
+    configured.reopenRepository=false;
     configured.zoom=150;configured.style=10;configured.theme=prefs::night;configured.split=true;configured.tabs=8;configured.absolute=true;
     configured.formats={"dd.MM.yy","h:mm:ss aaa","# ##0,0"};
     configured.hideSpace={true,false,false,true};
@@ -151,6 +152,21 @@ int main(int argc,char** argv) {
        initialAccount({alice},selection)!=-1)return 7;
     auto state=load(selection);
     if(state.size()!=1 || state[0]!=Json{{"id","0"},{"active","20"}})return 8;
+    Json checkout={{"path",legacy},{"directory",Json::array({1,2,3})},{"admin",Json::array({1,2,4})}};
+    rememberSelection("20",selection,checkout);
+    if(initialSession({alice,bob},selection)!=Session{1,checkout} || initialSession({bob},selection)!=Session{0,checkout} ||
+       initialSession({alice},selection)!=Session{} || initialSession({},selection)!=Session{})return 81;
+    rememberSelection("",selection,checkout);
+    if(initialSession({alice},selection)!=Session{-1,checkout} || initialSession({},selection)!=Session{-1,checkout})return 82;
+    save({{"id","0"},{"active","10"},{"checkout",{{"path",true}}}},selection);
+    if(initialSession({alice},selection)!=Session{0})return 83;
+    Library opened;
+    opened.remember(legacy,Json::object());
+    if(!opened.lastOpened(legacy))return 84;
+    opened.remember(source,Json::object());
+    if(opened.lastOpened(legacy) || !opened.lastOpened(source))return 85;
+    opened.recent.clear();
+    if(opened.lastOpened(source))return 86;
     rememberSelection("",selection);
     if(initialAccount({alice},selection)!=-1)return 9;
     std::ofstream(selection/"0.dpapi",std::ios::binary|std::ios::trunc)<<"invalid";

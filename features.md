@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.109 Windows 启动时恢复本地仓库 · implemented
+
+- windows/vault.hpp 按档案保存本机工作区引用。core/worktrees.cpp 核对固定磁盘、目录身份和关联工作树登记，windows/desktop.inc 异步读取并丢弃过期结果。账号选项支持关闭。
+- tests/windows-startup.ps1 驱动打包后的程序多次启动，核对分支、暂存和未暂存内容、失效路径、同名替换及关联工作树。tests/windows_vault.cpp 和 tests/windows_preferences.inc 覆盖档案隔离、旧记录和开关保存。
+
 ### v0.108 Windows 快捷键帮助与分支网页比较 · implemented
 
 - windows/shortcuts.inc、windows/shortcut_view.inc 和主菜单共享固定按键。离线按分类、操作名和按键查找，按回车只复制说明。windows/branch_actions.inc 支持打开与复制已发布分支的比较链接。
@@ -648,6 +653,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.109.0 Windows 可在重启时恢复上次打开的本地仓库或工作树，支持关闭和失效回退。
 - 2026-12-30 v0.108.0 Windows 加入离线快捷键帮助、分支网页比较、丢弃全部的快捷键和视图菜单入口。
 - 2026-12-30 v0.107.0 Windows 支持工作区缩放、恢复比例和分栏同步调整。
 - 2026-12-30 v0.106.0 Windows 支持 F11 全屏、临时菜单和恢复窗口位置。

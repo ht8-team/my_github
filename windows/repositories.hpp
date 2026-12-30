@@ -60,6 +60,9 @@ struct Library {
     bool contains(const std::string& path) const {
         return std::find(paths.begin(),paths.end(),path)!=paths.end();
     }
+    bool lastOpened(const std::string& path) const {
+        return !recent.empty() && recent.front()==path && contains(path);
+    }
     static std::string originName(const Json& origin) {
         if(!origin.is_object() || (origin.contains("repo") && !origin.at("repo").is_string()))
             throw std::runtime_error("仓库来源无效");

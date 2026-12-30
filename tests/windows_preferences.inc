@@ -65,6 +65,8 @@ struct OptionsDriver {
             require((GetMenuState(list,command,MF_BYCOMMAND)&MF_CHECKED)!=0,__LINE__);
             DestroyMenu(list);
         };
+        require(IsWindowVisible(GetDlgItem(h,OPT_REOPEN)) && form->draft.reopenRepository==(self->pass!=2) &&
+            IsDlgButtonChecked(h,OPT_REOPEN)==(self->pass==2?BST_UNCHECKED:BST_CHECKED),__LINE__);
         if(self->pass==2) {
             select(OPT_NAV,2);
             require(text(h,OPT_DATE)==L"October 19th, 2017" && text(h,OPT_TIME)==L"2:30:45 pm" &&
@@ -93,10 +95,12 @@ struct OptionsDriver {
             DestroyMenu(menu);
             SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_DBLCLK),(LPARAM)GetDlgItem(h,ITEMS));return;
         }
+        if(!self->pass)require(snapshot(h,L"options-accounts"),__LINE__);
+        send(h,OPT_REOPEN,BM_CLICK);
+        require(!form->draft.reopenRepository && preferences.reopenRepository,__LINE__);
         if(!self->pass) {
-            require(snapshot(h,L"options-accounts"),__LINE__);
             select(OPT_NAV,3);
-            require(text(h,ROUTE_TITLE).find(L"SOCKS5")!=std::wstring::npos && snapshot(h,L"options-network"),__LINE__);
+            require(!IsWindowVisible(GetDlgItem(h,OPT_REOPEN)) && text(h,ROUTE_TITLE).find(L"SOCKS5")!=std::wstring::npos && snapshot(h,L"options-network"),__LINE__);
             auto profile=accounts.front();profile["token"]="fixture";profile["key"]="fixture";
             auto route=probeRoute(profile);
             require(route.size()==3 && route.at("host")=="proxy.example.invalid" && route.at("port")==1080,__LINE__);
@@ -182,7 +186,7 @@ void preferencesWindows(HWND h) {
         if(driver.pass==1) {
             require(preferences==prefs::Settings::read(fixtureSettings) && preferences.tabs==8 &&
                 preferences.commandPrompt && preferences.editor==utfPath(externalTools.editors.at(1).program) &&
-                !preferences.autoLfs && preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
+                !preferences.reopenRepository && !preferences.autoLfs && preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
                 gitSettings().branch=="team/develop" && desktop.author=="Lin Chen" &&
                 preferences.formats==fmt::Formats{"MMMM do, yyyy","h:mm:ss aaa","#.##0,0"} &&
                 relativeTime(record)==commitTime(record) && displayCount(12345)==L"12.345" &&

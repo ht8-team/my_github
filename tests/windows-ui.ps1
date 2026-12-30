@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][System.Diagnostics.Process]$App)
+param([Parameter(Mandatory)][System.Diagnostics.Process]$App, [switch]$Startup)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
@@ -17,6 +17,13 @@ public static class MyGitHubWindow {
             return true;
         },IntPtr.Zero);
         return match;
+    }
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, uint msg, IntPtr count, string text);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern IntPtr SendMessageW(IntPtr window, uint msg, IntPtr count, System.Text.StringBuilder text);
+    public static string Text(IntPtr window,int id) {
+        var text=new System.Text.StringBuilder(1024);
+        SendMessageW(GetDlgItem(window,id),0x000D,(IntPtr)text.Capacity,text);
+        return text.ToString();
     }
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
@@ -45,6 +52,7 @@ function Wait-MyGitHubDialog([int]$Control) {
     }
     throw "Timed out waiting for dialog control $Control"
 }
+if ($Startup) { . "$PSScriptRoot/windows-startup.ps1"; return }
 Invoke-MyGitHubButton $main 1828
 $create = Wait-MyGitHubDialog 1829
 Invoke-MyGitHubButton $create 2

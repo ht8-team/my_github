@@ -199,7 +199,7 @@ struct OptionsForm {
             for(int id:ids)ShowWindow(GetDlgItem(h,id),page==tab?SW_SHOWNA:SW_HIDE);
         };
         for(int i=0;i<count;++i)ShowWindow(GetDlgItem(h,STYLE_FIRST+i),page==2?SW_SHOWNA:SW_HIDE);
-        group(0,{OPT_ADD,STORAGE_INFO});
+        group(0,{OPT_ADD,STORAGE_INFO,OPT_REOPEN,OPT_REOPEN_HINT});
         group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT,OPT_AUTO_LFS,OPT_SIGNING});
         group(2,{OPT_WORKTREES,OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE,
                  OPT_DATE_LABEL,OPT_DATE,OPT_TIME_LABEL,OPT_TIME,OPT_NUMBER_LABEL,OPT_NUMBER});
@@ -261,6 +261,7 @@ struct OptionsForm {
     bool validate(HWND h) {
         bool custom=IsDlgButtonChecked(h,OPT_CUSTOM)==BST_CHECKED;
         enabled(h,AUTHOR_NAME,custom);enabled(h,AUTHOR_EMAIL,custom);
+        draft.reopenRepository=IsDlgButtonChecked(h,OPT_REOPEN)==BST_CHECKED;
         draft.autoLfs=IsDlgButtonChecked(h,OPT_AUTO_LFS)==BST_CHECKED;
         draft.alwaysTrees=IsDlgButtonChecked(h,OPT_WORKTREES)==BST_CHECKED;
         draft.absolute=IsDlgButtonChecked(h,OPT_ABSOLUTE)==BST_CHECKED;
@@ -295,7 +296,7 @@ struct OptionsForm {
         }
         styleDialog(h);
         for(int id:{HEADING,OPT_SECTION,TOOL_LABEL,OPT_SHELL_LABEL})send(h,id,WM_SETFONT,(WPARAM)heading);
-        for(int id:{TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
+        for(int id:{TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_REOPEN_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
         send(h,OPT_NAV,LB_SETITEMHEIGHT,0,px(h,36));
         for(auto name:names)send(h,OPT_NAV,LB_ADDSTRING,0,(LPARAM)name);
         send(h,OPT_NAV,LB_SETCURSEL,page);
@@ -315,6 +316,7 @@ struct OptionsForm {
         send(h,AUTHOR_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"默认使用 Git 的 user.name");
         send(h,AUTHOR_EMAIL,EM_SETCUEBANNER,TRUE,(LPARAM)L"默认使用 Git 的 user.email");
         CheckDlgButton(h,OPT_CUSTOM,git.custom()?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,OPT_REOPEN,draft.reopenRepository?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_AUTO_LFS,draft.autoLfs?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_WORKTREES,draft.alwaysTrees?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_SPLIT,draft.split?BST_CHECKED:BST_UNCHECKED);
@@ -408,7 +410,7 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             form->validate(h);
         }
     }
-    else if(id==OPT_CUSTOM || id==OPT_AUTO_LFS || id==OPT_WORKTREES || id==OPT_SPLIT || id==OPT_ABSOLUTE ||
+    else if(id==OPT_CUSTOM || id==OPT_REOPEN || id==OPT_AUTO_LFS || id==OPT_WORKTREES || id==OPT_SPLIT || id==OPT_ABSOLUTE ||
             ((id==AUTHOR_NAME || id==AUTHOR_EMAIL || id==NEW_BRANCH) && HIWORD(w)==EN_CHANGE))form->validate(h);
     else if(id==IDOK) {
         if(!form->validate(h))return TRUE;
@@ -455,6 +457,7 @@ void refreshDisplayFormats(HWND h) {
 int openPreferences(HWND h,int& account,int page) {
     OptionsForm form;
     form.page=page;
+    bool reopen=preferences.reopenRepository;
     auto originalFormats=preferences.formats;
     bool absolute=preferences.absolute;
     int width=preferences.tabs;
@@ -463,6 +466,9 @@ int openPreferences(HWND h,int& account,int page) {
     updateTheme(h,nullptr,preferences.theme,preferences.style);
     account=form.choice;
     if(action==IDOK) {
+#ifndef MYGH_SCREEN_FIXTURE
+        if(reopen!=preferences.reopenRepository)rememberAccount(h,selected,localMode?desktop.checkout:Json(nullptr));
+#endif
         desktop.applyIdentity();
         if(localMode && (originalFormats!=preferences.formats || absolute!=preferences.absolute))refreshDisplayFormats(h);
         else if(localMode)desktop.suggest(h);

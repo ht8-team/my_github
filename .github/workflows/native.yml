@@ -201,6 +201,19 @@ jobs:
             & ./tests/windows-ui.ps1 -App $app
             if (!$app.WaitForExit(5000) -or $app.ExitCode -ne 0) { throw "Title bar close did not exit cleanly" }
           } finally { if (!$app.HasExited) { $app.Kill() } }
+      - name: Reopen local repositories across Windows process restarts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "MyGitHub restart"
+          New-Item -ItemType Directory -Path "$root/MyGitHub.data" -Force | Out-Null
+          Copy-Item build/Release/MyGitHub.exe $root
+          $app = Start-Process "$root/MyGitHub.exe" -PassThru
+          try {
+            if (!$app.WaitForInputIdle(15000)) { throw "Startup window unavailable" }
+            $app.Refresh()
+            & ./tests/windows-ui.ps1 -App $app -Startup
+          } finally { if (!$app.HasExited) { $app.Kill() } }
       - name: Capture native windows with synthetic accounts
         if: runner.os == 'Windows'
         run: |

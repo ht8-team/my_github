@@ -721,7 +721,7 @@ void reset(HWND h) {
     set(h,FIND_TERM,L"");
     arrange(h);
 }
-void refresh(HWND h) {
+void refresh(HWND h,bool deferRequest=false) {
     reset(h);
     syncToolbar(h);
     enabled(h,OPEN_ROW,false);
@@ -752,6 +752,7 @@ void refresh(HWND h) {
         (q.contains("number")?"  #"+q.value("number",""):"")+(q.contains("ref")?"  ·  "+q.value("ref",""):"")+
         (q.contains("path")?" / "+q.value("path",""):""));
     set(h,HEADING,title);
+    if(deferRequest)return;
     set(h,STATUS,L"正在加载…");
     if(jobs.size()>=6){set(h,STATUS,L"请求较多，请稍后刷新");return;}
     jobs.push_back({generation,request(p,q)});
@@ -773,12 +774,16 @@ void home(HWND h,int id,Json query) {
 }
 #include "library.inc"
 void clearBranchPulls();
-void rememberAccount(HWND h,int i) {
-    try {vault::rememberSelection(i<0?"":profileId(i),sessionFolder());}
-    catch(...) {MessageBoxW(h,L"已切换账号，但无法记住本次选择。请检查本机存储。",L"MyGitHub",MB_ICONWARNING);}
+void rememberAccount(HWND h,int i,const Json& checkout=nullptr) {
+    try {
+        bool save=preferences.reopenRepository && !optionsUnavailable && checkout.is_object() &&
+            repoLibrary.lastOpened(checkout.value("path",""));
+        vault::rememberSelection(i<0?"":profileId(i),sessionFolder(),save?checkout:Json(nullptr));
+    }
+    catch(...) {MessageBoxW(h,L"无法记住本次选择。请检查本机存储。",L"MyGitHub",MB_ICONWARNING);}
 }
 void retireFetch(HWND h);
-void selectAccount(HWND h,int i,bool persist=true) {
+void selectAccount(HWND h,int i,bool persist=true,const Json& reopening=nullptr) {
     retireFetch(h);
     clearBranchPulls();
     imageReview.replace(h);
@@ -800,6 +805,9 @@ void selectAccount(HWND h,int i,bool persist=true) {
             for(int n=NAV;n<NAV+5;++n)InvalidateRect(GetDlgItem(h,n),nullptr,TRUE);
             refresh(h);return;
         }
+    }
+    if(i>=0 && accounts[i].contains("sshRepo") && reopening.is_object() && repoLibrary.lastOpened(reopening.value("path",""))) {
+        nav=NAV;history={Json{{"op","repos"}}};refresh(h,true);return;
     }
     if(i>=0 && !accounts[i].contains("sshRepo"))home(h,WORKBENCH,{{"op","home"}});
     else home(h,NAV,{{"op","repos"}});
@@ -1467,14 +1475,16 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         for(int field:{LOCAL_SUMMARY,CF_QUERY,DIFF_QUERY,COMPARE_QUERY})
             SetWindowSubclass(GetDlgItem(h,field),darkCue,1,0);
         listTips.init(h);
-        int initial=-1;
+        vault::Session initial;
 #ifndef MYGH_SCREEN_FIXTURE
         try {loadPlaces();}catch(...){set(h,STATUS,L"无法加载本机仓库记录");}
-        try { accounts=vault::load();initial=vault::initialAccount(accounts,vault::root().parent_path()/L"session"); }
+        try { accounts=vault::load();initial=vault::initialSession(accounts,sessionFolder()); }
         catch(...){MessageBoxW(h,L"无法解锁账号记录，请检查本机凭据",L"MyGitHub",MB_ICONWARNING);}
 #endif
 
-        selectAccount(h,initial,false);
+        if(optionsUnavailable || !preferences.reopenRepository)initial.checkout=nullptr;
+        selectAccount(h,initial.account,false,initial.checkout);
+        desktop.resumeSession(h,initial);
         if(!vault::unavailable.empty())MessageBoxW(h,
             (std::to_wstring(vault::unavailable.size())+L" 个档案无法读取，其他账号仍可使用。请重新登录或恢复备份。原加密记录会保留。").c_str(),
             L"部分档案不可用",MB_ICONWARNING);

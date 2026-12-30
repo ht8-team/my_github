@@ -157,6 +157,25 @@ struct Desktop {
     std::string path,pendingPath,relocating,operation,author,email,gitAuthor,gitEmail;
     Json signingPolicy=Json::object();
     bool openingNewTree=false;
+    Json checkout=nullptr;
+    struct Restore {unsigned version; vault::Session session;};
+    std::optional<Restore> restoring;
+    void resumeSession(HWND h,const vault::Session& session) {
+        if(!session.checkout.is_object() || session.account!=selected || task.valid())return;
+        auto target=session.checkout.value("path","");
+        if(!repoLibrary.lastOpened(target))return;
+        restoring=Restore{generation,session};
+        pendingPath=target;
+        start(h,{{"op","changes"},{"restoreCheckout",session.checkout}});
+        set(h,STATUS,L"正在重新打开 "+repositoryTitle(target)+L"…");
+    }
+    bool stillSelected(const Restore& saved) const {
+        try {
+            if(vault::initialSession(accounts,sessionFolder())!=saved.session)return false;
+            auto list=repositories::Library::read(recentFolder(),recentOwner());
+            return list.lastOpened(pendingPath) && list==repoLibrary;
+        } catch(...) {return false;}
+    }
     std::optional<RepositoryAccountChange> accountChange;
     void applyIdentity() {
         auto profile=gitSettings();
@@ -988,6 +1007,8 @@ struct Desktop {
         else if(operation=="changeFiles")set(h,STATUS,request.value("restore",false)?L"正在恢复文件和暂存内容…":L"正在保存恢复记录并丢弃变更…");
         else if(operation!="diff")set(h,STATUS,operation=="stash"?L"正在搁置全部更改…":operation=="restoreStash"?
             L"正在恢复搁置记录…":L"正在读取本地仓库…");
+        if(!pendingPath.empty() && !restoring && (operation=="changes" || operation=="history"))
+            request["rememberCheckout"]=true;
         task=readLocalAsync(pendingPath.empty()?path:pendingPath,std::move(request));
         controls(h);
     }
@@ -1178,6 +1199,16 @@ struct Desktop {
         pollOlder(h);
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto [result,pictures,context]=task.get();
+        auto resumed=std::exchange(restoring,std::nullopt);
+        if(resumed) {
+            bool current=resumed->version==generation && resumed->session.account==selected && !localMode;
+            if(!current || !result.value("ok",false) || !result.contains("version") || !stillSelected(*resumed)) {
+                pendingPath.clear();controls(h);
+                if(!localMode)syncToolbar(h);
+                if(current)set(h,STATUS,L"无法恢复上次的仓库。按 Ctrl+T 重新选择。");
+                return;
+            }
+        }
         auto switching=std::exchange(accountChange,std::nullopt);
         if(switching) {
             if(!switching->apply(h,pendingPath,result,notice)) {
@@ -1526,7 +1557,8 @@ struct Desktop {
                 auto old=std::exchange(relocating,{});
                 auto source=result.value("origin",Json::object());
                 bool created=std::exchange(openingNewTree,false);
-                if(!switching && !editLibrary(h,[&](auto& list){
+                auto reference=result.value("checkoutReference",Json(nullptr));
+                if(!resumed && !switching && !editLibrary(h,[&](auto& list){
                     if(!old.empty()){list.relocate(old,target,source);return;}
                     // A new checkout shares origin. Inherit only this account's
                     // contribution choice, never replace a saved destination.
@@ -1536,15 +1568,21 @@ struct Desktop {
                     if(parent.is_object())list.setParent(target,repo,nullptr,parent);
                 })) {
                     if(!old.empty()){controls(h);if(!localMode)syncToolbar(h);return;}
+                    reference=nullptr;
                     notice=L"已打开仓库，但无法保存本机仓库列表。原记录已保留。";
                 }
                 localView.clearCompare();localView.clearChoices();
                 changeList.open=false;changeList.clear(h);
                 localView.findDiff=false;set(h,DIFF_QUERY,L"");
+                checkout=std::move(reference);
                 path=std::move(target);cursor=0;
             }
             render(h,result,operation=="history");
+#ifdef MYGH_SCREEN_FIXTURE
             if(switching)rememberAccount(h,selected);
+#else
+            if(opened && !resumed)rememberAccount(h,selected,checkout);
+#endif
             if(std::exchange(searchAfterHistory,false) && localLog)focusCompareSearch(h);
             if(!notice.empty()){set(h,STATUS,notice);notice.clear();}
         } else {

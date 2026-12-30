@@ -116,6 +116,12 @@ void renameTree(HWND h,Json row) {
     if(desktop.draftKey.first==from)desktop.draftKey.first=to;
     bool saved=editLibrary(h,[&](auto& list){list.renameCheckout(form.old,target);});
     desktop.notice=saved?L"工作树已重命名为 "+folderName(target):L"工作树已重命名，但未能更新本机仓库列表，请重新定位目录";
-    if(row.at("current")==true)desktop.path=target;
+    if(row.at("current")==true) {
+        desktop.path=target;
+        if(desktop.checkout.is_object())desktop.checkout["path"]=target;
+#ifndef MYGH_SCREEN_FIXTURE
+        if(saved && repoLibrary.lastOpened(target))rememberAccount(h,selected,desktop.checkout);
+#endif
+    }
     desktop.start(h,{{"op",localLog?"history":"changes"}});
 }

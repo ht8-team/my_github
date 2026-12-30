@@ -571,7 +571,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     if(opened==GIT_ENOTFOUND)return {{"missing",true}};
     check(opened,"无法读取本地仓库，请检查目录和权限");
     if(git_repository_is_bare(repo))throw std::runtime_error("裸仓库没有工作区");
-    if(q.value("op","")=="repositorySummary") {
+    if(q.value("op","")=="repositorySummary" || q.contains("restoreCheckout")) {
         auto root=git_repository_workdir(repo);
         std::error_code ec;
         if(!root || !std::filesystem::equivalent(std::filesystem::u8path(folder),std::filesystem::u8path(root),ec))
@@ -1159,7 +1159,18 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
     if(context)context->clear();
     if(images)*images={};
     try {
+#ifdef _WIN32
+        bool restoring=request.contains("restoreCheckout");
+        bool opening=request.value("rememberCheckout",false) || restoring;
+        Json checkout=opening?gitdetail::checkoutReference(folder):Json(nullptr);
+        if(restoring && (request.value("op","")!="changes" || !checkout.is_object() || checkout!=request.at("restoreCheckout")))
+            throw std::runtime_error("上次打开的工作区已变化");
+#endif
         auto result=run(folder,request,images,context,signer);
+#ifdef _WIN32
+        if(opening && checkout.is_object() && checkout==gitdetail::checkoutReference(folder))result["checkoutReference"]=std::move(checkout);
+        else if(restoring)throw std::runtime_error("工作区在读取期间已变化");
+#endif
         if(result.contains("displayDefault"))result["updateSource"]=defaultUpdateSource(result);
         result["ok"]=!result.value("missing",false) && !result.value("chooseStrategy",false);
         if(result.value("missing",false))result["error"]="请选择包含 .git 的仓库根目录";

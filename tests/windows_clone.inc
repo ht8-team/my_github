@@ -38,7 +38,8 @@ void cloneWindows(HWND owner) {
     CloneForm form{job};
     auto h=CreateDialogParamW(app,MAKEINTRESOURCEW(CLONE_DIALOG),owner,cloneProc,(LPARAM)&form);
     require(h && form.url && !form.catalog.valid() && text(h,CLONE_TARGET).ends_with(L"my_github"),__LINE__);
-    require(text(h,CLONE_TARGET)==folder.wstring() && form.locations.recent==repoLibrary.locations,__LINE__);
+    require(text(h,CLONE_TARGET)==folder.wstring() && form.locations.recent==repoLibrary.locations &&
+        text(h,CLONE_FOLDER_NAME).ends_with(L"my_github"),__LINE__);
     require(waitForClonePath(h,form) && job.path==utfPath(folder) && snapshot(h,L"clone"),__LINE__);
     for(auto invalid:{L"https://github.com.invalid/owner/repo",L"owner/repo.git.git",L"git@github.com:owner/repo"}) {
         set(h,CLONE_SOURCE,invalid);
@@ -52,7 +53,7 @@ void cloneWindows(HWND owner) {
     send(h,REPO_ALTERNATIVE,BM_CLICK);
     auto suggested=parent/L"src-2";
     require(!IsWindowVisible(GetDlgItem(h,REPO_ALTERNATIVE)) && waitForClonePath(h,form) &&
-        job.path==utfPath(suggested) && !std::filesystem::exists(suggested),__LINE__);
+        job.path==utfPath(suggested) && text(h,CLONE_FOLDER_NAME).ends_with(L"src-2") && !std::filesystem::exists(suggested),__LINE__);
     SendMessageW(h,WM_ACTIVATE,WA_INACTIVE,0);
     require(std::filesystem::create_directory(suggested),__LINE__);
     SendMessageW(h,WM_ACTIVATE,WA_ACTIVE,0);
@@ -115,7 +116,7 @@ void cloneWindows(HWND owner) {
     require(form.job.account.at("id")=="102" && selected==0 && form.entries.empty() && text(h,QUERY).empty() &&
         text(h,CLONE_SOURCE).empty() && job.path.empty(),__LINE__);
     require(form.locations.recent.empty() && form.targets[0].parent!=parent && form.targets[1].parent!=parent &&
-        form.suggestion.target.empty(),__LINE__);
+        form.suggestion.target.empty() && text(h,CLONE_FOLDER_NAME).empty(),__LINE__);
     old.set_value({{"ok",true},{"repositories",Json::array({{{"repo","stale/item"}}})}});
     form.poll(h);
     require(form.catalog.valid() && form.entries.empty(),__LINE__);

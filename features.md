@@ -13,7 +13,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.120 Windows 新建与克隆位置 · implemented
 
 - windows/repository_locations.inc 和 repositories.hpp 复用按档案加密的本机仓库清单，提供最近五个父目录与文档入口。跟随打开仓库的账号，保留用户手填的父目录。
-- core/new_repository.cpp 在预览时查找可用的同级名称。克隆只改本地目录，新建会改仓库名称。确认时仍独占安装，防止预览后被占用。
+- core/new_repository.cpp 在预览时查找可用的同级名称。克隆只改本地目录，在路径栏上方单独展示最终文件夹名。新建会改仓库名称。确认时仍独占安装，防止预览后被占用。
 - tests/new_repository.cpp、windows_vault.cpp、windows_clone.inc、windows_new_repository.inc 和 windows_library.inc 覆盖目录冲突、旧记录、账号切换、实际克隆、返回窗口重新检查和清空历史。
 
 ### v0.119 Windows 仓库列表详情 · implemented

@@ -711,7 +711,7 @@ Windows 默认在切换分支、检出历史提交、快进拉取和合并等操
 
 1. **选择来源**　登录后可在 [GitHub 页](docs/screenshots/light-clone-github.png)按所有者浏览仓库，每页最多 100 个。[筛选](docs/screenshots/light-clone-filter.png)只搜索已加载的条目。找不到时点「加载更多」，或在 [URL 页](docs/screenshots/dark-clone.png)输入 `owner/repo` 或 `https://github.com/owner/repo.git`。从在线仓库进入时已预填名称。
 2. **核对账号和代理**　未登录可直连克隆公开仓库。已登录可选 OAuth 或 Token 账号，沿用该账号的直连、HTTP 或 SOCKS5 配置。切换账号会清空原来的仓库列表、筛选和路径。私有仓库需要读取权限，推送需要写权限。SSH 只读档案无法用于 HTTPS 克隆。
-3. **确认本地路径**　可直接编辑完整路径，或点「最近」「选择…」选已有的父目录，程序会自动附加仓库名。两个标签分别保留路径。[目标已存在](docs/screenshots/light-clone-existing.png)时可点「改用」选择空闲名称，远端仓库名不变。返回窗口时会重新检查，已有目录即使为空也不会被覆盖。
+3. **确认本地路径**　可直接编辑完整路径，或点「最近」「选择…」选已有的父目录，程序会自动附加仓库名。两个标签分别保留路径。路径栏上方单独显示最终文件夹名，便于核对长路径。[目标已存在](docs/screenshots/light-clone-existing.png)时可点「改用」选择空闲名称，远端仓库名不变。返回窗口时会重新检查，已有目录即使为空也不会被覆盖。
 4. **开始克隆**　[主窗口](docs/screenshots/light-clone-progress.png)显示传输量和当前阶段的进度。成功后才切换到所选账号并打开工作区。取消会清理临时检出并返回原页面。[失败时](docs/screenshots/dark-clone-failed.png)可按原账号、代理和路径重试，也可返回修改设置。
 
 ### 抓取、拉取和推送

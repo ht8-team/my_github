@@ -126,12 +126,15 @@ struct CloneForm {
     void checkPath(HWND h) {
         ++revision;due=0;valid=false;enabled(h,IDOK,false);
         suggestion.show(h);
+        auto destination=std::filesystem::path(targets[url].value);
+        auto leaf=destination.filename().wstring();
+        set(h,CLONE_FOLDER_NAME,repository.empty() || leaf.empty()?L"":L"目标文件夹    ·    "+leaf);
         job.query.erase("repo");job.path.clear();
         if(job.account.contains("sshRepo")){set(h,INFO,L"请选择 OAuth 或 Token 账号进行 HTTPS 克隆。");return;}
         if(repository.empty()) {
             set(h,INFO,url?L"请输入 owner/repo 或 GitHub HTTPS 地址。":signedIn()?L"请选择要克隆的仓库。":L"也可以在 URL 页克隆公开仓库。");return;
         }
-        if(!std::filesystem::path(targets[url].value).is_absolute()){set(h,INFO,L"请输入完整的本地路径。");return;}
+        if(!destination.is_absolute()){set(h,INFO,L"请输入完整的本地路径。");return;}
         set(h,INFO,L"正在检查本地路径…");due=GetTickCount64()+120;
     }
     void suggest(HWND h) {
@@ -142,7 +145,11 @@ struct CloneForm {
             target.value=path.wstring();
         }
         updating=true;
-        if(text(h,CLONE_TARGET)!=target.value)set(h,CLONE_TARGET,target.value);
+        if(text(h,CLONE_TARGET)!=target.value) {
+            set(h,CLONE_TARGET,target.value);
+            send(h,CLONE_TARGET,EM_SETSEL,target.value.size(),target.value.size());
+            send(h,CLONE_TARGET,EM_SCROLLCARET);
+        }
         updating=false;checkPath(h);
     }
     void source(HWND h) {
@@ -310,10 +317,10 @@ struct CloneForm {
     void init(HWND h) {
         styleDialog(h);GetWindowRect(h,&window);
         for(int id:{ITEMS,CLONE_EMPTY,QUICK_LOGIN,CLONE_NOTE,CLONE_STATUS,CLONE_MORE,CLONE_RULE,
-                    CLONE_PATH_LABEL,CLONE_TARGET,REPO_RECENT,CLONE_PICK,INFO,REPO_ALTERNATIVE,REPO_DIVIDER,IDOK,IDCANCEL})
+                    CLONE_PATH_LABEL,CLONE_FOLDER_NAME,CLONE_TARGET,REPO_RECENT,CLONE_PICK,INFO,REPO_ALTERNATIVE,REPO_DIVIDER,IDOK,IDCANCEL})
             bounds[id]=dialogFieldRect(h,GetDlgItem(h,id),0);
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
-        for(int id:{CLONE_NOTE,CLONE_STATUS,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        for(int id:{CLONE_NOTE,CLONE_STATUS,CLONE_FOLDER_NAME,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         for(int id:{QUERY,ITEMS})SetWindowSubclass(GetDlgItem(h,id),keys,1,DWORD_PTR(this));
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"筛选仓库");
         send(h,CLONE_SOURCE,EM_SETCUEBANNER,TRUE,(LPARAM)L"https://github.com/owner/repo.git");

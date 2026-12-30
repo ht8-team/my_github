@@ -10,7 +10,7 @@ void commitPushCaption(HWND h,const Json& q) {
     if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return;
     auto detail=plan.value("createOnly",false)?std::wstring(L"将发布新分支及其历史。若远端已有同名分支则停止。"):
         L"将推送 "+displayCount(1+plan.value("ahead",0))+L" 个提交（含本次）。远程分支变化时停止。";
-    set(h,INFO,push?detail+L"不会强制推送。上传 LFS 原件前会另行确认。":
+    set(h,INFO,push?detail+L"\r\n不会强制推送。上传 LFS 原件前会另行确认。":
         L"本次仅提交到本地。下次仍按当前工作树的设置提示推送。");
 }
 void showCommitPush(HWND h,const Json& q) {

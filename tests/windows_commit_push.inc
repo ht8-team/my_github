@@ -45,6 +45,13 @@ struct CommitPushDriver {
     }
 };
 void commitPushWindows(HWND h,bool night,const auto& settle) {
+    // Account switching later tests a never-opened profile. Give this real
+    // DPAPI round trip its own directory under the disposable test root.
+    struct SettingsScope {
+        std::filesystem::path saved=fixtureSettings;
+        ~SettingsScope(){fixtureSettings=saved;}
+    } storage;
+    fixtureSettings=storage.saved/L"commit-push";
     using Driver=CommitPushDriver;
     auto check=Driver::check;
     auto root=utfPath(std::filesystem::absolute(night?"push-after-dark":"push-after-light"));

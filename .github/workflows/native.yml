@@ -78,7 +78,19 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then
             cmd.exe //c 'vendor\vcpkg\bootstrap-vcpkg.bat -disableMetrics'
           else
-            vendor/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+            # The pinned bootstrap downloads the tool separately from the
+            # binary package cache. Retry a failed bootstrap, never a build.
+            for attempt in 1 2 3; do
+              if vendor/vcpkg/bootstrap-vcpkg.sh -disableMetrics; then
+                break
+              fi
+              if (( attempt == 3 )); then
+                echo "::error::vcpkg bootstrap failed after $attempt attempts"
+                exit 1
+              fi
+              echo "::warning::vcpkg bootstrap failed on attempt $attempt, retrying"
+              sleep "$((attempt * 10))"
+            done
           fi
           vendor/vcpkg/vcpkg install --overlay-triplets="$PWD/cmake/triplets" --triplet "$TRIPLET"
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5

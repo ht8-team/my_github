@@ -1,5 +1,5 @@
 struct BranchActionDriver {
-    enum Action { CancelRename, Rename, Link, Blocked, CancelDelete, DeleteMerged } action;
+    enum Action { CancelRename, Rename, Link, CompareLink, Blocked, CancelDelete, DeleteMerged } action;
     int step=0;
     ULONGLONG deadline=GetTickCount64()+16000;
     static void CALLBACK tick(HWND h,UINT,UINT_PTR,DWORD) {
@@ -16,7 +16,8 @@ struct BranchActionDriver {
         if(!dlg || dlg==h || !IsWindowVisible(dlg))return;
         auto action=self->action;
         bool rename=action==Rename || action==CancelRename;
-        auto name=rename?L"review-old":action==Link?L"review-new":action==Blocked?L"unmerged":L"obsolete";
+        bool link=action==Link || action==CompareLink;
+        auto name=rename?L"review-old":link?L"review-new":action==Blocked?L"unmerged":L"obsolete";
         if(!self->step && GetDlgItem(dlg,PICKER_LIST)) {
             auto picker=reinterpret_cast<Picker*>(GetWindowLongPtrW(dlg,DWLP_USER));
             check(picker && picker->branchPanel(),__LINE__);
@@ -25,10 +26,10 @@ struct BranchActionDriver {
             check(send(dlg,PICKER_LIST,LB_GETCOUNT)==1 && size_t(pos)<picker->entries.size() &&
                 picker->entries.at(pos)==name,__LINE__);
             auto target=picker->branchTarget(pos);
-            check(target.editable() && target.removable() && target.web().empty()==(!rename && action!=Link),__LINE__);
+            check(target.editable() && target.removable() && target.web().empty()==(!rename && !link),__LINE__);
             ++self->step;
             if(rename)send(dlg,QUERY,WM_KEYDOWN,VK_F2);
-            else if(action==Link)SendMessageW(dlg,WM_COMMAND,BRANCH_COPY_WEB,0);
+            else if(link)SendMessageW(dlg,WM_COMMAND,action==Link?BRANCH_COPY_WEB:BRANCH_COPY_COMPARE,0);
             else {
                 send(dlg,QUERY,WM_KEYDOWN,VK_DOWN);
                 check(GetFocus()==GetDlgItem(dlg,PICKER_LIST),__LINE__);
@@ -80,17 +81,40 @@ bool branchActionsWindows(HWND h,bool night,const auto& settle) {
     auto menu=BranchTarget{"main"}.menu(true);
     auto enabledItem=[&](int id){return !(GetMenuState(menu,id,MF_BYCOMMAND)&(MF_GRAYED|MF_DISABLED));};
     bool valid=enabledItem(BRANCH_COPY_NAME) && enabledItem(BRANCH_RENAME) && enabledItem(BRANCH_WEB) &&
-        enabledItem(BRANCH_COPY_WEB) && !enabledItem(BRANCH_DELETE);
+        enabledItem(BRANCH_COPY_WEB) && enabledItem(BRANCH_COMPARE_WEB) && enabledItem(BRANCH_COPY_COMPARE) && !enabledItem(BRANCH_DELETE);
     DestroyMenu(menu);
     BranchTarget remote{"origin/team/sidebar",true};
     constexpr auto url="https://github.com/octo-lab/desktop/tree/team%2Fsidebar";
     if(!valid || remote.editable() || remote.removable() || remote.web()!=url || !BranchTarget{"unmerged"}.web().empty())
         return fail(__LINE__);
+    constexpr auto compare="https://github.com/octo-lab/desktop/compare/team%2Fsidebar";
+    if(remote.web(true)!=compare || BranchTarget{"review-old"}.web(true)!=compare ||
+       BranchTarget{"unmerged"}.allows(BRANCH_COMPARE_WEB) || BranchTarget{"origin/not-found",true}.allows(BRANCH_COPY_COMPARE))
+        return fail(__LINE__);
+    auto branchMenu=menuEntries(h,MENU_BRANCH);
+    if(std::none_of(branchMenu.begin(),branchMenu.end(),[](const MenuEntry& entry) {
+        return entry.command==BRANCH_COMPARE_WEB && entry.shortcut==L"Ctrl+Shift+C" && entry.enabled;
+    }))return fail(__LINE__);
+    fixtureBrowserUrl.clear();
+    BYTE saved[256]{},down[256]{};down[VK_CONTROL]=down[VK_SHIFT]=0x80;
+    if(!GetKeyboardState(saved) || !SetKeyboardState(down))return fail(__LINE__);
+    send(h,ITEMS,WM_KEYDOWN,'C');
+    if(!SetKeyboardState(saved))return fail(__LINE__);
+    MSG msg{};
+    if(!PeekMessageW(&msg,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) || msg.wParam!=BRANCH_COMPARE_WEB)return fail(__LINE__);
+    DispatchMessageW(&msg);
+    if(fixtureBrowserUrl!="https://github.com/octo-lab/desktop/compare/main")return fail(__LINE__);
+    fixtureBrowserUrl.clear();
+    auto savedTips=desktop.trackingTips;
+    desktop.trackingTips.erase("origin/main");
+    SendMessageW(h,WM_COMMAND,BRANCH_COMPARE_WEB,0);
+    desktop.trackingTips=savedTips;
+    if(!fixtureBrowserUrl.empty())return fail(__LINE__);
     auto run=[&](Driver::Action action) {
         Driver driver{action};
         if(!SetPropW(h,L"BranchActionDriver",&driver) || !SetTimer(h,131,40,Driver::tick))return false;
         SendMessageW(h,WM_COMMAND,BRANCH_PICK,0);
-        bool ok=settle() && driver.step==(action==Driver::Link?1:2);
+        bool ok=settle() && driver.step==((action==Driver::Link || action==Driver::CompareLink)?1:2);
         KillTimer(h,131);RemovePropW(h,L"BranchActionDriver");
         return ok && desktop.version==before && desktop.staged==1 && text(h,LOCAL_SUMMARY)==L"当前分支草稿" &&
             desktop.messages.at({scope,"saved-draft"}).title==L"已有的草稿";
@@ -99,15 +123,18 @@ bool branchActionsWindows(HWND h,bool night,const auto& settle) {
        desktop.branchTips.contains("review-old") || desktop.messages.contains({scope,"review-old"}) ||
        !desktop.branchTips.contains("review-new") || desktop.messages.at({scope,"review-new"}).title!=L"侧栏草稿")
         return fail(__LINE__);
-    if(!run(Driver::Link) || !OpenClipboard(h))return fail(__LINE__);
-    auto memory=GetClipboardData(CF_UNICODETEXT);
-    auto value=memory?static_cast<const wchar_t*>(GlobalLock(memory)):nullptr;
-    bool linked=value && wide(url)==value;
-    if(value)GlobalUnlock(memory);
-    EmptyClipboard();CloseClipboard();
-    if(!linked || !run(Driver::Blocked) || !desktop.branchTips.contains("unmerged") || !run(Driver::CancelDelete) ||
+    for(auto action:{Driver::Link,Driver::CompareLink}) {
+        if(!run(action) || !OpenClipboard(h))return fail(__LINE__);
+        auto memory=GetClipboardData(CF_UNICODETEXT);
+        auto value=memory?static_cast<const wchar_t*>(GlobalLock(memory)):nullptr;
+        bool linked=value && wide(action==Driver::Link?url:compare)==value;
+        if(value)GlobalUnlock(memory);
+        EmptyClipboard();CloseClipboard();
+        if(!linked || !fixtureBrowserUrl.empty())return fail(__LINE__);
+    }
+    if(!run(Driver::Blocked) || !desktop.branchTips.contains("unmerged") || !run(Driver::CancelDelete) ||
        !desktop.branchTips.contains("obsolete") || !run(Driver::DeleteMerged) || desktop.branchTips.contains("obsolete"))
         return fail(__LINE__);
-    std::cout<<"PASS branch actions: rename, upstream link, drafts, cancel, unmerged protection, local deletion"<<std::endl;
+    std::cout<<"PASS branch actions: rename, upstream tree and compare links, drafts, cancel, unmerged protection, local deletion"<<std::endl;
     return true;
 }

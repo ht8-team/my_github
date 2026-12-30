@@ -205,6 +205,14 @@
 - 本地仓库按 F10、Alt 或菜单访问键临时显示菜单。鼠标在上沿停留约 300 毫秒也可显示退出按钮，移开后自动收起。主窗口和克隆进度页均可使用 F11，独立对话框仍保留自身的布局。
 - [原生窗口回归](../tests/windows_fullscreen.inc)直接比较显示器、客户区与窗口外框，执行 F11、菜单、鼠标停留和最大化还原，检查摘要选区、草稿、差异勾选及仓库版本。[克隆回归](../tests/windows_clone.inc)检查传输期间切换全屏不会取消任务。托管环境未验证多台实体显示器之间的 DPI 切换。
 
+## 快捷键和分支网页比较
+
+参照 Desktop 的[帮助菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L554)和[分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L433)。官方帮助打开在线文档，MyGitHub 使用[本机快捷键表](../windows/shortcuts.inc)和[原生筛选窗口](../windows/shortcut_view.inc)，主菜单也从表里读取固定组合键。帮助页支持分组、查询、复制及空结果提示，「视图」菜单增加仓库和分支列表。
+
+- [网页比较](../windows/branch_actions.inc)采用[上游的跟踪分支规则](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx#L730)。Ctrl+Shift+C 指向 origin 仓库的 `/compare/<远程分支名>`，保留已发布的版本。Ctrl+Shift+B 在本机比较，Ctrl+R 处理关联拉取请求或创建入口。用户可复制链接到其他浏览器。
+- Ctrl+Shift+Backspace 仅在有变更的普通分支工作区发起核对，保留默认取消和写入前复核。编辑框、合并、分离 HEAD、搁置和历史视图不响应此快捷键。
+- [快捷键窗口测试](../tests/windows_shortcuts.inc)、[分支操作测试](../tests/windows_branch_actions.inc)和[丢弃确认测试](../tests/windows_discard.inc)检查键盘、剪贴板、不同名上游、跟踪引用缺失、筛选外文件及取消。未使用真实浏览器账号测试。
+
 ## 展开主菜单
 
 | [浅色文件菜单](screenshots/light-menu-file.png) | [深色分支菜单](screenshots/dark-menu-branch.png) |

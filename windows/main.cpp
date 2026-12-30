@@ -84,6 +84,7 @@ bool optionsUnavailable=false;
 #ifdef MYGH_SCREEN_FIXTURE
 std::filesystem::path fixtureSettings;
 bool fixtureSystemDark=false;
+std::string fixtureBrowserUrl;
 #endif
 std::filesystem::path settingsFolder() {
 #ifdef MYGH_SCREEN_FIXTURE
@@ -153,8 +154,12 @@ std::future<Json> request(Json p,Json q) {
     return std::async(std::launch::async,[p=std::move(p),q=std::move(q)]{return mygh::execute(p,q);});
 }
 bool browser(HWND h,const std::string& url) {
+#ifdef MYGH_SCREEN_FIXTURE
+    fixtureBrowserUrl=url;return true;
+#else
     if((INT_PTR)ShellExecuteW(h,L"open",wide(url).c_str(),nullptr,nullptr,SW_SHOWNORMAL)>32)return true;
     set(h,INFO,L"无法打开默认浏览器");return false;
+#endif
 }
 std::string display(const Json& p) { return (p.contains("sshRepo")?"":"@")+p.value("login",""); }
 
@@ -1024,6 +1029,7 @@ bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
 #include "diff_panel.inc"
 #include "whitespace_hint.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
+#include "shortcuts.inc"
 #include "desktop.inc"
 #include "sync_panel.inc"
 #include "fetch_notice.inc"
@@ -1038,6 +1044,7 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "repository_settings.inc"
 #include "fullscreen_view.inc"
 #include "workspace_zoom_view.inc"
+#include "shortcut_view.inc"
 
 void updateBodyScroll(HWND h,int id) {
     auto body=GetDlgItem(h,id);
@@ -1120,6 +1127,23 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(msg==WM_KEYDOWN) {
             if(!(l&(1L<<30)))fetchNotice.invoke(h,w==VK_ESCAPE?FETCH_DISMISS:id);
+            return 0;
+        }
+    }
+    if(msg==WM_CHAR && w==3 && localMode && GetKeyState(VK_CONTROL)<0 &&
+       GetKeyState(VK_SHIFT)<0 && GetKeyState(VK_MENU)>=0)return 0;
+    if(msg==WM_KEYDOWN || msg==WM_GETDLGCODE) {
+        int command=0;
+        if(ShortcutGuide::pressed(w))command=SHORTCUT_GUIDE;
+        else if(localMode && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_SHIFT)<0 && GetKeyState(VK_MENU)>=0) {
+            if(w=='C')command=BRANCH_COMPARE_WEB;
+            // Never turn an editing keystroke into a whole-worktree operation.
+            if(w==VK_BACK && !workspaceInput(id) && id!=COMPARE_QUERY && id!=DETAIL && fileList(ITEMS) &&
+               !localView.merging() && !localView.detached && !rows.empty() && !desktop.busy())command=DISCARD_ALL;
+        }
+        if(command) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,command,0);
             return 0;
         }
     }
@@ -1612,6 +1636,21 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(fileList(LOG_FILES) && !desktop.busy())jumpToFile(h,localView.files);
             return TRUE;
         }
+        if(id==SHORTCUT_GUIDE) {
+            if(titleBar.openMenu)menuPane.close(h);
+            if(TitleBar::menuFocused(h))titleBar.exitMenu(h);
+            auto focus=GetFocus();
+            bool editing=focus && GetParent(focus)==h && workspaceInput(GetDlgCtrlID(focus));
+            DWORD anchor=0,caret=0;
+            if(editing)SendMessageW(focus,EM_GETSEL,WPARAM(&anchor),LPARAM(&caret));
+            ShortcutGuide guide;
+            DialogBoxParamW(app,MAKEINTRESOURCEW(SHORTCUT_GUIDE),h,ShortcutGuide::proc,LPARAM(&guide));
+            if(focus && IsChild(h,focus) && IsWindowVisible(focus) && IsWindowEnabled(focus)) {
+                SetFocus(focus);
+                if(editing)SendMessageW(focus,EM_SETSEL,anchor,caret);
+            }
+            return TRUE;
+        }
         if(id==FILE_SELECT_ALL){selectVisibleChanges(h);return TRUE;}
         if(id==DISCARD_SELECTED || id==DISCARD_ALL || id==DISCARD_RESTORE){discardCommand(h,id);return TRUE;}
         if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
@@ -1688,10 +1727,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && id==BRANCH_CHECKS){showBranchChecks(h);return TRUE;}
-        if(localMode && (id==BRANCH_WEB || id==BRANCH_PULLS || id==BRANCH_PULL_WEB)) {
+        if(localMode && (id==BRANCH_WEB || id==BRANCH_COMPARE_WEB || id==BRANCH_PULLS || id==BRANCH_PULL_WEB)) {
             BranchTarget target{desktop.version.value("branch","")};
             if(desktop.busy())set(h,STATUS,L"请等待仓库操作完成后重试");
-            else if(localView.detached || !target.allows(id))set(h,STATUS,L"请先核对 origin 上游分支及拉取请求");
+            else if(localView.detached || !target.allows(id))set(h,STATUS,id==BRANCH_COMPARE_WEB?
+                L"请先切换到已发布的分支，并抓取 origin 更新跟踪记录":L"请先核对 origin 上游分支及拉取请求");
             else target.run(h,id);
             return TRUE;
         }

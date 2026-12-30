@@ -1,7 +1,7 @@
 void pickLocal(HWND h,int id,std::string ref={});
 bool branchAction(int id) {
     return id==BRANCH_COPY_NAME || id==BRANCH_RENAME || id==BRANCH_DELETE || id==BRANCH_WEB ||
-        id==BRANCH_COPY_WEB || id==BRANCH_PULLS || id==BRANCH_PULL_WEB || id==BRANCH_PULL_COPY;
+        id==BRANCH_COPY_WEB || id==BRANCH_COMPARE_WEB || id==BRANCH_COPY_COMPARE || id==BRANCH_PULLS || id==BRANCH_PULL_WEB || id==BRANCH_PULL_COPY;
 }
 // A local name may start with "origin/". Only the source group determines
 // whether the selected row is a local branch or a remote-tracking ref.
@@ -40,9 +40,9 @@ struct BranchTarget {
         if(!mygh::validBranchName(target) || !desktop.trackingTips.contains("origin/"+target))return {};
         return target;
     }
-    std::string web() const {
+    std::string web(bool compare=false) const {
         auto ref=upstream();
-        return ref.empty()?"":"https://github.com/"+desktop.origin.value("repo","")+"/tree/"+mygh::encode(ref);
+        return ref.empty()?"":"https://github.com/"+desktop.origin.value("repo","")+(compare?"/compare/":"/tree/")+mygh::encode(ref);
     }
     std::string pullUrl() const {
         auto badge=branchPulls.find(upstream());
@@ -54,7 +54,7 @@ struct BranchTarget {
         if(id==BRANCH_COPY_NAME)return !name.empty();
         if(id==BRANCH_RENAME)return editable();
         if(id==BRANCH_DELETE)return removable();
-        if(id==BRANCH_WEB || id==BRANCH_COPY_WEB)return !web().empty();
+        if(id==BRANCH_WEB || id==BRANCH_COPY_WEB || id==BRANCH_COMPARE_WEB || id==BRANCH_COPY_COMPARE)return !web().empty();
         return false;
     }
     HMENU menu(bool toolbar,bool unavailable=false) const {
@@ -69,6 +69,8 @@ struct BranchTarget {
         if(!web().empty()) {
             add(BRANCH_WEB,L"在 GitHub 上查看分支",true);
             add(BRANCH_COPY_WEB,L"复制 GitHub 分支链接",true);
+            add(BRANCH_COMPARE_WEB,toolbar?L"在 GitHub 上比较分支\tCtrl+Shift+C":L"在 GitHub 上比较分支",true);
+            add(BRANCH_COPY_COMPARE,L"复制 GitHub 比较链接",true);
             if(allows(BRANCH_PULLS)) {
                 auto badge=branchPulls.find(upstream());
                 if(badge && badge->count==1) {
@@ -89,6 +91,10 @@ struct BranchTarget {
     void run(HWND h,int id) const {
         if(!matches() || !allows(id))return;
         if(id==BRANCH_PULLS){pickLocal(h,BRANCH_PICK,upstream());return;}
+        if(id==BRANCH_COPY_COMPARE) {
+            set(h,STATUS,Reader::copyUnicode(h,wide(web(true)))?L"已复制 GitHub 比较链接":L"无法写入剪贴板，请重试");
+            return;
+        }
         if(id==BRANCH_PULL_COPY) {
             set(h,STATUS,Reader::copyUnicode(h,wide(pullUrl()))?L"已复制拉取请求链接":L"无法写入剪贴板，请重试");
             return;
@@ -99,8 +105,8 @@ struct BranchTarget {
                 L"无法写入剪贴板，请重试");
             return;
         }
-        if(id==BRANCH_WEB || id==BRANCH_PULL_WEB) {
-            if(!browser(h,id==BRANCH_WEB?web():pullUrl()))set(h,STATUS,L"无法打开默认浏览器，请复制分支链接");
+        if(id==BRANCH_WEB || id==BRANCH_COMPARE_WEB || id==BRANCH_PULL_WEB) {
+            if(!browser(h,id==BRANCH_PULL_WEB?pullUrl():web(id==BRANCH_COMPARE_WEB)))set(h,STATUS,L"无法打开默认浏览器，请从分支菜单复制链接");
             return;
         }
         if(desktop.task.valid()){set(h,STATUS,L"请等待仓库刷新后再试");return;}

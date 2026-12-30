@@ -170,7 +170,7 @@ HMENU backgroundFileMenu() {
     if(localView.detached) {
         AppendMenuW(menu,MF_STRING,BRANCH_PICK,L"选择分支…\tCtrl+B");return menu;
     }
-    AppendMenuW(menu,MF_STRING|(rows.empty()?MF_GRAYED:MF_ENABLED),DISCARD_ALL,L"丢弃全部变更…");
+    AppendMenuW(menu,MF_STRING|(rows.empty()?MF_GRAYED:MF_ENABLED),DISCARD_ALL,L"丢弃全部变更…\tCtrl+Shift+Backspace");
     AppendMenuW(menu,MF_STRING|(rows.empty() || desktop.version.value("head","").empty()?MF_GRAYED:MF_ENABLED),
         STASH_SAVE,L"搁置全部更改…");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);

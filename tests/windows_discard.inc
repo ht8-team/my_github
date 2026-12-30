@@ -29,7 +29,7 @@ struct DiscardDriver {
         check(text(h,DISCARD_SCOPE).ends_with(L"main") && body.find(L"临时.txt")!=body.npos &&
             int(std::count(body.begin(),body.end(),L'\n'))==s->count-1,__LINE__);
         if(s->count>1)check(body.find(L"含暂存变更")!=body.npos && body.find(L"gone.txt")!=body.npos,__LINE__);
-        if(s->command==DISCARD_ALL)check(body.find(L"[筛选外]")!=body.npos && body.find(L"keep.md")!=body.npos,__LINE__);
+        if(s->command==DISCARD_ALL)check(GetFocus()==GetDlgItem(h,IDCANCEL) && body.find(L"[筛选外]")!=body.npos && body.find(L"keep.md")!=body.npos,__LINE__);
         else check(body.find(L"keep.md")==body.npos,__LINE__);
         check(text(h,IDOK).starts_with(s->command==DISCARD_RESTORE?L"恢复":L"丢弃") &&
             (!s->shot || snapshot(h,s->shot)),__LINE__);
@@ -61,7 +61,19 @@ void discardWindows(HWND h,bool night,Settle settle) {
         check(SetPropW(h,L"DiscardDriver",&driver) && SetTimer(h,98,45,DiscardDriver::tick),__LINE__);
         if(command==DISCARD_SELECTED && count==1)send(h,ITEMS,WM_KEYDOWN,VK_DELETE);
         else if(command==DISCARD_SELECTED)FileBatch::current().perform(h,command);
-        else SendMessageW(h,WM_COMMAND,command,0);
+        else if(command==DISCARD_ALL) {
+            BYTE saved[256]{},down[256]{};down[VK_CONTROL]=down[VK_SHIFT]=0x80;
+            check(GetKeyboardState(saved) && SetKeyboardState(down),__LINE__);
+            MSG msg{};
+            send(h,CF_QUERY,WM_KEYDOWN,VK_BACK);
+            check(!PeekMessageW(&msg,h,WM_COMMAND,WM_COMMAND,PM_NOREMOVE),__LINE__);
+            send(h,ITEMS,WM_KEYDOWN,VK_BACK);
+            send(h,ITEMS,WM_KEYDOWN,VK_BACK,1L<<30);
+            check(SetKeyboardState(saved)!=FALSE,__LINE__);
+            check(PeekMessageW(&msg,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) && msg.wParam==DISCARD_ALL,__LINE__);
+            DispatchMessageW(&msg);
+            check(!PeekMessageW(&msg,h,WM_COMMAND,WM_COMMAND,PM_NOREMOVE),__LINE__);
+        } else SendMessageW(h,WM_COMMAND,command,0);
         KillTimer(h,98);RemovePropW(h,L"DiscardDriver");
         check(driver.seen && settle() && text(h,LOCAL_SUMMARY)==L"草稿仍在" &&
             text(h,CF_QUERY)==L"src/" && desktop.version.at("head")==initial.at("head"),__LINE__);

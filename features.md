@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.108 Windows 快捷键帮助与分支网页比较 · implemented
+
+- windows/shortcuts.inc、windows/shortcut_view.inc 和主菜单共享固定按键。离线按分类、操作名和按键查找，按回车只复制说明。windows/branch_actions.inc 支持打开与复制已发布分支的比较链接。
+- tests/windows_shortcuts.inc、tests/windows_menu.inc、tests/windows_branch_actions.inc 和 tests/windows_discard.inc 检查菜单、筛选、草稿、剪贴板、异名跟踪和丢弃全部的确认与取消。浏览器交接以调用网址为验证边界。
+
 ### v0.107 Windows 工作区缩放 · implemented
 
 - windows/workspace_zoom.inc 与 windows/workspace_zoom_view.inc 支持十档缩放、视图菜单、快捷键、短时提示及本机保存。小窗口自动降低显示比例，扩大后恢复目标值。
@@ -643,6 +648,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.108.0 Windows 加入离线快捷键帮助、分支网页比较、丢弃全部的快捷键和视图菜单入口。
 - 2026-12-30 v0.107.0 Windows 支持工作区缩放、恢复比例和分栏同步调整。
 - 2026-12-30 v0.106.0 Windows 支持 F11 全屏、临时菜单和恢复窗口位置。
 - 2026-12-30 v0.105.0 Windows 新增从默认分支更新，支持异名跟踪、远程缓存和 Fork 直接上游。

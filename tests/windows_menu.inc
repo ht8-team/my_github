@@ -72,6 +72,10 @@ bool menuWindows(HWND h) {
     SetFocus(GetDlgItem(h,ITEMS));
     SendMessageW(h,WM_COMMAND,MENU_VIEW,0);
     key(VK_DOWN);key(VK_DOWN);key(VK_DOWN);
+    if(!at(REPOSITORY) || menuPane.entries.at(menuPane.current()).shortcut!=L"Ctrl+T")return fail(__LINE__);
+    key(VK_DOWN);
+    if(!at(BRANCH_PICK) || menuPane.entries.at(menuPane.current()).shortcut!=L"Ctrl+B")return fail(__LINE__);
+    key(VK_DOWN);
     if(!at(WORKTREE_PICK))return fail(__LINE__);
     key(VK_DOWN);
     if(!at(LOCAL_SUMMARY))return fail(__LINE__);

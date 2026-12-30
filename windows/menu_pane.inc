@@ -130,6 +130,10 @@ struct MenuPane {
         RedrawWindow(list,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_FRAME);
     }
     void key(HWND h,WPARAM w,LPARAM l) {
+        if(ShortcutGuide::pressed(w)) {
+            if(!(l&(1L<<30))){close(h);PostMessageW(h,WM_COMMAND,SHORTCUT_GUIDE,0);}
+            return;
+        }
         if(auto command=WorkspaceZoom::shortcut(w)){close(h);PostMessageW(h,WM_COMMAND,command,0);return;}
         int id=titleBar.openMenu;
         switch(w) {

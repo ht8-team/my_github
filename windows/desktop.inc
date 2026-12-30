@@ -2138,7 +2138,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
     std::vector<MenuEntry> entries;
     auto add=[&](int command,std::wstring title,bool on=true) {
         auto tab=title.find(L'\t');
-        entries.push_back({command,title.substr(0,tab),tab==title.npos?L"":title.substr(tab+1),on});
+        entries.push_back({command,title.substr(0,tab),tab==title.npos?ShortcutGuide::keysFor(command):title.substr(tab+1),on});
     };
     auto separator=[&]{entries.push_back({});};
     auto edit=localView.lastEdit;
@@ -2148,61 +2148,62 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
     bool input=!diff && !localLog && edit && IsWindowVisible(edit);
     switch(id) {
         case MENU_FILE:
-            add(CREATE_REPO,L"新建仓库…\tCtrl+N");separator();
-            add(GIT_CLONE,L"克隆仓库…\tCtrl+Shift+O");
-            add(LOCAL_OPEN,L"添加本地仓库…\tCtrl+O");add(REPOSITORY,L"切换仓库…\tCtrl+T");
+            add(CREATE_REPO,L"新建仓库…");separator();
+            add(GIT_CLONE,L"克隆仓库…");
+            add(LOCAL_OPEN,L"添加本地仓库…");add(REPOSITORY,L"切换仓库…");
             add(LIB_CLEAR,L"清空最近记录",!repoLibrary.recent.empty());
             separator();add(WORKBENCH,selected<0?L"返回欢迎页":L"GitHub 工作台");
-            add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…\tCtrl+,");add(APP_APPEARANCE,L"外观…\tCtrl+Shift+Y");separator();add(IDCANCEL,L"退出");break;
+            add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…");add(APP_APPEARANCE,L"外观…");separator();add(IDCANCEL,L"退出");break;
         case MENU_EDIT:
             add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
             add(diff?DIFF_COPY_TEXT:WM_COPY,L"复制\tCtrl+C",diff?patchView.hasTextSelection():input);
             add(WM_PASTE,L"粘贴\tCtrl+V",input);
             if(diff)add(DIFF_SELECT_TEXT,patchView.split()?L"全选此栏代码":L"全选差异代码",
                 patchView.nextCodeRow(0,1,patchView.rightSide)>=0);
-            else add(FILE_SELECT_ALL,L"选中全部可见行\tCtrl+A",!localView.merging() && fileList(ITEMS) && !changeList.indices.empty());
-            add(LOCAL_TOGGLE,L"切换选中项的勾选状态\tSpace",!localLog && !localView.stash && !localView.merging() && !changeList.indices.empty());
+            else add(FILE_SELECT_ALL,L"选中全部可见行",!localView.merging() && fileList(ITEMS) && !changeList.indices.empty());
+            add(LOCAL_TOGGLE,L"切换选中项的勾选状态",!localLog && !localView.stash && !localView.merging() && !changeList.indices.empty());
             add(PICK_ALL,L"切换全部可见文件",IsWindowEnabled(GetDlgItem(h,PICK_ALL)));break;
         case MENU_VIEW:
-            if(localLog || localView.stash)add(FILE_JUMP,L"定位变更文件…\tCtrl+L",canJumpToFile(h));
-            else add(CF_TOGGLE_BAR,changeList.open?L"隐藏变更筛选栏\tCtrl+L":L"显示变更筛选栏\tCtrl+L");
+            if(localLog || localView.stash)add(FILE_JUMP,L"定位变更文件…",canJumpToFile(h));
+            else add(CF_TOGGLE_BAR,changeList.open?L"隐藏变更筛选栏":L"显示变更筛选栏");
             add(DIFF_OPTIONS,L"差异选项…",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
-            add(DIFF_FIND,L"在差异中查找\tCtrl+F",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
+            add(DIFF_FIND,L"在差异中查找",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
             separator();
-            add(WORKTREE_PICK,L"工作树列表…\tCtrl+Alt+W");
-            add(LOCAL_SUMMARY,L"转到提交摘要\tCtrl+G",!localLog);
-            add(LOCAL_CHANGES,L"变更\tCtrl+1");add(LOCAL_HISTORY,L"历史记录\tCtrl+2");
-            add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改\tCtrl+H":L"显示已搁置的更改\tCtrl+H",!localView.stashes.empty());
-            add(VIEW_FULLSCREEN,fullScreen.active?L"退出全屏\tF11":L"进入全屏\tF11");
+            add(REPOSITORY,L"仓库列表…");add(BRANCH_PICK,L"分支列表…",!desktop.branches.empty());
+            add(WORKTREE_PICK,L"工作树列表…");
+            add(LOCAL_SUMMARY,L"转到提交摘要",!localLog);
+            add(LOCAL_CHANGES,L"变更");add(LOCAL_HISTORY,L"历史记录");
+            add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改":L"显示已搁置的更改",!localView.stashes.empty());
+            add(VIEW_FULLSCREEN,fullScreen.active?L"退出全屏":L"进入全屏");
             separator();
-            add(VIEW_ZOOM_RESET,L"重置缩放   "+workspaceZoom.caption()+L"\tCtrl+0");
-            add(VIEW_ZOOM_IN,L"放大\tCtrl+=",workspaceZoom.requested<prefs::zoomLevels.back());
-            add(VIEW_ZOOM_OUT,L"缩小\tCtrl+-",workspaceZoom.requested>prefs::zoomLevels.front());
-            separator();add(PANE_SHRINK,L"缩窄当前栏\tCtrl+8");add(PANE_EXPAND,L"加宽当前栏\tCtrl+9");
+            add(VIEW_ZOOM_RESET,L"重置缩放   "+workspaceZoom.caption());
+            add(VIEW_ZOOM_IN,L"放大",workspaceZoom.requested<prefs::zoomLevels.back());
+            add(VIEW_ZOOM_OUT,L"缩小",workspaceZoom.requested>prefs::zoomLevels.front());
+            separator();add(PANE_SHRINK,L"缩窄当前栏");add(PANE_EXPAND,L"加宽当前栏");
             add(PANE_RESET,panes.spec(panes.active(panes.lastControl)).reset);
-            separator();add(RELOAD,L"刷新\tF5");break;
+            separator();add(RELOAD,L"刷新");break;
         case MENU_REPO:
-            add(GIT_FETCH,L"抓取 origin\tCtrl+Shift+T",desktop.origin.contains("repo"));
+            add(GIT_FETCH,L"抓取 origin",desktop.origin.contains("repo"));
             add(SYNC_PREVIEW,L"预览同步文件…",canPreviewSync());
-            add(GIT_PULL,L"拉取 origin（仅快进）\tCtrl+Shift+P",!desktop.syncBranch().empty() && !localView.merging() && !localView.detached && desktop.origin.contains("repo"));
+            add(GIT_PULL,L"拉取 origin（仅快进）",!desktop.syncBranch().empty() && !localView.merging() && !localView.detached && desktop.origin.contains("repo"));
             if(desktop.syncAction()==PUBLISH_REPO)add(PUBLISH_REPO,L"发布仓库…\tCtrl+P");
-            else add(GIT_PUSH,L"推送当前分支…\tCtrl+P",!desktop.syncBranch().empty() && !localView.merging() && !localView.detached && desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
+            else add(GIT_PUSH,L"推送当前分支…",!desktop.syncBranch().empty() && !localView.merging() && !localView.detached && desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
             separator();
             add(LIB_ALIAS,repoLibrary.aliases.contains(desktop.path)?L"更改仓库别名…":L"创建仓库别名…");
             if(repoLibrary.aliases.contains(desktop.path))add(LIB_RESET,L"移除别名");
-            add(LIB_REMOVE,L"移除仓库…\tCtrl+Backspace");
-            add(TREE_NEW,L"新建工作树…\tCtrl+Shift+W",canAddWorktree());
+            add(LIB_REMOVE,L"移除仓库…");
+            add(TREE_NEW,L"新建工作树…",canAddWorktree());
             if(hasTreeArchives())add(TREE_RESTORE,L"恢复已移除的工作树…",!localView.merging() && localView.amendSha.empty());
             add(LFS_CHECKOUT,L"检出 Git LFS 原件…",!localView.merging() && !localView.detached);
-            add(REPO_ACCOUNT,L"切换仓库账号…\tCtrl+Shift+K",canSwitchRepositoryAccount());
+            add(REPO_ACCOUNT,L"切换仓库账号…",canSwitchRepositoryAccount());
             add(REPOSITORY_SETTINGS,L"仓库设置…");
             separator();
-            add(LIB_WEB,L"在 GitHub 上查看\tCtrl+Shift+G",desktop.origin.contains("repo"));
-            add(FORK_ISSUE,L"在 GitHub 新建议题…\tCtrl+I",desktop.origin.contains("repo"));
-            add(TOOL_SHELL,(L"在 "+std::wstring(ExternalTools::terminal(preferences.commandPrompt))+L" 中打开\tCtrl+`").c_str());
-            add(LOCAL_INFO,L"在资源管理器中显示\tCtrl+Shift+F");
-            add(TOOL_EDITOR,externalTools.editorCaption()+L"\tCtrl+Shift+A");
-            add(TOOL_ONCE,L"打开方式…\tCtrl+Alt+Shift+A");
+            add(LIB_WEB,L"在 GitHub 上查看",desktop.origin.contains("repo"));
+            add(FORK_ISSUE,L"在 GitHub 新建议题…",desktop.origin.contains("repo"));
+            add(TOOL_SHELL,(L"在 "+std::wstring(ExternalTools::terminal(preferences.commandPrompt))+L" 中打开").c_str());
+            add(LOCAL_INFO,L"在资源管理器中显示");
+            add(TOOL_EDITOR,externalTools.editorCaption());
+            add(TOOL_ONCE,L"打开方式…");
             separator();
             add(LOG_COPY,localView.commits.multiple()?L"复制所选提交 ID":L"复制提交 ID",localLog && !rows.empty());
             add(LOG_ACTIONS,localView.commits.multiple()?L"选择操作…":L"提交操作…",localLog && !rows.empty());
@@ -2225,23 +2226,24 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
                 break;
             }
             if(localView.detached && !desktop.returnBranch.empty())add(RETURN_BRANCH,L"返回 "+wide(desktop.returnBranch));
-            add(NEW_BRANCH,initialBranch()?L"设置初始分支…\tCtrl+Shift+N":L"新建分支…\tCtrl+Shift+N",canNewBranch());
-            add(BRANCH_RENAME,L"重命名当前分支…\tCtrl+Shift+R",!localView.detached && !desktop.branches.empty());
-            add(BRANCH_DELETE,L"删除已合并的本地分支…\tCtrl+Shift+D",!localView.detached && desktop.branches.size()>1);
+            add(NEW_BRANCH,initialBranch()?L"设置初始分支…":L"新建分支…",canNewBranch());
+            add(BRANCH_RENAME,L"重命名当前分支…",!localView.detached && !desktop.branches.empty());
+            add(BRANCH_DELETE,L"删除已合并的本地分支…",!localView.detached && desktop.branches.size()>1);
             separator();
-            add(BRANCH_PICK,L"切换分支…\tCtrl+B",!desktop.branches.empty());
+            add(BRANCH_PICK,L"切换分支…",!desktop.branches.empty());
             {
                 auto source=defaultUpdateChoice();
                 auto label=source.is_object()?wide(source.value("target","")):std::wstring(L"默认分支");
                 if(source.is_object() && source.at("kind")=="parent")label=L"上游 "+label;
-                add(BRANCH_UPDATE,L"从 "+label+L" 更新…\tCtrl+Shift+U",!defaultUpdateProblem(source));
+                add(BRANCH_UPDATE,L"从 "+label+L" 更新…",!defaultUpdateProblem(source));
             }
-            add(LOG_COMPARE,L"选择比较分支…\tCtrl+Shift+B",localView.canCompare);
-            add(PR_PREVIEW,desktop.forkParent().is_object()?L"预览 origin 分支差异…\tCtrl+Alt+P":L"预览拉取请求…\tCtrl+Alt+P",canPreviewPull());
+            add(LOG_COMPARE,L"选择比较分支…",localView.canCompare);
+            add(PR_PREVIEW,desktop.forkParent().is_object()?L"预览 origin 分支差异…":L"预览拉取请求…",canPreviewPull());
             {
                 BranchTarget current{desktop.version.value("branch","")};
                 auto badge=branchPulls.current();
-                add(BRANCH_WEB,L"在 GitHub 上查看分支\tCtrl+Alt+B",current.allows(BRANCH_WEB));
+                add(BRANCH_COMPARE_WEB,L"在 GitHub 上比较分支",!localView.detached && current.allows(BRANCH_COMPARE_WEB));
+                add(BRANCH_WEB,L"在 GitHub 上查看分支",!localView.detached && current.allows(BRANCH_WEB));
                 if(branchPulls.canInspect())add(BRANCH_CHECKS,L"查看拉取请求检查…");
                 if(badge && badge->count==1)add(BRANCH_PULL_WEB,L"在 GitHub 查看拉取请求 "+badge->caption()+L"\tCtrl+R");
                 add(BRANCH_PULLS,badge && badge->count>1?L"查看此分支的拉取请求…\tCtrl+R":L"查看此分支的拉取请求…",
@@ -2250,17 +2252,19 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
                 add(PULL_COMPARE,create+(badge?L"":L"\tCtrl+R"),!pullCompareUrl().empty());
             }
             separator();
-            add(BRANCH_MERGE,L"合并到当前分支…\tCtrl+Shift+M",!localView.detached && !desktop.branches.empty());
-            add(BRANCH_SQUASH,L"压缩合并到当前分支…\tCtrl+Shift+H",!localView.detached && !desktop.branches.empty());
-            add(BRANCH_REBASE,L"变基当前分支…\tCtrl+Shift+E",!localView.detached && localView.amendSha.empty() && localView.canCompare);
+            add(BRANCH_MERGE,L"合并到当前分支…",!localView.detached && !desktop.branches.empty());
+            add(BRANCH_SQUASH,L"压缩合并到当前分支…",!localView.detached && !desktop.branches.empty());
+            add(BRANCH_REBASE,L"变基当前分支…",!localView.detached && localView.amendSha.empty() && localView.canCompare);
             if(desktop.hasPausedRebase()) {
                 add(REBASE_RESUME,L"继续变基…",localView.amendSha.empty());
                 add(REBASE_FORGET,L"放弃变基草稿…");
             }
             if(desktop.canUndoRebase())add(UNDO_REBASE,L"撤销上次变基…");
-            separator();add(STASH_SAVE,L"搁置全部更改…\tCtrl+Shift+S",!localView.detached && desktop.changeCount && !desktop.version.value("head","").empty());break;
+            separator();
+            add(DISCARD_ALL,L"丢弃全部变更…",!localView.detached && fileList(ITEMS) && !rows.empty());
+            add(STASH_SAVE,L"搁置全部更改…",!localView.detached && desktop.changeCount && !desktop.version.value("head","").empty());break;
         case MENU_HELP:
-            add(MENU_HELP,L"使用说明");add(BRAND,L"关于 MyGitHub");break;
+            add(MENU_HELP,L"使用说明");add(SHORTCUT_GUIDE,L"键盘快捷键…");separator();add(BRAND,L"关于 MyGitHub");break;
     }
     return entries;
 }

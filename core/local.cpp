@@ -1204,7 +1204,7 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
         else if(restoring)throw std::runtime_error("工作区在读取期间已变化");
 #endif
         if(result.contains("displayDefault"))result["updateSource"]=defaultUpdateSource(result);
-        result["ok"]=!result.value("missing",false) && !result.value("chooseStrategy",false);
+        result["ok"]=!result.contains("error") && !result.value("missing",false) && !result.value("chooseStrategy",false);
         if(result.value("missing",false))result["error"]="请选择包含 .git 的仓库根目录";
         return result;
     } catch(const std::exception& e) {

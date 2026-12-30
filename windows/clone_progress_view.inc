@@ -128,5 +128,5 @@ void CloneProgress::finish(HWND h,bool success) {
     if(!success)return;
     if(profile!=selected){remember(h);selectAccount(h,profile);}
     desktop.notice=L"克隆完成    ·    "+wide(completed->query.value("repo",""));
-    desktop.open(h,completed->path);
+    desktop.open(h,completed->path,true);
 }

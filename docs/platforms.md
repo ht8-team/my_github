@@ -45,6 +45,8 @@ Windows 同步会独立读取分支的 remote 和 merge 配置，支持标准 or
 
 Windows 切换仓库账号复用本机 DPAPI 仓库列表和上次选择记录。档案之间各自登记目录、别名和贡献目标。同一路径下的档案共用文件和索引。切换时可新建独立工作树或回到所选档案已登记的工作树。新建时 C++ 核心在预览和确认两次检查目标父目录，禁止嵌入同一仓库的其他工作树。工作树共用对象库、引用及大部分仓库配置，不提供文件访问权限隔离。切换过程不调用 GitHub，后续网络操作使用目标账号的代理。发布窗口允许另选一个仅用于发布的账号。
 
+Windows 新建与克隆共用每个档案的 5 条最近父目录记录，随本机仓库清单使用 DPAPI 保存。记录只接受盘符绝对路径，排除 UNC 路径，不随账号备份迁移。预览在后台检查目标，重名时依次查找 `-2` 到 `-100` 的可用名称，点击建议后再次预览。最终安装仍使用独占移动。
+
 Windows 新建仓库向导按选中的 Git 档案绑定首次提交的签名操作。预览不调用签名器，确认后在同级临时目录写入签名对象，重新打开仓库核对签名要求和初始分支，再以不覆盖已有目录的方式移动到目标路径。检测到 `includeIf.gitdir` 或 `includeIf.gitdir/i` 时，向导保留未提交文件，以便在最终路径解析 Git 配置。未增加依赖。
 
 Windows 通过现有 OpenSSL EVP 接口生成 Ed25519 专用密钥，按 [OpenSSH SSHSIG](https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.sshsig) 生成 git 命名空间下的 SHA-512 签名。libgit2 构造、写入提交，更新分支前加锁并复核状态。私钥由 DPAPI 按档案 ID 绑定加密，仅保存在本机选项。档案隔离防止误用，无法防御已控制同一 Windows 用户的进程。程序不执行仓库配置中的命令。只有 Actions 测试使用 Git 和 OpenSSH 独立验证签名与指纹。参考 [Git 签名配置](https://git-scm.com/docs/git-config#Documentation/git-config.txt-gpgformat) 和 [GitHub 提交签名说明](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits)。

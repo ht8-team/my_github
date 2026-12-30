@@ -11,7 +11,13 @@ struct CloneForm {
         std::wstring value;
         bool custom=false;
     } targets[2];
-    std::filesystem::path documents;
+    RepositoryLocations locations;
+    RepositorySuggestion suggestion;
+    bool inactive=false;
+    void resetTargets() {
+        locations.load(profile);
+        for(auto& target:targets)target={locations.initial(),{},false};
+    }
     std::string repository;
     std::future<Json> catalog,checking;
     ULONGLONG due=0;
@@ -119,6 +125,7 @@ struct CloneForm {
     }
     void checkPath(HWND h) {
         ++revision;due=0;valid=false;enabled(h,IDOK,false);
+        suggestion.show(h);
         job.query.erase("repo");job.path.clear();
         if(job.account.contains("sshRepo")){set(h,INFO,L"请选择 OAuth 或 Token 账号进行 HTTPS 克隆。");return;}
         if(repository.empty()) {
@@ -158,8 +165,10 @@ struct CloneForm {
             auto result=checking.get();
             if(examining==revision) {
                 valid=result.value("ok",false);enabled(h,IDOK,valid);
-                if(!valid)set(h,INFO,wide(result.value("error","无法读取目标目录")));
-                else {
+                if(!valid) {
+                    set(h,INFO,wide(result.value("error","无法读取目标目录")));
+                    suggestion.show(h,result.value("alternative",""));
+                } else {
                     job.query["repo"]=repository;job.path=result.at("path").get<std::string>();
                     set(h,INFO,profile!=selected?L"克隆成功后切换到 "+wide(display(job.account)):wide(repository));
                 }
@@ -170,8 +179,9 @@ struct CloneForm {
         checking=std::async(std::launch::async,[value=targets[url].value]() -> Json {
             try {
                 auto path=std::filesystem::path(value);
-                mygh::gitdetail::checkRepositoryTarget(path);
-                return {{"ok",true},{"path",utfPath(path)}};
+                auto result=mygh::gitdetail::previewRepositoryTarget(path);
+                result["ok"]=result.contains("path");
+                return result;
             } catch(const std::filesystem::filesystem_error&) {
                 return {{"ok",false},{"error","无法访问目标目录，请检查路径和权限"}};
             } catch(const std::exception& e){return {{"ok",false},{"error",e.what()}};}
@@ -268,10 +278,10 @@ struct CloneForm {
     }
     void selectProfile(HWND h,int index) {
         if(index<0 || size_t(index)>=accounts.size() || accounts.at(index).contains("sshRepo"))return;
-        resetList(h);
+        resetList(h);discard(checking);
         profile=index;job.account=accounts.at(index);
         updating=true;set(h,QUERY,L"");set(h,CLONE_SOURCE,L"");updating=false;
-        for(auto& target:targets) {target.custom=false;target.parent=documents;target.value.clear();}
+        resetTargets();
         set(h,CLONE_ACCOUNT,job.route());tab(h,url);
     }
     void chooseAccount(HWND h,bool login) {
@@ -300,7 +310,7 @@ struct CloneForm {
     void init(HWND h) {
         styleDialog(h);GetWindowRect(h,&window);
         for(int id:{ITEMS,CLONE_EMPTY,QUICK_LOGIN,CLONE_NOTE,CLONE_STATUS,CLONE_MORE,CLONE_RULE,
-                    CLONE_PATH_LABEL,CLONE_TARGET,CLONE_PICK,INFO,REPO_DIVIDER,IDOK,IDCANCEL})
+                    CLONE_PATH_LABEL,CLONE_TARGET,REPO_RECENT,CLONE_PICK,INFO,REPO_ALTERNATIVE,REPO_DIVIDER,IDOK,IDCANCEL})
             bounds[id]=dialogFieldRect(h,GetDlgItem(h,id),0);
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         for(int id:{CLONE_NOTE,CLONE_STATUS,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
@@ -309,12 +319,7 @@ struct CloneForm {
         send(h,CLONE_SOURCE,EM_SETCUEBANNER,TRUE,(LPARAM)L"https://github.com/owner/repo.git");
         send(h,CLONE_TARGET,EM_SETCUEBANNER,TRUE,(LPARAM)L"完整的本地仓库路径");
         set(h,CLONE_ACCOUNT,job.account.contains("sshRepo")?L"请选择 GitHub 账号":job.route());
-        PWSTR docs=nullptr;
-        if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents,0,nullptr,&docs))) {
-            documents=docs;
-            for(auto& target:targets)target.parent=documents;
-            CoTaskMemFree(docs);
-        }
+        resetTargets();
         auto input=wide(job.query.value("repo",""));
         set(h,CLONE_SOURCE,input);
         tab(h,!input.empty() || profile<0);
@@ -334,6 +339,11 @@ INT_PTR CALLBACK cloneProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(!form)return FALSE;
     if(msg==WM_DRAWITEM){form->draw(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
+    if(msg==WM_ACTIVATE) {
+        if(LOWORD(w)==WA_INACTIVE)form->inactive=true;
+        else if(std::exchange(form->inactive,false))form->checkPath(h);
+        return FALSE;
+    }
     if(msg==WM_TIMER && w==13){form->poll(h);return TRUE;}
     if(msg==WM_DESTROY){form->close(h);return FALSE;}
     if(msg==WM_CLOSE){EndDialog(h,IDCANCEL);return TRUE;}
@@ -344,8 +354,11 @@ INT_PTR CALLBACK cloneProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     else if(id==CLONE_ACCOUNT || id==QUICK_LOGIN)form->chooseAccount(h,id==QUICK_LOGIN);
     else if(id==CLONE_REFRESH)form->fetchPage(h,1);
     else if(id==CLONE_MORE)form->fetchPage(h,form->page+1);
-    else if(id==CLONE_PICK) {
-        auto folder=chooseDirectory(h,L"选择父目录，将自动加上仓库名称");
+    else if(id==REPO_ALTERNATIVE && !form->suggestion.target.empty()) {
+        SetFocus(GetDlgItem(h,CLONE_TARGET));
+        set(h,CLONE_TARGET,form->suggestion.target.wstring());
+    } else if(id==CLONE_PICK || id==REPO_RECENT) {
+        auto folder=id==REPO_RECENT?form->locations.choose(h):chooseDirectory(h,L"选择父目录，将自动加上仓库名称");
         if(!folder.empty()) {
             auto& target=form->targets[form->url];
             target.parent=folder;target.custom=false;form->suggest(h);

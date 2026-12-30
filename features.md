@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.120 Windows 新建与克隆位置 · implemented
+
+- windows/repository_locations.inc 和 repositories.hpp 复用按档案加密的本机仓库清单，提供最近五个父目录与文档入口。跟随打开仓库的账号，保留用户手填的父目录。
+- core/new_repository.cpp 在预览时查找可用的同级名称。克隆只改本地目录，新建会改仓库名称。确认时仍独占安装，防止预览后被占用。
+- tests/new_repository.cpp、windows_vault.cpp、windows_clone.inc、windows_new_repository.inc 和 windows_library.inc 覆盖目录冲突、旧记录、账号切换、实际克隆、返回窗口重新检查和清空历史。
+
 ### v0.119 Windows 仓库列表详情 · implemented
 
 - windows/repository_tip.inc 按仓库全名、别名、本地路径、分支、跟踪和改动展示状态，按监视器工作区定位。显示空间不足时使用系统提示。Windows 原生窗口复用列表的状态快照，无额外读盘或网络请求。
@@ -706,6 +712,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.120.0 Windows 新建和克隆可按账号复用最近位置，目标重名时可选用建议名称。
 - 2026-12-30 v0.119.0 Windows 仓库详情分项显示别名、路径和跟踪状态，按 F1 后可用方向键连续查看。
 - 2026-12-30 v0.118.0 Windows 高级页可关闭仓库列表自动检查，按 F5 单独检查选中仓库。
 - 2026-12-30 v0.117.0 Windows 历史记录支持提交说明预览、整栏阅读及复制，返回后恢复差异选择。

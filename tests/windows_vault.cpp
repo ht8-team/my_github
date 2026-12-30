@@ -41,6 +41,25 @@ int main(int argc,char** argv) {
     save({{"id","10"},{"paths",Json::array({legacy})},{"owners",{{legacy,"octo"}}}},storage);
     auto before=Library::read(storage,"10");
     if(before.recent!=before.paths || before.owners.at(legacy)!="octo" || !Library::read(storage,"20").paths.empty())return 31;
+    if(!before.locations.empty())return 110;
+    auto previous=before.encode("30");previous.erase("locations");save(previous,storage);
+    if(Library::read(storage,"30")!=before)return 111;
+    auto history=Library::update(storage,"30",[](Library& list) {
+        for(int i=0;i<7;++i)list.remember("D:\\Project"+std::to_string(i)+"\\repo",Json::object(),true);
+        list.remember("d:/PROJECT4/另一个",Json::object(),true);
+        list.remember("D:\\NotCreated\\opened",Json::object());
+        list.rememberLocation("\\\\server\\share\\repo");
+        list.rememberLocation("relative\\checkout");
+    });
+    if(history.locations!=std::vector<std::string>{"d:\\PROJECT4","D:\\Project6","D:\\Project5","D:\\Project3","D:\\Project2"} ||
+       Library::read(storage,"30")!=history || !Library::read(storage,"10").locations.empty())return 112;
+    for(auto invalid:{"D:\\Project6","relative","\\\\server\\share","D:\\bad\npath","D:\\foo\\..\\bar"}) {
+        auto record=history.encode("30");
+        record["locations"]=Json::array({"d:\\project6",invalid});
+        save(record,storage);
+        try {Library::read(storage,"30");return 113;}catch(const std::runtime_error&){}
+    }
+    save(previous,storage);
     auto many=Library::update(storage,"10",[&](Library& list) {
         list.aliases[legacy]="桌面客户端";
         for(int i=0;i<15;++i)list.remember("D:\\Code\\repo-"+std::to_string(i),{{"repo","org/demo"}});

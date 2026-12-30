@@ -12,7 +12,7 @@ using Names=std::map<std::string,std::string>;
 // A repository belongs to the account's library until it is explicitly
 // removed. Recency is a separate, bounded projection of that library.
 struct Library {
-    std::vector<std::string> paths,recent;
+    std::vector<std::string> paths,recent,locations;
     Names owners,aliases,origins;
     using Checkouts=std::map<std::string,Json>;
     Checkouts parents,fetchCheckouts,pushCheckouts;
@@ -98,8 +98,26 @@ public:
         if(!repo.empty() && mygh::githubRepository(repo)!=repo)throw std::runtime_error("仓库来源无效");
         return repo;
     }
-    void remember(const std::string& path,const Json& origin) {
+    static bool validLocation(const std::string& path) {
+        return path.size()>=3 && ((path[0]>='A' && path[0]<='Z') || (path[0]>='a' && path[0]<='z')) &&
+            path[1]==':' && path[2]=='\\' && path.find_first_of("<>:\"/|?*",2)==path.npos &&
+            std::none_of(path.begin(),path.end(),[](unsigned char c){return c<32;}) &&
+            fs::u8path(path).lexically_normal().native()==fs::u8path(path).native();
+    }
+    static bool sameLocation(const std::string& a,const std::string& b) {
+        return CompareStringOrdinal(fs::u8path(a).c_str(),-1,fs::u8path(b).c_str(),-1,TRUE)==CSTR_EQUAL;
+    }
+    void rememberLocation(const std::string& checkout) {
+        auto parent=fs::u8path(checkout).parent_path().lexically_normal().u8string();
+        std::string location(parent.begin(),parent.end());
+        if(!validLocation(location))return;
+        std::erase_if(locations,[&](const auto& prior){return sameLocation(prior,location);});
+        locations.insert(locations.begin(),location);
+        if(locations.size()>5)locations.resize(5);
+    }
+    void remember(const std::string& path,const Json& origin,bool created=false) {
         auto repo=originName(origin);
+        if(created)rememberLocation(path);
         if(!contains(path))paths.push_back(path);
         std::erase(recent,path);recent.insert(recent.begin(),path);
         if(recent.size()>10)recent.resize(10);
@@ -144,7 +162,7 @@ public:
     }
     Json encode(const std::string& id) const {
         auto data=identity(id);
-        data.update({{"version",1},{"paths",paths},{"recent",recent},{"owners",owners},
+        data.update({{"version",1},{"paths",paths},{"recent",recent},{"locations",locations},{"owners",owners},
                      {"aliases",aliases},{"origins",origins},{"parents",parents},{"fetchCheckouts",fetchCheckouts},
                      {"pushCheckouts",pushCheckouts},{"removedTrees",removedTrees}});
         return data;
@@ -164,6 +182,12 @@ public:
         else {
             if(data.at("version")!=1)throw std::runtime_error("未知的仓库列表版本");
             list.recent=data.at("recent").get<std::vector<std::string>>();
+            for(const auto& location:data.value("locations",std::vector<std::string>{})) {
+                if(!validLocation(location) || list.locations.size()>=5 ||
+                   std::any_of(list.locations.begin(),list.locations.end(),[&](const auto& prior){return sameLocation(prior,location);}))
+                    throw std::runtime_error("最近仓库位置无效");
+                list.locations.push_back(location);
+            }
             list.origins=data.at("origins").get<Names>();
             list.aliases=data.at("aliases").get<Names>();
             list.parents=data.value("parents",decltype(list.parents){});

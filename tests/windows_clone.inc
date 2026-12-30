@@ -33,10 +33,12 @@ void cloneWindows(HWND owner) {
     auto parent=std::filesystem::absolute(L"sample-desktop");
     auto folder=parent/L"my_github";
     GitJob job;job.account=accounts[0];job.query={{"op","clone"},{"repo","ht8-team/my_github"}};
+    auto priorLocations=repoLibrary.locations;
+    repoLibrary.locations={utfPath(parent)};
     CloneForm form{job};
     auto h=CreateDialogParamW(app,MAKEINTRESOURCEW(CLONE_DIALOG),owner,cloneProc,(LPARAM)&form);
     require(h && form.url && !form.catalog.valid() && text(h,CLONE_TARGET).ends_with(L"my_github"),__LINE__);
-    set(h,CLONE_TARGET,folder.wstring());
+    require(text(h,CLONE_TARGET)==folder.wstring() && form.locations.recent==repoLibrary.locations,__LINE__);
     require(waitForClonePath(h,form) && job.path==utfPath(folder) && snapshot(h,L"clone"),__LINE__);
     for(auto invalid:{L"https://github.com.invalid/owner/repo",L"owner/repo.git.git",L"git@github.com:owner/repo"}) {
         set(h,CLONE_SOURCE,invalid);
@@ -45,14 +47,24 @@ void cloneWindows(HWND owner) {
     set(h,CLONE_SOURCE,L"https://github.com/ht8-team/my_github.git");
     set(h,CLONE_TARGET,(parent/L"src").wstring());
     require(!waitForClonePath(h,form) && text(h,INFO).find(L"已存在")!=std::wstring::npos && snapshot(h,L"clone-existing"),__LINE__);
+    require(IsWindowVisible(GetDlgItem(h,REPO_ALTERNATIVE)) && text(h,REPO_ALTERNATIVE)==L"改用 src-2" &&
+        text(h,CLONE_TARGET)==(parent/L"src").wstring(),__LINE__);
+    send(h,REPO_ALTERNATIVE,BM_CLICK);
+    auto suggested=parent/L"src-2";
+    require(!IsWindowVisible(GetDlgItem(h,REPO_ALTERNATIVE)) && waitForClonePath(h,form) &&
+        job.path==utfPath(suggested) && !std::filesystem::exists(suggested),__LINE__);
+    SendMessageW(h,WM_ACTIVATE,WA_INACTIVE,0);
+    require(std::filesystem::create_directory(suggested),__LINE__);
+    SendMessageW(h,WM_ACTIVATE,WA_ACTIVE,0);
+    require(!waitForClonePath(h,form) && job.path.empty() && !form.suggestion.target.empty(),__LINE__);
+    require(std::filesystem::remove(suggested),__LINE__);
     set(h,CLONE_TARGET,(parent/L"NUL").wstring());
-    require(!waitForClonePath(h,form),__LINE__);
+    require(!waitForClonePath(h,form) && form.suggestion.target.empty(),__LINE__);
     set(h,CLONE_TARGET,folder.wstring());
     form.due=1;form.pollPath(h);
     set(h,CLONE_TARGET,(parent/L"src").wstring());
     require(!waitForClonePath(h,form) && job.path.empty(),__LINE__);
     set(h,CLONE_TARGET,folder.wstring());
-    form.targets[0].parent=parent;
     send(h,CLONE_GITHUB,BM_CLICK);
     require(!form.url && form.requested==1 && form.catalog.valid() && !form.valid,__LINE__);
     auto answer=[&](Json items,bool more) {
@@ -102,6 +114,8 @@ void cloneWindows(HWND owner) {
     form.selectProfile(h,1);
     require(form.job.account.at("id")=="102" && selected==0 && form.entries.empty() && text(h,QUERY).empty() &&
         text(h,CLONE_SOURCE).empty() && job.path.empty(),__LINE__);
+    require(form.locations.recent.empty() && form.targets[0].parent!=parent && form.targets[1].parent!=parent &&
+        form.suggestion.target.empty(),__LINE__);
     old.set_value({{"ok",true},{"repositories",Json::array({{{"repo","stale/item"}}})}});
     form.poll(h);
     require(form.catalog.valid() && form.entries.empty(),__LINE__);
@@ -180,6 +194,8 @@ void cloneWindows(HWND owner) {
     require(!cloning.job && selected==0 && !localMode && visible()==before &&
         text(owner,STATUS)==status && history==previousHistory && !std::filesystem::exists(custom) &&
         GetFocus()==GetDlgItem(owner,ACCOUNTS),__LINE__);
+    require(repoLibrary.locations==std::vector<std::string>{utfPath(parent)},__LINE__);
+    repoLibrary.locations=std::move(priorLocations);
     cloning.simulate=false;
 }
 
@@ -275,7 +291,8 @@ int publicClone() {
         if(cloning.failed()){std::cerr<<cloning.job->result.dump()<<std::endl;break;}
         Sleep(20);
     }
-    bool opened=!cloning.job && !desktop.task.valid() && localMode && desktop.path==path && selected<0;
+    bool opened=!cloning.job && !desktop.task.valid() && localMode && desktop.path==path && selected<0 &&
+        repoLibrary.locations==std::vector<std::string>{utfPath(driver.target.parent_path())};
     bool fetched=false;
     if(opened) {
         auto version=desktop.version;

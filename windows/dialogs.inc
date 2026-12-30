@@ -56,7 +56,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     int id=GetDlgCtrlID(item);
     bool addRepository=id==PICKER_ADD && caption==L"添加";
     bool removing=GetDlgItem(GetParent(item),LIB_TITLE) && !GetDlgItem(GetParent(item),LIB_NAME) && !GetDlgItem(GetParent(item),LIB_BROWSE);
-    bool drop=id==REPO_ACCOUNT_PATH || id==TREE_BRANCHES || id==PICK_PARENT || id==TOOL_CHOICE || id==OPT_SHELL || addRepository || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || (id>=OPT_DATE && id<=OPT_NUMBER) || id==OPT_ACCOUNT || id==REPO_PROFILE || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
+    bool drop=id==REPO_RECENT || id==REPO_ACCOUNT_PATH || id==TREE_BRANCHES || id==PICK_PARENT || id==TOOL_CHOICE || id==OPT_SHELL || addRepository || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || (id>=OPT_DATE && id<=OPT_NUMBER) || id==OPT_ACCOUNT || id==REPO_PROFILE || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
     bool resetting=GetDlgItem(GetParent(item),RESET_RANGE)!=nullptr;
     bool branchDelete=GetDlgItem(GetParent(item),BRANCH_IMPACT)!=nullptr;
     bool review=GetDlgItem(GetParent(item),SYNC_FROM) || branchDelete || resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;

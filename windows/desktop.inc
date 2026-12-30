@@ -5,6 +5,7 @@ int popup(HWND h,int id,HMENU menu);
 #include "merge.inc"
 #include "history.inc"
 #include "tags.inc"
+#include "repository_locations.inc"
 #include "clone.inc"
 #include "add_local.inc"
 #include "external_tools.inc"
@@ -196,7 +197,7 @@ bool reviewBranchDelete(HWND h,const Json& plan);
 struct Desktop {
     std::string path,pendingPath,relocating,operation,author,email,gitAuthor,gitEmail;
     Json signingPolicy=Json::object();
-    bool openingNewTree=false;
+    bool openingNewTree=false,openingCreatedRepository=false;
     // Only used to avoid repainting an unchanged snapshot. Repository and
     // operation identity checks are independent of this rendering shortcut.
     size_t viewKey=0;
@@ -1312,6 +1313,7 @@ struct Desktop {
         pollOlder(h);
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto [result,pictures,context]=task.get();
+        const bool newRepository=std::exchange(openingCreatedRepository,false);
         auto push=std::move(pendingCommitPush);
         auto resumed=std::exchange(restoring,std::nullopt);
         if(resumed) {
@@ -1676,7 +1678,7 @@ struct Desktop {
                     // contribution choice, never replace a saved destination.
                     auto repo=source.value("repo","");
                     auto parent=created && !list.contains(target)?list.parent(path,repo):Json(nullptr);
-                    list.remember(target,source);
+                    list.remember(target,source,newRepository);
                     if(parent.is_object())list.setParent(target,repo,nullptr,parent);
                 })) {
                     if(!old.empty()){controls(h);if(!localMode)syncToolbar(h);return;}
@@ -1839,16 +1841,16 @@ struct Desktop {
         if(form.kind=="plain")start(h,{{"op","init"},{"initialBranch",gitSettings().branch},{"checked",true}});
         else start(h,{{"op","changes"}});
     }
-    void open(HWND h,std::string folder={}) {
+    void open(HWND h,std::string folder={},bool created=false) {
         if(task.valid())return;
         if(folder.empty()){promptFolder(h);return;}
-        relocating.clear();
+        relocating.clear();openingCreatedRepository=created;
         pendingPath=std::move(folder);
         start(h,{{"op","changes"}});
     }
     void openAs(HWND h,const std::string& folder,int index,bool created=false) {
         if(task.valid() || folder.empty() || index < -1 || index>=int(accounts.size()))return;
-        if(index==selected){open(h,folder);return;}
+        if(index==selected){open(h,folder,created);return;}
         accountChange=RepositoryAccountChange{recentOwner(),profileId(index),index,created,
             created?Json(nullptr):RepositoryAccountChange::snapshot(version,origin,gitAuthor,gitEmail,signingPolicy)};
         open(h,folder);
@@ -2348,7 +2350,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(CREATE_REPO,L"新建仓库…");separator();
             add(GIT_CLONE,L"克隆仓库…");
             add(LOCAL_OPEN,L"添加本地仓库…");add(REPOSITORY,L"切换仓库…");
-            add(LIB_CLEAR,L"清空最近记录",!repoLibrary.recent.empty());
+            add(LIB_CLEAR,L"清空最近记录",!repoLibrary.recent.empty() || !repoLibrary.locations.empty());
             separator();add(WORKBENCH,selected<0?L"返回欢迎页":L"GitHub 工作台");
             add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…");add(APP_APPEARANCE,L"外观…");separator();add(IDCANCEL,L"退出");break;
         case MENU_EDIT:

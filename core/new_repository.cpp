@@ -178,7 +178,7 @@ bool moveDirectoryExclusive(const fs::path& path,const fs::path& dest) {
     return false;
 #endif
 }
-void checkRepositoryTarget(const fs::path& dest) {
+static void validateDestination(const fs::path& dest) {
     auto name=utf8(dest.filename());
     if(!validName(name))throw std::runtime_error("请填写有效的文件夹名称，不能包含路径、保留名称或末尾的点和空格");
     auto root=dest.parent_path();
@@ -188,6 +188,27 @@ void checkRepositoryTarget(const fs::path& dest) {
         for(char& c:component)if(c>='A' && c<='Z')c+='a'-'A';
         if(component==".git")throw std::runtime_error("请选择 Git 元数据目录之外的位置");
     }
+}
+// A suggestion is advisory. Never create or reserve a directory during preview.
+Json previewRepositoryTarget(const fs::path& dest) {
+    validateDestination(dest);
+    if(fs::symlink_status(dest).type()==fs::file_type::not_found)return {{"path",utf8(dest)}};
+    Json conflict={{"error","目标已存在，请更换名称或使用「打开本地仓库」"}};
+    for(int i=2;i<=100;++i) {
+        auto candidate=dest;
+        candidate+="-"+std::to_string(i);
+        std::error_code ec;
+        auto status=fs::symlink_status(candidate,ec);
+        if(status.type()==fs::file_type::not_found) {
+            conflict["alternative"]=utf8(candidate);
+            break;
+        }
+        if(ec)break;
+    }
+    return conflict;
+}
+void checkRepositoryTarget(const fs::path& dest) {
+    validateDestination(dest);
     if(fs::symlink_status(dest).type()!=fs::file_type::not_found)
         throw std::runtime_error("目标已存在，请更换名称或使用「打开本地仓库」");
 }
@@ -205,7 +226,10 @@ Json newRepository(const std::string& parent,const Json& q,const CommitSigner* s
     if(parent.find('\0')!=parent.npos || parent.empty())throw std::runtime_error("请选择本地父目录");
     if(!validName(name))throw std::runtime_error("请填写有效的文件夹名称，不能包含路径、保留名称或末尾的点和空格");
     auto dest=fs::u8path(parent)/fs::u8path(name);
-    checkRepositoryTarget(dest);
+    if(!q.value("confirmed",false)) {
+        auto preview=previewRepositoryTarget(dest);
+        if(preview.contains("error"))return preview;
+    }
     if(description.find_first_of("\r\n")!=description.npos || description.find('\0')!=description.npos)
         throw std::runtime_error("请使用单行描述");
     bool commit=q.value("commit",false);

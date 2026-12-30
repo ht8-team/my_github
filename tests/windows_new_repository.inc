@@ -41,6 +41,10 @@ struct CreateRepositoryDriver {
         } else if(step==1) {
             require(!ready && text(h,REPO_LOCATION).find(L"已存在")!=std::wstring::npos &&
                 snapshot(h,L"new-repo-existing"),__LINE__);
+            require(IsWindowVisible(GetDlgItem(h,REPO_ALTERNATIVE)) && text(h,REPO_NAME)==L"existing",__LINE__);
+            send(h,REPO_ALTERNATIVE,BM_CLICK);
+            require(!IsWindowVisible(GetDlgItem(h,REPO_ALTERNATIVE)) && text(h,REPO_NAME)==L"existing-2" &&
+                !std::filesystem::exists(driver->parent/L"existing-2") && form->pending,__LINE__);
             send(h,REPO_COMMIT,BM_CLICK);
             require(!IsWindowEnabled(GetDlgItem(h,AUTHOR_EMAIL)) && !form->checked(h,SIGN_ENABLED) &&
                 !IsWindowEnabled(GetDlgItem(h,SIGN_ENABLED)),__LINE__);
@@ -92,6 +96,8 @@ int newRepositoryWindows(HWND h) {
     preferences.update("101",profile);
     std::ofstream(driver.parent/"allowed",std::ios::binary)<<"notes@example.invalid "<<profile.key.publicKey<<"\n";
     // A mandatory key cannot be unchecked or substituted by the active account.
+    auto priorLocations=repoLibrary.locations;
+    repoLibrary.locations={utfPath(driver.parent)};
     NewRepositoryForm required;
     required.defaults={{"signingPolicy",{{"required",true},{"expected",profile.key.publicKey}}}};
     auto dlg=CreateDialogParamW(app,MAKEINTRESOURCEW(CREATE_REPO_DIALOG),h,newRepositoryProc,(LPARAM)&required);
@@ -99,6 +105,11 @@ int newRepositoryWindows(HWND h) {
     require(dlg && !IsWindowEnabled(GetDlgItem(dlg,REPO_COMMIT)) && !required.checked(dlg,REPO_COMMIT) &&
         text(dlg,SIGN_STATUS).find(L"要求 SSH")!=std::wstring::npos,__LINE__);
     required.selectProfile(dlg,0);
+    require(text(dlg,CLONE_TARGET)==driver.parent.wstring() && !required.manualPath,__LINE__);
+    send(dlg,REPO_USE_ACCOUNT,BM_CLICK);
+    require(required.locations.owner==0 && text(dlg,CLONE_TARGET)!=driver.parent.wstring(),__LINE__);
+    send(dlg,REPO_USE_ACCOUNT,BM_CLICK);
+    require(text(dlg,CLONE_TARGET)==driver.parent.wstring(),__LINE__);
     require(required.checked(dlg,REPO_COMMIT) && required.checked(dlg,SIGN_ENABLED) &&
         !IsWindowEnabled(GetDlgItem(dlg,SIGN_ENABLED)) && snapshot(dlg,L"new-repo-required"),__LINE__);
     required.defaults["signingPolicy"]["expected"]="mismatch";
@@ -106,6 +117,7 @@ int newRepositoryWindows(HWND h) {
     require(!IsWindowEnabled(GetDlgItem(dlg,REPO_COMMIT)) && !required.checked(dlg,SIGN_ENABLED) &&
         text(dlg,SIGN_STATUS).find(L"不同")!=std::wstring::npos,__LINE__);
     DestroyWindow(dlg);
+    repoLibrary.locations=std::move(priorLocations);
     BYTE saved[256]{},keys[256]{};
     keys[VK_CONTROL]=0x80;
     if(!GetKeyboardState(saved) || !SetKeyboardState(keys))return 240;
@@ -119,6 +131,7 @@ int newRepositoryWindows(HWND h) {
     for(int i=0;i<500 && desktop.task.valid();++i){pumpFixturePaint();Sleep(10);desktop.poll(h);}
     if(driver.step!=7 || desktop.task.valid() || !localMode || localLog || !rows.empty() ||
        selected!=(dark?0:1) || desktop.version.value("branch","")!="team/develop" || desktop.version.value("head","").empty() ||
+       repoLibrary.locations!=std::vector<std::string>{utfPath(driver.parent)} ||
        repoLibrary.recent.size()!=1 || repoLibrary.recent.front()!=utfPath(driver.parent/L"desktop-notes"))return 244;
     if(dark)require(vault::initialAccount(accounts,sessionFolder())==0 && desktop.email=="lin@example.invalid" &&
         repositories::Library::read(recentFolder(),"101")==repoLibrary &&

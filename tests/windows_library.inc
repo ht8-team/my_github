@@ -72,8 +72,9 @@ bool libraryWindows(HWND h) {
     if(picker.repoTips.visible || !snapshot(chooser,L"repositories-empty"))return false;
     DestroyWindow(chooser);
     auto before=repoLibrary.paths;
+    repoLibrary.rememberLocation("D:\\Code\\desktop");
     repositoryCommand(h,LIB_CLEAR,path);
-    if(!repoLibrary.recent.empty() || repoLibrary.paths!=before || !repoLibrary.aliases.contains(target))return false;
+    if(!repoLibrary.locations.empty() || !repoLibrary.recent.empty() || repoLibrary.paths!=before || !repoLibrary.aliases.contains(target))return false;
     repositoryCommand(h,LIB_RESET,target);
     if(repositoryTitle(target)!=L"desktop")return false;
     repoLibrary.remember("clean-desktop",Json::object());

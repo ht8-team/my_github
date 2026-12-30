@@ -81,6 +81,19 @@ int main() {
        local(pathText(root/"init"),{{"op","changes"}}).at("version").at("branch")!="trunk")return 20;
     fs::create_directory(dest);request(q,false);
     if(!fs::is_empty(dest))return 4;
+    auto probe=q;probe["confirmed"]=false;
+    auto secondName=dest;secondName+="-2";
+    if(request(probe,false).value("alternative","")!=pathText(secondName) || fs::exists(secondName))return 24;
+    std::ofstream(secondName)<<"occupied";
+    auto thirdName=dest;thirdName+="-3";
+    if(request(probe,false).value("alternative","")!=pathText(thirdName) || fs::exists(thirdName) ||
+       bytes(secondName)!="occupied" || request(q,false).contains("alternative"))return 25;
+#ifndef _WIN32
+    fs::create_symlink("missing",thirdName);
+    if(request(probe,false).value("alternative","")!=pathText(dest)+"-4" || !fs::is_symlink(thirdName))return 26;
+    fs::remove(thirdName);
+#endif
+    fs::remove(secondName);
     std::ofstream(dest/"marker")<<"retain";request(q,false);
     if(bytes(dest/"marker")!="retain")return 5;
     fs::remove_all(dest);

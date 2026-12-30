@@ -9,6 +9,9 @@ struct NewRepositoryForm {
     std::string publicKey;
     bool switching=false,required=false,wantsSign=false,openAsProfile=false;
     int account=-1;
+    RepositoryLocations locations;
+    RepositorySuggestion suggestion;
+    bool manualPath=false,settingPath=false,inactive=false;
     size_t ignore=0,license=0;
     ULONGLONG due=0;
     bool pending=false,writing=false,valid=false,nested=false,error=false;
@@ -53,6 +56,12 @@ struct NewRepositoryForm {
     void updateDestination(HWND h) {
         openAsProfile=account!=selected && checked(h,REPO_USE_ACCOUNT);
         int next=openAsProfile?account:selected;
+        if(locations.owner!=next) {
+            locations.load(next);
+            if(!manualPath && text(h,CLONE_TARGET)!=locations.initial()) {
+                settingPath=true;set(h,CLONE_TARGET,locations.initial());settingPath=false;
+            }
+        }
         auto suffix=next<0?std::wstring():L"   ·   "+routeName(accounts.at(next));
         set(h,REPO_ACCOUNT_NOTE,L"打开仓库  ·  "+profileTitle(next)+suffix);
     }
@@ -64,7 +73,7 @@ struct NewRepositoryForm {
         if(item>0 && item-2!=account)selectProfile(h,item-2);
     }
     void inputs(HWND h) {
-        for(int id:{REPO_NAME,CLONE_TARGET,CLONE_PICK,REPO_DESCRIPTION,REPO_README,REPO_IGNORE,REPO_LICENSE,IDCANCEL})
+        for(int id:{REPO_NAME,CLONE_TARGET,REPO_RECENT,CLONE_PICK,REPO_DESCRIPTION,REPO_README,REPO_IGNORE,REPO_LICENSE,IDCANCEL})
             enabled(h,id,!writing);
         enabled(h,REPO_PROFILE,!writing && !accounts.empty());
         enabled(h,REPO_USE_ACCOUNT,!writing && account!=selected);
@@ -77,6 +86,7 @@ struct NewRepositoryForm {
     }
     void changed(HWND h) {
         if(writing || switching)return;
+        suggestion.show(h);
         valid=false;error=false;nested=false;enabled(h,IDOK,false);
         set(h,REPO_GUIDE,L"本地 Git    ·    "+wide(branch));
         inputs(h);
@@ -116,6 +126,7 @@ struct NewRepositoryForm {
             }
             if(!pending && !text(h,REPO_NAME).empty()) {
                 valid=data.value("ok",false);
+                suggestion.show(h,data.value("alternative",""));
                 error=!valid;nested=data.value("nested",false);
                 if(nested)set(h,REPO_GUIDE,L"嵌套仓库    ·    "+wide(branch));
                 set(h,REPO_LOCATION,valid?wide(data.value("path","")):wide(data.value("error","无法检查目标路径")));
@@ -169,10 +180,6 @@ INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,AUTHOR_EMAIL,EM_SETCUEBANNER,TRUE,(LPARAM)L"name@example.com");
         send(h,REPO_NAME,EM_SETLIMITTEXT,255);
         send(h,REPO_DESCRIPTION,EM_SETLIMITTEXT,512);
-        PWSTR docs=nullptr;
-        if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents,0,nullptr,&docs))) {
-            set(h,CLONE_TARGET,docs);CoTaskMemFree(docs);
-        }
         form->presets(h);
         SetWindowLongPtrW(h,DWLP_USER,l);
         form->selectProfile(h,selected);
@@ -187,6 +194,11 @@ INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         else fill(item.hDC,{0,0,item.rcItem.right,1},border());
         return TRUE;
     }
+    if(msg==WM_ACTIVATE) {
+        if(LOWORD(w)==WA_INACTIVE)form->inactive=true;
+        else if(std::exchange(form->inactive,false))form->changed(h);
+        return FALSE;
+    }
     if(msg==WM_TIMER && w==1){form->poll(h);return TRUE;}
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)) {
         if(!form->writing)EndDialog(h,IDCANCEL);
@@ -195,8 +207,14 @@ INT_PTR CALLBACK newRepositoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg!=WM_COMMAND || form->writing)return FALSE;
     int id=LOWORD(w);
     if(id==IDOK){form->create(h);return TRUE;}
-    if(id==CLONE_PICK) {
-        auto folder=chooseDirectory(h,L"选择存放新仓库的父目录");
+    if(id==CLONE_TARGET && HIWORD(w)==EN_CHANGE && !form->settingPath)form->manualPath=true;
+    if(id==REPO_ALTERNATIVE && !form->suggestion.target.empty()) {
+        SetFocus(GetDlgItem(h,REPO_NAME));
+        set(h,REPO_NAME,form->suggestion.target.filename().wstring());
+        return TRUE;
+    }
+    if(id==CLONE_PICK || id==REPO_RECENT) {
+        auto folder=id==REPO_RECENT?form->locations.choose(h):chooseDirectory(h,L"选择存放新仓库的父目录");
         if(!folder.empty())set(h,CLONE_TARGET,folder);
         return TRUE;
     }
@@ -220,6 +238,6 @@ void createRepository(HWND h) {
     }
     if(answer==IDOK && !form.path.empty()) {
         if(form.openAsProfile)desktop.openAs(h,form.path,form.account,true);
-        else desktop.open(h,form.path);
+        else desktop.open(h,form.path,true);
     }
 }

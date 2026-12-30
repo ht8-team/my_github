@@ -207,11 +207,13 @@ Git、外观、集成、辅助功能和高级选项点「保存」后生效，�
 ### 新建本地仓库
 
 1. 在[欢迎页](docs/screenshots/light-welcome.png)点「新建仓库」，或在[当前仓库列表](docs/screenshots/light-repositories.png)中点「添加 → 新建仓库」，也可以按 `Ctrl+N`。无需登录 GitHub。
-2. 填写名称和本地父目录，在[窗口底部](docs/screenshots/light-new-repo.png)核对完整路径。比如名称填 `desktop-notes`，父目录选 `D:\Code`，仓库就会建在 `D:\Code\desktop-notes`。如果[目录已存在](docs/screenshots/dark-new-repo-existing.png)，请关闭新建窗口，按 `Ctrl+O` 打开或初始化。
+2. 填写名称和本地父目录，在[窗口底部](docs/screenshots/light-new-repo.png)核对完整路径。比如名称填 `desktop-notes`，父目录选 `D:\Code`，仓库就会建在 `D:\Code\desktop-notes`。如果[目录已存在](docs/screenshots/dark-new-repo-existing.png)，可点「改用 desktop-notes-2」更换名称，核对后再创建。要使用已有目录，请关闭新建窗口，按 `Ctrl+O` 打开或初始化。
 3. 默认生成 `.gitattributes`。可添加 README、选择忽略规则和 MIT 或 ISC 许可证。描述会写入仓库说明，勾选 README 后也会写入正文。选择许可证时请确认版权所有者姓名。
 4. 在「Git 档案」选择账号或本地档案，核对右上角的初始分支、姓名和邮箱。每个档案保留本次窗口内的编辑。未设置专用身份时，会预填本机 Git 姓名和邮箱。
 5. 勾选「创建首次提交」后可核对 SSH 签名开关和公钥指纹。提交会把姓名和邮箱写入 Git 历史。没有可用密钥时，可先在「选项 → Git」中创建。要求签名且密钥匹配时，签名开关会锁定。
 6. 也可[取消首次提交](docs/screenshots/dark-new-repo-uncommitted.png)，创建后在变更页核对身份和文件再提交。遇到按目录加载的 Git 配置、强制签名但密钥不匹配或不支持的签名方式时，向导只创建文件。后续提交使用工作区当前的身份设置，请重新核对。
+
+新建和克隆共用「最近」菜单。每个账号和本地档案各自记住最近 5 个成功创建并打开仓库的父目录，首次使用时默认选「文档」。默认位置跟随打开仓库的档案。只更换首次提交的作者不会改变位置，手动填写的父目录也会保留。
 
 如果右上角提示「嵌套仓库」，说明父目录在另一个 Git 仓库内。继续会创建独立的 Git 仓库，不会将它注册为子模块。想让两个项目完全分开，可以选择与原仓库同级的目录。
 
@@ -258,7 +260,7 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 - 大仓库较多时，按 `Ctrl+,`，在「高级」取消「自动检查仓库列表中的可见仓库」并保存。下次打开列表只显示名称和路径等已有信息。选中仓库后按 `F5` 或右键选「检查此仓库状态」，只检查这一项。结果保留到关闭列表。此设置不影响定时抓取。
 - 焦点在仓库列表时，按 `F2` 设置别名，`Ctrl+C` 复制本地路径，`Delete` 打开移除确认。筛选框内仍可复制和删除文字。
 - 右键单击仓库可[设置别名](docs/screenshots/light-repository-alias.png)、复制真实名称或路径、打开资源管理器或前往 GitHub。[移除仓库](docs/screenshots/dark-repository-remove.png)只移除当前账号的记录，磁盘文件和远程仓库都会保留。
-- 每个账号的完整列表与最近 10 条记录在本机用 Windows DPAPI 加密保存。仓库超过 7 个时，顶部列出最近用过的 3 个其他仓库。「文件 → 清空最近记录」保留完整列表和别名。
+- 每个账号的完整列表与最近 10 条记录在本机用 Windows DPAPI 加密保存。仓库超过 7 个时，顶部列出最近用过的 3 个其他仓库。「文件 → 清空最近记录」同时清除最近打开的仓库和最近使用的新建、克隆位置，保留完整列表和别名。
 - [找不到原目录](docs/screenshots/dark-repository-missing.png)时，可重试原路径或[选择移动后的仓库](docs/screenshots/light-repository-locate.png)。请核对新位置，打开成功后会保留原别名。重新定位不会初始化新仓库。
 - 点「当前分支」查看默认分支、最近使用、其他本地分支和可新建跟踪的 origin 分支。输入名称的一部分即可筛选。[没有匹配项](docs/screenshots/light-foldout-create.png)时按 Enter 会把输入内容带入[新建分支窗口](docs/screenshots/light-branch-proposed.png)，取消不会创建分支。
 - 需要合并时，在列表底部选「选择分支合并到…」，核对目标分支和冲突预览。
@@ -709,7 +711,7 @@ Windows 默认在切换分支、检出历史提交、快进拉取和合并等操
 
 1. **选择来源**　登录后可在 [GitHub 页](docs/screenshots/light-clone-github.png)按所有者浏览仓库，每页最多 100 个。[筛选](docs/screenshots/light-clone-filter.png)只搜索已加载的条目。找不到时点「加载更多」，或在 [URL 页](docs/screenshots/dark-clone.png)输入 `owner/repo` 或 `https://github.com/owner/repo.git`。从在线仓库进入时已预填名称。
 2. **核对账号和代理**　未登录可直连克隆公开仓库。已登录可选 OAuth 或 Token 账号，沿用该账号的直连、HTTP 或 SOCKS5 配置。切换账号会清空原来的仓库列表、筛选和路径。私有仓库需要读取权限，推送需要写权限。SSH 只读档案无法用于 HTTPS 克隆。
-3. **确认本地路径**　可直接编辑完整的目标路径，或点「选择…」选父目录，程序会自动附加仓库名。请使用已有的父目录，目标文件夹[不能重名](docs/screenshots/light-clone-existing.png)。两个标签分别保留路径。
+3. **确认本地路径**　可直接编辑完整路径，或点「最近」「选择…」选已有的父目录，程序会自动附加仓库名。两个标签分别保留路径。[目标已存在](docs/screenshots/light-clone-existing.png)时可点「改用」选择空闲名称，远端仓库名不变。返回窗口时会重新检查，已有目录即使为空也不会被覆盖。
 4. **开始克隆**　[主窗口](docs/screenshots/light-clone-progress.png)显示传输量和当前阶段的进度。成功后才切换到所选账号并打开工作区。取消会清理临时检出并返回原页面。[失败时](docs/screenshots/dark-clone-failed.png)可按原账号、代理和路径重试，也可返回修改设置。
 
 ### 抓取、拉取和推送

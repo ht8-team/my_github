@@ -31,7 +31,7 @@ struct RepositoryAccountChange {
         try {
             next=repositories::Library::update(recentFolder(),to,[&](auto& list){
                 if(worktree && !created && !list.contains(path))throw std::runtime_error("工作树登记已移除");
-                list.remember(path,origin);
+                list.remember(path,origin,created && !worktree);
             });
         } catch(...) {
             return fail(L"无法保存目标档案的仓库列表，已保留当前账号。");

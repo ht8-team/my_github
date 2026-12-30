@@ -81,7 +81,7 @@ void repositoryCommand(HWND h,int id,std::string path) {
         openWorkspaceTool(h,id,path);return;
     }
     if(id==LIB_CLEAR) {
-        if(editLibrary(h,[](auto& list){list.recent.clear();}))
+        if(editLibrary(h,[](auto& list){list.recent.clear();list.locations.clear();}))
             set(h,STATUS,L"已清空最近记录，仍可在全部仓库中打开");
         return;
     }

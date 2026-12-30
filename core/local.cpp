@@ -59,7 +59,7 @@ void commitTotals(git_repository* repo,git_tree* previous,git_tree* tree,git_dif
     Handle<git_diff,git_diff_free> original;
     if(!diff) {
         git_diff_options options=GIT_DIFF_OPTIONS_INIT;
-        options.max_size=2*1024*1024;
+        options.max_size=textDiffLimit;
         if(previewTreeDiff(original.out(),repo,previous,tree,options)<0)return;
         diff=original;
     }
@@ -76,7 +76,7 @@ void commitTotals(git_repository* repo,git_tree* previous,git_tree* tree,git_dif
             git_object_t type{};
             if(file->mode==GIT_FILEMODE_COMMIT ||
                git_odb_read_header(&bytes,&type,odb,&file->id)<0 ||
-               type!=GIT_OBJECT_BLOB || bytes>2*1024*1024 || bytes>budget)return;
+               type!=GIT_OBJECT_BLOB || bytes>textDiffLimit || bytes>budget)return;
             budget-=bytes;
         }
     }
@@ -100,7 +100,7 @@ void pathDiff(git_diff** diff,git_repository* repo,git_tree* base,git_index* ind
 std::string patch(git_repository* repo,git_tree* base,git_index* index,const Json& q,Json& metadata,
                   LineEdit* edit=nullptr,bool reverse=false,ImageDiff* images=nullptr,const std::string& ancestor={},DiffContext* context=nullptr) {
     git_diff_options options=GIT_DIFF_OPTIONS_INIT;
-    options.max_size=2*1024*1024;
+    options.max_size=textDiffLimit;
     const bool filtered=q.value("ignoreWhitespace",false);
     if(filtered) {
         if(edit || q.value("op","")!="diff")throw std::runtime_error("请先显示空白变更，再按行或按块操作");
@@ -110,7 +110,7 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
     Tree previous,tree;
     Commit commit,parent;
     auto path=q.value("path","");
-    if(edit && (q.contains("sha") || path.find('\0')!=std::string::npos))
+    if((edit || q.value("op","")=="applyHunk") && (q.contains("sha") || path.find('\0')!=std::string::npos))
         throw std::runtime_error("仅支持工作区或暂存区中的文件");
     if(q.contains("sha")) {
         git_oid id{};
@@ -175,11 +175,12 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         if(readImageDiff(images,repo,delta,false))return {};
         Handle<git_patch,git_patch_free> item;
         check(git_patch_from_diff(item.out(),diff,i));
-        if(!item.ptr)return "二进制文件，无法预览";
+        if(!item.ptr || (git_patch_get_delta(item)->flags&GIT_DIFF_FLAG_BINARY))
+            return binaryPreview(metadata["binary"],repo,delta);
         size_t added=0,removed=0;
         check(git_patch_line_stats(nullptr,&added,&removed,item));
         metadata["added"]=added;metadata["removed"]=removed;
-        if(filtered && !git_patch_num_hunks(item) && !(delta->flags&GIT_DIFF_FLAG_BINARY) &&
+        if(filtered && !git_patch_num_hunks(item) &&
            (delta->status==GIT_DELTA_RENAMED || delta->status==GIT_DELTA_COPIED) &&
            delta->new_file.mode==delta->old_file.mode)return "隐藏空白变更后没有可显示的差异";
         rc=git_patch_print(item,Patch::append,&result);
@@ -196,9 +197,9 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
         if(readImageDiff(images,repo,delta,!q.value("staged",false)))return {};
         Handle<git_patch,git_patch_free> item;
         check(git_patch_from_diff(item.out(),diff,0));
-        if(!item.ptr) {
-            if(edit)throw std::runtime_error("二进制文件无法按行处理");
-            return "二进制文件，无法预览";
+        if(!item.ptr || (git_patch_get_delta(item)->flags&GIT_DIFF_FLAG_BINARY)) {
+            if(edit || q.value("op","")!="diff")throw std::runtime_error("此文件无法按行或按块处理");
+            return binaryPreview(metadata["binary"],repo,delta,!q.value("staged",false));
         }
         rc=git_patch_print(item,Patch::append,&result);
         if(!rc && !managed && !edit && q.value("op","")=="diff" && !q.value("staged",false)) {

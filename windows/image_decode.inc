@@ -54,7 +54,20 @@ struct ModulePreview {
     void draw(HWND h,const DRAWITEMSTRUCT& d) const;
     void command(HWND h,int id,int status) const;
 };
+struct BinaryPreview {
+    Json data;
+    bool ready() const {return data.is_object();}
+    void layout(HWND h,int x=0,int y=0,int width=0,int height=0,bool active=true) const;
+    void draw(HWND h,const DRAWITEMSTRUCT& d) const;
+    void command(HWND h,int id,int status) const;
+};
 struct ImageReview {
+    BinaryPreview binary;
+    bool ready() const {return pair.ready() || module.ready() || binary.ready();}
+    void metadata(const Json& result) {
+        module.data=result.value("module",Json(nullptr));
+        binary.data=result.value("binary",Json(nullptr));
+    }
     ModulePreview module;
     Pictures pair;
     int mode=PIC_TWO,position=500;
@@ -64,6 +77,7 @@ struct ImageReview {
         auto view=GetDlgItem(h,PIC_VIEW);
         if(view && GetCapture()==view)ReleaseCapture();
         module.data=nullptr;
+        binary.data=nullptr;
         pair=std::move(next);
         bounds={};
         position=500;

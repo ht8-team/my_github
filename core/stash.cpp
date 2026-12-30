@@ -127,12 +127,12 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
     if(git_commit_parentcount(saved)>2)parentTree(extra,saved,2);
     Json files=Json::array();
     std::string text;
-    Json module;
+    Json module,binary;
     auto selectedFile=q.value("fileIndex",0u);
     auto append=[&](git_tree* from,git_tree* to,const char* group) {
         Handle<git_diff,git_diff_free> diff;
         git_diff_options opts=GIT_DIFF_OPTIONS_INIT;
-        opts.max_size=2*1024*1024;
+        opts.max_size=textDiffLimit;
         if(q.value("ignoreWhitespace",false))opts.flags|=GIT_DIFF_IGNORE_WHITESPACE;
         check(previewTreeDiff(diff.out(),repo,from,to,opts));
         for(size_t i=0;i<git_diff_num_deltas(diff);++i) {
@@ -143,7 +143,7 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
                 Handle<git_patch,git_patch_free> patch;
                 check(git_patch_from_diff(patch.out(),diff,i));
                 if(!patch.ptr || (git_patch_get_delta(patch)->flags&GIT_DIFF_FLAG_BINARY))
-                    text="二进制文件或文件过大，无法显示文字差异";
+                    text=binaryPreview(binary,repo,d);
                 else if(q.value("ignoreWhitespace",false) && !git_patch_num_hunks(patch) &&
                         (d->status==GIT_DELTA_RENAMED || d->status==GIT_DELTA_COPIED) &&
                         d->new_file.mode==d->old_file.mode)text="隐藏空白变更后没有可显示的差异";
@@ -166,6 +166,7 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
     if(text.empty() && q.value("ignoreWhitespace",false) && (!images || (images->before.empty() && images->after.empty())))
         text="隐藏空白变更后没有可显示的差异";
     Json result={{"files",std::move(files)},{"text",std::move(text)},{"time",git_commit_time(saved)}};
+    if(binary.is_object())result["binary"]=std::move(binary);
     if(module.is_object())result["module"]=std::move(module);
     return result;
 }

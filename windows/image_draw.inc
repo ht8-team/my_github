@@ -33,17 +33,20 @@ PixelPlane fitPicture(Picture& picture,int w,int h,double scale) {
     }
     return {pixels,width,height,(w-width)/2,(h-height)/2};
 }
-std::wstring pictureSize(int bytes) {
+std::wstring pictureSize(unsigned long long bytes) {
     if(bytes<1024)return displayCount(bytes)+L" B";
     if(bytes<1024*1024)return displayDecimal(bytes/1024.)+L" KiB";
-    return displayDecimal(bytes/1048576.)+L" MiB";
+    if(bytes<1024ULL*1024*1024)return displayDecimal(bytes/1048576.)+L" MiB";
+    return displayDecimal(bytes/1073741824.)+L" GiB";
 }
-std::wstring sizeChange(int before,int after) {
-    int delta=after-before;
-    if(!delta)return L"文件大小未变";
-    double percent=100.*std::abs(delta)/before;
+std::wstring sizeChange(unsigned long long before,unsigned long long after) {
+    if(before==after)return L"文件大小未变";
+    auto delta=after>before?after-before:before-after;
+    auto change=std::wstring(after>before?L"增加 ":L"减少 ")+pictureSize(delta);
+    if(!before)return change;
+    double percent=100.*delta/before;
     auto value=percent<0.01?L"<"+displayDecimal(0.01):displayDecimal(percent);
-    return std::wstring(delta>0?L"增加 ":L"减少 ")+pictureSize(std::abs(delta))+L"   ("+value+L"%)";
+    return change+L"   ("+value+L"%)";
 }
 std::wstring pictureInfo(const Picture& p) {
     return displayCount(p.width)+L" × "+displayCount(p.height)+L" px   ·   "+pictureSize(p.bytes);

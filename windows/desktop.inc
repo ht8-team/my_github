@@ -1140,7 +1140,7 @@ struct Desktop {
         if(i<0 || size_t(i)>=rows.size()){controls(h);return;}
         cursor=i;
         auto q=rows.at(i);
-        if(imageReview.pair.ready() || imageReview.module.ready()){imageReview.replace(h);arrange(h);}
+        if(imageReview.ready()){imageReview.replace(h);arrange(h);}
         if(localLog && !localView.commits.contiguous())patchView.load(h,"");
         else patchView.switchFile(h,!localLog || !localView.files.empty());
         if(IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) || IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT)))arrange(h);
@@ -1397,7 +1397,7 @@ struct Desktop {
             if(localLog && !localView.commits.contiguous()){controls(h);return;}
             if(!localLog && (changeList.emptyResult() || changeList.multiple())){controls(h);return;}
             if(pictures.ready())imageReview.replace(h,std::move(pictures));
-            imageReview.module.data=result.value("module",Json(nullptr));
+            imageReview.metadata(result);
             if(localLog) {
                 if(localView.commits.multiple()) {
                     if(result.contains("rangeInfo")) {
@@ -1449,7 +1449,7 @@ struct Desktop {
             showLineCount(h);
             if(patchView.warningHeight(h) || IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) ||
                hasCheckoutNotice() || IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT)) ||
-               imageReview.pair.ready() || imageReview.module.ready() || IsWindowVisible(GetDlgItem(h,MOVE_VIEW)) ||
+               imageReview.ready() || IsWindowVisible(GetDlgItem(h,MOVE_VIEW)) ||
                (localLog && unchangedMove(h,localView.files)))arrange(h);
             controls(h);return;
         }
@@ -1696,7 +1696,7 @@ struct Desktop {
             }
             set(h,STATUS,L"操作已取消，分支和工作区没有改动");controls(h);return;
         }
-        if(operation=="stashPreview"){imageReview.replace(h,std::move(pictures));imageReview.module.data=result.value("module",Json(nullptr));displayStash(h,result,context);return;}
+        if(operation=="stashPreview"){imageReview.replace(h,std::move(pictures));imageReview.metadata(result);displayStash(h,result,context);return;}
         if(operation=="changes" || operation=="history") {
             bool opened=!pendingPath.empty();
             if(opened) {
@@ -2181,6 +2181,7 @@ HMENU commitMenu(size_t row) {
 #include "contributors.inc"
 #include "range_details.inc"
 #include "file_menu.inc"
+#include "binary_preview.inc"
 #include "file_jump.inc"
 #include "merge_overview.inc"
 void showCommitMenu(HWND h,LPARAM point,bool toolbar) {

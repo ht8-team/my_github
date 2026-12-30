@@ -26,7 +26,7 @@ bool withinBudget(git_repository* repo,git_diff* diff,size_t count) {
         git_object_t type{};
         size_t size=0;
         if(git_odb_read_header(&size,&type,db,&file.id)<0 || type!=GIT_OBJECT_BLOB ||
-           size>2*1024*1024 || size>remaining)return false;
+           size>textDiffLimit || size>remaining)return false;
         remaining-=size;
     }
     return true;
@@ -51,6 +51,29 @@ int previewTreeDiff(git_diff** out,git_repository* repo,git_tree* before,git_tre
     // A failed in-place transformation must never leave half-paired paths.
     git_diff_free(*out);*out=nullptr;
     return git_diff_tree_to_tree(out,repo,before,after,&options);
+}
+std::string binaryPreview(Json& out,git_repository* repo,const git_diff_delta* delta,bool worktree) {
+    out={{"path",delta->new_file.path},{"kind",changeKind(delta->status)},{"large",false}};
+    // Missing side, unreadable size and a zero-length blob are distinct.
+    // An index stat can describe the on-disk file before Git filters ran.
+    Handle<git_odb,git_odb_free> db;
+    auto side=[&](const char* name,const git_diff_file& file,bool disk) {
+        out[name]=nullptr;
+        size_t bytes=0;
+        if(disk) {
+            if(!(file.flags&GIT_DIFF_FLAG_VALID_SIZE))return;
+            bytes=file.size;
+        } else {
+            git_object_t type{};
+            if((!db.ptr && git_repository_odb(db.out(),repo)<0) || git_oid_is_zero(&file.id) ||
+               git_odb_read_header(&bytes,&type,db,&file.id)<0 || type!=GIT_OBJECT_BLOB)return;
+        }
+        out[name]=bytes;
+        if(bytes>textDiffLimit)out["large"]=true;
+    };
+    if(delta->status!=GIT_DELTA_ADDED && delta->status!=GIT_DELTA_UNTRACKED)side("before",delta->old_file,false);
+    if(delta->status!=GIT_DELTA_DELETED)side("after",delta->new_file,worktree);
+    return out.at("large")==true?"文件超过 2 MiB，已跳过文字差异":"Git 将此文件视为二进制文件，无法显示文字差异";
 }
 Json previewFile(const git_diff_delta* delta) {
     Json row={{"title",delta->new_file.path},{"kind",changeKind(delta->status)}};

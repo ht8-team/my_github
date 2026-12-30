@@ -4,6 +4,7 @@
 
 | 官方模块 | MyGitHub 的对应实现 | 当前差异 |
 | --- | --- | --- |
+| [二进制文件](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/binary-file.tsx) | [文件信息](../core/preview_files.cpp)、[原生预览](../windows/binary_preview.inc)、[窗口回归](../tests/windows_binary.inc) | 变更页可在资源管理器定位当前文件。另显示两侧大小、体积变化，支持复制路径。历史、搁置及分支比较不定位快照。 |
 | [提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/prompts.tsx) | [选项](../windows/preferences.inc)、[分支列表](../windows/picker.inc)、[切换测试](../tests/windows_prompts.inc) | 按账号设置每次询问、携带或搁置，以及摘要超过 50 个字符的提醒。自动策略只用于普通分支列表切换。保留丢弃与历史操作的确认。 |
 | [辅助功能](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/accessibility.tsx) | [原生示例](../windows/accessibility.inc)、[提交引用](../windows/commit_links.inc)、[分组栏](../windows/diff_groups.inc) | 可切换链接下划线、行号和分组勾选标记。提交说明只解析 GitHub 议题和 PR 的简写，支持 F8 选择及回车打开。Markdown 预览沿用文字展示。 |
 | [文件切换和慢加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/seamless-diff-switcher.tsx) | [原生过渡绘制](../windows/diff_transition.inc)、[差异列表](../windows/patch.inc)、[窗口测试](../tests/windows_diff_transition.inc) | 切换时立即清除可操作的行和选区，短暂保留同一视图的可见代码。约 150 毫秒后用居中提示替换旧画面。没有渐变动画。 |

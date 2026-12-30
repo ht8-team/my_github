@@ -125,5 +125,32 @@ int main() {
     auto large=call({{"op","diff"},{"sha",commit()},{"fileIndex",0},{"includeTotals",true}});
     if(large.at("files").size()!=1 || large.at("files").at(0).at("oldPath")!="big.bin" ||
        large.at("totals")!=nullptr || large.at("added")!=0)return 13;
+    write("test.dat",std::string("A\0B",3));
+    Json disk={{"op","diff"},{"path","test.dat"}};
+    auto added=call(disk);
+    if(added.contains("lineKeys") || added.at("binary").contains("before") ||
+       added.at("binary").at("after")!=3 || added.at("binary").at("large")!=false)return 14;
+    stage("test.dat");commit();
+    write("test.dat",std::string("C\0DE",4));
+    auto modified=call(disk);
+    if(modified.at("binary").at("before")!=3 || modified.at("binary").at("after")!=4)return 15;
+    auto version=state().at("version");
+    for(auto op:{"applyLines","applyHunk"}) {
+        auto attempt=local(folder.string(),{{"op",op},{"staged",false},{"path","test.dat"},{"hunk",0},
+            {"lines",Json::array({1})},{"preview",modified.at("text")},{"version",version}});
+        if(attempt.at("ok")!=false || state().at("version")!=version)return 16;
+    }
+    write("test.dat","");
+    if(call(disk).at("binary").at("after")!=0)return 17;
+    write(".gitattributes","*.opaque -diff\n");
+    write("test.opaque","still plain text\n");
+    if(call({{"op","diff"},{"path","test.opaque"}}).at("binary").at("after")!=17)return 18;
+    write("sample.txt",std::string(2*1024*1024,'x'));
+    Json limit={{"op","diff"},{"path","sample.txt"}};
+    if(call(limit).contains("binary"))return 19;
+    write("sample.txt",std::string(2*1024*1024+1,'x'));
+    auto skipped=call(limit);
+    if(!skipped.at("binary").at("large").get<bool>() || skipped.at("binary").at("after")!=2097153)return 20;
+    std::cout<<"PASS binary sizes, attributes, text limit and whole-file restrictions\n";
     std::cout<<"PASS read-only file moves: exact, edited, copy, range, stash, PR, sync and large blob\n";
 }

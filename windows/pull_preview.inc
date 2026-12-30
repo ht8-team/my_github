@@ -54,8 +54,8 @@ struct PullPreview {
         RECT r{};GetClientRect(h,&r);
         int width=r.right,bottom=r.bottom-u(58),middle=split(h,width),top=u(124);
         bool content=!files.empty(),picture=content && pictures.pair.ready();
-        auto move=content && !picture && !pictures.module.ready()?unchangedMove(h,files):nullptr;
-        bool code=content && !picture && !pictures.module.ready() && !move;
+        auto move=content && !pictures.ready()?unchangedMove(h,files):nullptr;
+        bool code=content && !pictures.ready() && !move;
         auto place=[&](int id,int x,int y,int w,int height,bool visible=true) {
             auto item=GetDlgItem(h,id);
             if(visible)MoveWindow(item,x,y,std::max(1,w),std::max(1,height),TRUE);
@@ -78,6 +78,7 @@ struct PullPreview {
         place(DIFF_NOTICE,middle+1,codeTop,width-middle-u(13),notice,notice!=0);
         codeTop+=notice;
         place(PATCH_VIEW,middle+1,codeTop,width-middle-u(13),bottom-codeTop,code);
+        pictures.binary.layout(h,middle+1,top,content?width-middle-u(13):0,bottom-top,!verifying);
         pictures.module.layout(h,middle+1,top,content?width-middle-u(13):0,bottom-top,false);
         place(PIC_VIEW,middle+1,top,width-middle-u(13),bottom-top,content && picture);
         if(move)set(h,MOVE_VIEW,previewName(*move)+L"    内容未变");
@@ -135,7 +136,7 @@ struct PullPreview {
                 fill(dc,{edge+1,u(124),w-u(12),u(124)+u(33)},surface);
                 drawDiffSearch(h,dc);
             }
-            int limit=w-u(pictures.pair.ready() || pictures.module.ready()?22:26+diffButtonWidth(ignore));
+            int limit=w-u(pictures.ready()?22:26+diffButtonWidth(ignore));
             int stop=lineCounts(h,dc,{edge+u(123),u(87),limit,u(123)},stats);
             if(size_t(index)<files.size())previewPath(h,dc,{edge+u(10),u(87),stop,u(123)},
                 files.at(index),ink,muted,compactBold);
@@ -159,7 +160,7 @@ struct PullPreview {
             send(h,LOG_FILES,LB_RESETCONTENT);
         }
         if(!verify) {
-            pictures.pair={};pictures.module.data=nullptr;stats=Json::object();
+            pictures.replace(h);stats=Json::object();
             if(reset)patch.load(h,"");
             else patch.switchFile(h,true);
         }
@@ -212,7 +213,7 @@ struct PullPreview {
         }
         summary["synced"]=data.at("synced");
         stats={{"added",data.value("added",0)},{"removed",data.value("removed",0)}};
-        pictures.module.data=data.value("module",Json(nullptr));
+        pictures.metadata(data);
         pictures.pair=std::move(result.pictures);
         InvalidateRect(GetDlgItem(h,PIC_VIEW),nullptr,FALSE);
         patch.load(h,data.value("text",""),0,Json::array(),size_t(index)<files.size()?files.at(index).value("title",""):"",false,result.context);
@@ -352,6 +353,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         else if(w==LOG_FILES)localRow(h,item,&view->files);
         else if(w==PATCH_VIEW)view->patch.draw(h,item);
         else if(w==DIFF_NOTICE)view->patch.drawNotice(h,item);
+        else if(w==BINARY_VIEW)view->pictures.binary.draw(h,item);
         else if(w==MODULE_VIEW)view->pictures.module.draw(h,item);
         else if(w==MOVE_VIEW)drawMove(h,item,view->files);
         else if(w==PIC_VIEW)paintPictures(h,item,view->pictures);
@@ -366,6 +368,9 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     switch(LOWORD(w)) {
         case DIFF_NOTICE:
             if(HIWORD(w)==BN_CLICKED)view->patch.nextDirection(h,GetKeyState(VK_SHIFT)<0);
+            return TRUE;
+        case BINARY_COPY:
+            if(!view->verifying)view->pictures.binary.command(h,BINARY_COPY,INFO);
             return TRUE;
         case MODULE_BEFORE:case MODULE_AFTER:case MODULE_WEB:
             view->pictures.module.command(h,LOWORD(w),INFO);return TRUE;

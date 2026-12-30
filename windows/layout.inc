@@ -260,9 +260,11 @@ void arrange(HWND h) {
     else hide(CF_REVIEW);
     bool picture=diff && imageReview.pair.ready();
     bool module=diff && imageReview.module.ready();
-    auto move=diff && (localLog || stash) && !picture && !module?unchangedMove(h,localView.files):nullptr;
+    bool binary=diff && imageReview.binary.ready();
+    if(!binary)imageReview.binary.layout(h);
+    auto move=diff && (localLog || stash) && !imageReview.ready()?unchangedMove(h,localView.files):nullptr;
     if(!move)hide(MOVE_VIEW);
-    bool visual=picture || module || move;
+    bool visual=binary || picture || module || move;
     if(!module)imageReview.module.layout(h);
     if(!picture)hide(PIC_VIEW);
     if(!picture || !imageReview.pair.paired())for(int id=PIC_TWO;id<=PIC_DIFF;++id)hide(id);
@@ -444,6 +446,9 @@ void arrange(HWND h) {
             set(h,MOVE_VIEW,previewName(*move)+L"    内容未变");
             place(MOVE_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
             InvalidateRect(GetDlgItem(h,MOVE_VIEW),nullptr,FALSE);
+        } else if(binary) {
+            hide(DETAIL);hide(PATCH_VIEW);
+            imageReview.binary.layout(h,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
         } else if(module) {
             hide(DETAIL);hide(PATCH_VIEW);
             imageReview.module.layout(h,patchLeft,patchTop,width-patchLeft,bottom-patchTop);

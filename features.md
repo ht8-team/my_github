@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.126 Windows 二进制文件预览 · implemented
+
+- core/preview_files.cpp 和 windows/binary_preview.inc 展示文件变更前后的大小和净变化。变更页支持定位工作区文件，历史、搁置、PR 与同步预览支持复制相对路径。保持整文件操作。
+- tests/preview_files.cpp 覆盖空文件、Git 属性、2 MiB 边界和拒绝局部写入。tests/windows_binary.inc 操作原生窗口及剪贴板，Actions 用 Git 核对索引、工作区、搁置和提交。
+
 ### v0.125 Windows 隐藏方向字符审阅 · implemented
 
 - core/patch_text.hpp 识别 12 个双向控制字符，维护原文位置和显示列的对应关系。windows/diff_directions.inc 和 diff_notice.inc 绘制标记，支持按编号、含义和行号逐处核对，并按需展开折叠区。
@@ -737,6 +742,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.126.0 Windows 增加二进制文件体积对照、路径复制和资源管理器定位。
 - 2026-12-30 v0.125.0 Windows 直接标出差异中的隐藏方向字符，点击提示条逐处核对，保留原文和 Git 行选择。
 
 - 2026-12-30 v0.124.0 Windows 新增「选项 → 提示」，支持按账号设置分支切换方式和摘要长度提醒。

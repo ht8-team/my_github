@@ -458,6 +458,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_discard.inc"
 #include "windows_file_menu.inc"
 #include "windows_images.inc"
+#include "windows_binary.inc"
 #include "windows_large_files.inc"
 #include "windows_submodule.inc"
 #include "windows_title.inc"
@@ -1272,6 +1273,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     discardWindows(h,night,settle);
     largeWindows(h,night,settle);
     submoduleWindows(h,night,settle);
+    binaryWindows(h,night,settle);
     if(int failure=imageWindows(h,night))return failure;
     if(changeList.open || changeList.active() || !text(h,CF_QUERY).empty())return 251;
     desktop.open(h,utfPath(std::filesystem::absolute("long-history")));

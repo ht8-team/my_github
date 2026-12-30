@@ -1635,6 +1635,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(w==HINT_LIST || w==HINT_TITLE)completion.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==DROP_BRANCHES)historyDrag.drawPanel(h,*(DRAWITEMSTRUCT*)l);
         else if(w==PICKER_LIST)compareSearch.draw(h,*(DRAWITEMSTRUCT*)l);
+        else if(w==BINARY_VIEW)imageReview.binary.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==MODULE_VIEW)imageReview.module.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==MENU_PANE)menuPane.draw(h,*(DRAWITEMSTRUCT*)l);
         else drawControl(h,*(DRAWITEMSTRUCT*)l);
@@ -1709,6 +1710,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==FILE_SELECT_ALL){selectVisibleChanges(h);return TRUE;}
         if(id==DISCARD_SELECTED || id==DISCARD_ALL || id==DISCARD_RESTORE){discardCommand(h,id);return TRUE;}
         if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
+        if(localMode && (id==BINARY_COPY || id==BINARY_REVEAL)) {
+            if(!desktop.task.valid())imageReview.binary.command(h,id,STATUS);
+            return TRUE;
+        }
         if(localMode && id>=MODULE_BEFORE && id<=MODULE_WEB) {
             const auto& preview=imageReview.module;
             if(!desktop.task.valid() && preview.ready() && IsWindowVisible(GetDlgItem(h,id))) {

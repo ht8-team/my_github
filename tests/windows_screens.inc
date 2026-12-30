@@ -252,6 +252,16 @@ bool snapshot(HWND window,const wchar_t* name) {
             std::cerr<<"Unexpected combo background"<<std::endl;ok=false;
         }
     }
+    if(ok && screen==L"group-long") {
+        auto box=GetDlgItem(window,FILTER_GROUP);
+        RECT r{};GetClientRect(box,&r);
+        MapWindowPoints(box,window,reinterpret_cast<POINT*>(&r),2);
+        bool count=false;
+        for(int x=r.right-px(window,40);x<r.right-px(window,32);++x)
+            for(int y=r.top+px(window,5);y<r.bottom-px(window,5);++y)
+                if(GetPixel(target,x,y)==muted)count=true;
+        if(!count){std::cerr<<"Missing account count beside long group name"<<std::endl;ok=false;}
+    }
     if(ok && screen==L"group-options") {
         RECT first{},second{};
         SendMessageW(window,LB_GETITEMRECT,0,LPARAM(&first));

@@ -21,6 +21,8 @@ void choiceWindows(HWND owner) {
     SetFocus(box);
     check(send(h,FILTER_GROUP,CB_GETCOUNT)==LRESULT(directory.groups.size()+1) &&
           choices::caption(box,0)==L"全部分组  (24)" && choices::caption(box,1)==L"未分组  (1)",__LINE__);
+    auto& names=directory.groups;
+    check(std::find(names.begin(),names.end(),"Team 2")<std::find(names.begin(),names.end(),"Team 10"),__LINE__);
     RECT frame{};GetWindowRect(box,&frame);
     auto query=GetDlgItem(h,QUERY);
     DWORD_PTR pad{};

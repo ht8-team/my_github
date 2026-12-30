@@ -34,6 +34,26 @@ void fitPopup(HWND box) {
     SendMessageW(box,CB_SETDROPPEDWIDTH,std::min(width,limit),0);
 }
 constexpr UINT format=DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX;
+void drawCaption(HWND box,HDC dc,RECT r,const std::wstring& value) {
+    // Keep the complete string for native accessibility and type-ahead.
+    // Only the generated trailing count is laid out separately.
+    if(GetDlgCtrlID(box)==FILTER_GROUP && !scrollbars::useSystem) {
+        auto split=value.rfind(L"  (");
+        if(split!=value.npos && value.ends_with(L")")) {
+            auto count=value.substr(split+3,value.size()-split-4);
+            SIZE size{};
+            if(GetTextExtentPoint32W(dc,count.c_str(),int(count.size()),&size)) {
+                auto previous=SetTextColor(dc,muted);
+                DrawTextW(dc,count.c_str(),-1,&r,format|DT_RIGHT);
+                SetTextColor(dc,previous);
+                r.right-=size.cx+px(box,12);
+                DrawTextW(dc,value.c_str(),int(split),&r,format);
+                return;
+            }
+        }
+    }
+    DrawTextW(dc,value.c_str(),-1,&r,format);
+}
 void draw(const DRAWITEMSTRUCT& item) {
     bool closed=(item.itemState&ODS_COMBOBOXEDIT)!=0;
     if(closed && !scrollbars::useSystem)return;
@@ -56,8 +76,7 @@ void draw(const DRAWITEMSTRUCT& item) {
     font(box,dc);
     SetBkMode(dc,TRANSPARENT);SetTextColor(dc,fg);
     InflateRect(&r,-px(box,closed?2:10),0);
-    auto value=caption(box,int(item.itemID));
-    DrawTextW(dc,value.c_str(),-1,&r,format);
+    drawCaption(box,dc,r,caption(box,int(item.itemID)));
     if(scrollbars::useSystem && (item.itemState&ODS_FOCUS))DrawFocusRect(dc,&item.rcItem);
     RestoreDC(dc,saved);
 }
@@ -86,7 +105,7 @@ LRESULT CALLBACK face(HWND box,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     int x=r.right-u(16),y=r.bottom/2,dy=u(2)*(open?-1:1);
     r.left+=u(10);r.right-=u(32);
     font(box,dc);SetTextColor(dc,active?ink:muted);SetBkMode(dc,TRANSPARENT);
-    DrawTextW(dc,value.c_str(),-1,&r,format);
+    drawCaption(box,dc,r,value);
     auto pen=CreatePen(PS_SOLID,u(1),active && open?accent:muted);
     SelectObject(dc,pen);
     POINT arrow[]={{x-u(4),y-dy},{x,y+dy},{x+u(4),y-dy}};

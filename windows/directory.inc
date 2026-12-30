@@ -107,10 +107,18 @@ bool loadGroups(HWND h,Directory& d) {
     };
     d.groups.clear();
     if(!add(L"全部分组",accounts.size(),0))return false;
-    for(const auto& [name,count]:counts) {
-        auto label=name.empty()?L"未分组":wide(name);
-        if(name=="全部分组" || name=="未分组")label=L"分组「"+label+L"」";
-        if(!add(label,count,d.groups.size()+1))return false;
+    std::vector<std::pair<std::wstring,std::string>> names;
+    for(const auto& [name,count]:counts)names.emplace_back(wide(name),name);
+    // Sort for display only. Keep distinct keys even if the locale considers them equal.
+    std::stable_sort(names.begin(),names.end(),[](const auto& a,const auto& b) {
+        if(a.second.empty() || b.second.empty())return !b.second.empty();
+        return CompareStringEx(LOCALE_NAME_USER_DEFAULT,SORT_DIGITSASNUMBERS|NORM_IGNORECASE,
+            a.first.c_str(),-1,b.first.c_str(),-1,nullptr,nullptr,0)==CSTR_LESS_THAN;
+    });
+    for(const auto& [title,name]:names) {
+        auto label=name.empty()?L"未分组":title;
+        if(name=="全部分组" || name=="未分组" || label.starts_with(L"分组「"))label=L"分组「"+label+L"」";
+        if(!add(label,counts.at(name),d.groups.size()+1))return false;
         d.groups.push_back(name);
     }
     return send(h,FILTER_GROUP,CB_SETCURSEL,0)==0;

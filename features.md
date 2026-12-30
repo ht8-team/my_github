@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.141 Windows 账号分组和下拉选择 · implemented
 
-- windows/directory.inc 按原始分组名筛选并显示组内账号数。未分组、大小写不同的组和与系统选项同名的组可单独选择。搜索保留仍在结果中的选中账号，代理分配预览沿用筛选范围。
+- windows/directory.inc 按原始分组名筛选，按数字顺序排列组名，为组内账号数保留独立列。未分组、大小写不同的组和与系统选项同名的组可单独选择。搜索保留仍在结果中的选中账号，代理分配预览沿用筛选范围。
 - windows/choices.inc 统一原生下拉框与弹出列表，按当前显示器空间展开长名称。tests/windows_choices.inc 覆盖键盘、展开列表像素、分组范围和代理协议。真实系统高对比度切换仍待人工核对。
 
 ### v0.140 Windows 滚动条随主题显示 · implemented

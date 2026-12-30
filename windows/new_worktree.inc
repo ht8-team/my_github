@@ -4,13 +4,41 @@ bool canAddWorktree() {
     return localMode && desktop.version.is_object() && !desktop.version.value("head","").empty() &&
         !localView.merging() && localView.amendSha.empty();
 }
-struct WorktreeForm {
-    const std::string folder,workspace=localMode?desktop.path:"",owner=recentOwner();
+struct TreeDialog {
+    const std::string folder,owner=recentOwner();
+    Json version,request,created;
+    std::future<LocalResult> task;
+    std::wstring initial;
+    explicit TreeDialog(std::string path=desktop.path):folder(std::move(path)) {
+        if(localMode && folder==desktop.path)version=desktop.version;
+    }
+    ULONGLONG due=0;
+    bool pending=false,writing=false,error=false;
+    static LRESULT CALLBACK colors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
+        auto result=DefSubclassProc(h,msg,w,l);
+        if(msg==WM_CTLCOLORSTATIC && GetDlgCtrlID(HWND(l))==INFO && reinterpret_cast<TreeDialog*>(data)->error)
+            SetTextColor(HDC(w),dark?RGB(255,123,114):RGB(175,34,43));
+        return result;
+    }
+    void message(HWND h,const std::wstring& value,bool failed=false) {
+        error=failed;set(h,INFO,value);
+    }
+    static INT_PTR draw(HWND h,WPARAM w,LPARAM l) {
+        if(w!=REPO_DIVIDER && w!=REPO_BADGE)return FALSE;
+        auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
+        fill(item.hDC,item.rcItem,surface);
+        if(w==REPO_BADGE)glyph(item.hDC,WORKTREE_PICK,0,0,px(h,20),accent);
+        else fill(item.hDC,{0,0,item.rcItem.right,1},border());
+        return TRUE;
+    }
+};
+struct WorktreeForm : TreeDialog {
+    const std::string workspace=localMode?desktop.path:"";
     const bool listed=folder!=workspace;
-    Json version,branches,branchTips,trackingTips,checkout,request,created;
-    explicit WorktreeForm(std::string path):folder(std::move(path)) {
+    Json branches,branchTips,trackingTips,checkout;
+    explicit WorktreeForm(std::string path):TreeDialog(std::move(path)) {
         if(!listed) {
-            version=desktop.version;branches=desktop.branches;branchTips=desktop.branchTips;
+            branches=desktop.branches;branchTips=desktop.branchTips;
             trackingTips=desktop.trackingTips;checkout=desktop.checkout;
         }
     }
@@ -28,8 +56,6 @@ struct WorktreeForm {
         set(h,REPO_LOCATION,L"创建成功后才会切换工作区。");
         task=readLocalAsync(folder,{{"op","worktreeSource"},{"rememberCheckout",true}});
     }
-    std::future<LocalResult> task;
-    std::wstring initial;
     Json pull;
     std::string account;
     std::optional<RepositoryAccountChange> destination;
@@ -39,17 +65,6 @@ struct WorktreeForm {
         return account==(selected<0?std::string{}:accounts.at(selected).value("id","")) &&
             desktop.origin.value("repo","")==pull.value("repo","") &&
             desktop.forkParent()==(pull.contains("parent")?pull.at("parent"):Json(nullptr));
-    }
-    ULONGLONG due=0;
-    bool pending=false,writing=false,error=false;
-    static LRESULT CALLBACK colors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
-        auto result=DefSubclassProc(h,msg,w,l);
-        if(msg==WM_CTLCOLORSTATIC && GetDlgCtrlID(HWND(l))==INFO && reinterpret_cast<WorktreeForm*>(data)->error)
-            SetTextColor(HDC(w),dark?RGB(255,123,114):RGB(175,34,43));
-        return result;
-    }
-    void message(HWND h,const std::wstring& value,bool failed=false) {
-        error=failed;set(h,INFO,value);
     }
     void changed(HWND h) {
         if(writing || !version.is_object())return;
@@ -178,7 +193,7 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto form=reinterpret_cast<WorktreeForm*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
         form=reinterpret_cast<WorktreeForm*>(l);
-        styleDialog(h);SetWindowSubclass(h,WorktreeForm::colors,3,DWORD_PTR(form));
+        styleDialog(h);SetWindowSubclass(h,TreeDialog::colors,3,DWORD_PTR(static_cast<TreeDialog*>(form)));
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         for(int id:{REPO_GUIDE,TREE_SOURCE,REPO_LOCATION,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         send(h,REPO_NAME,EM_SETLIMITTEXT,255);
@@ -226,13 +241,7 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetFocus(GetDlgItem(h,REPO_NAME));send(h,REPO_NAME,EM_SETSEL,0,-1);return FALSE;
     }
     if(!form)return FALSE;
-    if(msg==WM_DRAWITEM && (w==REPO_DIVIDER || w==REPO_BADGE)) {
-        auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
-        fill(item.hDC,item.rcItem,surface);
-        if(w==REPO_BADGE)glyph(item.hDC,WORKTREE_PICK,0,0,px(h,20),accent);
-        else fill(item.hDC,{0,0,item.rcItem.right,1},border());
-        return TRUE;
-    }
+    if(msg==WM_DRAWITEM)return TreeDialog::draw(h,w,l);
     if(msg==WM_TIMER && w==1){form->poll(h);return TRUE;}
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)) {
         if(!form->writing)EndDialog(h,IDCANCEL);

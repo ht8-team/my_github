@@ -38,10 +38,10 @@ LRESULT CALLBACK archiveChoice(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWO
     if(msg==WM_PAINT)EndPaint(item,&paint);
     return 0;
 }
-struct ArchiveTreeForm : WorktreeForm {
+struct ArchiveTreeForm : TreeDialog {
     Json row,checkout;
     std::vector<Json> choices;
-    std::string owner=recentOwner(),registered;
+    std::string registered;
     bool restore=false,dirty=false;
     void preview(HWND h) {
         enabled(h,IDOK,false);
@@ -131,7 +131,7 @@ INT_PTR CALLBACK archiveTreeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto form=reinterpret_cast<ArchiveTreeForm*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
         form=reinterpret_cast<ArchiveTreeForm*>(l);
-        styleDialog(h);SetWindowSubclass(h,WorktreeForm::colors,3,DWORD_PTR(static_cast<WorktreeForm*>(form)));
+        styleDialog(h);SetWindowSubclass(h,TreeDialog::colors,3,DWORD_PTR(static_cast<TreeDialog*>(form)));
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         for(int id:{REPO_LOCATION,TREE_STATE,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         if(form->restore || form->row.contains("missingTree")) {
@@ -165,7 +165,7 @@ INT_PTR CALLBACK archiveTreeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         form->preview(h);SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
     }
     if(!form)return FALSE;
-    if(msg==WM_DRAWITEM)return worktreeFormProc(h,msg,w,l);
+    if(msg==WM_DRAWITEM)return TreeDialog::draw(h,w,l);
     if(msg==WM_TIMER && w==1){form->ready(h);return TRUE;}
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)) {
         if(!form->writing)EndDialog(h,IDCANCEL);

@@ -14,9 +14,9 @@ std::string registeredTreePath(const Json& row) {
     }
     return path;
 }
-struct RenameTreeForm : WorktreeForm {
+struct RenameTreeForm : TreeDialog {
     Json row;
-    std::string owner=recentOwner(),old;
+    std::string old;
     bool conflict(const std::string& target) const {
         for(const auto& saved:repoLibrary.paths) {
             std::error_code ec;
@@ -78,7 +78,7 @@ INT_PTR CALLBACK renameTreeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     auto form=reinterpret_cast<RenameTreeForm*>(GetWindowLongPtrW(h,DWLP_USER));
     if(msg==WM_INITDIALOG) {
         form=reinterpret_cast<RenameTreeForm*>(l);
-        styleDialog(h);SetWindowSubclass(h,WorktreeForm::colors,3,DWORD_PTR(static_cast<WorktreeForm*>(form)));
+        styleDialog(h);SetWindowSubclass(h,TreeDialog::colors,3,DWORD_PTR(static_cast<TreeDialog*>(form)));
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         for(int id:{REPO_GUIDE,REPO_LOCATION,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         auto& key=form->row.at("identity");
@@ -90,7 +90,7 @@ INT_PTR CALLBACK renameTreeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetFocus(GetDlgItem(h,REPO_NAME));send(h,REPO_NAME,EM_SETSEL,0,-1);return FALSE;
     }
     if(!form)return FALSE;
-    if(msg==WM_DRAWITEM)return worktreeFormProc(h,msg,w,l);
+    if(msg==WM_DRAWITEM)return TreeDialog::draw(h,w,l);
     if(msg==WM_TIMER && w==1){form->advance(h);return TRUE;}
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)) {
         if(!form->writing)EndDialog(h,IDCANCEL);

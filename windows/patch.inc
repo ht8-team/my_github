@@ -376,7 +376,7 @@ struct PatchView {
             } else if(line.key && preferences.showDiffCheckMarks)fill(dc,{x(9),r.top+px(h,7),x(14),r.top+px(h,12)},muted);
             label(dc,{edge+1,r.top,edge+codePadding(h),r.bottom},plus?L"+":L"−",uiFonts(h).mono,ink,DT_CENTER);
         }
-        if(hunk && total)label(dc,{r.left+px(h,2),r.top,edge,r.bottom},compactColumns(h)?L"整块":L"选择整块",uiFonts(h).compactFont,accent,DT_CENTER);
+        if(hunk && total)label(dc,{r.left+px(h,2),r.top,edge,r.bottom},edge-r.left<px(h,58)?L"整块":L"选择整块",uiFonts(h).compactFont,accent,DT_CENTER);
         auto number=[&](int n,int offset) {
             if(n)label(dc,{std::max(int(r.left),edge-px(h,offset+42)),r.top,edge-px(h,offset),r.bottom},std::to_wstring(n),uiFonts(h).mono,included?white:muted,DT_RIGHT);
         };

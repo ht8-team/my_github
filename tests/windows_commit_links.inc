@@ -36,6 +36,7 @@ void commitLinksWindows(HWND h) {
     auto item=GetDlgItem(h,LOG_MESSAGE);
     auto version=desktop.version;
     auto message=text(h,LOG_MESSAGE);
+    auto initialStatus=text(h,STATUS);
     check(refs.size()==2 && refs[0].url=="https://github.com/octo-lab/desktop/issues/128" &&
           refs[1].url=="https://github.com/octo-lab/tools/issues/9" && preferences.underlineLinks,__LINE__);
     SetFocus(item);
@@ -64,7 +65,17 @@ void commitLinksWindows(HWND h) {
     selectedRef(0,true);
     AccessDriver{OPT_UNDERLINE}.run(h);
     selectedRef(0,false);
-    send(h,LOG_MESSAGE,EM_SETSEL,refs[1].start,refs[1].start);
+    check(text(h,STATUS)==initialStatus,__LINE__);
+    SetFocus(item);
+    send(h,LOG_MESSAGE,WM_KEYDOWN,VK_F8);
+    selectedRef(1,false);
+    set(h,STATUS,L"已刷新分支");
+    send(h,LOG_MESSAGE,WM_KEYDOWN,VK_LEFT);
+    check(text(h,STATUS)==L"已刷新分支" && commitLinks.hint.empty(),__LINE__);
+    set(h,STATUS,initialStatus);
+    send(h,LOG_MESSAGE,EM_SETSEL,0,0);
+    send(h,LOG_MESSAGE,WM_KEYDOWN,VK_F8);
+    selectedRef(0,false);
     send(h,LOG_MESSAGE,EM_SCROLLCARET);
     POINTL pos{};send(h,LOG_MESSAGE,EM_POSFROMCHAR,WPARAM(&pos),refs[1].start);
     auto point=MAKELPARAM(pos.x+1,pos.y+px(h,5));
@@ -72,7 +83,7 @@ void commitLinksWindows(HWND h) {
     send(h,LOG_MESSAGE,WM_LBUTTONDOWN,MK_LBUTTON,point);
     send(h,LOG_MESSAGE,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(pos.x+px(h,20),pos.y+px(h,5)));
     send(h,LOG_MESSAGE,WM_LBUTTONUP,0,point);
-    check(fixtureBrowserUrl.empty(),__LINE__);
+    check(fixtureBrowserUrl.empty() && text(h,STATUS)==initialStatus && commitLinks.hint.empty(),__LINE__);
     send(h,LOG_MESSAGE,WM_LBUTTONDOWN,MK_LBUTTON,point);
     send(h,LOG_MESSAGE,WM_LBUTTONUP,0,point);
     check(fixtureBrowserUrl==refs[1].url,__LINE__);

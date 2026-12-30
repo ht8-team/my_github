@@ -41,7 +41,8 @@ void drawAccessibilitySample(HWND h,const DRAWITEMSTRUCT& item,const prefs::Sett
               !i?L"  loadRecent();":i==1?L"+ loadPinned();":L"+ updateView();",mono,ink);
     }
     int x=(r.left+group)/2,mid=top+rowHeight+rowHeight/2;
-    fill(dc,{x-u(1),top+rowHeight+u(3),x+u(1),top+rowHeight*3-u(3)},blue);
+    auto bar=dark && !marks?accent:blue;
+    fill(dc,{x-u(1),top+rowHeight+u(3),x+u(1),top+rowHeight*3-u(3)},bar);
     if(marks)fill(dc,{x-u(7),mid-u(7),x+u(7),mid+u(7)},blue);
-    fill(dc,{x-u(4),mid-u(1),x+u(4),mid+u(1)},marks?white:blue);
+    fill(dc,{x-u(4),mid-u(1),x+u(4),mid+u(1)},marks?white:bar);
 }

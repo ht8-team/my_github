@@ -6,6 +6,13 @@ struct CommitLinks {
     size_t bodyStart=0;
     std::vector<mygh::IssueReference> links;
     int pressed=-1;
+    std::wstring hint,previousStatus;
+    void dismiss(HWND h) {
+        if(hint.empty())return;
+        // Never overwrite a newer fetch, error or user-action message.
+        if(text(h,STATUS)==hint)set(h,STATUS,previousStatus);
+        hint.clear();previousStatus.clear();
+    }
     POINT start{};
     void format(HWND h) const {
         auto item=GetDlgItem(h,LOG_MESSAGE);
@@ -43,6 +50,7 @@ struct CommitLinks {
         auto offset=prefix.size();
         prefix+=body;
         if(prefix==content && offset==bodyStart && repository==repo)return;
+        dismiss(h);
         content=std::move(prefix);repo=std::move(repository);bodyStart=offset;
         pressed=-1;links.clear();
         auto item=GetDlgItem(h,LOG_MESSAGE);
@@ -95,6 +103,10 @@ struct CommitLinks {
         if(!browser(h,url))set(h,STATUS,L"无法打开默认浏览器");
     }
     bool input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
+        if(msg==WM_KILLFOCUS || (msg==WM_SHOWWINDOW && !w) || msg==WM_LBUTTONDOWN ||
+           msg==WM_RBUTTONDOWN || msg==WM_CANCELMODE || msg==EM_SETSEL ||
+           (msg==WM_KEYDOWN && w!=VK_RETURN && w!=VK_F8 && w!=VK_SHIFT && w!=VK_CONTROL))
+            dismiss(h);
         if(links.empty() || !localMode || !localLog || !IsWindowVisible(item))return false;
         if(msg==WM_SETCURSOR && LOWORD(l)==HTCLIENT) {
             POINT pt{};GetCursorPos(&pt);ScreenToClient(item,&pt);
@@ -131,7 +143,9 @@ struct CommitLinks {
         } else for(auto& link:links)if(link.start>=size_t(range.cpMax)){next=&link;break;}
         send(h,LOG_MESSAGE,EM_SETSEL,next->start,next->end);
         send(h,LOG_MESSAGE,EM_SCROLLCARET);
-        set(h,STATUS,L"按 Enter 打开    "+wide(next->url));
+        previousStatus=text(h,STATUS);
+        hint=L"按 Enter 打开    "+wide(next->url);
+        set(h,STATUS,hint);
         return true;
     }
 } commitLinks;

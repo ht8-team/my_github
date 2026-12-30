@@ -16,13 +16,9 @@
 #endif
 
 namespace mygh::gitdetail {
-namespace {
-namespace fs=std::filesystem;
-std::string utf8(const fs::path& path) {
-    auto s=path.u8string();return {s.begin(),s.end()};
-}
-bool validName(const std::string& name) {
-    if(name.empty() || name.front()==' ' || name.back()==' ' || name.back()=='.' ||
+// Windows interprets reserved device names even with a file extension.
+bool validWindowsName(const std::string& name,bool folder) {
+    if(name.empty() || (folder && name.front()==' ') || name.back()==' ' || name.back()=='.' ||
        name.find_first_of("<>:\"/\\|?*")!=name.npos ||
        std::any_of(name.begin(),name.end(),[](unsigned char c){return c<32;}))return false;
     auto upper=name;
@@ -36,6 +32,11 @@ bool validName(const std::string& name) {
         if((n.size()==1 && n[0]>='0' && n[0]<='9') || n=="¹" || n=="²" || n=="³")return false;
     }
     return true;
+}
+namespace {
+namespace fs=std::filesystem;
+std::string utf8(const fs::path& path) {
+    auto s=path.u8string();return {s.begin(),s.end()};
 }
 std::string ignoreText(std::string_view preset) {
     if(preset=="C++")return "build/\ncmake-build-*/\nCMakeFiles/\nCMakeCache.txt\n*.o\n*.obj\n*.exe\n*.pdb\n";
@@ -180,7 +181,7 @@ bool moveDirectoryExclusive(const fs::path& path,const fs::path& dest) {
 }
 static void validateDestination(const fs::path& dest) {
     auto name=utf8(dest.filename());
-    if(!validName(name))throw std::runtime_error("请填写有效的文件夹名称，不能包含路径、保留名称或末尾的点和空格");
+    if(!validWindowsName(name,true))throw std::runtime_error("请填写有效的文件夹名称，不能包含路径、保留名称或末尾的点和空格");
     auto root=dest.parent_path();
     if(!root.is_absolute() || !fs::is_directory(root))throw std::runtime_error("请填写已存在的父目录绝对路径");
     for(auto& part:fs::canonical(root)) {
@@ -224,7 +225,7 @@ Json newRepository(const std::string& parent,const Json& q,const CommitSigner* s
     auto branch=initialBranch(q);
     auto name=q.value("name",""),description=q.value("description","");
     if(parent.find('\0')!=parent.npos || parent.empty())throw std::runtime_error("请选择本地父目录");
-    if(!validName(name))throw std::runtime_error("请填写有效的文件夹名称，不能包含路径、保留名称或末尾的点和空格");
+    if(!validWindowsName(name,true))throw std::runtime_error("请填写有效的文件夹名称，不能包含路径、保留名称或末尾的点和空格");
     auto dest=fs::u8path(parent)/fs::u8path(name);
     if(!q.value("confirmed",false)) {
         auto preview=previewRepositoryTarget(dest);

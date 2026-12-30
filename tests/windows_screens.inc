@@ -440,6 +440,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_add_local.inc"
 #include "windows_diff_text.inc"
 #include "windows_patch_text.inc"
+#include "windows_preview_files.inc"
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
 #include "windows_repository_account.inc"

@@ -401,6 +401,12 @@ int main() {
            historyUrl("sample/project",pushed.front(),"abc")!=url+
             "#diff-ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" ||
            !historyUrl("sample/project?bad",pushed.front()).empty())return 84;
+        if(snapshotUrl("sample/project",mergedId,"docs/文 #%.md")!=
+           "https://github.com/sample/project/blob/"+mergedId+"/docs/%E6%96%87%20%23%25.md")return 86;
+        for(auto path:{"","/abs","a//b","a/./b","a/../b","a/","a\\b","a\nb"})
+            if(!snapshotUrl("sample/project",mergedId,path).empty())return 87;
+        if(!snapshotUrl("sample/project?x",mergedId,"abc").empty() ||
+           !snapshotUrl("sample/project","main","abc").empty())return 88;
         auto bad=pushed.front();bad["sha"]="short";
         if(!historyUrl("sample/project",bad).empty())return 85;
         check(git_reference_delete(publishedMerge));

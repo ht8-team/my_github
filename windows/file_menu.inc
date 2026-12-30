@@ -1,6 +1,14 @@
 // Both file lists and the history list support keyboard context menus. Hit
 // testing must reject empty space below the last item (LB_ITEMFROMPOINT snaps).
-int contextRow(HWND h,int id,LPARAM point,POINT& pt) {
+int listRowAt(HWND h,int id,LPARAM point) {
+    auto hit=send(h,id,LB_ITEMFROMPOINT,0,point);
+    int row=LOWORD(hit);
+    RECT bounds{};
+    if(HIWORD(hit) || send(h,id,LB_GETITEMRECT,row,(LPARAM)&bounds)==LB_ERR ||
+       !PtInRect(&bounds,POINT{short(LOWORD(point)),short(HIWORD(point))}))return -1;
+    return row;
+}
+int menuRowAt(HWND h,int id,LPARAM point,POINT& pt) {
     auto list=GetDlgItem(h,id);
     int current=int(send(h,id,LB_GETCURSEL));
     RECT bounds{};
@@ -11,9 +19,12 @@ int contextRow(HWND h,int id,LPARAM point,POINT& pt) {
     }
     pt={short(LOWORD(point)),short(HIWORD(point))};
     auto local=pt;ScreenToClient(list,&local);
-    auto hit=send(h,id,LB_ITEMFROMPOINT,0,MAKELPARAM(local.x,local.y));
-    int row=LOWORD(hit);
-    if(HIWORD(hit) || send(h,id,LB_GETITEMRECT,row,(LPARAM)&bounds)==LB_ERR || !PtInRect(&bounds,local))return -1;
+    return listRowAt(h,id,MAKELPARAM(local.x,local.y));
+}
+int contextRow(HWND h,int id,LPARAM point,POINT& pt) {
+    int row=menuRowAt(h,id,point,pt);
+    if(row<0)return -1;
+    int current=int(send(h,id,LB_GETCURSEL));
     if(id==ITEMS && localLog && localView.commits.contains(row))return row;
     if(id==ITEMS && !localLog && !localView.stash && changeList.marked.contains(row))return row;
     if(current!=row) {
@@ -31,22 +42,37 @@ struct FileTarget {
     std::filesystem::path relative,root;
     bool deleted=false;
     std::string web,oldPath;
+    enum class View { Changes,History,Stash,Comparison } view=View::Changes;
     bool operator==(const FileTarget&) const=default;
     bool valid() const {return !relative.empty() && !root.empty();}
-    bool available() const {
+    bool available(bool regular=false) const {
         if(!valid() || deleted)return false;
         auto path=root;
+        DWORD flags=GetFileAttributesW(root.c_str());
+        if(flags==INVALID_FILE_ATTRIBUTES || (flags&FILE_ATTRIBUTE_REPARSE_POINT))return false;
         for(const auto& component:relative) {
             path/=component;
-            DWORD flags=GetFileAttributesW(path.c_str());
+            flags=GetFileAttributesW(path.c_str());
             if(flags==INVALID_FILE_ATTRIBUTES || (flags&FILE_ATTRIBUTE_REPARSE_POINT))return false;
         }
-        return true;
+        return !regular || !(flags&FILE_ATTRIBUTE_DIRECTORY);
+    }
+    bool canOpenDocument() const {
+        return root.root_name().native().size()==2 && integrations::defaultDocument(relative) && available(true);
     }
     std::string gitPath() const {return toUtf8(relative.generic_wstring());}
+    void diskActions(HMENU result) const {
+        const auto option=MF_STRING|(available()?MF_ENABLED:MF_GRAYED);
+        std::wstring current=view==View::Changes?L"":L"工作区文件 · ";
+        AppendMenuW(result,option,FILE_REVEAL,(current+L"在资源管理器中显示").c_str());
+        AppendMenuW(result,option,FILE_EDITOR,menuText(current+externalTools.editorCaption()).c_str());
+        AppendMenuW(result,option,FILE_EDITOR_ONCE,(current+L"打开方式…").c_str());
+        AppendMenuW(result,MF_STRING|(canOpenDocument()?MF_ENABLED:MF_GRAYED),FILE_DEFAULT_APP,
+                    (current+L"用系统默认应用打开").c_str());
+    }
     HMENU menu(IgnoreMenu* ignore=nullptr) const {
         auto result=CreatePopupMenu();
-        if(ignore && !localView.merging() && !localView.detached && fileList(ITEMS)) {
+        if(ignore && view==View::Changes && !localView.merging() && !localView.detached && fileList(ITEMS)) {
             AppendMenuW(result,MF_STRING,DISCARD_SELECTED,L"丢弃变更…\tDel");
             AppendMenuW(result,MF_SEPARATOR,0,nullptr);
             ignore->paths={gitPath()};
@@ -56,64 +82,81 @@ struct FileTarget {
         AppendMenuW(result,MF_STRING,FILE_COPY_RELATIVE,L"复制相对路径\tCtrl+C");
         if(!oldPath.empty())AppendMenuW(result,MF_STRING,FILE_COPY_OLD,L"复制原相对路径");
         AppendMenuW(result,MF_SEPARATOR,0,nullptr);
-        const auto option=MF_STRING|(available()?MF_ENABLED:MF_GRAYED);
-        const auto current=localLog || localView.stash?L"工作区文件 · ":L"";
-        AppendMenuW(result,option,FILE_REVEAL,L"在资源管理器中显示");
-        AppendMenuW(result,option,FILE_EDITOR,menuText(current+externalTools.editorCaption()).c_str());
-        AppendMenuW(result,option,FILE_EDITOR_ONCE,(std::wstring(current)+L"打开方式…").c_str());
-        if(localLog && !localView.stash) {
+        diskActions(result);
+        if(view==View::Comparison) {
+            AppendMenuW(result,MF_SEPARATOR,0,nullptr);
+            auto flags=MF_STRING|(web.empty()?MF_GRAYED:MF_ENABLED);
+            AppendMenuW(result,flags,LOG_WEB,L"在 GitHub 查看此版本");
+            AppendMenuW(result,flags,LOG_COPY_WEB,L"复制此版本的链接");
+            AppendMenuW(result,MF_SEPARATOR,0,nullptr);
+            AppendMenuW(result,MF_STRING,PR_RESET_FILES,L"重置文件栏宽度");
+        } else if(view==View::History) {
             AppendMenuW(result,MF_SEPARATOR,0,nullptr);
             historyLinkMenu(result,!web.empty(),true);
         }
         return result;
     }
     void perform(HWND h,int command) const {
-        if(!valid()){set(h,STATUS,L"无法将该文件名转换为 Windows 路径");return;}
+        int status=view==View::Comparison?INFO:STATUS;
+        if(!valid()){set(h,status,L"无法将该文件名转换为 Windows 路径");return;}
+        if(view==View::Comparison && (command==LOG_WEB || command==LOG_COPY_WEB)) {
+            if(web.empty()){set(h,status,L"无法确认此文件已在 origin 上");return;}
+            if(command==LOG_WEB)browser(h,web);
+            else set(h,status,Reader::copyUnicode(h,wide(web))?L"已复制文件版本链接":L"无法写入剪贴板");
+            return;
+        }
         if(command==LOG_WEB || command==LOG_COPY_WEB){useHistoryLink(h,command,web);return;}
-        if(command==DISCARD_SELECTED){SendMessageW(h,WM_COMMAND,command,0);return;}
+        if(command==DISCARD_SELECTED && view==View::Changes){SendMessageW(h,WM_COMMAND,command,0);return;}
         if(command==FILE_COPY_OLD && !oldPath.empty()) {
             Reader copy;copy.original=oldPath;
             std::replace(copy.original.begin(),copy.original.end(),'/','\\');
-            copy.copy(h,L"已复制原相对路径");return;
+            copy.copy(h,L"已复制原相对路径",status);return;
         }
         if(command==FILE_COPY_FULL || command==FILE_COPY_RELATIVE) {
             Reader copy;
             copy.original=utfPath(command==FILE_COPY_FULL?root/relative:relative);
-            copy.copy(h,command==FILE_COPY_FULL?L"已复制完整路径":L"已复制相对路径");
+            copy.copy(h,command==FILE_COPY_FULL?L"已复制完整路径":L"已复制相对路径",status);
+        } else if(command==FILE_DEFAULT_APP) {
+            if(!canOpenDocument()){set(h,status,L"当前工作区文件不可用或不支持用默认应用打开");return;}
+            set(h,status,externalTools.openDocument(h,root/relative)?L"已交给系统默认应用打开":
+                L"无法打开文件，请在 Windows 设置中检查默认应用");
         } else if(command==FILE_EDITOR || command==FILE_EDITOR_ONCE) {
-            if(!available()){set(h,STATUS,L"当前工作区中没有可打开的文件");return;}
-            openExternal(h,root/relative,command==FILE_EDITOR_ONCE,[&]{return available();});
+            if(!available()){set(h,status,L"当前工作区中没有可打开的文件");return;}
+            openExternal(h,root/relative,command==FILE_EDITOR_ONCE,[&]{return available();},status);
         } else if(command==FILE_REVEAL) {
-            if(!available()){set(h,STATUS,L"当前工作区中没有可定位的文件");return;}
+            if(!available()){set(h,status,L"当前工作区中没有可定位的文件");return;}
             // Resolve a shell item, never execute a filename or command line.
             PIDLIST_ABSOLUTE item=nullptr;
             HRESULT result=SHParseDisplayName((root/relative).c_str(),nullptr,&item,0,nullptr);
             if(SUCCEEDED(result))result=SHOpenFolderAndSelectItems(item,0,nullptr,0);
             CoTaskMemFree(item);
-            if(FAILED(result))set(h,STATUS,L"无法在资源管理器中显示此文件");
+            if(FAILED(result))set(h,status,L"无法在资源管理器中显示此文件");
         }
     }
 };
-FileTarget fileTarget(int id,int row,bool sourceRow=false) {
-    if(id==ITEMS && !sourceRow)row=changeList.source(row);
-    const auto& data=id==ITEMS?rows:localView.files;
-    if(!fileList(id) || size_t(row)>=data.size() || desktop.path.empty())return {};
-    const auto& entry=data.at(row);
-    auto name=entry.value(id==ITEMS?"path":"title","");
+FileTarget workspaceFile(const std::string& folder,const Json& entry,FileTarget::View view) {
+    if(folder.empty())return {};
+    auto name=entry.value(view==FileTarget::View::Changes?"path":"title","");
     if(name.empty() || name.find_first_of("\\:<>\"|?*")!=name.npos || name.find('\0')!=name.npos)return {};
     auto relative=std::filesystem::path(wide(name));
     if(relative.has_root_path() || utfPath(relative)!=name)return {};
-    for(const auto& component:relative) {
-        const auto& part=component.native();
-        if(part.empty() || part.back()==L'.' || part.back()==L' ')return {};
-    }
+    for(const auto& component:relative)
+        if(!mygh::gitdetail::validWindowsName(utfPath(component),false))return {};
     std::error_code error;
-    auto root=std::filesystem::absolute(wide(desktop.path),error);
+    auto root=std::filesystem::absolute(wide(folder),error);
     if(error)return {};
-    FileTarget target{relative.make_preferred(),root.lexically_normal(),entry.value("kind","")=="删除",{},entry.value("oldPath","")};
+    return {relative.make_preferred(),root.lexically_normal(),entry.value("kind","")=="删除",{},entry.value("oldPath",""),view};
+}
+FileTarget fileTarget(int id,int row,bool sourceRow=false) {
+    if(id==ITEMS && !sourceRow)row=changeList.source(row);
+    const auto& data=id==ITEMS?rows:localView.files;
+    if(!fileList(id) || size_t(row)>=data.size())return {};
+    auto target=workspaceFile(desktop.path,data.at(row),id==ITEMS?FileTarget::View::Changes:
+        localView.stash?FileTarget::View::Stash:FileTarget::View::History);
+    if(!target.valid())return {};
     if(id==LOG_FILES && localLog && !localView.stash && !localView.commits.multiple() &&
        size_t(desktop.cursor)<rows.size() && localView.summary.sha==rows.at(desktop.cursor).value("sha",""))
-        target.web=mygh::historyUrl(desktop.origin.value("repo",""),rows.at(desktop.cursor),name);
+        target.web=mygh::historyUrl(desktop.origin.value("repo",""),rows.at(desktop.cursor),target.gitPath());
     return target;
 }
 // A listbox double-click below the last row can otherwise activate the
@@ -121,13 +164,10 @@ FileTarget fileTarget(int id,int row,bool sourceRow=false) {
 void editClickedFile(HWND h,int id,WPARAM keys,LPARAM point) {
     if(desktop.busy() || (keys&(MK_CONTROL|MK_SHIFT)) ||
        (id==ITEMS && (changeList.multiple() || short(LOWORD(point))<px(h,30))))return;
-    auto hit=send(h,id,LB_ITEMFROMPOINT,0,point);
-    int row=LOWORD(hit);
-    RECT r{};
-    if(HIWORD(hit) || row!=send(h,id,LB_GETCURSEL) || send(h,id,LB_GETITEMRECT,row,(LPARAM)&r)==LB_ERR ||
-       !PtInRect(&r,POINT{short(LOWORD(point)),short(HIWORD(point))}))return;
+    int row=listRowAt(h,id,point);
+    if(row<0 || row!=send(h,id,LB_GETCURSEL))return;
     auto target=fileTarget(id,row);
-    if(!target.available() || (GetFileAttributesW((target.root/target.relative).c_str())&FILE_ATTRIBUTE_DIRECTORY)) {
+    if(!target.available(true)) {
         set(h,STATUS,L"当前工作区中没有可打开的文件");return;
     }
     target.perform(h,FILE_EDITOR);
@@ -150,7 +190,7 @@ struct FileBatch {
         }
         return result;
     }
-    HMENU menu(IgnoreMenu* ignore=nullptr) const {
+    HMENU menu(IgnoreMenu* ignore=nullptr,const FileTarget* focus=nullptr) const {
         auto menu=CreatePopupMenu();
         if(ignore && !localView.detached && canCopy && fileList(ITEMS)) {
             auto label=L"丢弃选中 "+std::to_wstring(targets.size())+L" 个文件的变更…\tDel";
@@ -166,6 +206,13 @@ struct FileBatch {
         UINT copy=MF_STRING|(canCopy?MF_ENABLED:MF_GRAYED);
         AppendMenuW(menu,copy,FILE_COPY_FULL,L"复制选中项的完整路径");
         AppendMenuW(menu,copy,FILE_COPY_RELATIVE,L"复制选中项的相对路径\tCtrl+C");
+        if(focus && focus->valid()) {
+            AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+            auto one=CreatePopupMenu();
+            focus->diskActions(one);
+            auto label=menuText(L"仅操作 "+focus->relative.filename().wstring());
+            AppendMenuW(menu,MF_POPUP,UINT_PTR(one),label.c_str());
+        }
         return menu;
     }
     void perform(HWND h,int command) const {
@@ -202,11 +249,16 @@ void showFileMenu(HWND h,int id,LPARAM point) {
     if(id==ITEMS && changeList.multiple()) {
         auto group=FileBatch::current();
         auto marked=changeList.marked;
-        auto menu=group.menu(&ignore);
+        auto focus=fileTarget(id,row);
+        auto opened=generation;
+        auto menu=group.menu(&ignore,&focus);
         auto command=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,pt.x,pt.y,0,h,nullptr);
         DestroyMenu(menu);
-        if(command && fileList(id) && marked==changeList.marked && group==FileBatch::current() &&
-           !ignore.perform(h,command))group.perform(h,command);
+        if(!command || opened!=generation || desktop.busy() || !fileList(id) || marked!=changeList.marked ||
+           group!=FileBatch::current() || focus!=fileTarget(id,row) || ignore.perform(h,command))return;
+        if(command==FILE_REVEAL || command==FILE_DEFAULT_APP || command==FILE_EDITOR || command==FILE_EDITOR_ONCE)
+            focus.perform(h,command);
+        else group.perform(h,command);
         return;
     }
     auto target=fileTarget(id,row);

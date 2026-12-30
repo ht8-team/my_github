@@ -49,6 +49,11 @@ int wmain(int argc,wchar_t** argv) {
            launch.command.find(folder.wstring())!=launch.command.npos ||
            !launch.command.ends_with(cmd?L" /D":L" -NoLogo -NoProfile"))return 7;
     }
+    for(auto file:{L"画像.PnG",L"read me.md",L"clip.MP4",L"demo.WAV",L"info.txt",L"说明.pdf"})
+        if(!defaultDocument(file))return 10;
+    for(auto file:{L"install.exe",L"music.mp3.lnk",L"run.ps1",L"link.URL",L"setup.cmd",L"start.bat",
+                   L"deploy.sh",L"run.js",L"task.vbs",L"setup.msi",L"README",L"unknown.bin",L"image.png."})
+        if(defaultDocument(file))return 11;
     fs::remove(fake);
     if(openEditor(fake,target).start()!=nullptr || !discover({folder}).empty())return 8;
     std::cout<<"External editor and terminal paths passed\n";

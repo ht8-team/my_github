@@ -16,6 +16,7 @@ Json markdown(const std::string& source);
 Json download(const Json& profile,const Json& asset,FILE* destination,const std::string& caFile={},const std::atomic_bool* cancel=nullptr);
 // Accept owner/repo or a GitHub HTTPS URL. Never accept embedded credentials.
 std::string githubRepository(std::string input);
+std::string snapshotUrl(const std::string& repository,const std::string& sha,const std::string& gitPath);
 std::string blobId(const std::string& contents);
 std::string encode(const std::string& text);
 Json reviewLines(const Json& request,const Json& files);

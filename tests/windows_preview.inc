@@ -33,6 +33,7 @@ struct PreviewDriver {
         if(step==0) {
             require(state->base=="main" && state->files.size()==3 && ready && state->summary.at("commits")==2,__LINE__);
             require(state->patch.lines.size()>4 && state->patch.total==0 && snapshot(h,L"preview-pull"),__LINE__);
+            previewFileWindows(h,*state,true);
             auto select=[&](int index) {
                 send(h,LOG_FILES,LB_SETCURSEL,index);
                 SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);

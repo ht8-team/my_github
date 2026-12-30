@@ -70,6 +70,8 @@ void binaryWindows(HWND h,bool night,const auto& settle) {
             IsWindowVisible(GetDlgItem(popup,BINARY_VIEW)) && IsWindowVisible(GetDlgItem(popup,BINARY_COPY)) &&
             !IsWindowVisible(GetDlgItem(popup,PATCH_VIEW)) && !IsWindowVisible(GetDlgItem(popup,DIFF_OPTIONS)) &&
             snapshot(popup,sync?L"binary-sync":L"binary-pull"),__LINE__);
+        auto binary=view.fileAt(0);
+        require(binary.valid() && binary.web.empty() && !binary.canOpenDocument(),__LINE__);
         DestroyWindow(popup);
     }
     require(desktop.version==version && sizeChange(0,4)==L"增加 4 B" &&

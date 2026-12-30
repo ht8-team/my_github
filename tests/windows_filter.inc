@@ -179,7 +179,11 @@ int filterWindows(HWND h,bool night) {
     if(!click(2,MK_CONTROL) || list.marked!=std::set<int>{0,2} || localView.selection!=1 ||
        !key('C',VK_CONTROL) || !copied(L"src\\cache.cpp\r\nsrc\\palette.hpp"))return fail(__LINE__);
     auto batch=FileBatch::current();
-    auto groupMenu=batch.menu();
+    auto focus=fileTarget(ITEMS,0);
+    auto groupMenu=batch.menu(nullptr,&focus);
+    auto single=GetSubMenu(groupMenu,GetMenuItemCount(groupMenu)-1);
+    if(!single || GetMenuState(single,FILE_EDITOR,MF_BYCOMMAND)!=MF_ENABLED ||
+       !(GetMenuState(single,FILE_DEFAULT_APP,MF_BYCOMMAND)&MF_GRAYED))return fail(__LINE__);
     bool batchCommands=GetMenuState(groupMenu,FILE_INCLUDE,MF_BYCOMMAND)==MF_ENABLED &&
         GetMenuState(groupMenu,FILE_EXCLUDE,MF_BYCOMMAND)==MF_ENABLED &&
         GetMenuState(groupMenu,FILE_COPY_FULL,MF_BYCOMMAND)==MF_ENABLED;

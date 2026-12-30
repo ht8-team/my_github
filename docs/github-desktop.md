@@ -373,6 +373,7 @@
 - [本地比较](../core/pull_preview.cpp)只接受当前 GitHub HTTPS 仓库的 origin 跟踪分支。独有提交数来自提交图，文件列表和差异比较共同祖先与 HEAD。目标分支自己的改动不会被误列为本次删除。已分叉时在该请求的专用对象库上添加内存后端，避免合并预检留下临时对象。
 - [Win32 对话框](../windows/pull_preview.inc)复用原生文件列表、补丁和图片绘制。预览窗口沿用主窗口初始分栏，独立切换布局，空白过滤记在单独的 PR 偏好中。连续选择时只继续处理最新请求。取消后由主窗口回收在途任务。文件切换和打开网页前都核对当前提交、目标提交及 origin。
 - 本地预检不检查 GitHub 权限、分支保护、必需检查和已存在的 PR。仅支持同一仓库的分支。未配置 origin/HEAD 时可以手动选择目标。当前分支未发布或未同步时可先查看差异。打开浏览器需要当前分支与实际跟踪的 origin 分支一致，最终由 GitHub 处理创建或查看已有 PR。
+- 参照 GitHub Desktop 的 [PR 文件操作与栏宽](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/open-pull-request/pull-request-files-changed.tsx#L115-L232)和[多选文件菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx#L797-L862)，用 [Win32 消息和原生菜单](../windows/preview_file_actions.inc)实现右键、双击和独立调整栏宽。多选时可单独操作右击行。工作区文件和 GitHub 提交快照分别标明，已删除或未发布的快照禁用链接。[窗口测试](../tests/windows_preview_files.inc)对比 PR、待拉取和待推送的菜单状态、实际剪贴板、编辑器参数与拖动取消。
 - [核心回归](../tests/pull_preview.cpp)覆盖分叉、冲突、过期引用、工作区隔离与磁盘对象数量。[窗口回归](../tests/windows_preview.inc)使用临时仓库，核对快捷键、快速切换文件、筛选目标分支、缩放窗口和取消操作。
 - 两节截图均来自 [Windows Actions](https://github.com/ht8-team/my_github/actions/runs/52232307183)。测试从 `main` 切换比较目标到 `release/next` 和 `release/current`，独有提交数依次为 2、1、0。退出后用 Git 复核当前分支、HEAD 和工作区，没有创建线上 PR。
 

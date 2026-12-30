@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.127 Windows 预览文件操作 · implemented
+
+- windows/preview_file_actions.inc 支持 PR 和同步预览中的右键、三点菜单、双击编辑、复制路径、拖动及键盘调宽。core/views.cpp 按比较的完整提交 ID 生成已同步 PR 和待拉取文件的快照链接。
+- windows/file_menu.inc 在多选中保留单文件入口。常见文档和媒体可交给系统默认应用。tests/windows_preview_files.inc、windows_tools.inc 和 windows_panes.inc 覆盖菜单、剪贴板、磁盘变更及宽度独立保存。外部程序的调用参数由窗口测试记录。
+
 ### v0.126 Windows 二进制文件预览 · implemented
 
 - core/preview_files.cpp 和 windows/binary_preview.inc 展示文件变更前后的大小和净变化。变更页支持定位工作区文件，历史、搁置、PR 与同步预览支持复制相对路径。保持整文件操作。
@@ -742,6 +747,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.127.0 Windows 完善 PR 和同步文件操作、独立栏宽、多选菜单及系统默认应用入口。
 - 2026-12-30 v0.126.0 Windows 增加二进制文件体积对照、路径复制和资源管理器定位。
 - 2026-12-30 v0.125.0 Windows 直接标出差异中的隐藏方向字符，点击提示条逐处核对，保留原文和 Git 行选择。
 

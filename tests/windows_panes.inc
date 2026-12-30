@@ -21,6 +21,14 @@ bool paneWindows(HWND h) {
                  <<localView.filesWidth<<", requested "<<panes.side<<"/"<<panes.history<<"/"<<panes.stash<<std::endl;
         return false;
     };
+    panes.pullFiles=311;panes.syncFiles=203;
+    panes.save(Pane::pullFiles);panes.save(Pane::syncFiles);
+    PaneWidths compare;
+    compare.key=panes.key;compare.load();
+    if(compare.pullFiles!=311 || compare.syncFiles!=203)return fail(__LINE__);
+    panes.pullFiles=250;panes.syncFiles=250;
+    panes.save(Pane::pullFiles);panes.save(Pane::syncFiles);compare.load();
+    if(compare.pullFiles!=250 || compare.syncFiles!=250)return fail(__LINE__);
     auto drag=[&](RECT area,int delta,bool cancel=false) {
         int x=area.left+1,y=area.top+12;
         SendMessageW(h,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));

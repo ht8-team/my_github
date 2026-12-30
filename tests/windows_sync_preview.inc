@@ -40,6 +40,7 @@ struct SyncPreviewDriver {
                 require(view->files.front().at("title")=="remote.cpp" && view->syncCommand()==SYNC_INCOMING &&
                     text(h,INFO).find(L"分叉")!=std::wstring::npos && snapshot(h,L"sync-files-diverged"),__LINE__);
             } else {
+                previewFileWindows(h,*view,incoming);
                 require(view->syncCommand()==(incoming?GIT_PULL:GIT_PUSH) &&
                     view->files.front().at("title")=="src/workspace.cpp" && view->patch.lines.size()>4 &&
                     snapshot(h,incoming?L"sync-files-incoming":L"sync-files-outgoing"),__LINE__);
@@ -67,6 +68,8 @@ struct SyncPreviewDriver {
             view->syncCommand()==(incoming?GIT_PULL:GIT_PUSH),__LINE__);
         require(view->patch.bidi && IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) &&
             view->patch.lines.back().ending==PatchView::Ending::Missing,__LINE__);
+        auto file=view->fileAt(2);
+        require(file.valid() && file.available()==!incoming && !file.web.empty()==incoming,__LINE__);
         send(h,DIFF_NOTICE,BM_CLICK);
         require(view->patch.currentDirection==0 && view->syncCommand()==(incoming?GIT_PULL:GIT_PUSH) &&
                 !view->task.valid() && !view->verifying,__LINE__);

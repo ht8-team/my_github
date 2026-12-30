@@ -19,6 +19,17 @@ inline bool localProgram(const fs::path& path) {
         s.find_first_of(L"\"\r\n")==s.npos && s.find(L'\0')==s.npos &&
         s.find(L':',2)==s.npos && _wcsicmp(path.extension().c_str(),L".exe")==0;
 }
+// File associations are only offered for common documents and media.
+// Executable, script, shortcut and unknown extensions never reach the verb.
+inline bool defaultDocument(const fs::path& path) {
+    auto ext=path.extension().native();
+    for(auto& c:ext)if(c>=L'A' && c<=L'Z')c+=L'a'-L'A';
+    for(auto known:{L".txt",L".md",L".log",L".json",L".pdf",L".csv",
+                    L".png",L".jpg",L".jpeg",L".webp",L".bmp",L".tif",L".tiff",L".gif",L".ico",L".avif",
+                    L".wav",L".mp3",L".m4a",L".flac",L".ogg",L".mp4",L".mov",L".mkv",L".webm"})
+        if(ext==known)return true;
+    return false;
+}
 inline bool installed(const fs::path& path) {
     if(!localProgram(path))return false;
     DWORD attrs=GetFileAttributesW(path.c_str());

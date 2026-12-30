@@ -61,9 +61,14 @@ bool fileMenuChecks(HWND h,int id,const std::filesystem::path& file,bool deleted
         GetMenuState(menu,FILE_COPY_FULL,MF_BYCOMMAND)==MF_ENABLED &&
         bool(GetMenuState(menu,FILE_EDITOR,MF_BYCOMMAND)&MF_GRAYED)==deleted &&
         bool(GetMenuState(menu,FILE_EDITOR_ONCE,MF_BYCOMMAND)&MF_GRAYED)==deleted &&
+        bool(GetMenuState(menu,FILE_DEFAULT_APP,MF_BYCOMMAND)&MF_GRAYED)==deleted &&
         bool(GetMenuState(menu,FILE_REVEAL,MF_BYCOMMAND)&MF_GRAYED)==deleted;
     DestroyMenu(menu);
     if(!valid)return fail("menu states");
+    externalTools.document.clear();
+    target.perform(h,FILE_DEFAULT_APP);
+    if(deleted?!externalTools.document.empty():externalTools.document!=full)return fail("default document");
+    externalTools.document.clear();
     auto checkCopy=[&](int command,const std::wstring& expected) {
         target.perform(h,command);
         if(text(h,STATUS)!=(command==FILE_COPY_FULL?L"已复制完整路径":L"已复制相对路径"))return fail("clipboard write",command);

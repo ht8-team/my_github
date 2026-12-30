@@ -1,8 +1,8 @@
 // Keep logical widths separate from the widths that currently fit on screen.
 // Only explicit user adjustments change a preference.
-enum class Pane { sidebar,history,stash,tree,branch,sync };
+enum class Pane { sidebar,history,stash,tree,branch,sync,pullFiles,syncFiles };
 struct PaneWidths {
-    int lastControl=0;
+    int lastControl=0,pullFiles=250,syncFiles=250;
     int side=250,history=250,stash=250,tree=230,branch=230,sync=230;
     RECT treeGrip{},branchGrip{},syncGrip{};
     int branchWidth=0,syncWidth=0,treeWidth=0;
@@ -18,6 +18,8 @@ struct PaneWidths {
         case Pane::tree:return {&PaneWidths::tree,L"WorktreeButton",230,170,460,L"重置工作树按钮宽度"};
         case Pane::branch:return {&PaneWidths::branch,L"BranchButton",230,230,230,L"重置分支按钮宽度"};
         case Pane::sync:return {&PaneWidths::sync,L"SyncButton",230,230,0,L"重置同步按钮宽度"};
+        case Pane::pullFiles:return {&PaneWidths::pullFiles,L"PullRequestFiles",250,172,368,L"重置文件栏宽度"};
+        case Pane::syncFiles:return {&PaneWidths::syncFiles,L"SyncFiles",250,172,368,L"重置文件栏宽度"};
         case Pane::history:return {&PaneWidths::history,L"HistoryFiles",250,145,376,L"重置文件栏宽度"};
         case Pane::stash:return {&PaneWidths::stash,L"StashedFiles",250,145,376,L"重置文件栏宽度"};
         default:return {&PaneWidths::side,L"Sidebar",250,220,518,L"重置侧栏宽度"};
@@ -31,7 +33,7 @@ struct PaneWidths {
     std::wstring key=L"Software\\MyGitHub\\Layout";
 #endif
     void load() {
-        for(auto pane:{Pane::sidebar,Pane::history,Pane::stash,Pane::tree,Pane::branch,Pane::sync}) {
+        for(auto pane:{Pane::sidebar,Pane::history,Pane::stash,Pane::tree,Pane::branch,Pane::sync,Pane::pullFiles,Pane::syncFiles}) {
             DWORD width=0,bytes=sizeof(width);
             value(pane)=!key.empty() && RegGetValueW(HKEY_CURRENT_USER,key.c_str(),spec(pane).key,
                 RRF_RT_REG_DWORD,nullptr,&width,&bytes)==ERROR_SUCCESS &&

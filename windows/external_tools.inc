@@ -6,6 +6,7 @@ struct ExternalTools {
     std::vector<integrations::Editor> editors;
 #ifdef MYGH_SCREEN_FIXTURE
     integrations::Launch captured;
+    fswin::path document;
 #endif
     void scan() {
 #ifndef MYGH_SCREEN_FIXTURE
@@ -70,16 +71,33 @@ struct ExternalTools {
         }
         choice=toUtf8(filename.data());return true;
     }
-    void run(HWND h,const integrations::Launch& spec,bool shell=false) {
-        if(spec.command.empty()){set(h,STATUS,L"请检查本机工具和工作区路径。");return;}
+    bool openDocument(HWND h,const fswin::path& target) {
+        if(!target.is_absolute() || target.root_name().native().size()!=2 ||
+           !integrations::defaultDocument(target))return false;
+        wchar_t system[MAX_PATH]{};
+        auto length=GetSystemDirectoryW(system,MAX_PATH);
+        if(!length || length>=MAX_PATH)return false;
+        SHELLEXECUTEINFOW spec{sizeof(spec)};
+        spec.fMask=SEE_MASK_FLAG_NO_UI|SEE_MASK_NOASYNC;
+        spec.hwnd=h;spec.lpVerb=L"open";spec.lpFile=target.c_str();
+        spec.lpDirectory=system;spec.nShow=SW_SHOWNORMAL;
+#ifdef MYGH_SCREEN_FIXTURE
+        document=spec.lpFile;
+        return true;
+#else
+        return ShellExecuteExW(&spec)!=FALSE;
+#endif
+    }
+    void run(HWND h,const integrations::Launch& spec,bool shell=false,int status=STATUS) {
+        if(spec.command.empty()){set(h,status,L"请检查本机工具和工作区路径。");return;}
 #ifdef MYGH_SCREEN_FIXTURE
         captured=spec;
 #else
         auto process=spec.start();
-        if(!process){set(h,STATUS,L"无法启动应用，请在「选项 → 集成」中检查程序路径。");return;}
+        if(!process){set(h,status,L"无法启动应用，请在「选项 → 集成」中检查程序路径。");return;}
         CloseHandle(process);
 #endif
-        set(h,STATUS,shell?L"已打开终端":L"已交给外部编辑器打开");
+        set(h,status,shell?L"已打开终端":L"已交给外部编辑器打开");
     }
 } externalTools;
 
@@ -110,14 +128,14 @@ INT_PTR CALLBACK openWithProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     EndDialog(h,id);return TRUE;
 }
 template<class Check>
-void openExternal(HWND h,const fswin::path& target,bool once,Check check) {
+void openExternal(HWND h,const fswin::path& target,bool once,Check check,int status=STATUS) {
     OpenWith form{target};
     if(once || !externalTools.exists(externalTools.selectedEditor(form.choice).program)) {
         if(DialogBoxParamW(app,MAKEINTRESOURCEW(TOOL_DIALOG),h,openWithProc,(LPARAM)&form)!=IDOK)return;
     }
-    if(!check()){set(h,STATUS,L"目标已不可用，请刷新工作区。");return;}
+    if(!check()){set(h,status,L"目标已不可用，请刷新工作区。");return;}
     auto editor=externalTools.selectedEditor(form.choice);
-    externalTools.run(h,integrations::openEditor(editor.program,target));
+    externalTools.run(h,integrations::openEditor(editor.program,target),false,status);
 }
 void openWorkspaceTool(HWND h,int command,const std::string& path) {
     std::error_code error;

@@ -112,6 +112,9 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     } else if(id==BRANCH_MERGE) {
         g.DrawEllipse(&p,3,2,5,5);g.DrawEllipse(&p,3,17,5,5);g.DrawEllipse(&p,16,13,5,5);
         line(5,7,5,17);g.DrawBezier(&p,5,7,5,14,10,15,16,15);
+    } else if(id==PR_FILE_ACTIONS) {
+        Gdiplus::SolidBrush dot(rgb(color));
+        for(int x:{2,10,18})g.FillEllipse(&dot,x,10,4,4);
     } else if(id==FILE_JUMP) {
         g.DrawEllipse(&p,3,3,13,13);line(14,14,21,21);
     } else if(id==CF_TOGGLE_BAR) {
@@ -299,7 +302,7 @@ void fileJumpButton(HWND h,const DRAWITEMSTRUCT& d) {
     bool active=!(d.itemState&ODS_DISABLED) && (hovered==d.hwndItem || (d.itemState&(ODS_SELECTED|ODS_FOCUS)));
     fill(d.hDC,r,active?highlight:canvas);
     int size=px(h,16);
-    glyph(d.hDC,FILE_JUMP,(r.right-size)/2,(r.bottom-size)/2,size,active?accent:muted);
+    glyph(d.hDC,d.CtlID,(r.right-size)/2,(r.bottom-size)/2,size,active?accent:muted);
     if((d.itemState&ODS_FOCUS) && !(d.itemState&ODS_NOFOCUSRECT)) {
         InflateRect(&r,-2,-2);DrawFocusRect(d.hDC,&r);
     }

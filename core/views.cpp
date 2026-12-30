@@ -54,6 +54,18 @@ std::string githubRepository(std::string input) {
     return input;
 }
 
+// A comparison may cover many commits. Link to the file at the reviewed
+// tip, even when that particular file last changed in an earlier commit.
+std::string snapshotUrl(const std::string& repository,const std::string& sha,const std::string& gitPath) {
+    if(sha.size()!=40 || sha.find_first_not_of("0123456789abcdef")!=sha.npos ||
+       gitPath.empty() || gitPath.back()=='/' || gitPath.find('\\')!=gitPath.npos ||
+       std::any_of(gitPath.begin(),gitPath.end(),[](unsigned char c){return c<32 || c==127;}))return {};
+    try {
+        if(githubRepository(repository)!=repository)return {};
+        return "https://github.com/"+repository+"/blob/"+sha+path(gitPath);
+    } catch(const std::runtime_error&){return {};}
+}
+
 std::string encode(const std::string& input) {
     const char hex[] = "0123456789ABCDEF";
     std::string output;

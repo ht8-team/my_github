@@ -87,12 +87,24 @@ void toolsWindows(HWND h,Settle settle) {
     require(rows.size()==1 && rows.front().at("path")=="from external editor.txt",__LINE__);
     auto target=fileTarget(ITEMS,0);
     require(target.valid() && target.available(),__LINE__);
+    for(auto name:{"../notes.txt","/notes.txt","bad:stream.txt","a/COM1.txt","nul.txt","c/.git/key.txt",
+                   "a/aux .jpg","a/LPT².wav","b./photo.jpg","copy\\dir.txt","x/../real.txt"})
+        require(!workspaceFile(desktop.path,Json{{"path",name}},FileTarget::View::Changes).valid(),__LINE__);
+    auto originalEditor=preferences.editor;
+    externalTools.document.clear();
+    target.perform(h,FILE_DEFAULT_APP);
+    require(externalTools.document==marker && preferences.editor==originalEditor,__LINE__);
+    externalTools.document.clear();
     fileActivationWindows(h,ITEMS,true);
     target.perform(h,FILE_EDITOR);
     require(externalTools.captured.command.ends_with(integrations::quotedPath(marker)),__LINE__);
     require(std::filesystem::remove(marker),__LINE__);
     externalTools.captured={};target.perform(h,FILE_EDITOR);
-    require(externalTools.captured.program.empty(),__LINE__);
+    target.perform(h,FILE_DEFAULT_APP);
+    require(externalTools.captured.program.empty() && externalTools.document.empty(),__LINE__);
+    require(std::filesystem::create_directory(marker),__LINE__);
+    target.perform(h,FILE_DEFAULT_APP);
+    require(externalTools.document.empty() && std::filesystem::remove(marker),__LINE__);
     desktop.command(h,RELOAD,0);
     require(settle() && rows.empty(),__LINE__);
     focusRefreshWindows(h,root,tick,settle);

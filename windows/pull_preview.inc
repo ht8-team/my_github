@@ -38,7 +38,7 @@ struct PullPreview {
             if(name==desktop.defaultBranch)base=name;
         }
     }
-    int split(HWND h,int width) const {return std::clamp(width/4,px(h,184),px(h,290));}
+    #include "preview_file_actions.inc"
     bool canCreate() const {
         return !syncing && !upstream && !task.valid() && !pending.is_object() && summary.value("synced",false) && summary.value("commits",0)>0;
     }
@@ -65,9 +65,12 @@ struct PullPreview {
         place(SYNC_INCOMING,u(12),u(46),u(105),u(28),syncing);
         place(SYNC_OUTGOING,u(117),u(46),u(105),u(28),syncing);
         place(PR_REFRESH,width-u(syncing?100:78),u(12),u(syncing?82:60),u(26));
-        place(FILE_JUMP,middle-u(30),u(92),u(26),u(26),content);
+        place(PR_FILE_ACTIONS,middle-u(31),u(92),u(26),u(26),content);
+        place(FILE_JUMP,middle-u(58),u(92),u(26),u(26),content);
+        enabled(h,PR_FILE_ACTIONS,!verifying);
         enabled(h,FILE_JUMP,!verifying);
-        place(LOG_FILES,u(12),top,middle-u(12),bottom-top,content);
+        grip=content?RECT{middle-u(4),top,middle+1,bottom}:RECT{};
+        place(LOG_FILES,u(12),top,grip.left-u(12),bottom-top,content);
         if(!code || verifying)options.close(false);
         int gear=u(diffButtonWidth(ignore));
         place(DIFF_OPTIONS,width-u(18)-gear,u(93),gear,u(24),code);
@@ -133,7 +136,9 @@ struct PullPreview {
             // Centered previews leave the surrounding pane to the dialog.
             fill(dc,{edge+1,u(124),w-u(12),end},surface);
             fill(dc,{edge,u(87),edge+1,end},border());
-            label(dc,{u(15),u(87),edge-u(31),u(123)},displayCount(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
+            fill(dc,grip,dragging?accent:canvas);
+            fill(dc,{grip.left,grip.top,grip.left+1,grip.bottom},dragging?accent:border());
+            label(dc,{u(15),u(87),edge-u(58),u(123)},displayCount(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
             if(IsWindowVisible(GetDlgItem(h,DIFF_QUERY))) {
                 drawDiffSearch(h,dc);
             }
@@ -155,9 +160,11 @@ struct PullPreview {
     }
     void request(HWND h,bool reset,bool verify=false) {
         if(base.empty() || verifying)return;
+        finishResize(h,false);
+        ++fileRevision;
         verifying=verify;
         if(reset) {
-            summary=Json::object();files=Json::array();index=0;
+            summary=Json::object();files=Json::array();index=0;publishedTip.clear();
             send(h,LOG_FILES,LB_RESETCONTENT);
         }
         if(!verify) {
@@ -213,6 +220,7 @@ struct PullPreview {
             InvalidateRect(GetDlgItem(h,LOG_FILES),nullptr,TRUE);
         }
         summary["synced"]=data.at("synced");
+        publishedTip=(syncing?incoming:data.at("synced").get<bool>())?data.value("sha",""):"";
         stats={{"added",data.value("added",0)},{"removed",data.value("removed",0)}};
         pictures.metadata(data);
         pictures.pair=std::move(result.pictures);
@@ -256,6 +264,11 @@ LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
     if(fileJumpKey(h,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    if(id==LOG_FILES || id==PR_FILE_ACTIONS) {
+        auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(view && view->fileInput(h,id,msg,w,l))
+            return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    }
     if(id==SYNC_INCOMING || id==SYNC_OUTGOING) {
         if(msg==WM_CHAR && w==VK_RETURN)return 0;
         if((msg==WM_GETDLGCODE || msg==WM_KEYDOWN) && (w==VK_LEFT || w==VK_RIGHT || w==VK_RETURN)) {
@@ -335,6 +348,10 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(!view)return FALSE;
     view->options.outside(h,msg,w,l);
+    if(view->resizeInput(h,msg,w,l))return TRUE;
+    if(msg==WM_CONTEXTMENU && HWND(w)==GetDlgItem(h,LOG_FILES)) {
+        view->showFileActions(h,l,false);return TRUE;
+    }
     if(msg==WM_GETMINMAXINFO) {
         auto bounds=reinterpret_cast<MINMAXINFO*>(l);
         bounds->ptMinTrackSize={px(h,670),px(h,375)};return TRUE;
@@ -349,7 +366,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_DRAWITEM) {
         const auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(l);
         if(diffSearchButton(h,item))return TRUE;
-        if(w==FILE_JUMP)fileJumpButton(h,item);
+        if(w==FILE_JUMP || w==PR_FILE_ACTIONS)fileJumpButton(h,item);
         else if(w==DIFF_OPTIONS)diffButton(h,item,view->ignore,canvas);
         else if(w==LOG_FILES)localRow(h,item,&view->files);
         else if(w==PATCH_VIEW)view->patch.draw(h,item);
@@ -375,6 +392,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         case MODULE_BEFORE:case MODULE_AFTER:case MODULE_WEB:
             view->pictures.module.command(h,LOWORD(w),INFO);return TRUE;
+        case PR_FILE_ACTIONS:view->showFileActions(h,-1,true);return TRUE;
         case FILE_JUMP:
             if(!view->verifying)jumpToFile(h,view->files);
             return TRUE;
@@ -422,6 +440,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             else if(view->canCreate())view->request(h,false,true);
             return TRUE;
         case IDCANCEL:
+            if(view->dragging){view->finishResize(h,false);return TRUE;}
             if(!l && view->patch.finding() && IsWindowVisible(GetDlgItem(h,DIFF_QUERY))) {
                 SendMessageW(h,WM_COMMAND,DIFF_CLOSE,0);return TRUE;
             }

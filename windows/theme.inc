@@ -349,6 +349,14 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     } else if(id==COMMIT_IDENTITY) {
         fill(dc,r,hot || hit?highlight:canvas);
         avatar(h,dc,u(1),u(1),u(23),localView.author);
+        if(localView.emailWarning) {
+            Gdiplus::Graphics g(dc);
+            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            g.ScaleTransform(u(25)/25.f,u(25)/25.f);
+            Gdiplus::SolidBrush rim(rgb(canvas)),gold(rgb(RGB(255,196,47))),mark(rgb(RGB(64,43,0)));
+            g.FillEllipse(&rim,11,11,15,15);g.FillEllipse(&gold,13,13,12,12);
+            g.FillRectangle(&mark,18,15,2,5);g.FillEllipse(&mark,18,21,2,2);
+        }
     } else if(id==COMMIT_OPTIONS) {
         bool active=localView.signOff || localView.allowEmpty || localView.pushAfterCommit;
         fill(dc,r,hot || hit || active?highlight:surface);

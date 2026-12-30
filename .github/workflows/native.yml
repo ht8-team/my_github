@@ -761,6 +761,17 @@ jobs:
               echo third > README.md
             )
             (
+              git init -b main "noreply-$theme"
+              cd "noreply-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "102+cloud-demo@users.noreply.github.com"
+              git config core.autocrlf false
+              echo initial > README.md
+              git add README.md
+              git commit -m "初始化"
+              echo revised > README.md
+            )
+            (
               git init -b main "signoff-$theme"
               cd "signoff-$theme"
               git config user.name "Lin Chen"
@@ -1496,6 +1507,16 @@ jobs:
               test "$(git log -4 --format=%s)" = $'完成校验\n其他窗口已关闭推送\n记录本地基线\n补充使用说明'
               test "$(git show HEAD:README.md)" = third
               test "$(git rev-parse origin/trunk)" = "$(git rev-parse HEAD~5)"
+              test -z "$(git status --porcelain)"
+            )
+            (
+              cd "noreply-$theme"
+              test "$(git rev-list --count HEAD)" = 2
+              test "$(git config --local user.email)" = '102+cloud-demo@users.noreply.github.com'
+              test "$(git log -1 --format='%ae' HEAD^)" = '102+cloud-demo@users.noreply.github.com'
+              test "$(git log -1 --format='%an|%ae|%ce')" = 'Lin Chen|101+lin-demo@users.noreply.github.com|101+lin-demo@users.noreply.github.com'
+              test "$(git log -1 --format=%B | git interpret-trailers --parse)" = 'Signed-off-by: Lin Chen <101+lin-demo@users.noreply.github.com>'
+              test "$(git show HEAD:README.md)" = revised
               test -z "$(git status --porcelain)"
             )
             (

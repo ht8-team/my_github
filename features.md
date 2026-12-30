@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.128 Windows 提交邮箱提醒 · implemented
+
+- core/completion.cpp 按 GitHub 隐私邮箱类型比较账号，Windows 提交头像、身份卡和提交确认窗口显示不匹配提示。windows/preferences.inc 支持按档案保存建议邮箱，确认窗口可只改本次。普通邮箱不做归属判断。
+- tests/completion.cpp、windows_commit_address.inc 和 windows_preferences.inc 覆盖改名、旧式邮箱、忽略非 GitHub 域名、档案隔离、取消与签署预览。Actions 用 Git 对照作者、提交者、Signed-off-by、历史及原仓库配置。
+
 ### v0.127 Windows 预览文件操作 · implemented
 
 - windows/preview_file_actions.inc 支持 PR 和同步预览中的右键、三点菜单、双击编辑、复制路径、拖动及键盘调宽。core/views.cpp 按比较的完整提交 ID 生成已同步 PR 和待拉取文件的快照链接。
@@ -747,6 +752,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.128.0 Windows 增加提交邮箱与当前账号不匹配提醒，支持单次填入隐私邮箱及按账号保存。
 - 2026-12-30 v0.127.0 Windows 完善 PR 和同步文件操作、独立栏宽、多选菜单及系统默认应用入口。
 - 2026-12-30 v0.126.0 Windows 增加二进制文件体积对照、路径复制和资源管理器定位。
 - 2026-12-30 v0.125.0 Windows 直接标出差异中的隐藏方向字符，点击提示条逐处核对，保留原文和 Git 行选择。

@@ -359,7 +359,7 @@ void openRepositorySettings(HWND h,RepositorySettings::Page initial=RepositorySe
     if(action==ORIGIN_PUBLISH){PostMessageW(h,WM_COMMAND,PUBLISH_REPO,0);return;}
     if(form.identitySaved) {
         desktop.gitAuthor=toUtf8(form.savedIdentity.name);desktop.gitEmail=toUtf8(form.savedIdentity.email);
-        desktop.applyIdentity();
+        desktop.applyIdentity(h);
         desktop.suggest(h);
         RedrawWindow(h,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
         set(h,STATUS,L"已保存仓库提交身份    ·    "+repositoryTitle(form.path));

@@ -29,6 +29,17 @@ int main() {
     for(auto id:{L"",L"0",L"001",L"-4",L"a",L"1@host"})
         if(!creditAddress({L"lin",L"",false,id}).empty())return 14;
     if(!creditAddress({L"sam\nLee",L"",false,L"5"}).empty())return 15;
+    const CommitHint profile{L"lin-demo",L"",false,L"101"};
+    for(auto email:{L"lin@example.com",L"LIN-DEMO@Users.NoReply.GitHub.Com",L"101+old-login@users.noreply.github.com",
+                    L"102+sam@users.noreply.github.com.evil",L"0102+sam@users.noreply.github.com",L"sam@github.com",
+                    L"102+@users.noreply.github.com",L"102+sam+extra@users.noreply.github.com",L"bad--name@users.noreply.github.com",
+                    L"sam@@users.noreply.github.com",L"",L"@users.noreply.github.com"})
+        if(creditConflict(profile,email)!=EmailConflict::none)return 16;
+    if(creditConflict(profile,L"102+lin-demo@users.noreply.github.com")!=EmailConflict::differentId ||
+       creditConflict(profile,L"102+sam@USERS.NOREPLY.GITHUB.COM")!=EmailConflict::differentId ||
+       creditConflict(profile,L"sam@users.noreply.github.com")!=EmailConflict::differentLogin ||
+       creditConflict({},L"102+sam@users.noreply.github.com")!=EmailConflict::none ||
+       creditConflict({L"invalid login",L"",false,L"101"},L"sam@users.noreply.github.com")!=EmailConflict::none)return 17;
     people["errors"]=Json::array({{{"message","denied"}}});
     try {commitReferences(people,true,"");return 9;}catch(const std::runtime_error&){}
     auto issues=Json::parse(R"([{"number":42,"title":"one","body":"hidden"},{"number":42,"title":"duplicate"},

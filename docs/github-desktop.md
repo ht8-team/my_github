@@ -4,6 +4,7 @@
 
 | 官方模块 | MyGitHub 的对应实现 | 当前差异 |
 | --- | --- | --- |
+| [提交头像的邮箱提醒](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx#L1106-L1175) | [本地比对](../core/completion.cpp)、[身份窗口](../windows/commit_message.inc)、[原生回归](../tests/windows_commit_address.inc) | 在提交头像、身份卡、确认窗口和 Git 选项提示隐私邮箱不匹配。可单次填入或按账号保存。只比对本机已有的公开字段，普通邮箱及远程仓库规则未核验。 |
 | [二进制文件](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/binary-file.tsx) | [文件信息](../core/preview_files.cpp)、[原生预览](../windows/binary_preview.inc)、[窗口回归](../tests/windows_binary.inc) | 变更页可在资源管理器定位当前文件。另显示两侧大小、体积变化，支持复制路径。历史、搁置及分支比较不定位快照。 |
 | [提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/prompts.tsx) | [选项](../windows/preferences.inc)、[分支列表](../windows/picker.inc)、[切换测试](../tests/windows_prompts.inc) | 按账号设置每次询问、携带或搁置，以及摘要超过 50 个字符的提醒。自动策略只用于普通分支列表切换。保留丢弃与历史操作的确认。 |
 | [辅助功能](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/accessibility.tsx) | [原生示例](../windows/accessibility.inc)、[提交引用](../windows/commit_links.inc)、[分组栏](../windows/diff_groups.inc) | 可切换链接下划线、行号和分组勾选标记。提交说明只解析 GitHub 议题和 PR 的简写，支持 F8 选择及回车打开。Markdown 预览沿用文字展示。 |

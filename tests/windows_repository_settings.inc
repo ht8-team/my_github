@@ -175,9 +175,9 @@ bool repositorySettingsWindows(HWND h,bool night,const auto& settle) {
         desktop.email!="lin@example.invalid" || localView.author!=L"林晨")return fail(__LINE__);
     if(rows.size()!=2 || localView.choices.at(".gitignore") || !localView.choices.at("draft.md"))return fail(__LINE__);
     auto saved=preferences;
-    preferences.update(settingsOwner(),{"main","Taylor","taylor@example.invalid"});desktop.applyIdentity();
+    preferences.update(settingsOwner(),{"main","Taylor","taylor@example.invalid"});desktop.applyIdentity(h);
     if(!run(Driver::Profile) || desktop.author!="Taylor" || desktop.gitAuthor!="林晨")return fail(__LINE__);
-    preferences=saved;desktop.applyIdentity();
+    preferences=saved;desktop.applyIdentity(h);
     set(h,LOCAL_SUMMARY,L"");
     desktop.open(h,night?"rules-dark":"rules-light");
     if(!settle() || desktop.author!="Original" || desktop.staged!=1 || !localView.choices.at(".gitignore"))return fail(__LINE__);

@@ -101,6 +101,15 @@ CLI 在没有记住备份密码时先输入备份密码，再输入 WebDAV 应�
 
 密钥与 SSH 仓库登录密钥分开，由当前 Windows 用户的 DPAPI 加密。移除账号会同时删除本机签名密钥。ZIP 和 WebDAV 均不包含它，换设备需在新设备上创建并登记另一把公钥。关闭默认签名会保留密钥。
 
+### 核对当前账号的提交邮箱
+
+Windows 版在「变更」页的提交头像上显示黄色感叹号时，点头像可查看生效的提交邮箱、设置来源和当前账号。例如，登录 `@lin-demo` 后，仓库仍可能沿用另一个账号的 `102+cloud-demo@users.noreply.github.com`。
+
+- **只改这一次**　在提交确认窗口点「填入隐私邮箱」，核对姓名和邮箱后再提交。若已勾选 Signed-off-by，预览会同步更新。可以在邮箱框按 `Ctrl+Z` 撤销填入。修改最近提交时保留原作者。
+- **为当前账号保存**　点头像进入「Git 选项」，或打开「选项 → Git」，点「填入隐私邮箱」。姓名为空时会填入登录名，已有姓名保持不变。核对后点「保存」。该设置优先于仓库 Git 配置，不会修改其他档案、仓库配置或历史提交。
+
+提示仅在本机比较 GitHub 隐私邮箱中的数字 ID，老式地址按用户名比较。普通邮箱不检查归属。本地档案和 SSH 档案不提供填入按钮。建议地址采用 `ID+用户名@users.noreply.github.com` 格式，使用前请对照 [GitHub 邮箱设置](https://github.com/settings/emails)，特别是[早期注册的账号](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference#your-noreply-email-address)。提示不会阻止提交。
+
 ### 提交摘要和共同作者
 
 - 点击摘要旁的[头像](docs/screenshots/light-commit-identity.png)，查看这次提交使用的 Git 姓名、邮箱和配置来源。可直接进入「Git 选项…」修改。切换 GitHub 登录账号后，请核对这里的署名。没有设置账号专属身份时，多个账号可能使用同一份 Git 配置。

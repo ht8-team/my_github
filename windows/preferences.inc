@@ -217,6 +217,7 @@ struct OptionsForm {
         for(int i=0;i<count;++i)ShowWindow(GetDlgItem(h,STYLE_FIRST+i),page==2?SW_SHOWNA:SW_HIDE);
         group(0,{OPT_ADD,STORAGE_INFO});
         group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT,OPT_AUTO_LFS,OPT_SIGNING});
+        showCommitAddress(h,true,page==1);
         group(2,{OPT_WORKTREES,OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE,
                  OPT_DATE_LABEL,OPT_DATE,OPT_TIME_LABEL,OPT_TIME,OPT_NUMBER_LABEL,OPT_NUMBER});
         group(4,{TOOL_LABEL,TOOL_CHOICE,TOOL_PATH,TOOL_BROWSE,OPT_EDITOR_NOTE,OPT_SHELL_LABEL,OPT_SHELL,OPT_SHELL_NOTE});
@@ -297,6 +298,7 @@ struct OptionsForm {
         auto policy=switchChoice(h);
         bool custom=IsDlgButtonChecked(h,OPT_CUSTOM)==BST_CHECKED;
         enabled(h,AUTHOR_NAME,custom);enabled(h,AUTHOR_EMAIL,custom);
+        showCommitAddress(h,true,page==1);
         draft.underlineLinks=IsDlgButtonChecked(h,OPT_UNDERLINE)==BST_CHECKED;
         draft.showDiffCheckMarks=IsDlgButtonChecked(h,OPT_MARKS)==BST_CHECKED;
         draft.repositoryIndicators=IsDlgButtonChecked(h,OPT_INDICATORS)==BST_CHECKED;
@@ -338,7 +340,7 @@ struct OptionsForm {
         }
         styleDialog(h);
         for(int id:{HEADING,OPT_SECTION,OPT_SWITCH_SECTION,OPT_SUMMARY_SECTION,TOOL_LABEL,OPT_SHELL_LABEL})send(h,id,WM_SETFONT,(WPARAM)heading);
-        for(int id:{OPT_SWITCH_HINT,OPT_SUMMARY_NOTE,OPT_INDICATORS_HINT,OPT_INDICATORS_KEY,OPT_REFRESH_HINT,OPT_UNDERLINE_HINT,OPT_MARKS_HINT,TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_REOPEN_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
+        for(int id:{COMMIT_EMAIL_WARNING,OPT_SWITCH_HINT,OPT_SUMMARY_NOTE,OPT_INDICATORS_HINT,OPT_INDICATORS_KEY,OPT_REFRESH_HINT,OPT_UNDERLINE_HINT,OPT_MARKS_HINT,TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_REOPEN_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
         RECT nav{};GetClientRect(GetDlgItem(h,OPT_NAV),&nav);
         send(h,OPT_NAV,LB_SETITEMHEIGHT,0,std::min(px(h,36),int(nav.bottom/std::size(names))));
         for(auto name:names)send(h,OPT_NAV,LB_ADDSTRING,0,(LPARAM)name);
@@ -453,6 +455,10 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto field=form->format(id);
         field.display(h,popup(h,id,field.menu()));
     } else if(id==OPT_WIDTH)form->width(h,true);
+    else if(id==COMMIT_NOREPLY && form->page==1 && HIWORD(w)==BN_CLICKED) {
+        fillCommitAddress(h,true);
+        form->validate(h);
+    }
     else if(id==OPT_SIGNING) {
         if(!form->validate(h))return TRUE;
         SigningForm signingForm{form->draft.forAccount(settingsOwner()),settingsOwner()};
@@ -539,7 +545,7 @@ int openPreferences(HWND h,int& account,int page) {
             patchView.hotGroup=-1;
             patchView.extent(h);
         }
-        desktop.applyIdentity();
+        desktop.applyIdentity(h);
         if(localMode && (originalFormats!=preferences.formats || absolute!=preferences.absolute))refreshDisplayFormats(h);
         else if(localMode)desktop.suggest(h);
         if(localMode && (width!=preferences.tabs || split!=localView.splitDiff))patchView.retab(h);

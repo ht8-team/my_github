@@ -1005,6 +1005,7 @@ struct LocalView {
         return label;
     }
     std::wstring author;
+    bool emailWarning=false;
     std::map<std::string,bool> choices;
     // Only parts may be used to construct a commit. A second, unstaged
     // version of the same path has independent staging-only checkmarks.

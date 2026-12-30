@@ -458,6 +458,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_tools.inc"
 #include "windows_panes.inc"
 #include "windows_commit.inc"
+#include "windows_commit_address.inc"
 #include "windows_commit_push.inc"
 #include "windows_completion.inc"
 #include "windows_filter.inc"
@@ -1274,6 +1275,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!runHistory(LOCAL_COMMIT) || desktop.version.at("head")==beforeLines.at("head") || rows.size()!=1 ||
        desktop.staged || patchView.total!=1 || patchView.preview.find("+    debugWorkspace();")==std::string::npos)return 146;
     commitWindows(h,night,settle);
+    commitAddressWindows(h,night,settle);
     commitPushWindows(h,night,settle);
     if(int failure=filterWindows(h,night))return failure;
     pathWindows(h,settle);

@@ -28,7 +28,18 @@ struct CommitPushDriver {
         GetWindowRect(GetDlgItem(h,INFO),&info);GetWindowRect(GetDlgItem(h,IDOK),&button);
         GetWindowRect(GetDlgItem(h,SIGN_ENABLED),&sign);
         check(sign.bottom<=dest.top && dest.bottom<=info.top && info.bottom<=button.top,__LINE__);
-        if(self->action==Cancel)check(snapshot(h,L"commit-push-confirm"),__LINE__);
+        if(self->action==Cancel) {
+            RECT email{},privacy{},off{};
+            GetWindowRect(GetDlgItem(h,AUTHOR_EMAIL),&email);
+            GetWindowRect(GetDlgItem(h,COMMIT_NOREPLY),&privacy);
+            GetWindowRect(GetDlgItem(h,COMMIT_SIGN_OFF),&off);
+            check(IsWindowVisible(GetDlgItem(h,COMMIT_NOREPLY)) && email.bottom<=privacy.top &&
+                privacy.bottom<=off.top && off.bottom<=sign.top && snapshot(h,L"commit-push-confirm"),__LINE__);
+            auto notice=text(h,INFO);
+            set(h,AUTHOR_EMAIL,L"102+cloud-demo@users.noreply.github.com");
+            check(IsWindowVisible(GetDlgItem(h,COMMIT_EMAIL_WARNING)) && text(h,INFO)==notice &&
+                IsDlgButtonChecked(h,COMMIT_PUSH)==BST_CHECKED && snapshot(h,L"commit-address-push"),__LINE__);
+        }
         if(self->action==Local) {
             send(h,COMMIT_PUSH,BM_CLICK);
             check(text(h,IDOK)==L"确认提交" && !IsWindowEnabled(GetDlgItem(h,COMMIT_DESTINATION)) &&

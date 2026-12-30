@@ -122,6 +122,55 @@ struct CreditForm {
 };
 bool editCredits(HWND h,CoAuthors& people);
 
+// Use only the selected GitHub profile's public fields. A network test in
+// Preferences can be pointed at a different profile without changing this.
+mygh::CommitHint currentCommitUser() {
+    if(size_t(selected)>=accounts.size())return {};
+    const auto& account=accounts.at(selected);
+    if(account.contains("sshRepo"))return {};
+    return {wide(account.value("login","")),{},false,wide(account.value("id",""))};
+}
+std::wstring emailWarningText(const mygh::CommitHint& user,const std::wstring& email) {
+    switch(mygh::creditConflict(user,trimCommitField(email))) {
+        case mygh::EmailConflict::differentId:return L"隐私邮箱的用户 ID 与当前账号不同";
+        case mygh::EmailConflict::differentLogin:return L"旧式隐私邮箱的用户名与当前账号不同";
+        default:return {};
+    }
+}
+void showCommitAddress(HWND h,bool options=false,bool gitPage=true) {
+    auto user=currentCommitUser();
+    auto suggestion=mygh::creditAddress(user);
+    bool visible=gitPage && !suggestion.empty();
+    bool custom=!options || IsDlgButtonChecked(h,OPT_CUSTOM)==BST_CHECKED;
+    auto email=text(h,AUTHOR_EMAIL);
+    auto warning=custom?emailWarningText(user,email):std::wstring{};
+    if(!options && !warning.empty())warning+=L"    ·    @"+user.key;
+    set(h,COMMIT_EMAIL_WARNING,warning);
+    ShowWindow(GetDlgItem(h,COMMIT_EMAIL_WARNING),visible && !warning.empty()?SW_SHOWNA:SW_HIDE);
+    ShowWindow(GetDlgItem(h,COMMIT_NOREPLY),visible?SW_SHOWNA:SW_HIDE);
+    enabled(h,COMMIT_NOREPLY,visible && (!custom || suggestion!=email));
+    if(!options) {
+        set(h,COMMIT_EMAIL_HINT,L"仅限本次提交    ·    @"+user.key);
+        ShowWindow(GetDlgItem(h,COMMIT_EMAIL_HINT),visible && warning.empty()?SW_SHOWNA:SW_HIDE);
+    }
+}
+void fillCommitAddress(HWND h,bool options) {
+    auto user=currentCommitUser();
+    auto address=mygh::creditAddress(user);
+    if(address.empty() || !IsWindowVisible(GetDlgItem(h,COMMIT_NOREPLY)))return;
+    if(options) {
+        CheckDlgButton(h,OPT_CUSTOM,BST_CHECKED);
+        enabled(h,AUTHOR_NAME,true);enabled(h,AUTHOR_EMAIL,true);
+        if(trimCommitField(text(h,AUTHOR_NAME)).empty())set(h,AUTHOR_NAME,user.key);
+    }
+    auto edit=GetDlgItem(h,AUTHOR_EMAIL);
+    SetFocus(edit);
+    SendMessageW(edit,EM_SETSEL,0,-1);
+    SendMessageW(edit,EM_REPLACESEL,TRUE,LPARAM(address.c_str()));
+    SendMessageW(edit,EM_SETSEL,0,0);
+    SendMessageW(edit,EM_SCROLLCARET,0,0);
+}
+
 // The effective Git identity is separate from the account used for network
 // requests. Keep the draft intact while inspecting it or opening Git options.
 struct CommitIdentity {
@@ -136,9 +185,18 @@ INT_PTR CALLBACK identityProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,AUTHOR_NAME,WM_SETFONT,(WPARAM)compactBold,TRUE);
         for(int id:{COMMIT_SOURCE,COMMIT_PROFILE})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         set(h,HEADING,identity.amend?L"本次提交者 · 保留原作者":L"提交身份");
+        auto warning=emailWarningText(currentCommitUser(),identity.email);
+        if(!warning.empty()) {
+            ShowWindow(GetDlgItem(h,HEADING),SW_HIDE);
+            set(h,COMMIT_EMAIL_WARNING,warning);
+            send(h,COMMIT_EMAIL_WARNING,WM_SETFONT,(WPARAM)compactBold,TRUE);
+            ShowWindow(GetDlgItem(h,COMMIT_EMAIL_WARNING),SW_SHOWNA);
+            set(h,COMMIT_GIT_OPTIONS,L"修改邮箱…");
+        }
         set(h,AUTHOR_NAME,identity.name.empty()?L"尚未设置姓名":identity.name);
         set(h,AUTHOR_EMAIL,identity.email.empty()?L"确认提交时可填写邮箱":identity.email);
-        set(h,COMMIT_SOURCE,identity.custom?L"来自 MyGitHub 的 Git 选项":L"使用仓库读取到的 Git 配置");
+        auto source=identity.custom?L"来自 MyGitHub 的 Git 选项":L"使用仓库读取到的 Git 配置";
+        set(h,COMMIT_SOURCE,identity.amend && !warning.empty()?std::wstring(L"保留原作者    ·    ")+source:source);
         set(h,COMMIT_PROFILE,selected<0?L"当前使用本地档案":L"当前账号    "+profileTitle(selected)+L"    ·    "+routeName(accounts.at(selected)));
         enabled(h,REPO_ACCOUNT,!accounts.empty() && !identity.amend && !localView.merging());
         RECT anchor{},box{};

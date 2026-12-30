@@ -110,6 +110,7 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
             set(h,IDOK,L"创建空提交");
         }
         if(changeList.hidden)ShowWindow(GetDlgItem(h,CF_REVIEW),SW_SHOWNA);
+        layoutCommitReview(h,!mygh::creditAddress(currentCommitUser()).empty(),q.contains("pushPlan"));
         if(q.contains("pushPlan"))showCommitPush(h,q);
         else if(q.contains("pushSkipped"))set(h,INFO,wide(q.value("pushSkipped",""))+L"。本次仅提交到本地，稍后可手动推送。");
         auto policy=q.value("signingPolicy",Json::object());
@@ -124,6 +125,8 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(!error.empty()){set(h,INFO,wide(error));enabled(h,IDOK,false);}
         set(h,AUTHOR_NAME,wide(q.value("author","")));
         set(h,AUTHOR_EMAIL,wide(q.value("email","")));
+        for(int id:{COMMIT_EMAIL_WARNING,COMMIT_EMAIL_HINT})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        showCommitAddress(h);
         CheckDlgButton(h,COMMIT_SIGN_OFF,q.value("signOff",false)?BST_CHECKED:BST_UNCHECKED);
         SetWindowLongPtrW(h,DWLP_USER,l);
         previewCommit(h,q);
@@ -132,6 +135,11 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     }
     if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
+    if(msg==WM_COMMAND && LOWORD(w)==COMMIT_NOREPLY && HIWORD(w)==BN_CLICKED) {
+        fillCommitAddress(h,false);return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==AUTHOR_EMAIL && HIWORD(w)==EN_CHANGE && GetWindowLongPtrW(h,DWLP_USER))
+        showCommitAddress(h);
     if(msg==WM_COMMAND && LOWORD(w)==COMMIT_PUSH && HIWORD(w)==BN_CLICKED) {
         auto q=reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
         if(q && q->contains("pushPlan"))commitPushCaption(h,*q);
@@ -234,11 +242,15 @@ struct Desktop {
         } catch(...) {return false;}
     }
     std::optional<RepositoryAccountChange> accountChange;
-    void applyIdentity() {
+    void applyIdentity(HWND h) {
         auto profile=gitSettings();
         author=profile.custom()?profile.name:gitAuthor;
         email=profile.custom()?profile.email:gitEmail;
         localView.author=wide(author);
+        auto warning=emailWarningText(currentCommitUser(),wide(email));
+        localView.emailWarning=!warning.empty();
+        set(h,COMMIT_IDENTITY,warning.empty()?L"查看提交身份":L"查看提交身份，"+warning);
+        InvalidateRect(GetDlgItem(h,COMMIT_IDENTITY),nullptr,FALSE);
     }
 
     std::map<std::pair<std::string,std::string>,CommitDraft> messages;
@@ -1296,7 +1308,7 @@ struct Desktop {
         gitAuthor=result.value("author","");gitEmail=result.value("email","");
         signingPolicy=result.value("signingPolicy",Json::object());
         rows=result.at("rows");
-        applyIdentity();
+        applyIdentity(h);
         if(!log)updateSelection(h,-1,true);
         auto folder=wide(path);
         auto title=repositoryTitle(path);

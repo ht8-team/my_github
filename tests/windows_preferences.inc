@@ -161,7 +161,20 @@ struct OptionsDriver {
             require(text(h,NETWORK_HINT).find(L"42 ms")!=std::wstring::npos && snapshot(h,L"options-connected"),__LINE__);
             form->choose(h,1);
             require(text(h,ROUTE_TITLE)==L"直连" && text(h,NETWORK_HINT).empty() && selected==0,__LINE__);
+            select(OPT_NAV,1);
+            send(h,COMMIT_NOREPLY,BM_CLICK);
+            require(form->choice==1 && selected==0 && text(h,AUTHOR_NAME)==L"lin-demo" &&
+                text(h,AUTHOR_EMAIL)==L"101+lin-demo@users.noreply.github.com" && !gitSettings().custom() &&
+                !form->draft.forAccount("102").custom(),__LINE__);
+            set(h,AUTHOR_NAME,L"Lin Chen");
+            set(h,AUTHOR_EMAIL,L"102+cloud-demo@users.noreply.github.com");
+            require(IsWindowVisible(GetDlgItem(h,COMMIT_EMAIL_WARNING)) && snapshot(h,L"options-email-warning"),__LINE__);
+            send(h,COMMIT_NOREPLY,BM_CLICK);
+            require(text(h,AUTHOR_NAME)==L"Lin Chen" && !IsWindowVisible(GetDlgItem(h,COMMIT_EMAIL_WARNING)) &&
+                form->draft.forAccount("101").email=="101+lin-demo@users.noreply.github.com" &&
+                snapshot(h,L"options-email-private"),__LINE__);
             select(OPT_NAV,2);
+            require(!IsWindowVisible(GetDlgItem(h,COMMIT_NOREPLY)) && !IsWindowVisible(GetDlgItem(h,COMMIT_EMAIL_WARNING)),__LINE__);
             require(IsWindowVisible(GetDlgItem(h,OPT_WORKTREES)) && !form->draft.alwaysTrees,__LINE__);
             send(h,OPT_WORKTREES,BM_CLICK);
             require(form->draft.alwaysTrees && !preferences.alwaysTrees,__LINE__);
@@ -266,7 +279,7 @@ void preferencesWindows(HWND h) {
     require(selected==1 && gitSettings()==prefs::GitSettings{},__LINE__);
     RemovePropW(h,L"OptionsDriver");
     std::filesystem::remove_all(fixtureSettings);
-    preferences={};localView.splitDiff=false;desktop.applyIdentity();
+    preferences={};localView.splitDiff=false;desktop.applyIdentity(h);
     selectAccount(h,0);
 }
 

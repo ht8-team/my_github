@@ -13,10 +13,12 @@ void commitPushCaption(HWND h,const Json& q) {
     set(h,INFO,push?detail+L"\r\n不会强制推送。上传 LFS 原件前会另行确认。":
         L"本次仅提交到本地。下次仍按当前工作树的设置提示推送。");
 }
-void showCommitPush(HWND h,const Json& q) {
-    const auto& plan=q.at("pushPlan");
-    RECT extra{0,0,0,40},box{},body{};
-    MapDialogRect(h,&extra);
+// Reserve the optional address and push rows together, taking space from
+// the scrolling preview only when the monitor cannot fit a taller dialog.
+void layoutCommitReview(HWND h,bool address,bool push) {
+    if(!address && !push)return;
+    RECT extra{0,0,0,(address?20:0)+(push?40:0)},box{},body{},addressRow{0,0,0,address?20:0};
+    MapDialogRect(h,&extra);MapDialogRect(h,&addressRow);
     GetWindowRect(h,&box);
     MONITORINFO monitor{sizeof monitor};
     GetMonitorInfoW(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),&monitor);
@@ -37,9 +39,15 @@ void showCommitPush(HWND h,const Json& q) {
         if(id==BODY_INPUT)SetWindowPos(item,nullptr,0,0,r.right-r.left,r.bottom-r.top-shrink,SWP_NOMOVE|SWP_NOZORDER);
         else if(r.top>=body.bottom) {
             bool footer=id==INFO || id==REPO_DIVIDER || id==CF_REVIEW || id==IDOK || id==IDCANCEL;
-            SetWindowPos(item,nullptr,r.left,r.top+(footer?grow:-shrink),0,0,SWP_NOSIZE|SWP_NOZORDER);
+            bool below=id==COMMIT_SIGN_OFF || id==SIGN_ENABLED || id==SIGN_STATUS ||
+                id==COMMIT_PUSH || id==COMMIT_DESTINATION;
+            int offset=footer?grow:(below?addressRow.bottom:0)-shrink;
+            SetWindowPos(item,nullptr,r.left,r.top+offset,0,0,SWP_NOSIZE|SWP_NOZORDER);
         }
     }
+}
+void showCommitPush(HWND h,const Json& q) {
+    const auto& plan=q.at("pushPlan");
     set(h,COMMIT_PUSH,L"提交后推送    ·    "+wide(plan.value("route","")));
     auto target=wide(plan.value("repo",""))+L"    →    origin/"+wide(plan.value("originBranch",""));
     set(h,COMMIT_DESTINATION,target);

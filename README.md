@@ -214,7 +214,7 @@ Windows 版在「变更」页的提交头像上显示黄色感叹号时，点头
 | --- | --- |
 | [账号](docs/screenshots/light-options-accounts.png) | 点右上角「添加账号」可登录 GitHub.com 或使用 Token、SSH。双击切换账号，点行末的「···」或按 `Shift+F10` 打开编辑和移除入口。 |
 | [Git](docs/screenshots/dark-options-git.png) | 为当前账号设置提交姓名、邮箱及初始分支。默认沿用 Git 身份和 `main`。未登录时单独保存本地档案。 |
-| [外观](docs/screenshots/light-options-appearance.png) | 按 Ctrl+Shift+Y 直达外观，15 套配色可自由组合浅色、深色或跟随系统。可选制表符宽度、默认分栏及日期、时间和数字格式。点「取消」或按 Esc 恢复原主题。 |
+| [外观](docs/screenshots/light-options-appearance.png) | 按 Ctrl+Shift+Y 直达外观，15 套配色可自由组合浅色、深色或跟随系统。列表和多行文本区的滚动条跟随主题，鼠标移入时滑块加宽并显示两端箭头。系统开启高对比度时保留原生滚动条。可选制表符宽度、默认分栏及日期、时间和数字格式。点「取消」或按 Esc 恢复原主题。 |
 | [网络](docs/screenshots/dark-options-network.png) | 选择任一已保存账号测试 GitHub API 连通性。测试不会切换账号，也不会发送 GitHub 令牌。要改连接方式，点「编辑代理」。 |
 | [集成](docs/screenshots/light-options-tools.png) | 选择默认编辑器和终端。此 Windows 用户下的所有账号共用这两个选项。 |
 | 提示 | 为当前账号设置切换分支时如何处理更改，以及是否显示提交摘要长度提醒。未登录时使用本地档案。 |

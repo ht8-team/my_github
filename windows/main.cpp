@@ -148,6 +148,7 @@ void set(HWND h,int id,const std::wstring& s){SetDlgItemTextW(h,id,s.c_str());}
 void enabled(HWND h,int id,bool on){ EnableWindow(GetDlgItem(h,id),on); }
 LRESULT send(HWND h,int id,UINT msg,WPARAM w=0,LPARAM l=0){return SendDlgItemMessageW(h,id,msg,w,l);}
 #include "image_decode.inc"
+#include "scrollbars.inc"
 #include "dialogs.inc"
 const wchar_t* chineseUiFace();
 #include "reader.inc"
@@ -1479,7 +1480,8 @@ BOOL CALLBACK installKeys(HWND item,LPARAM) {
     // during hover or timer updates must respect its position in the Z order.
     auto style=GetWindowLongPtrW(item,GWL_STYLE);
     SetWindowLongPtrW(item,GWL_STYLE,style|WS_CLIPSIBLINGS);
-    SetWindowSubclass(item,keyProc,1,0);return TRUE;
+    SetWindowSubclass(item,keyProc,1,0);
+    scrollbars::attach(item);return TRUE;
 }
 bool overDivider(HWND h,const RECT& area=divider) {
     POINT pt{};GetCursorPos(&pt);ScreenToClient(h,&pt);
@@ -1730,7 +1732,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             } else {show(h,response);arrange(h);}
         }
         return TRUE;
-    case WM_SETTINGCHANGE:case WM_THEMECHANGED:case WM_ENABLE:
+    case WM_SETTINGCHANGE:case WM_THEMECHANGED:
+        scrollbars::settingsChanged();
+        [[fallthrough]];
+    case WM_ENABLE:
         if(IsWindowEnabled(h) && preferences.theme==prefs::systemDefault && GetDlgItem(h,DETAIL))
             updateTheme(h,nullptr,preferences.theme,preferences.style);
         return FALSE;

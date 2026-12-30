@@ -11,7 +11,7 @@ void updateTheme(HWND owner,HWND dialog,prefs::Theme theme,int style) {
     BOOL useDark=dark;
     for(HWND window:{owner,dialog})if(window) {
         DwmSetWindowAttribute(window,20,&useDark,sizeof useDark);
-        RedrawWindow(window,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);
+        RedrawWindow(window,nullptr,nullptr,RDW_ERASE|RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW|RDW_FRAME);
     }
 }
 

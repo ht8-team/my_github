@@ -165,6 +165,7 @@ void styleDialog(HWND h,bool forwardOnly=false) {
     for(auto item=GetWindow(h,GW_CHILD);item;item=GetWindow(item,GW_HWNDNEXT)) {
         wchar_t type[40]{};
         GetClassNameW(item,type,40);
+        scrollbars::attach(item);
         if(decorate && _wcsicmp(type,L"Edit")==0)insetField(h,item);
         if(_wcsicmp(type,L"Button")==0) {
             auto style=GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK;

@@ -86,6 +86,7 @@ struct ListedTreeDriver {
                 GetWindowRect(list,&frame);GetWindowRect(GetDlgItem(h,IDOK),&ok);
                 require(visible() && GetFocus()==edit && count>64 && frame.bottom<ok.top &&
                     !IsWindowVisible(GetDlgItem(h,REPO_LOCATION)) && snapshot(h,L"worktree-branches-all"),__LINE__);
+                require(exerciseBranchScroll(h),__LINE__);
                 key(VK_NEXT);require(send(h,HINT_LIST,LB_GETCURSEL)>0,__LINE__);
                 key(VK_PRIOR);key(VK_UP);
                 require(send(h,HINT_LIST,LB_GETCURSEL)==count-1 && send(h,HINT_LIST,LB_GETTOPINDEX)>0,__LINE__);

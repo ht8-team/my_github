@@ -103,7 +103,8 @@ struct RepositorySettingsDriver {
             std::wstring many;
             for(int i=0;i<36;++i)many+=L"/cache/"+std::to_wstring(i)+L"\r\n";
             editRules(many);send(h,RULES_EDITOR,EM_LINESCROLL,0,24);
-            check(scrollbars()==WS_VSCROLL && send(h,RULES_EDITOR,EM_GETFIRSTVISIBLELINE)>0,__LINE__);
+            check(scrollbars()==WS_VSCROLL && send(h,RULES_EDITOR,EM_GETFIRSTVISIBLELINE)>0 &&
+                snapshot(h,L"repository-settings-scroll"),__LINE__);
             auto lines=L"# 保留工作区备注\r\n/build/\r\n\r\n# 保留示例日志\r\n*.log\r\n!example.log\r\n";
             editRules(lines);navigate(2);navigate(1);
             check(!scrollbars() && text(h,RULES_EDITOR)==lines && form->rulesDirty && form->identityDirty &&

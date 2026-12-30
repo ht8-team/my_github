@@ -215,6 +215,7 @@ void pumpFixturePaint() {
     }
 }
 #include "windows_foldout.inc"
+#include "windows_scrollbars.inc"
 bool snapshot(HWND window,const wchar_t* name) {
     if(!IsZoomed(window) && !std::wstring_view(name).starts_with(L"foldout-"))ShowWindow(window,SW_SHOWNOACTIVATE);
     pumpFixturePaint();
@@ -227,6 +228,12 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
+    if(ok && (screen==L"worktree-branches-all" || screen==L"worktree-branches-hover" ||
+              screen==L"worktree-branches-end"))
+        ok=checkScrollImage(window,target,HINT_LIST,true,screen==L"worktree-branches-hover");
+    if(ok && screen==L"menu-compact")ok=checkScrollImage(window,target,MENU_PANE,true);
+    if(ok && screen==L"stash-search")ok=checkScrollImage(window,target,PATCH_VIEW,false);
+    if(ok && screen==L"repository-settings-scroll")ok=checkScrollImage(window,target,RULES_EDITOR,true);
     bool savingIdentity=screen==L"repository-settings" || screen==L"repository-settings-inherit";
     bool removeTree=screen.starts_with(L"worktree-remove"),restoreTree=screen.starts_with(L"worktree-restore");
     if(ok && (removeTree || restoreTree || screen==L"branch-delete" || savingIdentity || screen==L"rebase-fast-forward" || screen==L"rebase-undo" || screen==L"merge-abort")) {

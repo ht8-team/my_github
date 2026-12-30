@@ -80,6 +80,7 @@ struct MenuPane {
                 if(list)DestroyWindow(list);
                 list=nullptr;return;
             }
+            scrollbars::attach(list);
         }
         auto u=[&](int x){return px(h,x);};
         // USER32 may cancel capture while resetting a list box. There is

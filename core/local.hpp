@@ -5,6 +5,9 @@
 namespace mygh {
 // UTF-8 worktree paths. No network, Git executable or account credentials.
 struct CommitSigner;
+// Reload a bounded prefix when restoring a history view. Normal paging
+// continues in fixed batches, including after a restored prefix.
+inline constexpr size_t historyPageSize=100,historyRestoreLimit=2000;
 struct ImageDiff {
     std::vector<unsigned char> before,after;
     bool oversized=false;

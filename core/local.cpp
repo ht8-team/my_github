@@ -832,13 +832,19 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             // and verify its boundary instead of following only the last parent.
             const size_t offset=append?page.at("offset").get<size_t>():0;
             if(append) {
-                if(!offset || offset%100 || page.at("compareHead")!=compareHead)
+                if(!offset || offset%historyPageSize || page.at("compareHead")!=compareHead)
                     throw std::runtime_error("比较分支或分页位置已变化，请按 F5 刷新");
                 for(size_t i=0;i<offset;++i)
                     check(git_revwalk_next(&id,walk),"无法继续加载历史记录，请刷新");
                 if(page.at("after")!=oid(&id))throw std::runtime_error("提交顺序已变化，请按 F5 刷新");
             }
-            while(rows.size()<100) {
+            size_t limit=historyPageSize;
+            auto anchor=q.value("restoreCommit","");
+            if(!append && !anchor.empty()) {
+                auto depth=std::clamp(q.value("restoreRows",historyPageSize),historyPageSize,historyRestoreLimit);
+                limit=((depth+historyPageSize-1)/historyPageSize)*historyPageSize;
+            } else anchor.clear();
+            while(rows.size()<limit) {
                 auto rc=git_revwalk_next(&id,walk);
                 if(rc==GIT_ITEROVER)break;
                 check(rc);
@@ -849,8 +855,15 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
                     {"sha",oid(&id)},{"author",git_commit_author(commit)->name},{"parents",git_commit_parentcount(commit)},
                     {"time",git_commit_time(commit)},{"next",nullptr}});
                 if(q.value("attribution",false))readAttribution(rows.back(),commit,!repository.empty());
+                if(!anchor.empty() && rows.back().at("sha")==anchor)anchor.clear();
+                // A new tip can push the selected commit across a page boundary.
+                // Probe at most one more batch, without restarting the walk.
+                if(rows.size()==limit && !anchor.empty() && limit<historyRestoreLimit) {
+                    limit+=historyPageSize;
+                    anchor.clear();
+                }
             }
-            if(rows.size()==100) {
+            if(rows.size()==limit) {
                 auto rc=git_revwalk_next(&id,walk);
                 if(rc!=GIT_ITEROVER) {
                     check(rc);

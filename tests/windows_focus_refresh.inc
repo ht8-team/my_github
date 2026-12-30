@@ -83,3 +83,79 @@ void focusRefreshWindows(HWND h,const std::filesystem::path& root,const auto& ti
     desktop.restoreDraft(h,{});
     std::cout<<"PASS focus refresh ignored stale work, deferred during modal UI, followed history tags and preserved commit file"<<std::endl;
 }
+
+void historyPositionWindows(HWND h,const auto& settle) {
+    auto check=[](bool ok,int line) {
+        if(!ok){std::cerr<<"History position check failed at "<<line<<std::endl;std::exit(430);}
+    };
+    auto choose=[&](int index) {
+        send(h,ITEMS,LB_SETCURSEL,index);
+        SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+        check(settle() && desktop.cursor==index,__LINE__);
+    };
+    auto activate=[&] {
+        SendMessageW(h,WM_ACTIVATEAPP,TRUE,0);
+        check(focusRefresh.pending.has_value(),__LINE__);
+        focusRefresh.due=1;
+        for(int i=0;i<500 && (focusRefresh.pending || focusRefresh.worker.valid() || desktop.task.valid());++i) {
+            Sleep(10);desktop.poll(h);focusRefresh.poll(h);
+        }
+        check(!focusRefresh.pending && !focusRefresh.worker.valid() && !desktop.task.valid(),__LINE__);
+    };
+    check(desktop.checkout.is_object() && preferences.refreshOnFocus,__LINE__);
+    choose(105);
+    check(localView.files.size()==2,__LINE__);
+    send(h,LOG_FILES,LB_SETCURSEL,1);
+    desktop.command(h,LOG_FILES,LBN_SELCHANGE);
+    check(settle() && desktop.fileIndex==1,__LINE__);
+    localView.expanded=true;arrange(h);
+    send(h,ITEMS,LB_SETTOPINDEX,102);
+    const auto sha=rows.at(105).value("sha","");
+    auto verify=[&](int line) {
+        check(localLog && rows.size()==200 && desktop.nextPage.at("offset")==200 &&
+            desktop.cursor==105 && localView.summary.sha==sha && send(h,ITEMS,LB_GETTOPINDEX)==102 &&
+            send(h,ITEMS,LB_GETCURSEL)==105 && localView.expanded && !localView.commits.multiple() &&
+            desktop.fileIndex==1 && send(h,LOG_FILES,LB_GETCURSEL)==1 &&
+            patchView.preview.find("+review")!=std::string::npos,line);
+    };
+    verify(__LINE__);
+    auto position=desktop.historyPosition(h);
+    check(position.has_value(),__LINE__);
+    auto shifted=rows;
+    shifted.insert(shifted.begin(),Json{{"sha","new-tip"}});
+    int index=-1,top=-1;
+    check(position->restore(shifted,index,top) && index==106 && top==103,__LINE__);
+    shifted.erase(shifted.begin()+index);
+    check(!position->restore(shifted,index,top),__LINE__);
+    auto other=localView.historyRequest();
+    other["compare"]="base";
+    check(!position->matches(desktop.path,desktop.version,other),__LINE__);
+    auto query=localView.historyRequest();
+    query["restoreCommit"]=sha;query["restoreRows"]=100;
+    auto extra=mygh::local(desktop.path,query);
+    check(extra.value("ok",false) && extra.at("rows")==rows && extra.at("page")==desktop.nextPage,__LINE__);
+    auto rev=patchView.revision;
+    SendMessageW(h,WM_ACTIVATEAPP,FALSE,0);activate();
+    check(rev==patchView.revision,__LINE__);
+    verify(__LINE__);
+    Json tag={{"op","createTag"},{"version",desktop.version},{"name","history-refresh"},{"sha",sha},{"confirmed",true}};
+    SendMessageW(h,WM_ACTIVATEAPP,FALSE,0);
+    check(mygh::local(desktop.path,tag).value("ok",false),__LINE__);
+    activate();
+    verify(__LINE__);
+    check(localView.tagNames.contains("history-refresh"),__LINE__);
+    tag["op"]="deleteTag";tag["target"]=sha;
+    check(mygh::local(desktop.path,tag).value("ok",false),__LINE__);
+    SendMessageW(h,WM_COMMAND,RELOAD,0);
+    check(settle() && !localView.tagNames.contains("history-refresh"),__LINE__);
+    verify(__LINE__);
+    send(h,LOCAL_CHANGES,BM_CLICK);
+    check(settle() && !localLog && rows.empty(),__LINE__);
+    send(h,LOCAL_HISTORY,BM_CLICK);
+    check(settle(),__LINE__);
+    verify(__LINE__);
+    check(snapshot(h,L"history-position"),__LINE__);
+    send(h,LOG_EXPAND,BM_CLICK);
+    choose(0);
+    std::cout<<"PASS history position restored page, top commit, selected SHA, file and details across focus, F5 and tab changes"<<std::endl;
+}

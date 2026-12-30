@@ -20,6 +20,8 @@ struct FocusRefresh {
     bool away=false;
     ULONGLONG due=0;
     unsigned serial=0,running=0;
+    size_t runningDepth=0;
+    std::string runningCommit;
     static bool available(HWND h) {
         return IsWindowEnabled(h) && !IsIconic(h) && !GetCapture() && !desktop.task.valid() &&
             !desktop.older.valid() && !fetching.job && !cloning.job && !titleBar.openMenu &&
@@ -49,15 +51,11 @@ struct FocusRefresh {
         int fallback=-1;
         for(int i=0;i<int(next.size());++i) {
             const auto& row=next.at(i);
-            if(localLog) {
-                if(row.at("sha")!=prior.at("sha"))continue;
-            } else {
-                if(row.at("path")!=prior.at("path"))continue;
-                if(row.value("staged",false)!=prior.value("staged",false)){fallback=i;continue;}
-            }
+            if(row.at("path")!=prior.at("path"))continue;
+            if(row.value("staged",false)!=prior.value("staged",false)){fallback=i;continue;}
             desktop.cursor=i;return true;
         }
-        desktop.cursor=fallback>=0?fallback:localLog?0:std::clamp(desktop.cursor,0,std::max(0,int(next.size())-1));
+        desktop.cursor=fallback>=0?fallback:std::clamp(desktop.cursor,0,std::max(0,int(next.size())-1));
         return false;
     }
     // Do not silently widen a draft when an editor creates a new path. A
@@ -100,16 +98,24 @@ struct FocusRefresh {
             desktop.changeCount=snapshot.changes;
             set(h,LOCAL_CHANGES,L"变更  "+displayCount(snapshot.changes));
         }
-        if(desktop.viewKey==Desktop::snapshotKey(data))return;
+        bool same=desktop.viewKey==Desktop::snapshotKey(data);
+        if(localLog) {
+            if(same && data.at("rows")==rows && data.at("page")==desktop.nextPage)return;
+            if(rows.size()>mygh::historyRestoreLimit) {
+                set(h,STATUS,L"已加载超过 2,000 条提交，已保留当前列表。按 F5 刷新历史记录。");return;
+            }
+            desktop.render(h,data,true,desktop.historyPosition(h));return;
+        }
+        if(same)return;
         auto top=int(send(h,ITEMS,LB_GETTOPINDEX));
         auto selected=int(send(h,ITEMS,LB_GETCURSEL));
         const auto& next=data.at("rows");
         const auto& version=data.at("version");
-        bool preserve=!localLog && !localView.merging() && !data.contains("mergeState") &&
+        bool preserve=!localView.merging() && !data.contains("mergeState") &&
             desktop.version.at("head")==version.at("head") && desktop.version.at("branch")==version.at("branch");
         bool cleared=preserve && reconcile(h,next,data.at("fileTimes"),desktop.version!=version);
         bool retained=keepCursor(next);
-        desktop.render(h,data,localLog,localLog && retained,preserve);
+        desktop.render(h,data,false,{},preserve);
         int row=int(send(h,ITEMS,LB_GETCURSEL));
         if(retained && top>=0 && selected>=top && row>=0)
             send(h,ITEMS,LB_SETTOPINDEX,std::max(0,row-(selected-top)));
@@ -123,14 +129,24 @@ struct FocusRefresh {
             Snapshot snapshot;
             try {snapshot=worker.get();}catch(const std::exception&) {}
             if(pending && running==serial) {
-                pending.reset();apply(h,std::move(snapshot));
+                // Paging and single selection can change during a background
+                // walk. Never replace newly loaded pages with a shorter read.
+                auto position=desktop.historyPosition(h);
+                if(localLog && (rows.size()!=runningDepth || (position && position->sha!=runningCommit)))
+                    due=GetTickCount64()+1;
+                else {pending.reset();apply(h,std::move(snapshot));}
             }
         }
         if(!pending || away || !due || GetTickCount64()<due || !available(h))return;
         running=serial;due=0;
         try {
-            worker=std::async(std::launch::async,read,desktop.path,desktop.checkout,
-                localLog?localView.historyRequest():Json(nullptr));
+            auto request=localLog?localView.historyRequest():Json(nullptr);
+            runningDepth=rows.size();runningCommit.clear();
+            if(auto position=desktop.historyPosition(h)) {
+                runningCommit=position->sha;
+                if(runningDepth<=mygh::historyRestoreLimit)position->extend(request);
+            }
+            worker=std::async(std::launch::async,read,desktop.path,desktop.checkout,std::move(request));
         } catch(const std::exception&) {
             pending.reset();set(h,STATUS,L"无法启动自动刷新，请按 F5 重试。");
         }

@@ -336,7 +336,13 @@ jobs:
           git init -b main long-history
           for i in {1..205}; do
             title="Revision $i"
-            printf 'commit refs/heads/main\ncommitter Lin Chen <fixture@example.invalid> %d +0000\ndata %d\n%s\n\n' "$((1700000000+i))" "${#title}" "$title"
+            printf 'commit refs/heads/main\ncommitter Lin Chen <fixture@example.invalid> %d +0000\ndata %d\n%s\n' "$((1700000000+i))" "${#title}" "$title"
+            if (( i == 100 )); then
+              printf 'M 100644 inline notes.txt\ndata 5\nalpha\nM 100644 inline review.txt\ndata 6\nreview\n'
+            elif (( i == 101 )); then
+              printf 'deleteall\n'
+            fi
+            printf '\n'
           done | git -C long-history fast-import --quiet
           git -C long-history branch base HEAD~200
           # More unique tips than fit in the sidebar, to exercise lazy counts.
@@ -1266,6 +1272,10 @@ jobs:
             test -z "$(git -C preview-desktop status --porcelain)"
             test "$(git -C preview-desktop branch --show-current)" = feature/navigation
             test "$(git -C preview-desktop rev-parse HEAD)" = "$(git -C preview-desktop rev-parse origin/feature/navigation)"
+            test "$(git -C long-history rev-list --count HEAD)" = 205
+            test "$(git -C long-history show page-two:review.txt)" = review
+            test "$(git -C long-history tag --list)" = page-two
+            test -z "$(git -C long-history status --porcelain)"
             test "$(git -C preview-desktop rev-list --count main..HEAD)" = 2
             (
               cd "filter-$theme"

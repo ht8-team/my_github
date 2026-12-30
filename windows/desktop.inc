@@ -166,6 +166,8 @@ struct Desktop {
         size_t key=0;
         for(const auto& [name,value]:data.items()) {
             if(name=="checkoutReference")continue;
+            // Compare the live, possibly appended history separately.
+            if(data.contains("page") && (name=="rows" || name=="page"))continue;
             key=key*31+std::hash<std::string>{}(name);
             key=key*31+std::hash<Json>{}(value);
         }
@@ -381,7 +383,7 @@ struct Desktop {
         } else if(job.result.contains("warning"))notice=wide(job.result.value("warning",""));
         else notice=job.title+L"完成    ·    "+wide(job.query.value("repo",""));
         appendLfsStatus(notice,job.result);
-        start(h,localLog?localView.historyRequest():Json{{"op","changes"}});
+        start(h,localLog?localView.historyRequest():Json{{"op","changes"}},localLog);
     }
     Json version,branches=Json::array(),remoteBranches=Json::array();
     Json branchTips=Json::object(),trackingTips=Json::object(),originBranches=Json::object();
@@ -400,6 +402,7 @@ struct Desktop {
     }
     std::string defaultBranch;
     int staged=0,cursor=0,deferred=0,fileIndex=0;
+    #include "history_position.inc"
     Json pendingCheckout,pendingMerge,updateSource,trackingNames=Json::array();
     bool sameUpdateContext() const {
         if(!pendingMerge.contains("defaultUpdate"))return true;
@@ -983,7 +986,13 @@ struct Desktop {
             (localView.merging()?localView.canContinue():localView.detached || ((localView.selection || (!localView.amendSha.empty() && messageChanged(h))) &&
             !trimCommitField(summary(h)).empty())));
     }
-    void start(HWND h,Json request) {
+    void start(HWND h,Json request,bool resumeHistory=false) {
+        pendingHistory.reset();
+        if(resumeHistory) {
+            pendingHistory=localLog?historyPosition(h):savedHistory;
+            if(pendingHistory && pendingHistory->matches(path,version,request))pendingHistory->extend(request);
+            else pendingHistory.reset();
+        }
         if(!pendingPath.empty() && (pendingPath!=path || accountChange))retireFetch(h);
         operation=request.at("op").get<std::string>();
         if(localView.externalRebase() && localView.canContinue() &&
@@ -1106,10 +1115,11 @@ struct Desktop {
             branches.size()>(branchTips.contains(version.value("branch",""))?1u:0u));
         send(h,COMPARE_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(localView.canCompare?L"选择要比较的分支…":L"没有可比较的分支"));
     }
-    void render(HWND h,const Json& result,bool log,bool retainedCommit=false,bool preserveChoices=false) {
+    void render(HWND h,const Json& result,bool log,const std::optional<HistoryPosition>& position={},bool preserveChoices=false) {
         viewKey=snapshotKey(result);
         fileTimes=result.value("fileTimes",Json::object());
-        bool expanded=retainedCommit && localView.expanded;
+        bool retainedCommit=false;
+        int top=0;
         if(!localMode)remember(h);
         if(!log && version.is_object() && version.value("branch","")!=result.at("version").value("branch",""))
             changeList.clear(h);
@@ -1125,7 +1135,7 @@ struct Desktop {
         changeList.resetMarks();
         nextPage=result.value("page",Json(nullptr));
         localView.more=nextPage.is_object();
-        localView.expanded=expanded;
+        localView.expanded=false;
         localView.tagTitle.clear();localView.byCommit.clear();localView.tagNames.clear();
         if(log) {
             // Only change the selected direction after the worker returned its matching rows.
@@ -1139,6 +1149,20 @@ struct Desktop {
             localView.ahead=result.value("ahead",size_t{});
             localView.behind=result.value("behind",size_t{});
             for(const auto& tag:result.at("tags"))localView.addTag(tag);
+            displayedHistory=localView.historyRequest();
+            savedHistory.reset();
+            if(position) {
+                cursor=0;
+                if(position->matches(path,result.at("version"),displayedHistory))
+                    retainedCommit=position->restore(result.at("rows"),cursor,top);
+                if(retainedCommit) {
+                    localView.expanded=position->expanded;
+                    fileIndex=position->file;
+                    localView.commits.anchor=cursor;
+                }
+            }
+        } else if(savedHistory && !savedHistory->matches(path,result.at("version"),localView.historyRequest())) {
+            savedHistory.reset();
         }
         set(h,LOG_MESSAGE,L"");
         reset(h);
@@ -1211,6 +1235,7 @@ struct Desktop {
         }
         if(revealStash){revealStash=false;set(h,STATUS,L"当前分支没有搁置记录");}
         controls(h);arrange(h);
+        if(retainedCommit)send(h,ITEMS,LB_SETTOPINDEX,top);
         RedrawWindow(h,nullptr,nullptr,RDW_ALLCHILDREN|RDW_INVALIDATE);
     }
     size_t changeCount=0;
@@ -1594,9 +1619,11 @@ struct Desktop {
                 changeList.open=false;changeList.clear(h);
                 localView.findDiff=false;set(h,DIFF_QUERY,L"");
                 checkout=std::move(reference);
-                path=std::move(target);cursor=0;
+                path=std::move(target);cursor=0;savedHistory.reset();
             }
-            render(h,result,operation=="history");
+            auto position=std::exchange(pendingHistory,std::nullopt);
+            if((operation=="history")!=localLog || (operation=="history" && localView.commits.multiple()))cursor=0;
+            render(h,result,operation=="history",position);
 #ifdef MYGH_SCREEN_FIXTURE
             if(switching)rememberAccount(h,selected);
 #else
@@ -1869,8 +1896,9 @@ struct Desktop {
         }
         if(changeList.multiple() && (id==LOCAL_STAGE || id==LOCAL_HUNK))return true;
         if(id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD) {
-            if(id!=RELOAD)cursor=0;
-            start(h,id==LOCAL_HISTORY || (id==RELOAD && localLog)?localView.historyRequest():Json{{"op","changes"}});
+            bool log=id==LOCAL_HISTORY || (id==RELOAD && localLog);
+            if(localLog && !log)savedHistory=historyPosition(h);
+            start(h,log?localView.historyRequest():Json{{"op","changes"}},log);
         } else if(id==LOCAL_HUNK && stagePickedLines()) {
             const auto& row=rows.at(cursor);
             start(h,{{"op","applyLines"},{"path",row.at("path")},{"staged",row.at("staged")},

@@ -1258,7 +1258,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     submoduleWindows(h,night,settle);
     if(int failure=imageWindows(h,night))return failure;
     if(changeList.open || changeList.active() || !text(h,CF_QUERY).empty())return 251;
-    desktop.open(h,"long-history");
+    desktop.open(h,utfPath(std::filesystem::absolute("long-history")));
     if(!settle() || localLog || !rows.empty())return 116;
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || rows.size()!=100 || !IsWindowVisible(GetDlgItem(h,LOG_MORE)) ||
@@ -1274,6 +1274,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     send(h,ITEMS,WM_VSCROLL,SB_LINEDOWN);
     if(!waitOlder() || rows.size()!=200 || rows.at(100).at("title")!="Revision 105" ||
        send(h,ITEMS,LB_GETCURSEL)!=0 || !localView.more)return 119;
+    historyPositionWindows(h,settle);
     send(h,LOG_MORE,BM_CLICK);
     SendMessageW(h,WM_COMMAND,LOG_COMPARE,0);
     if(!waitOlder() || !compareSearch.picker || IsWindowVisible(GetDlgItem(h,ITEMS)) ||

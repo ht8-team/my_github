@@ -180,5 +180,5 @@ void publishRepository(HWND h) {
     if(job.result.value("ok",false) || job.result.value("stage","")=="linked") {
         if(!editLibrary(h,[&](auto& list){list.remember(job.path,job.query);}))desktop.notice+=L"    ·    仓库列表未保存";
     }
-    desktop.start(h,localLog?localView.historyRequest():Json{{"op","changes"}});
+    desktop.start(h,localLog?localView.historyRequest():Json{{"op","changes"}},localLog);
 }

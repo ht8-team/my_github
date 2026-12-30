@@ -126,6 +126,6 @@ void FetchProgress::poll(HWND h) {
     if(fetchNotice.visible())NotifyWinEvent(EVENT_OBJECT_NAMECHANGE,GetDlgItem(h,FETCH_NOTICE),OBJID_CLIENT,CHILDID_SELF);
     if(refresh) {
         desktop.notice=message;
-        desktop.start(h,localLog?localView.historyRequest():Json{{"op","changes"}});
+        desktop.start(h,localLog?localView.historyRequest():Json{{"op","changes"}},localLog);
     } else set(h,STATUS,message);
 }

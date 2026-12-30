@@ -24,6 +24,7 @@ struct ShortcutGuide {
         {View,VIEW_ZOOM_RESET,L"重置缩放为 100%",L"Ctrl+0"},
         {View,PANE_SHRINK,L"缩窄当前栏",L"Ctrl+8"},
         {View,PANE_EXPAND,L"加宽当前栏",L"Ctrl+9"},
+        {Repositories,0,L"在仓库列表显示或收起详情",L"F1"},
         {Repositories,0,L"在仓库列表检查本地状态",L"F5"},
         {Repositories,0,L"在仓库列表设置别名",L"F2"},
         {Repositories,0,L"在仓库列表复制本地路径",L"Ctrl+C"},

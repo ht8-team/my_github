@@ -15,7 +15,7 @@ std::vector<std::wstring> headings;
 int hot=-1,pressed=-1;
 std::string proposed;
 ChangeList search;
-ListTips repoTips;
+RepositoryTip repoTips;
 RepositoryStatus status;
 const BranchPullIndex::Badge* pullBadge(size_t index) const {
     if(!branchPanel() || branchPulls.entries.empty() || index>=entries.size())return nullptr;
@@ -23,7 +23,7 @@ const BranchPullIndex::Badge* pullBadge(size_t index) const {
     auto ref=hasRemote && index>=localCount && name.starts_with("origin/")?name.substr(7):desktop.originBranches.value(name,"");
     return branchPulls.find(ref);
 }
-void describeRepository(HWND h,int row) {
+void describeRepository(HWND h,int row,bool keys=false) {
     auto index=send(h,PICKER_LIST,LB_GETITEMDATA,row);
     RECT r{};
     if(size_t(index)>=items.size() || send(h,PICKER_LIST,LB_GETITEMRECT,row,(LPARAM)&r)==LB_ERR)return;
@@ -45,13 +45,26 @@ void describeRepository(HWND h,int row) {
         repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
         return;
     }
+    if(repository()) {
+        if(status.owner!=recentOwner()){repoTips.clear();return;}
+        if(keys) {
+            RECT view{};GetClientRect(GetDlgItem(h,PICKER_LIST),&view);
+            if(r.bottom<=0 || r.top>=view.bottom) {
+                send(h,PICKER_LIST,LB_SETTOPINDEX,row);
+                if(send(h,PICKER_LIST,LB_GETITEMRECT,row,LPARAM(&r))==LB_ERR)return;
+            }
+        }
+        repoTips.details(entries[index],item.remote,item.alias?item.title:L"",index==current,status,int(index));
+        repoTips.present(h,row,r,keys);
+        return;
+    }
     std::wstring tip=item.title;
     if(!item.remote.empty())tip+=L"    ·    "+item.remote;
     tip+=L"\r\n"+entries[index];
     if(trees()) {
         auto& tree=localView.worktrees.at(index);
         if(tree.contains("identity"))tip+=L"\r\n"+wide(tree.at("identity").value("head",""));
-    } else if(repository())tip+=L"\r\n"+status.describe(index);
+    }
     repoTips.clear();
     repoTips.list=GetDlgItem(h,PICKER_LIST);repoTips.index=row;
     repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
@@ -346,6 +359,12 @@ void filter(HWND h) {
     std::wstring group;
     auto insert=[&](int i,const std::wstring& section) {
         auto accessible=trees()?items[i].title+L"    "+items[i].description+L"    "+entries[i]:entries[i];
+        if(repository()) {
+            auto& item=items[i];
+            auto name=item.remote.empty()?item.title:item.remote;
+            if(item.alias && !item.remote.empty())name+=L"    别名 "+item.title;
+            accessible=name+L"    "+entries[i];
+        }
         if(auto pr=pullBadge(i))accessible+=L"    拉取请求 "+pr->caption();
         if(!items[i].worktreePath.empty())accessible+=L"    "+items[i].description+L"    "+items[i].worktreePath;
         auto pos=send(h,PICKER_LIST,LB_ADDSTRING,0,(LPARAM)accessible.c_str());

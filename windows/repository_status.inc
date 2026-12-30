@@ -119,22 +119,11 @@ struct RepositoryStatus {
     bool queued(int index) const {
         return std::find(requests.begin(),requests.end(),index)!=requests.end();
     }
-    std::wstring describe(int index) const {
+    std::wstring notice(int index) const {
         const auto& value=values.at(index);
         if(value.is_null() && !automatic && pending!=index && !queued(index))return L"按 F5 检查此仓库的本地状态";
         if(value.is_null())return L"正在读取本地状态…";
         if(value.value("skipped",false))return L"只检查本机固定磁盘上的仓库";
-        if(!value.value("ok",false))return L"无法读取本地仓库，按 F5 重试";
-        auto line=wide(value.value("branch",""));
-        if(value.value("unborn",false))line+=L"    ·    尚无提交";
-        auto n=value.value("changed",size_t{});
-        line+=n?L"    ·    "+displayCount(n)+L" 个文件有改动":L"    ·    工作区干净";
-        if(value.value("conflicts",false))line+=L"    ·    有冲突";
-        if(value.contains("upstream")) {
-            line+=value.value("inferred",false)?L"\r\n对比  ":L"\r\n跟踪  ";
-            line+=wide(value.value("upstream",""))+L"    ·    领先 "+displayCount(value.value("ahead",size_t{}))+
-                L"    落后 "+displayCount(value.value("behind",size_t{}));
-        }
-        return line;
+        return L"无法读取本地仓库，按 F5 重试";
     }
 };

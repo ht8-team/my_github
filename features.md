@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.119 Windows 仓库列表详情 · implemented
+
+- windows/repository_tip.inc 按仓库全名、别名、本地路径、分支、跟踪和改动展示状态，按监视器工作区定位。显示空间不足时使用系统提示。Windows 原生窗口复用列表的状态快照，无额外读盘或网络请求。
+- windows/picker.inc 和 picker_list.inc 区分鼠标悬停与 F1 打开的详情。方向键移动时更新详情，F5 刷新后按原始仓库索引更新，筛选和退出时关闭。
+- tests/windows_repository_status.inc 与 windows_foldout.inc 验证真实仓库、焦点、长路径、回退、窗口销毁和明暗主题截图。
+
 ### v0.118 Windows 高级选项与仓库状态按需检查 · implemented
 
 - windows/preferences.inc 将启动重开、切回刷新及仓库列表自动检查集中到高级页。状态示例复用实际列表的计数与改动标记，旧配置默认开启自动检查。
@@ -700,6 +706,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.119.0 Windows 仓库详情分项显示别名、路径和跟踪状态，按 F1 后可用方向键连续查看。
 - 2026-12-30 v0.118.0 Windows 高级页可关闭仓库列表自动检查，按 F5 单独检查选中仓库。
 - 2026-12-30 v0.117.0 Windows 历史记录支持提交说明预览、整栏阅读及复制，返回后恢复差异选择。
 - 2026-12-30 v0.116.0 Windows 增加辅助功能页，可切换下划线和勾选标记，在展开的提交说明里打开议题引用。

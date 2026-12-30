@@ -16,6 +16,7 @@ std::string pullCompareUrl() {
 }
 #include "toolbar_foldout.inc"
 #include "repository_status.inc"
+#include "repository_tip.inc"
 struct Picker {
     int anchor;
     std::vector<std::wstring> entries;
@@ -89,7 +90,8 @@ struct Picker {
         if(msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE) {
             int row=msg==WM_MOUSEMOVE?hitRow(dialog,l):-1;
             if(hot!=row) {
-                repoTips.clear();hot=row;InvalidateRect(item,nullptr,FALSE);
+                if(!repoTips.keyboard)repoTips.clear();
+                hot=row;InvalidateRect(item,nullptr,FALSE);
                 if(pullTab) {
                     if(row<0)quick.leave();else quick.hide();
                 }
@@ -146,10 +148,12 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             int row=int(send(dialog,PICKER_LIST,LB_GETCURSEL));
             if(search || row==(w==VK_DOWN?count-1:0)) {
                 if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+                bool follow=state->repoTips.keyboard && search && count;
                 state->quick.hide();state->repoTips.clear();
                 if(search && count) {
                     send(dialog,PICKER_LIST,LB_SETCURSEL,w==VK_DOWN?0:count-1);
                     SetFocus(GetDlgItem(dialog,PICKER_LIST));
+                    if(follow)state->describeRepository(dialog,w==VK_DOWN?0:count-1,true);
                 } else if(list) {
                     SetFocus(GetDlgItem(dialog,QUERY));send(dialog,QUERY,EM_SETSEL,0,-1);
                 }
@@ -194,14 +198,20 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             w==VK_RETURN && GetDlgCtrlID(item)!=PICKER_ADD?IDOK:0;
         if(action || w==VK_F1 || (state->repoTips.visible && w==VK_ESCAPE)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
-            state->repoTips.clear();
-            if(action) {
-                if(!(l&(1L<<30)))SendMessageW(dialog,WM_COMMAND,action,0);
+            if(l&(1L<<30))return 0;
+            auto& tip=state->repoTips;
+            if(w==VK_F1 && !tip.keyboard)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)),true);
+            else {
+                if(action!=RELOAD)tip.clear();
+                if(action)SendMessageW(dialog,WM_COMMAND,action,0);
             }
-            else if(w==VK_F1)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)));
             return 0;
         }
-        if(msg==WM_KEYDOWN)state->repoTips.clear();
+        if(msg==WM_KEYDOWN) {
+            bool follow=state->repoTips.keyboard && (list || search) &&
+                (w==VK_DOWN || w==VK_UP || (list && (w==VK_HOME || w==VK_END || w==VK_PRIOR || w==VK_NEXT)));
+            if(!follow)state->repoTips.clear();
+        }
     }
     if(state->pullTab && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
         if(w==VK_F1 || (w==VK_ESCAPE && state->quick.index>=0)) {
@@ -232,6 +242,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
                 int current=int(send(dialog,PICKER_LIST,LB_GETCURSEL));
                 send(dialog,PICKER_LIST,LB_SETCURSEL,std::clamp(current+(w==VK_DOWN?1:-1),0,count-1));
                 if(state->anchor==LOG_PICK)SendMessageW(dialog,WM_COMMAND,MAKEWPARAM(PICKER_LIST,LBN_SELCHANGE),LPARAM(item));
+                else if(state->repoTips.keyboard)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)),true);
                 else state->selectSource(dialog);
             }
             return 0;
@@ -248,7 +259,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         }
         if((state->pullTab || state->directories() || state->branchPanel()) && msg==WM_MOUSEHOVER) {
             int row=state->hitRow(dialog,l);
-            if(row>=0 && row==state->hot && !(w&MK_LBUTTON)) {
+            if(row>=0 && row==state->hot && !(w&MK_LBUTTON) && !state->repoTips.keyboard) {
                 if(state->directories() || state->branchPanel())state->describeRepository(dialog,row);
                 else state->showQuick(dialog,row,false);
             }
@@ -386,9 +397,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_DESTROY) {
         if(state->repository())state->status.stop(h);
         state->foldout.close();
-        state->repoTips.clear();
-        if(state->repoTips.window)DestroyWindow(state->repoTips.window);
-        state->repoTips.window=nullptr;
+        state->repoTips.close();
         state->quick.close();
         if(state->pullTask.valid())jobs.push_back({0,std::move(state->pullTask)});
     }
@@ -399,7 +408,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         int updated=state->status.poll(h,state->entries);
         auto& tip=state->repoTips;
         if(updated>=0 && tip.visible && tip.index>=0 && send(h,PICKER_LIST,LB_GETITEMDATA,tip.index)==updated)
-            state->describeRepository(h,tip.index);
+            state->describeRepository(h,tip.index,tip.keyboard);
         return TRUE;
     }
     if(msg==WM_TIMER && w==4){state->quick.expire();return TRUE;}
@@ -450,7 +459,11 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             EndDialog(h,id==IDOK?PULL_OPEN:id==PICKER_EXTRA?PULL_WEB:id);return TRUE;
         }
     }
-    if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE){state->selectSource(h);return TRUE;}
+    if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE) {
+        if(state->repoTips.keyboard)state->describeRepository(h,int(send(h,PICKER_LIST,LB_GETCURSEL)),true);
+        else state->selectSource(h);
+        return TRUE;
+    }
     if(id==IDCANCEL || (id==PICKER_ADD && (state->deleting || state->anchor==PR_BASE))){EndDialog(h,IDCANCEL);return TRUE;}
     if(state->branchPanel() && branchAction(id)) {
         auto index=state->selectedRow(h);
@@ -489,7 +502,12 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
     }
     if(state->repository()) {
-        if(id==RELOAD){state->repoTips.clear();state->status.refresh(h,state->selectedRow(h));return TRUE;}
+        if(id==RELOAD) {
+            state->status.refresh(h,state->selectedRow(h));
+            if(state->repoTips.keyboard)state->describeRepository(h,int(send(h,PICKER_LIST,LB_GETCURSEL)),true);
+            else state->repoTips.clear();
+            return TRUE;
+        }
         if(id==PICKER_ADD) {
             auto menu=CreatePopupMenu();
             AppendMenuW(menu,MF_STRING,GIT_CLONE,L"克隆仓库…\tCtrl+Shift+O");

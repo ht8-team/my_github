@@ -19,6 +19,7 @@ void repositoryStatusWindows(HWND h,bool night) {
     auto prior=repoLibrary;
     auto count=jobs.size();
     repoLibrary.remember(utfPath(orbit),{{"repo","octo-lab/orbit"}});
+    repoLibrary.aliases[utfPath(orbit)]="轨道工具";
     auto show=[&](Picker& picker) {
         auto d=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
         check(d!=nullptr,__LINE__);
@@ -44,7 +45,11 @@ void repositoryStatusWindows(HWND h,bool night) {
     d=show(picker);
     set(d,QUERY,L"orbit");
     check(picker.selectedRow(d)==0,__LINE__);
+    auto focused=GetFocus();
     send(d,QUERY,WM_KEYDOWN,VK_F1);
+    auto card=picker.repoTips.card;
+    check(card && IsWindowVisible(card) && GetFocus()==focused && picker.repoTips.keyboard &&
+        SendMessageW(card,WM_MOUSEACTIVATE,WPARAM(d),0)==MA_NOACTIVATE,__LINE__);
     check(picker.repoTips.visible && picker.repoTips.content.find(L"正在读取")!=std::wstring::npos,__LINE__);
     finish(d,picker);
     const auto& state=picker.status.values;
@@ -52,7 +57,15 @@ void repositoryStatusWindows(HWND h,bool night) {
         state[0].at("behind")==1 && state[0].at("changed")==1 && state[1].is_null() &&
         picker.repoTips.visible && picker.repoTips.content.find(L"领先 2")!=std::wstring::npos &&
         picker.repoTips.content.find(L"落后 1")!=std::wstring::npos,__LINE__);
+    auto& tip=picker.repoTips;
+    RECT cardArea{},panel{};
+    GetWindowRect(card,&cardArea);GetWindowRect(d,&panel);
+    check(tip.card==card && tip.title==L"octo-lab/orbit" && tip.content.find(L"轨道工具")!=std::wstring::npos &&
+        tip.content.find(L"origin/trunk")!=std::wstring::npos && tip.content.find(orbit.wstring())!=std::wstring::npos &&
+        cardArea.left>=panel.right && cardArea.right<=area.right && cardArea.top>=area.top && cardArea.bottom<=area.bottom &&
+        snapshot(card,L"repository-details") && snapshot(h,L"foldout-repository-details"),__LINE__);
     set(d,QUERY,L"");
+    check(!tip.visible && !tip.keyboard && !IsWindowVisible(card),__LINE__);
     pumpFixturePaint();
     check(picker.status.ticking,__LINE__);
     finish(d,picker);
@@ -60,6 +73,24 @@ void repositoryStatusWindows(HWND h,bool night) {
         !state[3].value("ok",true) && state[4].at("changed")==0 && picker.selectedRow(d)==2,__LINE__);
     check(snapshot(d,L"repositories-status"),__LINE__);
     check(snapshot(h,L"foldout-repository-status"),__LINE__);
+    // Hover a non-selected row, then pin the selected one without switching repositories.
+    RECT first{};
+    check(send(d,PICKER_LIST,LB_GETITEMRECT,0,LPARAM(&first))!=LB_ERR,__LINE__);
+    auto mouse=MAKELPARAM(px(d,23),first.bottom-px(d,10));
+    send(d,PICKER_LIST,WM_MOUSEMOVE,0,mouse);
+    send(d,PICKER_LIST,WM_MOUSEHOVER,0,mouse);
+    check(tip.visible && !tip.keyboard && tip.index==0 && picker.selectedRow(d)==2,__LINE__);
+    send(d,PICKER_LIST,WM_MOUSELEAVE);
+    check(!tip.visible && !IsWindowVisible(card),__LINE__);
+    send(d,QUERY,WM_KEYDOWN,VK_F1);
+    check(tip.current && tip.content.find(L"workspace-2")!=std::wstring::npos &&
+        tip.content.find(L"工作区干净")!=std::wstring::npos && snapshot(card,L"repository-details-current"),__LINE__);
+    send(d,QUERY,WM_KEYDOWN,VK_DOWN);
+    check(tip.keyboard && tip.index==0 && tip.title==L"octo-lab/orbit",__LINE__);
+    send(d,PICKER_LIST,WM_KEYDOWN,VK_DOWN);
+    check(tip.index==1 && tip.content.find(L"2 个文件有改动")!=std::wstring::npos,__LINE__);
+    send(d,PICKER_LIST,WM_KEYDOWN,VK_ESCAPE);
+    check(!tip.visible && !IsWindowVisible(card) && IsWindowVisible(d),__LINE__);
     set(d,QUERY,L"orbit");
     auto extra=orbit/L"pending.txt";
     send(d,QUERY,WM_KEYDOWN,VK_F5);
@@ -76,7 +107,9 @@ void repositoryStatusWindows(HWND h,bool night) {
     set(d,QUERY,L"offline");pumpFixturePaint();finish(d,picker);
     send(d,PICKER_LIST,WM_KEYDOWN,VK_F1);
     check(picker.repoTips.visible && picker.repoTips.content.find(L"F5")!=std::wstring::npos,__LINE__);
+    check(snapshot(card,L"repository-details-missing"),__LINE__);
     DestroyWindow(d);
+    check(!picker.repoTips.card && !IsWindow(card),__LINE__);
     preferences.repositoryIndicators=false;
     auto serial=repositoryReader.serial;
     Picker manual{REPOSITORY,picker.entries,2};
@@ -87,7 +120,9 @@ void repositoryStatusWindows(HWND h,bool night) {
     check(manual.selectedRow(d)==1 && manual.repoTips.visible &&
         manual.repoTips.content.find(L"按 F5")!=std::wstring::npos && !manual.status.ticking &&
         !repositoryReader.task.valid() && repositoryReader.serial==serial,__LINE__);
+    check(snapshot(manual.repoTips.card,L"repository-details-manual"),__LINE__);
     send(d,QUERY,WM_KEYDOWN,VK_F5);
+    check(manual.repoTips.keyboard && manual.repoTips.content.find(L"正在读取")!=std::wstring::npos,__LINE__);
     send(d,PICKER_LIST,WM_KEYDOWN,VK_F5);
     check(manual.status.ticking && manual.status.requests.size()==1,__LINE__);
     set(d,QUERY,L"orbit");finish(d,manual);
@@ -102,18 +137,46 @@ void repositoryStatusWindows(HWND h,bool night) {
     check(results[0].at("ahead")==2 && results[1].at("changed")==2 && results[2].is_null() &&
         !results[3].value("ok",true) && results[4].is_null() && repositoryReader.serial==serial+3 &&
         snapshot(d,L"repositories-manual"),__LINE__);
+    send(d,QUERY,WM_KEYDOWN,VK_F1);
+    send(d,QUERY,WM_KEYDOWN,VK_F5);
+    finish(d,manual);
+    check(manual.repoTips.visible && manual.repoTips.keyboard && manual.repoTips.current &&
+        manual.repoTips.content.find(L"工作区干净")!=std::wstring::npos && repositoryReader.serial==serial+4,__LINE__);
+    send(d,QUERY,WM_KEYDOWN,VK_F1);
+    check(!manual.repoTips.visible,__LINE__);
     DestroyWindow(d);
     Picker reopened{REPOSITORY,picker.entries,2};
     d=show(reopened);
     set(d,QUERY,L"nothing-matches-this");
     send(d,QUERY,WM_KEYDOWN,VK_F5);tick(d);
     check(!reopened.status.ticking && reopened.status.values.at(1).is_null() &&
-        repositoryReader.serial==serial+3 && !repositoryReader.task.valid(),__LINE__);
+        repositoryReader.serial==serial+4 && !repositoryReader.task.valid(),__LINE__);
+    DestroyWindow(d);
+    // No filesystem access for long synthetic names. Verify all wrapped text
+    // survives, including a supplementary character near a line boundary.
+    std::wstring path=L"D:\\开发目录\\多账号工作区\\";
+    for(int i=0;i<6;++i)path+=L"experimental-🚀-desktop-";
+    path+=L"\\orbit";
+    Picker longPath{REPOSITORY,{path},0};
+    d=show(longPath);
+    send(d,QUERY,WM_KEYDOWN,VK_F1);
+    auto& info=longPath.repoTips;
+    std::wstring joined;
+    for(auto& line:info.lines)if(line.field==0) {
+        check(!line.value.empty() && !IS_HIGH_SURROGATE(line.value.back()) && !IS_LOW_SURROGATE(line.value.front()),__LINE__);
+        joined+=line.value;
+    }
+    check(joined==path && info.lines.size()>3 && info.content.find(path)!=std::wstring::npos &&
+        snapshot(info.card,L"repository-details-path") && repositoryReader.serial==serial+4,__LINE__);
+    // Force the fallback by putting the picker against both work-area edges.
+    SetWindowPos(d,nullptr,area.left,area.top,area.right-area.left,area.bottom-area.top,SWP_NOZORDER|SWP_NOACTIVATE);
+    longPath.describeRepository(d,0,true);
+    check(info.visible && info.keyboard && !IsWindowVisible(info.card) && info.content.find(path)!=std::wstring::npos,__LINE__);
     DestroyWindow(d);
     preferences.repositoryIndicators=true;
     check(repoLibrary.contains(utfPath(orbit)) && desktop.version==before && selected==0 &&
         jobs.size()==count && text(h,LOCAL_SUMMARY)==draft && !desktop.task.valid(),__LINE__);
     repoLibrary=std::move(prior);
     SetWindowPos(h,nullptr,original.left,original.top,original.right-original.left,original.bottom-original.top,SWP_NOZORDER);
-    std::cout<<"PASS repository status: visible rows, manual queue, filter changes, tracking mismatch, stale popup, refresh, missing checkout and draft"<<std::endl;
+    std::cout<<"PASS repository status: visible rows, manual queue, keyboard and hover details, Unicode wrap, native fallback, tracking mismatch, stale popup, refresh, missing checkout and draft"<<std::endl;
 }

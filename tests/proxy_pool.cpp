@@ -41,6 +41,8 @@ int main(int argc,char** argv) {
         {"publicIPv4","192.0.2.1"},{"remotePort",443},{"lastConnectivityOk",false}};
     auto snapshot=[&] {return decode(list(Json::array({mixed})),nullptr,62345);};
     check(snapshot().size()==2 && snapshot().back().port==61140 && snapshot().front().ipv4=="192.0.2.1",__LINE__);
+    auto dual=allocate(snapshot(),{{},{"","socks5",0},{}});
+    check(dual.size()==3 && dual[0].mode=="http" && dual[1].mode=="socks5" && dual[2].mode=="http",__LINE__);
     mixed["http"]="http://example.invalid:61140";mixed["socks5"]="socks5://127.0.0.1:61234";
     check(snapshot().empty(),__LINE__);
     mixed["socks5"]=true;check(snapshot().size()==1,__LINE__);

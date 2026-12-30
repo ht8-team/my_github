@@ -21,10 +21,11 @@ Pool allocate(const Pool& pool,const std::vector<Binding>& targets,std::set<int>
     if(pool.empty() || targets.empty())return {};
     // An independent mixed listener may advertise both protocols. It still
     // represents a single port. Prefer HTTP for new assignments.
-    std::map<int,const Endpoint*> ports;
+    std::map<int,const Endpoint*> ports,socks;
     std::map<std::string,std::vector<const Endpoint*>> nodes;
     for(auto& e:pool) {
         if(!ports.contains(e.port) || e.mode=="http")ports[e.port]=&e;
+        if(e.mode=="socks5")socks[e.port]=&e;
         if(!e.id.empty())nodes[e.id].push_back(&e);
     }
     std::set<std::string> exits;
@@ -57,7 +58,11 @@ Pool allocate(const Pool& pool,const std::vector<Binding>& targets,std::set<int>
     order.insert(order.end(),other.begin(),other.end());
     order.insert(order.end(),occupied.begin(),occupied.end());
     size_t next=0;
-    for(auto& e:result)if(!e.port)e=*order[next++%order.size()];
+    for(size_t i=0;i<result.size();++i)if(!result[i].port) {
+        auto chosen=order[next++%order.size()];
+        if(targets[i].mode=="socks5" && socks.contains(chosen->port))chosen=socks.at(chosen->port);
+        result[i]=*chosen;
+    }
     return result;
 }
 }

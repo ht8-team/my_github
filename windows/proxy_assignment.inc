@@ -40,12 +40,13 @@ void beginAssignment(HWND h,Editor& editor) {
     if(!port || port>65535){set(h,INFO,L"请输入 1–65535 之间的只读 API 端口。");return;}
     if(jobs.size()>=6){set(h,INFO,L"请求较多，请稍后重试");return;}
     auto used=occupiedPorts();
+    bool preferSocks=accountRoute(h)==2;
     if(accountRoute(h)>0 && text(h,SERVER)==L"127.0.0.1")used.insert(GetDlgItemInt(h,PORT_INPUT,nullptr,FALSE));
     try {
         if(!SetTimer(h,2,75,nullptr))throw std::runtime_error("timer");
-        editor.task=std::async(std::launch::async,[used=std::move(used),port]()->Json {
+        editor.task=std::async(std::launch::async,[used=std::move(used),port,preferSocks]()->Json {
             try {
-                auto result=pool::allocate(queryListeners(port),{pool::Binding{}},used);
+                auto result=pool::allocate(queryListeners(port),{{"",preferSocks?"socks5":"http",0}},used);
                 if(result.empty())return {{"ok",false},{"error",toUtf8(noListeners)}};
                 return {{"ok",true},{"route",pool::route(result.front())},{"apiPort",port}};
             } catch(const std::exception& ex){return {{"ok",false},{"error",ex.what()}};}
@@ -55,7 +56,16 @@ void beginAssignment(HWND h,Editor& editor) {
     } catch(...) {KillTimer(h,2);set(h,INFO,L"无法启动本机代理查询");}
 }
 
+int labelWidth(HDC,const std::wstring&,HFONT);
 struct ProxyAssignment {
+    struct Columns {int current,next,exit;};
+    static Columns columns(HWND h,HDC dc) {
+        auto u=[&](int n){return px(h,n);};
+        int current=u(192);
+        int next=current+std::max(u(128),labelWidth(dc,L"SOCKS5  65535",compactFont)+u(22));
+        int exit=next+std::max(u(158),labelWidth(dc,L"→   SOCKS5  65535",compactBold)+u(22));
+        return {current,next,exit};
+    }
     std::vector<int> indices,targets;
     std::shared_ptr<pool::Pool> endpoints=std::make_shared<pool::Pool>();
     std::future<Json> task;
@@ -85,7 +95,10 @@ struct ProxyAssignment {
             auto& profile=accounts[index];
             targets.push_back(index);
             if(!automatic(profile))++manual;
-            prior.push_back(keep?pool::binding(profile):pool::Binding{});
+            auto binding=pool::binding(profile);
+            if(!keep)binding.id.clear();
+            binding.mode=profile.value("mode","direct");
+            prior.push_back(std::move(binding));
         }
         auto used=occupiedPorts(std::set<int>(targets.begin(),targets.end()));
         plan=pool::allocate(*endpoints,prior,used,IsDlgButtonChecked(h,POOL_DISTINCT)==BST_CHECKED);
@@ -134,41 +147,64 @@ struct ProxyAssignment {
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         KillTimer(h,17);enabled(h,POOL_RELOAD,true);enabled(h,POOL_PORT,true);
         auto result=task.get();
-        if(!result.value("ok",false)){set(h,INFO,wide(result.value("error","读取失败")));return;}
+        if(!result.value("ok",false)){set(h,INFO,wide(result.value("error","读取失败")));redraw(h);return;}
         apiPort=GetDlgItemInt(h,POOL_PORT,nullptr,FALSE);
         preview(h);redraw(h);
     }
     void draw(HWND h,const DRAWITEMSTRUCT& d) const {
-        if(d.itemID>=indices.size())return;
+        bool header=d.CtlID==POOL_COLUMNS;
+        if(!header && d.itemID>=indices.size())return;
         auto dc=d.hDC;
         auto u=[&](int n){return px(h,n);};
-        int index=indices[d.itemID];
-        const auto& p=accounts[index];
         auto r=d.rcItem;
         bool checked=d.itemState&ODS_SELECTED;
-        SetDCBrushColor(dc,checked?highlight:surface);
+        SetDCBrushColor(dc,header?canvas:checked?highlight:surface);
         FillRect(dc,&r,HBRUSH(GetStockObject(DC_BRUSH)));
         SetBkMode(dc,TRANSPARENT);
         auto column=[&](int x,int end,const std::wstring& s,HFONT font,COLORREF color) {
-            RECT box{r.left+u(x),r.top,r.left+end,r.bottom};
+            RECT box{r.left+x,r.top,r.left+end,r.bottom};
             auto old=SelectObject(dc,font);
             SetTextColor(dc,color);
             DrawTextW(dc,s.c_str(),-1,&box,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
             SelectObject(dc,old);
         };
-        column(9,u(29),checked?L"☑":L"☐",bodyFont,checked?accent:muted);
-        column(32,u(174),wide(display(p)),compactBold,ink);
+        auto cols=columns(h,dc);
+        if(header) {
+            column(u(32),cols.current-u(8),L"账号",compactBold,muted);
+            column(cols.current,cols.next-u(8),L"当前代理",compactBold,muted);
+            column(cols.next,cols.exit-u(8),L"分配结果",compactBold,muted);
+            column(cols.exit,r.right-u(6),L"出口 IP",compactBold,muted);
+            return;
+        }
+        int index=indices[d.itemID];
+        const auto& p=accounts[index];
+        int x=r.left+u(9),y=(r.top+r.bottom-u(15))/2;
+        auto pen=CreatePen(PS_SOLID,1,checked?blue:muted);
+        auto oldPen=SelectObject(dc,pen),oldBrush=SelectObject(dc,GetStockObject(DC_BRUSH));
+        SetDCBrushColor(dc,checked?blue:surface);
+        RoundRect(dc,x,y,x+u(15),y+u(15),u(5),u(5));
+        if(checked) {
+            auto tick=CreatePen(PS_SOLID,u(2),RGB(255,255,255));
+            SelectObject(dc,tick);MoveToEx(dc,x+u(3),y+u(7),nullptr);
+            LineTo(dc,x+u(6),y+u(10));LineTo(dc,x+u(12),y+u(4));
+            SelectObject(dc,pen);DeleteObject(tick);
+        }
+        SelectObject(dc,oldPen);SelectObject(dc,oldBrush);DeleteObject(pen);
+        column(u(32),cols.current-u(8),wide(display(p)),compactBold,ink);
         auto current=routeName(p);
         if(p.value("mode","direct")!="direct")current+=L"  "+std::to_wstring(p.value("port",0));
-        column(182,u(296),current,compactFont,muted);
+        column(cols.current,cols.next-u(8),current,compactFont,muted);
         auto pos=std::find(targets.begin(),targets.end(),index)-targets.begin();
         if(size_t(pos)<plan.size()) {
             auto& e=plan[pos];
             auto next=std::wstring(e.mode=="http"?L"HTTP":L"SOCKS5")+L"  "+std::to_wstring(e.port);
-            column(300,u(434),L"→   "+next,compactBold,accent);
+            column(cols.next,cols.exit-u(8),L"→   "+next,compactBold,accent);
             auto ip=e.ipv4.empty()?e.ipv6:e.ipv4;
-            column(438,r.right-u(6),ip.empty()?L"出口未知":wide(ip),smallFont,muted);
-        } else column(300,r.right-u(6),checked?L"等待读取":L"保持原设置",compactFont,muted);
+            column(cols.exit,r.right-u(6),ip.empty()?L"出口未知":wide(ip),smallFont,muted);
+        } else {
+            auto state=!checked?L"保持原设置":task.valid()?L"正在读取…":apiPort?L"暂无监听":L"等待刷新";
+            column(cols.next,r.right-u(6),state,compactFont,muted);
+        }
         if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
     }
     void apply(HWND h) {
@@ -223,7 +259,7 @@ struct ProxyAssignment {
             return TRUE;
         }
         if(!form)return FALSE;
-        if(msg==WM_DRAWITEM && w==ITEMS){form->draw(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
+        if(msg==WM_DRAWITEM && (w==ITEMS || w==POOL_COLUMNS)){form->draw(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
         if(msg==WM_TIMER && w==17){form->poll(h);return TRUE;}
         if(msg!=WM_COMMAND || form->loading)return FALSE;
         int id=LOWORD(w);

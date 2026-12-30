@@ -49,6 +49,14 @@ void proxyAssignmentWindows(HWND owner) {
     check(h && text(h,POOL_PORT)==L"62345",__LINE__);
     ShowWindow(h,SW_SHOWNOACTIVATE);
     wait(h,form.task,17);
+    auto dc=GetDC(h);
+    auto cols=form.columns(h,dc);
+    int routeWidth=labelWidth(dc,L"→   SOCKS5  20002",compactBold);
+    int exitWidth=labelWidth(dc,L"255.255.255.255",smallFont);
+    ReleaseDC(h,dc);
+    RECT area{};GetClientRect(GetDlgItem(h,ITEMS),&area);
+    check(IsWindowVisible(GetDlgItem(h,POOL_COLUMNS)) && cols.exit-cols.next-px(h,8)>=routeWidth &&
+          area.right-cols.exit-px(h,6)>=exitWidth,__LINE__);
     check(form.targets==std::vector<int>{1,2,3,4} && form.plan.size()==4 &&
           form.plan[0].port==20001 && form.plan[1].port==20003 && form.plan[2].port==20002 &&
           form.plan[3].port==20001 && snapshot(h,L"proxy-pool"),__LINE__);

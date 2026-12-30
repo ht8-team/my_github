@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.134 Windows 一键分配本机代理 · implemented
 
-- core/local_proxy_api.cpp 读取本机只读 API，core/proxy_pool.cpp 独立执行节点保留、按出口分散、端口降级和重复分配。windows/proxy_assignment.inc 提供单账号填入、筛选后的批量预览和确认。新请求使用保存后的配置。
+- core/local_proxy_api.cpp 读取本机只读 API，core/proxy_pool.cpp 独立执行节点保留、按出口分散、端口降级和重复分配。windows/proxy_assignment.inc 提供单账号填入、筛选后的批量预览和确认。预览按实测字体为五位端口预留空间，混合监听尊重账号的 SOCKS5 选择。新请求使用保存后的配置。
 - tests/proxy_pool.cpp、tests/local_proxy_api.py 和 tests/windows_proxy_assignment.inc 覆盖混合端口、IPv6、真实回环 HTTP、手动配置、无监听、过期档案和 DPAPI 持久化。暂未依赖服务端 /select，也不在应用启动时查询服务。
 
 ### v0.134 Windows 最近提交栏 · implemented

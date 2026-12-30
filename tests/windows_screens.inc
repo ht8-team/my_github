@@ -290,6 +290,13 @@ bool snapshot(HWND window,const wchar_t* name) {
                         <<" bounds "<<box.left<<","<<box.top<<","<<box.right<<","<<box.bottom
                         <<" pixel "<<color<<" expected "<<blue<<std::endl;
     }
+    if(ok && (screen==L"binary-pull" || screen==L"binary-sync")) {
+        POINT sample{-px(window,8),px(window,12)};
+        MapWindowPoints(GetDlgItem(window,BINARY_VIEW),window,&sample,1);
+        if(GetPixel(target,sample.x,sample.y)!=surface) {
+            std::cerr<<"Binary preview pane background mismatch"<<std::endl;ok=false;
+        }
+    }
     if(ok && screen.starts_with(L"preview-search-")) {
         RECT bar{};
         GetWindowRect(GetDlgItem(window,DIFF_QUERY),&bar);

@@ -130,10 +130,11 @@ struct PullPreview {
         if(!files.empty()) {
             fill(dc,{u(11),u(86),w-u(11),end+1},border());
             fill(dc,{u(12),u(87),w-u(12),u(123)},canvas);
+            // Centered previews leave the surrounding pane to the dialog.
+            fill(dc,{edge+1,u(124),w-u(12),end},surface);
             fill(dc,{edge,u(87),edge+1,end},border());
             label(dc,{u(15),u(87),edge-u(31),u(123)},displayCount(files.size())+L" 个变更文件",compactBold,ink,DT_CENTER);
             if(IsWindowVisible(GetDlgItem(h,DIFF_QUERY))) {
-                fill(dc,{edge+1,u(124),w-u(12),u(124)+u(33)},surface);
                 drawDiffSearch(h,dc);
             }
             int limit=w-u(pictures.ready()?22:26+diffButtonWidth(ignore));

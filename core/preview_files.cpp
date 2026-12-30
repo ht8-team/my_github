@@ -53,6 +53,8 @@ int previewTreeDiff(git_diff** out,git_repository* repo,git_tree* before,git_tre
     return git_diff_tree_to_tree(out,repo,before,after,&options);
 }
 std::string binaryPreview(Json& out,git_repository* repo,const git_diff_delta* delta,bool worktree) {
+    // A skipped delta can also yield a null patch without a binary flag.
+    if(!(delta->flags&GIT_DIFF_FLAG_BINARY))return "没有可显示的差异";
     out={{"path",delta->new_file.path},{"kind",changeKind(delta->status)},{"large",false}};
     // Missing side, unreadable size and a zero-length blob are distinct.
     // An index stat can describe the on-disk file before Git filters ran.

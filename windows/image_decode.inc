@@ -56,6 +56,7 @@ struct ModulePreview {
 };
 struct BinaryPreview {
     Json data;
+    std::wstring sizeLabel(const char* key) const;
     bool ready() const {return data.is_object();}
     void layout(HWND h,int x=0,int y=0,int width=0,int height=0,bool active=true) const;
     void draw(HWND h,const DRAWITEMSTRUCT& d) const;

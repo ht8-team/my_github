@@ -1,5 +1,9 @@
 // Only the Changes view can reveal a file. A historical path may now
 // identify a different file, so snapshots offer just a copy action.
+std::wstring BinaryPreview::sizeLabel(const char* key) const {
+    if(!data.contains(key))return L"不存在";
+    return data.at(key).is_number()?pictureSize(data.at(key).get<unsigned long long>()):L"未知";
+}
 void BinaryPreview::layout(HWND h,int x,int y,int width,int height,bool active) const {
     auto u=[&](int n){return px(h,n);};
     auto reveal=GetDlgItem(h,BINARY_REVEAL);
@@ -21,7 +25,8 @@ void BinaryPreview::layout(HWND h,int x,int y,int width,int height,bool active) 
         InvalidateRect(control,nullptr,FALSE);
     };
     auto title=data.value("large",false)?L"文件超过 2 MiB":L"二进制文件";
-    set(h,BINARY_VIEW,std::wstring(title)+L"    "+wide(data.value("path","")));
+    set(h,BINARY_VIEW,std::wstring(title)+L"    "+wide(data.value("path",""))+
+        L"    变更前 "+sizeLabel("before")+L"    变更后 "+sizeLabel("after"));
     place(BINARY_VIEW,left,top,card,panel);
     int row=top+panel+gap;
     int group=std::min(card,u(294)),start=x+(width-group)/2;
@@ -76,8 +81,7 @@ void BinaryPreview::draw(HWND h,const DRAWITEMSTRUCT& d) const {
     fill(dc,{0,y,w,bottom},canvas);
     fill(dc,{mid,y+u(7),mid+1,bottom-u(7)},border());
     auto side=[&](const char* key,int left,int right,const wchar_t* caption) {
-        std::wstring value=L"不存在";
-        if(data.contains(key))value=data.at(key).is_number()?pictureSize(data.at(key).get<unsigned long long>()):L"未知";
+        auto value=sizeLabel(key);
         int line=bottom-y>=u(40)?(y+bottom)/2:y;
         if(line>y)label(dc,{left,y,right,line},caption,font.smallFont,muted,DT_CENTER);
         label(dc,{left,line,right,bottom},value,font.compactBold,data.contains(key)?ink:muted,DT_CENTER);

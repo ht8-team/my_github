@@ -28,6 +28,8 @@ void binaryWindows(HWND h,bool night,const auto& settle) {
     choose(name);
     require(card() && visible(BINARY_REVEAL) && visible(LOCAL_STAGE) && data.at("before")==8192 &&
         data.at("after")==12288 && snapshot(h,L"binary"),__LINE__);
+    require(text(h,BINARY_VIEW).find(wide(name))!=std::wstring::npos &&
+        text(h,BINARY_VIEW).find(pictureSize(12288))!=std::wstring::npos,__LINE__);
     auto target=fileTarget(ITEMS,int(send(h,ITEMS,LB_GETCURSEL)));
     require(target.available() && target.gitPath()==name,__LINE__);
     send(h,BINARY_COPY,BM_CLICK);

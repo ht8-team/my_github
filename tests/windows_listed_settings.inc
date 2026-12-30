@@ -122,7 +122,7 @@ void listedSettingsWindows(HWND h,bool night) {
     check(!mygh::local(path,{{"op","repositoryIdentity"},{"settingsCheckout",wrong}}).value("ok",false),__LINE__);
     run(Driver::Replace,path);
     check(!repoLibrary.fetchCheckouts.contains(path) && repoLibrary.origins.at(path)=="design/next" &&
-        repoLibrary.origins.at(root)==origin.at("repo"),__LINE__);
+        repoLibrary.origins.at(root)==origin.value("repo",""),__LINE__);
     run(Driver::Shared,shared);
     set(h,LOCAL_SUMMARY,L"");repoLibrary=std::move(original);
     std::cout<<"PASS listed repository settings"<<std::endl;

@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.124 Windows 分支切换与摘要提示 · implemented
+
+- windows/preferences.hpp 和 preferences.inc 按当前账号保存普通分支切换策略和提交摘要提醒，默认每次询问并提示超长摘要。windows/desktop.inc 仅在分支列表发起切换且工作区与账号一致时应用自动选择。
+- tests/windows_prompts.inc 覆盖携带、冲突停止、搁置和恢复，工作流再用 Git 核对索引和磁盘。tests/windows_commit.inc 核对 50 和 51 个字符、保留勾选和草稿。特殊检出仍单独确认。
+
 ### v0.123 Windows 分栏与跨行代码着色 · implemented
 
 - core/diff_syntax.hpp 识别 Go、Rust、跨行注释和多行字符串。windows/patch.inc 分别跟踪新旧文件，在已加载的折叠行间延续状态，展开时复用着色结果。windows/diff_panel.inc 允许主窗记住着色开关，预览窗口可独立切换。
@@ -726,6 +731,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-30 v0.124.0 Windows 新增「选项 → 提示」，支持按账号设置分支切换方式和摘要长度提醒。
 
 - 2026-12-30 v0.123.0 Windows 支持 Go 和 Rust 差异着色，修正跨折叠区和分栏的注释与字符串颜色，可在差异选项关闭着色。
 - 2026-12-30 v0.122.0 Windows 分支列表可预览最新提交，直接比较所选分支并保留工作区。

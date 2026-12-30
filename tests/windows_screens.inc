@@ -446,6 +446,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_clone.inc"
 #include "windows_signin.inc"
 #include "windows_preferences.inc"
+#include "windows_prompts.inc"
 #include "windows_tools.inc"
 #include "windows_panes.inc"
 #include "windows_commit.inc"
@@ -956,6 +957,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!renameTreeWindows(h,night,settle))return 419;
     if(!archiveTreeWindows(h,settle))return 420;
     if(!branchTreeWindows(h,settle))return 421;
+    switchPolicyWindows(h,night,settle);
     if(!branchActionsWindows(h,night,settle))return 422;
     if(!branchPullWindows(h))return 423;
     if(!createTreeWindows(h,night,settle))return 417;

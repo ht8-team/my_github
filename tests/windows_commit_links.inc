@@ -1,29 +1,3 @@
-// Toggle one option through the actual modal and verify the encrypted record.
-struct AccessDriver {
-    int option;
-    bool seen=false;
-    ULONGLONG deadline=GetTickCount64()+10000;
-    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
-        auto self=reinterpret_cast<AccessDriver*>(GetPropW(owner,L"AccessDriver"));
-        if(!self || self->seen)return;
-        auto check=OptionsDriver::require;
-        check(GetTickCount64()<self->deadline,__LINE__);
-        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
-        if(!h || h==owner || !IsWindowVisible(GetDlgItem(h,self->option)))return;
-        self->seen=true;
-        send(h,self->option,BM_CLICK);
-        check(IsWindowEnabled(GetDlgItem(h,IDOK))!=FALSE,__LINE__);
-        send(h,IDOK,BM_CLICK);
-    }
-    void run(HWND owner) {
-        auto check=OptionsDriver::require;
-        check(SetPropW(owner,L"AccessDriver",this) && SetTimer(owner,287,35,tick),__LINE__);
-        int account=-1;
-        auto result=openPreferences(owner,account,5);
-        KillTimer(owner,287);RemovePropW(owner,L"AccessDriver");
-        check(seen && result==IDOK && preferences==prefs::Settings::read(settingsFolder()),__LINE__);
-    }
-};
 void commitLinksWindows(HWND h) {
     auto& refs=commitLinks.links;
     auto check=[&](bool ok,int line) {
@@ -63,7 +37,7 @@ void commitLinksWindows(HWND h) {
     send(h,LOG_MESSAGE,WM_KEYDOWN,VK_F8);
     check(SetKeyboardState(before) && fixtureBrowserUrl.empty(),__LINE__);
     selectedRef(0,true);
-    AccessDriver{OPT_UNDERLINE}.run(h);
+    OptionDriver{OPT_UNDERLINE}.run(h,5);
     selectedRef(0,false);
     check(text(h,STATUS)==initialStatus,__LINE__);
     SetFocus(item);
@@ -87,7 +61,7 @@ void commitLinksWindows(HWND h) {
     send(h,LOG_MESSAGE,WM_LBUTTONDOWN,MK_LBUTTON,point);
     send(h,LOG_MESSAGE,WM_LBUTTONUP,0,point);
     check(fixtureBrowserUrl==refs[1].url,__LINE__);
-    AccessDriver{OPT_UNDERLINE}.run(h);
+    OptionDriver{OPT_UNDERLINE}.run(h,5);
     check(preferences.underlineLinks && text(h,LOG_MESSAGE)==message && desktop.version==version &&
           (GetWindowLongPtrW(item,GWL_STYLE)&ES_READONLY) && snapshot(h,L"commit-links"),__LINE__);
     fixtureBrowserUrl=std::move(oldUrl);

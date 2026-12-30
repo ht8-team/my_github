@@ -1010,6 +1010,7 @@ struct LocalView {
     // version of the same path has independent staging-only checkmarks.
     std::map<std::string,LineChoice> parts,toStage;
     bool mixed=false,longSummary=false,signOff=false,allowEmpty=false,pushAfterCommit=false;
+    bool showSummaryHint() const {return longSummary && preferences.warnLongSummary(settingsOwner());}
     void clearChoices(){choices.clear();parts.clear();toStage.clear();mixed=false;}
     bool selectable(const Json& row) const {
         return !merging() && !row.value("lfsRaw",false) && !row.value("moduleOnly",false) && (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";

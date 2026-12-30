@@ -67,7 +67,28 @@ struct OptionsDriver {
         };
         if(!self->pass)require(snapshot(h,L"options-accounts"),__LINE__);
         require(!IsWindowVisible(GetDlgItem(h,OPT_INDICATORS)) && !IsWindowVisible(GetDlgItem(h,OPT_REOPEN)),__LINE__);
+        select(OPT_NAV,7);
+        using Policy=prefs::SwitchPolicy;
+        RECT nav{},last{};GetClientRect(GetDlgItem(h,OPT_NAV),&nav);
+        require(send(h,OPT_NAV,LB_GETITEMRECT,7,(LPARAM)&last)!=LB_ERR && last.bottom<=nav.bottom &&
+            text(h,HEADING)==L"提示" && IsWindowVisible(GetDlgItem(h,OPT_SWITCH_ASK)) &&
+            IsDlgButtonChecked(h,self->pass==2?OPT_SWITCH_LEAVE:OPT_SWITCH_ASK)==BST_CHECKED &&
+            IsDlgButtonChecked(h,OPT_SUMMARY_WARN)==(self->pass==2?BST_UNCHECKED:BST_CHECKED),__LINE__);
+        if(self->pass!=2) {
+            if(!self->pass)require(snapshot(h,L"options-prompts"),__LINE__);
+            send(h,OPT_SWITCH_BRING,BM_CLICK);
+            require(form->draft.forAccount(settingsOwner()).switchPolicy==Policy::bring &&
+                text(h,OPT_SWITCH_HINT).find(L"覆盖")!=std::wstring::npos,__LINE__);
+            send(h,OPT_SWITCH_LEAVE,BM_CLICK);
+            send(h,OPT_SUMMARY_WARN,BM_CLICK);
+            auto edited=form->draft.forAccount(settingsOwner());
+            require(edited.switchPolicy==Policy::leave && !edited.warnLongSummary &&
+                gitSettings().switchPolicy==Policy::ask && gitSettings().warnLongSummary &&
+                text(h,OPT_SWITCH_HINT).find(L"Ctrl+H")!=std::wstring::npos,__LINE__);
+            if(!self->pass)require(snapshot(h,L"options-prompts-leave"),__LINE__);
+        }
         select(OPT_NAV,6);
+        require(!IsWindowVisible(GetDlgItem(h,OPT_SWITCH_ASK)) && !IsWindowVisible(GetDlgItem(h,OPT_SUMMARY_WARN)),__LINE__);
         require(text(h,HEADING)==L"高级" && IsWindowVisible(GetDlgItem(h,OPT_INDICATORS_SAMPLE)) &&
             IsDlgButtonChecked(h,OPT_INDICATORS)==(self->pass==2?BST_UNCHECKED:BST_CHECKED) &&
             form->draft.repositoryIndicators==(self->pass!=2),__LINE__);
@@ -221,6 +242,7 @@ void preferencesWindows(HWND h) {
                 !preferences.underlineLinks && !preferences.showDiffCheckMarks &&
                 preferences.commandPrompt && preferences.editor==utfPath(externalTools.editors.at(1).program) &&
                 !preferences.repositoryIndicators && !preferences.refreshOnFocus && !preferences.reopenRepository && !preferences.autoLfs && preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
+                gitSettings().switchPolicy==prefs::SwitchPolicy::leave && !gitSettings().warnLongSummary &&
                 gitSettings().branch=="team/develop" && desktop.author=="Lin Chen" &&
                 preferences.formats==fmt::Formats{"MMMM do, yyyy","h:mm:ss aaa","#.##0,0"} &&
                 relativeTime(record)==commitTime(record) && displayCount(12345)==L"12.345" &&
@@ -247,3 +269,30 @@ void preferencesWindows(HWND h) {
     preferences={};localView.splitDiff=false;desktop.applyIdentity();
     selectAccount(h,0);
 }
+
+// Toggle one option through the actual modal and verify the encrypted record.
+struct OptionDriver {
+    int option;
+    bool seen=false;
+    ULONGLONG deadline=GetTickCount64()+10000;
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto self=reinterpret_cast<OptionDriver*>(GetPropW(owner,L"OptionDriver"));
+        if(!self || self->seen)return;
+        auto check=OptionsDriver::require;
+        check(GetTickCount64()<self->deadline,__LINE__);
+        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!h || h==owner || !IsWindowVisible(GetDlgItem(h,self->option)))return;
+        self->seen=true;
+        send(h,self->option,BM_CLICK);
+        check(IsWindowEnabled(GetDlgItem(h,IDOK))!=FALSE,__LINE__);
+        send(h,IDOK,BM_CLICK);
+    }
+    void run(HWND owner,int page) {
+        auto check=OptionsDriver::require;
+        check(SetPropW(owner,L"OptionDriver",this) && SetTimer(owner,287,35,tick),__LINE__);
+        int account=-1;
+        auto result=openPreferences(owner,account,page);
+        KillTimer(owner,287);RemovePropW(owner,L"OptionDriver");
+        check(seen && result==IDOK && preferences==prefs::Settings::read(settingsFolder()),__LINE__);
+    }
+};

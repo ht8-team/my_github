@@ -178,6 +178,16 @@ void commitWindows(HWND h,bool night,Settle settle) {
     check(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
     set(h,LOCAL_SUMMARY,std::wstring(49,L'字')+L"😀");
     check(!IsWindowVisible(GetDlgItem(h,SUMMARY_HINT)),__LINE__);
+    set(h,LOCAL_SUMMARY,std::wstring(50,L'字')+L"😀");
+    check(IsWindowVisible(GetDlgItem(h,SUMMARY_HINT)),__LINE__);
+    auto longDraft=desktop.draft(h);
+    auto selectedFiles=localView.choices;
+    OptionDriver{OPT_SUMMARY_WARN}.run(h,7);
+    check(!IsWindowVisible(GetDlgItem(h,SUMMARY_HINT)) && desktop.draft(h)==longDraft &&
+        selectedFiles==localView.choices && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    OptionDriver{OPT_SUMMARY_WARN}.run(h,7);
+    check(IsWindowVisible(GetDlgItem(h,SUMMARY_HINT)) && desktop.draft(h)==longDraft &&
+        selectedFiles==localView.choices,__LINE__);
     set(h,LOCAL_SUMMARY,L"记录仓库快捷键和菜单入口，补充使用外部编辑器时的注意事项，并说明切换工作区时如何恢复当前的提交草稿和选择");
     check(IsWindowVisible(GetDlgItem(h,SUMMARY_HINT)) && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) &&
         snapshot(h,L"commit-length"),__LINE__);

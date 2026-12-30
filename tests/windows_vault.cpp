@@ -152,6 +152,8 @@ int main(int argc,char** argv) {
     for(auto key:{"highlightCode","repositoryIndicators","underlineLinks","showDiffCheckMarks","hideChanges","hideHistory","hideStash","hidePull","dateFormat","timeFormat","numberFormat"})prior.erase(key);
     save(prior,settingsDir);
     if(prefs::Settings::read(settingsDir)!=first)return 39;
+    prior["identities"]["10"]={{"branch","main"},{"name",""},{"email",""},{"switchPolicy","unknown"}};
+    prior["identities"]["20"]={{"branch","main"},{"name",""},{"email",""},{"switchPolicy",true},{"warnLongSummary",1}};
     prior["zoom"]=126;prior["dateFormat"]="unknown";prior["timeFormat"]=false;prior["numberFormat"]=nullptr;
     save(prior,settingsDir);
     if(prefs::Settings::read(settingsDir)!=first)return 40;
@@ -160,6 +162,13 @@ int main(int argc,char** argv) {
     configured.update("10",{"team/work","Fixture Alpha","a@example.invalid"});
     configured.update("20",{"main","Fixture Beta","b@example.invalid"});
     configured.update("0",{"offline"});
+    auto promptProfile=configured.forAccount("10");
+    promptProfile.switchPolicy=prefs::SwitchPolicy::bring;
+    promptProfile.warnLongSummary=false;
+    configured.update("10",promptProfile);
+    promptProfile=configured.forAccount("20");
+    promptProfile.switchPolicy=prefs::SwitchPolicy::leave;
+    configured.update("20",promptProfile);
     configured.underlineLinks=false;configured.showDiffCheckMarks=false;
     configured.repositoryIndicators=false;configured.highlightCode=false;
     configured.refreshOnFocus=false;
@@ -169,6 +178,8 @@ int main(int argc,char** argv) {
     configured.hideSpace={true,false,false,true};
     configured.save(settingsDir,first);
     auto restored=prefs::Settings::read(settingsDir);
+    if(restored.warnLongSummary("10") || !restored.warnLongSummary("20") ||
+       restored.forAccount("0").switchPolicy!=prefs::SwitchPolicy::ask)return 110;
     if(restored!=configured || restored.forAccount("0").branch!="offline" ||
        restored.forAccount("10").email!="a@example.invalid" || restored.forAccount("other").custom())return 11;
     try {first.save(settingsDir,first);return 12;}catch(const std::runtime_error&){}

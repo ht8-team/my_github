@@ -16,10 +16,13 @@ enum DiffPage { changesDiff,historyDiff,stashDiff,pullDiff };
 using Filters=std::array<bool,4>;
 inline constexpr std::array<int,10> zoomLevels{67,75,80,90,100,110,125,150,175,200};
 inline constexpr std::array<int,9> widths{1,2,3,4,5,6,8,10,12};
+enum class SwitchPolicy { ask,bring,leave };
 struct GitSettings {
     std::string branch="main",name,email;
     bool sign=false;
     signing::Key key;
+    SwitchPolicy switchPolicy=SwitchPolicy::ask;
+    bool warnLongSummary=true;
     bool operator==(const GitSettings&) const=default;
     bool custom() const {return !name.empty() || !email.empty();}
     void validate() const {
@@ -53,6 +56,10 @@ struct Settings {
         auto it=git.find(id);
         return it==git.end()?GitSettings{}:it->second;
     }
+    bool warnLongSummary(const std::string& id) const {
+        auto it=git.find(id);
+        return it==git.end() || it->second.warnLongSummary;
+    }
     void update(const std::string& id,const GitSettings& values) {
         values.validate();
         if(values==GitSettings{})git.erase(id);
@@ -65,6 +72,9 @@ struct Settings {
         for(auto& [key,value]:git) {
             value.validate();
             profiles[key]={{"branch",value.branch},{"name",value.name},{"email",value.email}};
+            if(value.switchPolicy==SwitchPolicy::bring)profiles[key]["switchPolicy"]="bring";
+            if(value.switchPolicy==SwitchPolicy::leave)profiles[key]["switchPolicy"]="leave";
+            if(!value.warnLongSummary)profiles[key]["warnLongSummary"]=false;
             if(!value.key.empty())profiles[key]["signing"]={{"enabled",value.sign},{"public",value.key.publicKey},{"sealed",value.key.sealed}};
         }
         return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"zoom",zoom},{"split",split},
@@ -118,6 +128,12 @@ struct Settings {
             throw std::runtime_error("无法读取外部编辑器路径");
         for(auto& [key,entry]:data.at("identities").items()) {
             GitSettings profile{entry.at("branch").get<std::string>(),entry.at("name").get<std::string>(),entry.at("email").get<std::string>()};
+            if(auto policy=entry.find("switchPolicy");policy!=entry.end()) {
+                if(*policy=="bring")profile.switchPolicy=SwitchPolicy::bring;
+                if(*policy=="leave")profile.switchPolicy=SwitchPolicy::leave;
+            }
+            if(auto warn=entry.find("warnLongSummary");warn!=entry.end() && warn->is_boolean())
+                profile.warnLongSummary=warn->get<bool>();
             if(entry.contains("signing")) {
                 auto& record=entry.at("signing");
                 profile.sign=record.at("enabled").get<bool>();

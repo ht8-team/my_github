@@ -48,7 +48,7 @@ RECT inputBounds(HWND h,HWND field) {
     InflateRect(&rect,px(h,6),px(h,4));
     if(GetDlgCtrlID(field)==DIFF_QUERY){rect.left-=px(h,20);rect.right+=px(h,34);}
     if(GetDlgCtrlID(field)==LOCAL_BODY)rect.bottom+=px(h,28);
-    if(GetDlgCtrlID(field)==LOCAL_SUMMARY && localView.longSummary)rect.right+=px(h,22);
+    if(GetDlgCtrlID(field)==LOCAL_SUMMARY && localView.showSummaryHint())rect.right+=px(h,22);
     return rect;
 }
 void hideDiffSearch(HWND h) {
@@ -415,8 +415,9 @@ void arrange(HWND h) {
         place(LOCAL_COMMIT,u(10),composeBottom-u(37),split-u(20),u(28));
     } else if(changes) {
         place(COMMIT_IDENTITY,u(7),composeTop+u(9),u(25),u(25));
-        place(LOCAL_SUMMARY,u(36),composeTop+u(9),split-u(44)-(localView.longSummary?u(22):0),u(25));
-        if(localView.longSummary)place(SUMMARY_HINT,split-u(31),composeTop+u(11),u(20),u(21));
+        bool showHint=localView.showSummaryHint();
+        place(LOCAL_SUMMARY,u(36),composeTop+u(9),split-u(44)-(showHint?u(22):0),u(25));
+        if(showHint)place(SUMMARY_HINT,split-u(31),composeTop+u(11),u(20),u(21));
         else hide(SUMMARY_HINT);
         place(LOCAL_BODY,u(8),composeTop+u(42),split-u(16),composeBottom-composeTop-u(112));
         place(CREDIT_EDIT,u(12),composeBottom-u(69),split-u(52),u(24));

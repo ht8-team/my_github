@@ -116,7 +116,7 @@ struct OptionsForm {
     int choice=selected<0 && !accounts.empty()?0:selected;
     int page=0;
     std::future<Json> task;
-    static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络",L"集成",L"辅助功能",L"高级"};
+    static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络",L"集成",L"辅助功能",L"高级",L"提示"};
     static constexpr int count=int(mygh::appearance::styles.size());
     void indicatorExample(HWND h) const {
         set(h,OPT_INDICATORS_KEY,draft.repositoryIndicators?
@@ -187,7 +187,7 @@ struct OptionsForm {
             if(item.itemID+1<accounts.size())fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
             return;
         }
-        constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT,TOOL_EDITOR,OPT_UNDERLINE,DIFF_OPTIONS};
+        constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT,TOOL_EDITOR,OPT_UNDERLINE,DIFF_OPTIONS,SUMMARY_HINT};
         drawSettingsTab(h,item,names,icons);
     }
     void detach(HWND h) {
@@ -223,6 +223,8 @@ struct OptionsForm {
         group(5,{OPT_UNDERLINE,OPT_UNDERLINE_HINT,OPT_LINK_SAMPLE,OPT_MARKS,OPT_MARKS_HINT,OPT_MARKS_SAMPLE});
         group(6,{OPT_REOPEN,OPT_REOPEN_HINT,OPT_FOCUS_REFRESH,OPT_REFRESH_HINT,OPT_INDICATORS,OPT_INDICATORS_HINT,
                  OPT_INDICATORS_SAMPLE,OPT_INDICATORS_KEY});
+        group(7,{OPT_SWITCH_SECTION,OPT_SWITCH_ASK,OPT_SWITCH_BRING,OPT_SWITCH_LEAVE,OPT_SWITCH_HINT,
+                 OPT_SUMMARY_SECTION,OPT_SUMMARY_WARN,OPT_SUMMARY_NOTE});
         if(page==4) {
             externalTools.scan();
             externalTools.render(h,draft.editor,false);
@@ -237,7 +239,8 @@ struct OptionsForm {
             L"提交身份   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected)))),
             L"选择配色即时预览，取消后恢复。   Ctrl+Shift+Y",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。",
             L"预览链接和行号的显示方式，保存后应用到本机所有账号。",
-            L"这些本地检查不会联网，也不会更改定时抓取设置。"};
+            L"这些本地检查不会联网，也不会更改定时抓取设置。",
+            L"仅用于本机当前账号   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected))))};
         set(h,OPT_ABOUT,help[page]);
         InvalidateRect(h,nullptr,TRUE);
     }
@@ -279,7 +282,19 @@ struct OptionsForm {
         }
         set(h,OPT_WIDTH,std::to_wstring(draft.tabs)+L" 个空格");
     }
+    static prefs::SwitchPolicy switchChoice(HWND h) {
+        using Policy=prefs::SwitchPolicy;
+        auto choice=IsDlgButtonChecked(h,OPT_SWITCH_BRING)==BST_CHECKED?Policy::bring:
+            IsDlgButtonChecked(h,OPT_SWITCH_LEAVE)==BST_CHECKED?Policy::leave:Policy::ask;
+        set(h,OPT_SWITCH_HINT,choice==Policy::bring?
+            L"从分支列表切换时保留本地修改和未跟踪文件。有覆盖风险时停止切换。":
+            choice==Policy::leave?
+            L"从分支列表切换时搁置全部更改，包含未跟踪文件。切回原分支后按 Ctrl+H 查看并恢复。":
+            L"从分支列表切换时，逐次决定是否带走更改。选择会影响暂存区、工作区和未跟踪文件。");
+        return choice;
+    }
     bool validate(HWND h) {
+        auto policy=switchChoice(h);
         bool custom=IsDlgButtonChecked(h,OPT_CUSTOM)==BST_CHECKED;
         enabled(h,AUTHOR_NAME,custom);enabled(h,AUTHOR_EMAIL,custom);
         draft.underlineLinks=IsDlgButtonChecked(h,OPT_UNDERLINE)==BST_CHECKED;
@@ -298,6 +313,8 @@ struct OptionsForm {
             if(custom && (text(h,AUTHOR_NAME).empty() || text(h,AUTHOR_EMAIL).empty()))
                 throw std::runtime_error("请在 Git 页填写姓名和邮箱");
             auto profile=draft.forAccount(settingsOwner());
+            profile.switchPolicy=policy;
+            profile.warnLongSummary=IsDlgButtonChecked(h,OPT_SUMMARY_WARN)==BST_CHECKED;
             profile.branch=readField(h,NEW_BRANCH);
             profile.name=custom?readField(h,AUTHOR_NAME):"";
             profile.email=custom?readField(h,AUTHOR_EMAIL):"";
@@ -320,9 +337,10 @@ struct OptionsForm {
             previous=chip;
         }
         styleDialog(h);
-        for(int id:{HEADING,OPT_SECTION,TOOL_LABEL,OPT_SHELL_LABEL})send(h,id,WM_SETFONT,(WPARAM)heading);
-        for(int id:{OPT_INDICATORS_HINT,OPT_INDICATORS_KEY,OPT_REFRESH_HINT,OPT_UNDERLINE_HINT,OPT_MARKS_HINT,TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_REOPEN_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
-        send(h,OPT_NAV,LB_SETITEMHEIGHT,0,px(h,36));
+        for(int id:{HEADING,OPT_SECTION,OPT_SWITCH_SECTION,OPT_SUMMARY_SECTION,TOOL_LABEL,OPT_SHELL_LABEL})send(h,id,WM_SETFONT,(WPARAM)heading);
+        for(int id:{OPT_SWITCH_HINT,OPT_SUMMARY_NOTE,OPT_INDICATORS_HINT,OPT_INDICATORS_KEY,OPT_REFRESH_HINT,OPT_UNDERLINE_HINT,OPT_MARKS_HINT,TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_REOPEN_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
+        RECT nav{};GetClientRect(GetDlgItem(h,OPT_NAV),&nav);
+        send(h,OPT_NAV,LB_SETITEMHEIGHT,0,std::min(px(h,36),int(nav.bottom/std::size(names))));
         for(auto name:names)send(h,OPT_NAV,LB_ADDSTRING,0,(LPARAM)name);
         send(h,OPT_NAV,LB_SETCURSEL,page);
         int row=px(h,56),height=row*std::min(5,int(accounts.size()));
@@ -340,6 +358,9 @@ struct OptionsForm {
         set(h,AUTHOR_NAME,wide(git.name));set(h,AUTHOR_EMAIL,wide(git.email));set(h,NEW_BRANCH,wide(git.branch));
         send(h,AUTHOR_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"默认使用 Git 的 user.name");
         send(h,AUTHOR_EMAIL,EM_SETCUEBANNER,TRUE,(LPARAM)L"默认使用 Git 的 user.email");
+        CheckRadioButton(h,OPT_SWITCH_ASK,OPT_SWITCH_LEAVE,git.switchPolicy==prefs::SwitchPolicy::bring?
+            OPT_SWITCH_BRING:git.switchPolicy==prefs::SwitchPolicy::leave?OPT_SWITCH_LEAVE:OPT_SWITCH_ASK);
+        CheckDlgButton(h,OPT_SUMMARY_WARN,git.warnLongSummary?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_CUSTOM,git.custom()?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_UNDERLINE,draft.underlineLinks?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_MARKS,draft.showDiffCheckMarks?BST_CHECKED:BST_UNCHECKED);
@@ -440,6 +461,7 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             form->validate(h);
         }
     }
+    else if((id>=OPT_SWITCH_ASK && id<=OPT_SWITCH_LEAVE) || id==OPT_SUMMARY_WARN)form->validate(h);
     else if(id==OPT_INDICATORS) {
         form->validate(h);form->indicatorExample(h);
     }

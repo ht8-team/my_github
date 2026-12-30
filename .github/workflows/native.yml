@@ -474,6 +474,28 @@ jobs:
               git rev-parse HEAD > "../grove-$theme.head"
             )
             (
+              git init -b main "switch-policy-$theme"
+              cd "switch-policy-$theme"
+              git config user.name "Switch Fixture"
+              git config user.email "switch@example.invalid"
+              git config core.autocrlf false
+              echo base > layout.txt
+              echo ignored.txt > .gitignore
+              git add layout.txt .gitignore
+              git commit -m 'Initial layout'
+              git branch topic
+              git switch -c collision
+              echo incompatible > layout.txt
+              git commit -am 'Change the same line'
+              git switch main
+              echo staged > layout.txt
+              git add layout.txt
+              echo working > layout.txt
+              echo note > local.txt
+              echo private > ignored.txt
+              git rev-parse HEAD > "../switch-policy-$theme.head"
+            )
+            (
               git init -b main "atlas-$theme"
               cd "atlas-$theme"
               git config user.name "Review Fixture"
@@ -1615,6 +1637,20 @@ jobs:
               test -z "$(git branch --list demo/remote)"
               git reflog --format=%gs HEAD | grep -Fx 'checkout: moving from main to archive'
               git reflog --format=%gs HEAD | grep -Fx 'checkout: moving from archive to main'
+            )
+            (
+              cd "switch-policy-$theme"
+              test "$(git branch --show-current)" = main
+              test "$(git rev-parse HEAD)" = "$(cat "../switch-policy-$theme.head")"
+              test "$(git rev-parse topic)" = "$(git rev-parse HEAD)"
+              test "$(git show :layout.txt)" = staged
+              test "$(cat layout.txt)" = working
+              test "$(cat local.txt)" = note
+              test "$(cat ignored.txt)" = private
+              test "$(git status --porcelain)" = "$(printf 'MM layout.txt\n?? local.txt')"
+              test -z "$(git stash list)"
+              test -z "$(git ls-files --unmerged)"
+              git reflog --format=%gs HEAD | grep -Fx 'checkout: moving from topic to main'
             )
             (
               cd "external-rebase-$theme"

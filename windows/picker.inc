@@ -670,11 +670,11 @@ void pickLocal(HWND h,int id,std::string ref) {
     if(add)createBranch(h,false,std::move(picker.proposed));
     else if(size_t(picker.choice)>=desktop.branches.size()) {
         auto& item=desktop.remoteBranches.at(size_t(picker.choice)-desktop.branches.size());
-        desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",item.at("name")},{"remoteTip",item.at("tip")}});
+        desktop.switchFromPicker(h,{{"op","checkout"},{"version",desktop.version},{"target",item.at("name")},{"remoteTip",item.at("tip")}});
     } else if(picker.choice!=picker.current) {
         auto target=desktop.branches.at(picker.choice).get<std::string>();
         if(!desktop.branchTips.contains(target)){set(h,STATUS,L"请刷新分支列表后重试");return;}
-        desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",target},{"expectedTip",desktop.branchTips.at(target)},{"followWorktree",true}});
+        desktop.switchFromPicker(h,{{"op","checkout"},{"version",desktop.version},{"target",target},{"expectedTip",desktop.branchTips.at(target)},{"followWorktree",true}});
     }
 }
 void chooseMerge(HWND h,int id) {

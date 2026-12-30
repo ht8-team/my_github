@@ -460,6 +460,32 @@ struct Desktop {
     int staged=0,cursor=0,deferred=0,fileIndex=0;
     #include "history_position.inc"
     Json pendingCheckout,pendingMerge,updateSource,trackingNames=Json::array();
+    struct SwitchChoice {
+        std::string owner,path;
+        prefs::SwitchPolicy policy;
+    };
+    std::optional<SwitchChoice> pickerSwitch;
+    void switchFromPicker(HWND h,Json request) {
+        start(h,std::move(request));
+        if(!localView.detached && !version.value("head","").empty() &&
+           branchTips.contains(version.value("branch","")) && !localView.merging() && localView.amendSha.empty())
+            pickerSwitch=SwitchChoice{settingsOwner(),path,gitSettings().switchPolicy};
+    }
+    INT_PTR chooseSwitch(HWND h) const {
+        // Only the original branch-list action can use a saved choice. A
+        // resumed checkout after a worktree repair needs a fresh decision.
+        if(pickerSwitch) {
+            const auto& choice=*pickerSwitch;
+            if(!localMode || !pendingPath.empty() || choice.path!=path || choice.owner!=settingsOwner() ||
+               version!=pendingCheckout.at("version") || localView.detached || localView.merging() ||
+               !localView.amendSha.empty())return IDCANCEL;
+            if(choice.policy==gitSettings().switchPolicy) {
+                if(choice.policy==prefs::SwitchPolicy::bring)return SWITCH_BRING;
+                if(choice.policy==prefs::SwitchPolicy::leave)return SWITCH_LEAVE;
+            }
+        }
+        return DialogBoxParamW(app,MAKEINTRESOURCEW(SWITCH_DIALOG),h,switchProc,(LPARAM)&pendingCheckout);
+    }
     bool sameUpdateContext() const {
         if(!pendingMerge.contains("defaultUpdate"))return true;
         const auto& source=pendingMerge.at("defaultUpdate");
@@ -1077,6 +1103,7 @@ struct Desktop {
         if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
         if(operation=="rebase")finishingRebase=request.contains("draftRevision")?
             Json{{"revision",request.at("draftRevision")},{"scope",request.at("draftScope")}}:Json(nullptr);
+        pickerSwitch.reset();
         if(operation=="checkout" || operation=="checkoutCommit")pendingCheckout=request;
         if(operation=="mergePreview")pendingMerge=request;
         if(request.contains("defaultUpdate"))set(h,STATUS,operation=="mergePreview"?
@@ -1440,7 +1467,7 @@ struct Desktop {
             return;
         }
         if((operation=="checkout" || operation=="checkoutCommit") && result.value("chooseStrategy",false)) {
-            auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(SWITCH_DIALOG),h,switchProc,(LPARAM)&pendingCheckout);
+            auto answer=chooseSwitch(h);
             if(answer==SWITCH_LEAVE || answer==SWITCH_BRING) {
                 auto request=pendingCheckout;request["strategy"]=answer==SWITCH_LEAVE?"leave":"bring";
                 start(h,std::move(request));
@@ -1831,6 +1858,12 @@ struct Desktop {
             if(operation=="checkout" && result.contains("created"))
                 notice=L"已创建并切换到 "+wide(result.value("created",""))+
                     (result.value("stashed",false)?L"    ·    更改已搁置在原分支":L"    ·    仅本地");
+            if(operation=="checkout" && !result.contains("created") && pendingCheckout.contains("strategy")) {
+                auto target=wide(pendingCheckout.value("target",""));
+                notice=pendingCheckout.at("strategy")=="leave"?
+                    L"已切换到 "+target+L"    ·    更改已搁置在 "+wide(pendingCheckout.at("version").value("branch","")):
+                    L"已将更改带到 "+target;
+            }
             if(operation=="checkout" || operation=="createBranch")localView.clearCompare();
             if(push && operation=="commit")finishCommitPush(h,*push,result);
             appendLfsStatus(notice,result);

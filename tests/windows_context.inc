@@ -64,6 +64,11 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     };
     auto key=[&](int k){send(h,PATCH_VIEW,WM_KEYDOWN,k);};
     auto action=[&](int id){SendMessageW(h,WM_COMMAND,id,0);};
+    focus(view.gaps.front().marker);
+    key(VK_TAB);
+    check(view.caretLine(h)==headers[0]+4,__LINE__);
+    key(VK_TAB);
+    check(view.caretLine(h)==view.gaps[1].marker && view.tabRows.size()==5,__LINE__);
     focus(view.gaps[1].marker);
     check(view.selected(h)==-1 && !IsWindowEnabled(GetDlgItem(h,LOCAL_HUNK)) && snapshot(h,L"context-folded"),__LINE__);
     int removed=headers[0]+4;
@@ -117,10 +122,19 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     check(view.currentHit==1 && view.hits.at(1).line==priorHit.line && view.hiddenHits==26,__LINE__);
     set(h,DIFF_QUERY,L"updateRow(060)");
     focus(view.gaps[1].marker);key(VK_RETURN);
-    check(!view.gaps[1].hidden() && view.hits.size()==1 && view.lines.at(view.hits.front().line).newLine==60,__LINE__);
+    check(!view.gaps[1].hidden() && view.hits.size()==1 && view.lines.at(view.hits.front().line).newLine==60 &&
+          view.caretLine(h)==view.gaps[2].marker && view.tabRows.size()==4,__LINE__);
     key(VK_ADD);
     check(view.hits.size()==1 && view.display.size()==122 && view.picked()==partial &&
           view.selected(h)==-1 && snapshot(h,L"context-expanded"),__LINE__);
+    key(VK_F7);
+    check(view.activeEdit==1 && view.caretLine(h)==headers[1]+4 && view.currentHit==0 &&
+          view.hits.size()==1 && view.display.size()==122 && text(h,DIFF_COUNT)==L"1 / 1" &&
+          snapshot(h,L"review-and-search"),__LINE__);
+    action(DIFF_UNIFIED);action(DIFF_SPLIT);
+    check(view.activeEdit==1 && view.caretLine(h)==headers[1]+4 && view.picked()==partial,__LINE__);
+    send(h,REVIEW_CLOSE,BM_CLICK);
+    check(!view.reviewing && view.finding() && view.beforeFull,__LINE__);
     // Drag beyond the lower edge and hold still. Only the timer advances
     // through the expanded context, all of which has no staging keys.
     auto list=GetDlgItem(h,PATCH_VIEW);

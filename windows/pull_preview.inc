@@ -77,6 +77,7 @@ struct PullPreview {
         int codeTop=top;
         if(code && patch.finding())codeTop=placeDiffSearch(h,middle+1,top,width-u(12),!patch.gaps.empty());
         else hideDiffSearch(h);
+        codeTop=placeReview(h,middle+1,codeTop,width-u(12),code && patch.reviewing);
         int notice=code?patch.warningHeight(h):0;
         place(DIFF_NOTICE,middle+1,codeTop,width-middle-u(13),notice,notice!=0);
         codeTop+=notice;
@@ -277,6 +278,11 @@ LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD
             SetFocus(GetDlgItem(h,target));send(h,target,BM_CLICK);return 0;
         }
     }
+    if(id==PATCH_VIEW || (id>=REVIEW_PREV && id<=REVIEW_CLOSE)) {
+        auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(view && !view->verifying && view->patch.reviewKey(h,item,msg,w,l))
+            return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    }
     if((id==DIFF_NOTICE || id==DIFF_CONTEXT) && PatchView::noticeKey(item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==PATCH_VIEW) {
@@ -304,6 +310,10 @@ LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD
         }
     }
     auto result=DefSubclassProc(item,msg,w,l);
+    if(id==PATCH_VIEW && msg==LB_SETCURSEL) {
+        auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(view)view->patch.updateReview(h);
+    }
     if(id==PATCH_VIEW && (msg==WM_HSCROLL || msg==WM_MOUSEHWHEEL))InvalidateRect(item,nullptr,FALSE);
     return result;
 }
@@ -381,6 +391,8 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_CLOSE){EndDialog(h,IDCANCEL);return TRUE;}
     if(msg==WM_TIMER && w==1){view->poll(h);view->patch.transition.tick(h);return TRUE;}
     if(msg!=WM_COMMAND)return FALSE;
+    if(LOWORD(w)==PATCH_VIEW && HIWORD(w)==LBN_SELCHANGE){view->patch.updateReview(h);return TRUE;}
+    if(view->verifying && LOWORD(w)>=DIFF_REVIEW && LOWORD(w)<=REVIEW_CLOSE)return TRUE;
     if(IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) &&
        view->patch.searchCommand(h,LOWORD(w),HIWORD(w),[&]{view->layout(h);}))return TRUE;
     switch(LOWORD(w)) {
@@ -412,7 +424,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             }
             return TRUE;
         case DIFF_OPTIONS:
-            view->options.toggle(h,view->patch.split(),view->ignore,view->patch.highlightCode,false);return TRUE;
+            view->options.toggle(h,view->patch,view->ignore,false);return TRUE;
         case DIFF_SYNTAX:
             view->patch.toggleColors(h);
             view->options.sync(view->patch.split(),view->ignore,view->patch.highlightCode);

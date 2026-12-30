@@ -39,6 +39,13 @@ void diffOptionsWindows(HWND h) {
           send(h,PATCH_VIEW,LB_GETCURSEL)==row,__LINE__);
     send(panel,DIFF_SYNTAX,WM_KEYDOWN,VK_TAB);
     check(GetFocus()==GetDlgItem(panel,DIFF_FIND),__LINE__);
+    send(panel,DIFF_FIND,WM_KEYDOWN,VK_TAB);
+    check(GetFocus()==GetDlgItem(panel,DIFF_REVIEW) && IsWindowEnabled(GetDlgItem(panel,DIFF_REVIEW)),__LINE__);
+    send(panel,DIFF_REVIEW,WM_KEYDOWN,VK_RETURN);
+    check(!diffPanel.open() && patchView.reviewing && GetFocus()==GetDlgItem(h,PATCH_VIEW) &&
+          patchView.picked()==selectedLines && !desktop.task.valid(),__LINE__);
+    send(h,REVIEW_CLOSE,BM_CLICK);
+    send(h,DIFF_OPTIONS,BM_CLICK);
     send(panel,DIFF_FIND,BM_CLICK);
     check(!diffPanel.open() && localView.findDiff && GetFocus()==GetDlgItem(h,DIFF_QUERY),__LINE__);
     send(h,DIFF_QUERY,WM_KEYDOWN,VK_ESCAPE);

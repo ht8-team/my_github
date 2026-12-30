@@ -68,5 +68,20 @@ int main() {
         }
     }
     if(LineDrag{}.projected(3,0,10)!=3 || LineDrag{}.contains(0))return 18;
+    EditIndex nav;
+    if(nav.find(1,1)!=-1 || nav.find(-1,-1)!=-1)return 19;
+    nav.edits={{2,4,5},{7,7,9},{12,13,13}};
+    if(nav.edits[0].deleted()!=2 || nav.edits[0].added()!=1 ||
+       nav.edits[1].deleted()!=0 || nav.edits[2].added()!=0)return 20;
+    for(int pos=-1;pos<=15;++pos) {
+        int current=-1,forward=0,back=2;
+        for(int i=0;i<3;++i) {
+            const auto& edit=nav.edits[i];
+            if(pos>=edit.first && pos<edit.end)current=i;
+            if(edit.end<=pos)back=i;
+        }
+        for(int i=2;i>=0;--i)if(nav.edits[i].first>pos)forward=i;
+        if(nav.find(pos)!=current || nav.find(pos,1)!=forward || nav.find(pos,-1)!=back)return 21;
+    }
     return 0;
 }

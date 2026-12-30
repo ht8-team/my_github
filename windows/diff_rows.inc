@@ -13,6 +13,7 @@ int logical(int row,bool right,bool fallback=false) const {
 std::vector<mygh::inline_diff::Range> marks;
 void alignRows() {
     display.clear();rowOf.resize(lines.size());marks.clear();
+    review.edits.clear();tabRows.clear();
     changedEndings=0;
     mygh::inline_diff::Matcher matcher;
     auto record=[&](Line& line,const auto& ranges) {
@@ -29,7 +30,7 @@ void alignRows() {
         if(lines[i].kind==L'~') {
             auto& gap=gaps[lines[i].gap];
             for(int j=1;j<=gap.down;++j)add(i+j,i+j);
-            if(gap.hidden())add(i,i);
+            if(gap.hidden()){tabRows.push_back(int(display.size()));add(i,i);}
             else rowOf[i]=int(display.size())-(gap.down?1:0);
             for(int j=gap.down+1;j<=gap.count-gap.up;++j)rowOf[i+j]=rowOf[i];
             for(int j=gap.count-gap.up+1;j<=gap.count;++j)add(i+j,i+j);
@@ -42,6 +43,8 @@ void alignRows() {
         while(i<n && lines[i].kind==L'-')++i;
         int updated=i;
         while(i<n && lines[i].kind==L'+')++i;
+        review.edits.push_back({old,updated,i});
+        if(lines[old].group>=0)tabRows.push_back(int(display.size()));
         for(int j=0;j<std::min(updated-old,i-updated);++j) {
             auto& before=lines[old+j];
             auto& after=lines[updated+j];
@@ -171,7 +174,9 @@ void search(HWND h,int keep=-1,int offset=-1) {
 }
 template<class Layout>
 bool searchCommand(HWND h,int id,int notification,Layout layout) {
-    if(id==DIFF_FIND || id==DIFF_CLOSE) {
+    if(id>=DIFF_REVIEW && id<=REVIEW_CLOSE) {
+        if(notification==BN_CLICKED)reviewCommand(h,id,layout);
+    } else if(id==DIFF_FIND || id==DIFF_CLOSE) {
         bool opening=id==DIFF_FIND;
         if(finding()!=opening) {
             finding()=opening;
@@ -211,4 +216,9 @@ void arrangeRows(HWND h,bool preserve,std::optional<Hit> target=std::nullopt) {
     if(!preserve)send(h,PATCH_VIEW,WM_HSCROLL,SB_LEFT);
     send(h,PATCH_VIEW,LB_SETTOPINDEX,top<0?0:rowOf[top]);
     search(h,hit.line,hit.offset);
+    if(reviewing && preserve && !target && caret>=0 && review.find(caret)>=0 && !hits.empty()) {
+        side(split() && display[rowOf[caret]].left!=caret);
+        send(h,PATCH_VIEW,LB_SETCURSEL,rowOf[caret]);
+        if(top>=0)send(h,PATCH_VIEW,LB_SETTOPINDEX,rowOf[top]);
+    }
 }

@@ -19,6 +19,28 @@ inline int appendChange(std::vector<ChangeGroup>& groups,int index,int key) {
     else groups.back().last=index;
     return int(groups.size())-1;
 }
+// Read-only navigation is independent of whether the patch can be staged.
+// Each range is half-open in original patch order, before column alignment.
+struct EditSpan {
+    int first,insertions,end;
+    int deleted() const {return insertions-first;}
+    int added() const {return end-insertions;}
+};
+struct EditIndex {
+    std::vector<EditSpan> edits;
+    // direction 0 resolves the current edit, +/-1 skips the entire edit.
+    int find(int line,int direction=0) const {
+        if(edits.empty())return -1;
+        auto it=std::upper_bound(edits.begin(),edits.end(),line,
+            [](int pos,const EditSpan& edit){return pos<edit.end;});
+        bool inside=it!=edits.end() && it->first<=line;
+        int i=int(it-edits.begin());
+        if(!direction)return inside?i:-1;
+        if(direction<0)return i?i-1:int(edits.size())-1;
+        if(inside)++i;
+        return i==int(edits.size())?0:i;
+    }
+};
 // A drag spans original patch indices, even when two edits share a visual
 // row. Prefix deltas let a repaint project any group's count in constant
 // time without changing the selected keys until the button is released.

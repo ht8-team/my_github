@@ -1091,6 +1091,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(id==PATCH_VIEW && patchView.lineDrag.active() && dragLineInput(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==PATCH_VIEW && patchView.transition.handle(item,msg,w))return TRUE;
+    if(localMode && patchView.reviewKey(h,item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if((id==FULLSCREEN_HINT || id==ZOOM_HINT || id==COMMIT_HELP) && msg==WM_NCHITTEST)return HTTRANSPARENT;
     if(msg==WM_GETDLGCODE || msg==WM_KEYDOWN) {
         if(auto command=WorkspaceZoom::shortcut(w)) {
@@ -1426,6 +1428,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
        (msg==WM_SETFOCUS || msg==WM_KILLFOCUS))InvalidateRect(item,nullptr,FALSE);
     if(id==LOCAL_BODY && (msg==WM_SIZE || msg==WM_SETTEXT || msg==WM_SETFONT))
         updateBodyScroll(h,id);
+    if(id==PATCH_VIEW && msg==LB_SETCURSEL)patchView.updateReview(h);
     if(id==PATCH_VIEW && msg==WM_SIZE && !patchView.lines.empty())patchView.extent(h);
     if(id==PATCH_VIEW && (msg==WM_HSCROLL || msg==WM_MOUSEHWHEEL))InvalidateRect(item,nullptr,FALSE);
     if(id==ITEMS && localMode && localLog && (msg==WM_MOUSEWHEEL || msg==WM_VSCROLL || msg==WM_KEYDOWN))
@@ -1758,7 +1761,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && id==DIFF_REVEAL && localView.ignoreWhitespace()){diffCommand(h,DIFF_SPACE,0);return TRUE;}
-        if(localMode && ((id>=DIFF_OPTIONS && id<=DIFF_CLOSE) || id==DIFF_CLEAR || id==DIFF_CONTEXT || id==DIFF_SYNTAX)){diffCommand(h,id,HIWORD(w));return TRUE;}
+        if(localMode && ((id>=DIFF_OPTIONS && id<=DIFF_CLOSE) || id==DIFF_CLEAR || id==DIFF_CONTEXT || id==DIFF_SYNTAX || (id>=DIFF_REVIEW && id<=REVIEW_CLOSE))){diffCommand(h,id,HIWORD(w));return TRUE;}
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==DAV_SYNC || id==ACCOUNT_CENTER))return TRUE;
         if(localView.externalRebase() && (id==BRANCH_PICK || id==RETURN_BRANCH || id==NEW_BRANCH)) {

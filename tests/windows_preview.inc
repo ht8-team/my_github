@@ -48,14 +48,16 @@ struct PreviewDriver {
             require(state->patch.transition.slow && snapshot(h,L"preview-loading"),__LINE__);
             send(h,DIFF_OPTIONS,BM_CLICK);
             auto panel=state->options.panel;
-            require(state->options.open() && IsWindowVisible(GetDlgItem(panel,DIFF_FIND)),__LINE__);
+            require(state->options.open() && IsWindowVisible(GetDlgItem(panel,DIFF_FIND)) &&
+                    !IsWindowEnabled(GetDlgItem(panel,DIFF_REVIEW)),__LINE__);
             send(panel,DIFF_SPLIT,BM_CLICK);send(panel,DIFF_SPACE,BM_CLICK);
             require(IsDlgButtonChecked(panel,DIFF_SPACE)==BST_CHECKED && state->patch.split(),__LINE__);
             require(!IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
         } else if(step==1) {
             require(ready && !state->patch.transition.deadline && state->index==0 && state->patch.split()!=localView.splitDiff &&
                     state->ignore!=localView.ignoreWhitespace() && state->summary.at("commits")==2,__LINE__);
-            require(state->options.open() && snapshot(h,L"preview-diff-options"),__LINE__);
+            require(state->options.open() && IsWindowEnabled(GetDlgItem(state->options.panel,DIFF_REVIEW)) &&
+                    snapshot(h,L"preview-diff-options"),__LINE__);
             auto panel=state->options.panel;
             require(IsDlgButtonChecked(panel,DIFF_SYNTAX)==BST_CHECKED && !state->patch.spans.empty(),__LINE__);
             send(panel,DIFF_SYNTAX,BM_CLICK);
@@ -77,6 +79,18 @@ struct PreviewDriver {
             }
             require(found && separate && state->patch.language==syntax::Language::Cpp && !state->patch.spans.empty() &&
                     snapshot(h,L"preview-pull-split"),__LINE__);
+            SetFocus(GetDlgItem(h,PATCH_VIEW));
+            send(h,PATCH_VIEW,LB_SETCURSEL,-1);
+            send(h,PATCH_VIEW,WM_KEYDOWN,VK_F7);
+            require(state->patch.reviewing && state->patch.activeEdit==0 && state->patch.review.edits.size()==2 &&
+                    !state->patch.total && !state->verifying && !state->task.valid(),__LINE__);
+            SetFocus(GetDlgItem(h,REVIEW_NEXT));
+            require(send(h,REVIEW_NEXT,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE,__LINE__);
+            send(h,REVIEW_NEXT,WM_KEYDOWN,VK_RETURN);
+            require(state->patch.activeEdit==1 && state->patch.rightSide && !state->verifying && state->canCreate() &&
+                    GetFocus()==GetDlgItem(h,PATCH_VIEW) && snapshot(h,L"review-pull"),__LINE__);
+            send(h,PATCH_VIEW,WM_KEYDOWN,VK_ESCAPE);
+            require(!state->patch.reviewing && !IsWindowVisible(GetDlgItem(h,REVIEW_INFO)) && !state->task.valid(),__LINE__);
             CodeDriver{h,state->patch}.preview();
             send(h,DIFF_OPTIONS,BM_CLICK);
             send(state->options.panel,DIFF_FIND,BM_CLICK);

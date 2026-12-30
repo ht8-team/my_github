@@ -41,6 +41,13 @@ struct SyncPreviewDriver {
                     text(h,INFO).find(L"分叉")!=std::wstring::npos && snapshot(h,L"sync-files-diverged"),__LINE__);
             } else {
                 previewFileWindows(h,*view,incoming);
+                send(h,DIFF_OPTIONS,BM_CLICK);
+                send(view->options.panel,DIFF_SPACE,WM_KEYDOWN,VK_F7);
+                require(view->patch.reviewing && view->patch.review.edits.size()==2 && !view->options.open() &&
+                        !view->verifying && !view->task.valid() && view->reviewedTip==self->reviewed,__LINE__);
+                send(h,REVIEW_PREV,BM_CLICK);
+                send(h,REVIEW_CLOSE,BM_CLICK);
+                require(!view->patch.reviewing && view->reviewedTip==self->reviewed,__LINE__);
                 require(view->syncCommand()==(incoming?GIT_PULL:GIT_PUSH) &&
                     view->files.front().at("title")=="src/workspace.cpp" && view->patch.lines.size()>4 &&
                     snapshot(h,incoming?L"sync-files-incoming":L"sync-files-outgoing"),__LINE__);

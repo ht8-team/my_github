@@ -211,6 +211,18 @@ bool trackButtonHover(HWND item,UINT msg) {
 }
 bool diffSearchButton(HWND h,const DRAWITEMSTRUCT& d) {
     int id=d.CtlID;
+    if(id==REVIEW_INFO) {
+        auto r=d.rcItem;
+        auto& fonts=uiFonts(h);
+        fill(d.hDC,r,canvas);
+        int x=px(h,10);
+        label(d.hDC,{x,0,x+px(h,38),r.bottom},L"修改",fonts.compactBold,accent);
+        bool shortcuts=r.right>px(h,415);
+        label(d.hDC,{x+px(h,40),0,r.right-px(h,shortcuts?136:6),r.bottom},text(h,id),fonts.compactFont,ink);
+        if(shortcuts)
+            label(d.hDC,{r.right-px(h,132),0,r.right-px(h,8),r.bottom},L"Shift+F7  /  F7",fonts.smallFont,muted,DT_RIGHT);
+        return true;
+    }
     if(id==DIFF_CONTEXT) {
         auto dc=d.hDC;auto r=d.rcItem;
         bool hot=hovered==d.hwndItem || (d.itemState&ODS_SELECTED);
@@ -227,16 +239,18 @@ bool diffSearchButton(HWND h,const DRAWITEMSTRUCT& d) {
         if(d.itemState&ODS_FOCUS){InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);}
         return true;
     }
-    if(id!=DIFF_CLEAR && id!=DIFF_PREV && id!=DIFF_NEXT && id!=DIFF_CLOSE)return false;
+    bool reviewing=id>=REVIEW_PREV && id<=REVIEW_CLOSE;
+    if(!reviewing && id!=DIFF_CLEAR && id!=DIFF_PREV && id!=DIFF_NEXT && id!=DIFF_CLOSE)return false;
     bool hot=hovered==d.hwndItem || (d.itemState&ODS_SELECTED);
     auto r=d.rcItem;
     auto fg=(d.itemState&ODS_DISABLED)?border():hot || id==DIFF_CLEAR?accent:ink;
-    fill(d.hDC,r,hot?highlight:surface);
+    fill(d.hDC,r,hot?highlight:reviewing?canvas:surface);
     if(id==DIFF_CLEAR) {
         if(!(d.itemState&ODS_DISABLED))label(d.hDC,r,L"清空",uiFonts(h).compactFont,fg,DT_CENTER);
     } else {
         int size=px(h,16);
-        glyph(d.hDC,id,(r.right-size)/2,(r.bottom-size)/2,size,fg);
+        int icon=id==REVIEW_PREV?DIFF_PREV:id==REVIEW_NEXT?DIFF_NEXT:id==REVIEW_CLOSE?DIFF_CLOSE:id;
+        glyph(d.hDC,icon,(r.right-size)/2,(r.bottom-size)/2,size,fg);
     }
     if(d.itemState&ODS_FOCUS){InflateRect(&r,-1,-1);DrawFocusRect(d.hDC,&r);}
     return true;

@@ -100,6 +100,7 @@ struct PatchView {
         refreshStageControls(GetParent(item));
     }
     std::vector<mygh::patch_text::ChangeGroup> groups;
+    #include "diff_review.inc"
     #include "diff_rows.inc"
     #include "diff_groups.inc"
     #include "diff_text.inc"
@@ -208,6 +209,7 @@ struct PatchView {
         checkout=conversion;
         endLineDrag(GetDlgItem(h,PATCH_VIEW));
         total=checked=0;anchor=-1;
+        reviewing=false;activeEdit=-1;
         ++revision;preview.clear();headers.clear();gaps.clear();beforeFull.reset();
         groups.clear();hotGroup=-1;
         lines.clear();tabbed.clear();display.clear();rowOf.clear();hits.clear();currentHit=-1;
@@ -442,10 +444,12 @@ struct PatchView {
             } else r.right=mid;
         } else cell(h,dc,row.left,r,false,scroll);
         if(total)drawGroup(h,dc,item,split()?mid:scroll);
+        drawReviewFrame(h,dc,int(item.itemID),scroll,client,r.top,r.bottom);
         if(!headers.empty() && (item.itemState&ODS_SELECTED))fill(dc,{r.left,r.top,r.left+px(h,3),r.bottom},blue);
         if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
     }
 } patchView;
+bool mainReviewOpen(){return patchView.reviewing;}
 bool mainHasDiffContext(){return !patchView.gaps.empty();}
 int mainDiffNoticeHeight(HWND h){return patchView.warningHeight(h);}
 bool hasCheckoutNotice(){return patchView.checkout.is_object();}

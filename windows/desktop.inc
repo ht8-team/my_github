@@ -1489,8 +1489,9 @@ struct Desktop {
                 patchView.restore(forCommit && localView.chosen(row),part==saved.end()?nullptr:&part->second);
             }
             whitespaceHint.restore(h);
+            if(diffPanel.open())diffPanel.sync(localView.splitDiff,localView.ignoreWhitespace(),patchView.highlightCode);
             showLineCount(h);
-            if(localView.findDiff || patchView.warningHeight(h) || IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) ||
+            if(IsWindowVisible(GetDlgItem(h,REVIEW_INFO)) || localView.findDiff || patchView.warningHeight(h) || IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) ||
                hasCheckoutNotice() || IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT)) ||
                imageReview.ready() || IsWindowVisible(GetDlgItem(h,MOVE_VIEW)) ||
                (localLog && unchangedMove(h,localView.files)))arrange(h);
@@ -2024,7 +2025,7 @@ struct Desktop {
             EDITBALLOONTIP tip{sizeof(tip),L"简短的提交摘要更易阅读",L"建议将摘要控制在 50 个字符以内，详细内容可以放进说明。",TTI_INFO};
             send(h,LOCAL_SUMMARY,EM_SHOWBALLOONTIP,0,(LPARAM)&tip);return true;
         }
-        if(id==PATCH_VIEW && notification==LBN_SELCHANGE){controls(h);return true;}
+        if(id==PATCH_VIEW && notification==LBN_SELCHANGE){patchView.updateReview(h);controls(h);return true;}
         if((id==LOCAL_SUMMARY || id==LOCAL_BODY) && notification==EN_CHANGE) {
             if(id==LOCAL_BODY)clearCreditNotice(h);
             if(id==LOCAL_SUMMARY) {

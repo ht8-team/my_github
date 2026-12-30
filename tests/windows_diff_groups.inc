@@ -93,6 +93,41 @@ void groupWindows(HWND h,bool night,auto& settle) {
               view.checked==expected && view.rightSide==(view.split() && key>0) &&
               !desktop.task.valid() && view.preview==patch && desktop.version==version,__LINE__);
     };
+    auto reviewKey=[&](int key) {
+        check(send(h,PATCH_VIEW,WM_GETDLGCODE,key)&DLGC_WANTMESSAGE,__LINE__);
+        send(h,PATCH_VIEW,WM_KEYDOWN,key);
+    };
+    auto list=GetDlgItem(h,PATCH_VIEW);
+    SetFocus(list);send(h,PATCH_VIEW,LB_SETCURSEL,view.rowOf.at(view.headers.front()));
+    check(view.review.edits.size()==3 && view.tabRows.size()==3 && !IsWindowVisible(GetDlgItem(h,REVIEW_INFO)),__LINE__);
+    reviewKey(VK_TAB);
+    check(send(h,PATCH_VIEW,LB_GETCURSEL)==rowFor(-3) && !view.reviewing,__LINE__);
+    reviewKey(VK_TAB);
+    check(send(h,PATCH_VIEW,LB_GETCURSEL)==rowFor(5),__LINE__);
+    CodeDriver{h,view}.key(VK_SHIFT,VK_TAB);
+    check(send(h,PATCH_VIEW,LB_GETCURSEL)==rowFor(-3),__LINE__);
+    reviewKey(VK_F7);
+    check(view.reviewing && view.activeEdit==1 && text(h,REVIEW_INFO)==L"2 / 3    新 5–6" &&
+          IsWindowVisible(GetDlgItem(h,REVIEW_INFO)) && GetFocus()==list && snapshot(h,L"review-added"),__LINE__);
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_F7,1L<<30);
+    check(view.activeEdit==1,__LINE__);
+    send(h,REVIEW_NEXT,BM_CLICK);
+    check(view.activeEdit==2 && text(h,REVIEW_INFO)==L"3 / 3    旧 8" &&
+          !(send(h,PATCH_VIEW,WM_GETDLGCODE,VK_TAB)&DLGC_WANTMESSAGE),__LINE__);
+    reviewKey(VK_F7);
+    check(view.activeEdit==0 && text(h,REVIEW_INFO)==L"1 / 3    旧 3–4   →    新 3",__LINE__);
+    CodeDriver{h,view}.key(VK_SHIFT,VK_F7);
+    check(view.activeEdit==2,__LINE__);
+    action(DIFF_SPLIT);send(h,REVIEW_NEXT,BM_CLICK);
+    check(view.activeEdit==0 && !view.rightSide && send(h,PATCH_VIEW,LB_GETCURSEL)==rowFor(-3) &&
+          snapshot(h,L"review-split"),__LINE__);
+    send(h,PATCH_VIEW,LB_SETCURSEL,rowFor(-4));
+    reviewKey(VK_F7);
+    check(view.activeEdit==1 && view.rightSide && view.checked==6 && view.preview==patch &&
+          !desktop.task.valid() && desktop.version==version,__LINE__);
+    reviewKey(VK_ESCAPE);
+    check(!view.reviewing && !IsWindowVisible(GetDlgItem(h,REVIEW_INFO)) && GetFocus()==list,__LINE__);
+    action(DIFF_UNIFIED);
     auto wideGutter=view.gutter(h);
     OptionDriver{OPT_MARKS}.run(h,5);
     check(!preferences.showDiffCheckMarks,__LINE__);

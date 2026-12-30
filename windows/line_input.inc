@@ -165,7 +165,7 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
 void diffCommand(HWND h,int id,int notification) {
     if(!IsWindowVisible(GetDlgItem(h,PATCH_VIEW)))return;
     if(id==DIFF_OPTIONS) {
-        diffPanel.toggle(h,localView.splitDiff,localView.ignoreWhitespace(),patchView.highlightCode,
+        diffPanel.toggle(h,patchView,localView.ignoreWhitespace(),
                          !localLog && !localView.stash && !localView.merging() && !localView.detached);
         return;
     }

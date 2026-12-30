@@ -173,7 +173,20 @@ bool contextInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         int gap=gapAt(int(send(h,PATCH_VIEW,LB_GETCURSEL)));
         if(w==VK_RETURN && gap<0)return false;
         if(msg==WM_KEYDOWN && !(l&(1L<<30))) {
-            if(w==VK_RETURN)changeContext(h,GetKeyState(VK_SHIFT)<0?Expansion::Up:Expansion::Down,gap);
+            if(w==VK_RETURN) {
+                changeContext(h,GetKeyState(VK_SHIFT)<0?Expansion::Up:Expansion::Down,gap);
+                // Preserve keyboard access when the expansion control disappears.
+                // Prefer the next fold in document order, then the preceding one.
+                if(!gaps[gap].hidden()) {
+                    int next=gap+1;
+                    while(next<int(gaps.size()) && !gaps[next].hidden())++next;
+                    if(next==int(gaps.size())) {
+                        next=gap-1;
+                        while(next>=0 && !gaps[next].hidden())--next;
+                    }
+                    if(next>=0)focusDiffRow(h,rowOf[gaps[next].marker]);
+                }
+            }
             else changeContext(h,w==VK_ADD?Expansion::All:Expansion::Collapse);
         }
         return true;

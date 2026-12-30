@@ -50,6 +50,10 @@ void movePreviewWindows(HWND h,const auto& settle) {
     require(std::any_of(patchView.lines.begin(),patchView.lines.end(),[](const auto& line){
         return line.kind==L'+' && line.newLine==30 && line.value==L"void registerWorkspace();";
     }),__LINE__);
+    SetFocus(GetDlgItem(h,PATCH_VIEW));
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_F7);
+    require(patchView.reviewing && patchView.activeEdit==0 && !patchView.total && visible(REVIEW_INFO) &&
+            text(h,REVIEW_INFO)==L"1 / 1    旧 30   →    新 30" && snapshot(h,L"review-history"),__LINE__);
     SendMessageW(h,WM_COMMAND,DIFF_FIND,0);
     set(h,DIFF_QUERY,L"registerPanel5();");
     require(visible(DIFF_CONTEXT) && patchView.hits.empty() && patchView.hiddenHits==1,__LINE__);
@@ -58,7 +62,7 @@ void movePreviewWindows(HWND h,const auto& settle) {
             patchView.lines.at(patchView.hits.front().line).newLine==5,__LINE__);
     set(h,DIFF_QUERY,L"");send(h,DIFF_CLOSE,BM_CLICK);
     SendMessageW(h,WM_COMMAND,DIFF_SPACE,0);
-    require(settle() && !patchView.beforeFull && !visible(DIFF_CONTEXT) && desktop.fileIndex==edited && localView.files.at(edited).at("oldPath")=="src/panel.cpp" &&
+    require(settle() && !patchView.reviewing && !visible(REVIEW_INFO) && !patchView.beforeFull && !visible(DIFF_CONTEXT) && desktop.fileIndex==edited && localView.files.at(edited).at("oldPath")=="src/panel.cpp" &&
         localView.summary.totals==Json{{"added",2},{"removed",2}},__LINE__);
     SendMessageW(h,WM_COMMAND,DIFF_SPACE,0);
     require(settle(),__LINE__);

@@ -56,6 +56,17 @@ void hideDiffSearch(HWND h) {
 }
 // Reserve a row above the patch, so the finder never covers the current match.
 bool mainHasDiffContext();
+bool mainReviewOpen();
+int placeReview(HWND h,int left,int top,int right,bool show) {
+    int step=px(h,30),height=px(h,29);
+    for(int id:{REVIEW_INFO,REVIEW_PREV,REVIEW_NEXT,REVIEW_CLOSE}) {
+        HWND control=GetDlgItem(h,id);
+        int x=id==REVIEW_INFO?left:right-(REVIEW_CLOSE-id+1)*step;
+        if(show)MoveWindow(control,x,top,id==REVIEW_INFO?std::max(1,right-left-3*step):step,height,TRUE);
+        ShowWindow(control,show?SW_SHOWNA:SW_HIDE);
+    }
+    return show?top+height:top;
+}
 int placeDiffSearch(HWND h,int left,int top,int right,bool context) {
     auto u=[&](int n){return px(h,n);};
     auto place=[&](int id,int x,int y,int w,int height) {
@@ -274,7 +285,7 @@ void arrange(HWND h) {
     if(!picture)hide(PIC_VIEW);
     if(!picture || !imageReview.pair.paired())for(int id=PIC_TWO;id<=PIC_DIFF;++id)hide(id);
     if(!picture || !imageReview.sliding())hide(PIC_RANGE);
-    if(!diff || visual)hide(DIFF_OPTIONS);
+    if(!diff || visual){hide(DIFF_OPTIONS);placeReview(h,0,0,0,false);}
     if(!diff || visual || !localView.findDiff)hideDiffSearch(h);
     if(!localMode || (!localLog && !stash) || emptyComparison || disjoint || expandedCommit)hide(FILE_JUMP);
     auto placeFiles=[&](int inset=0) {
@@ -484,6 +495,7 @@ void arrange(HWND h) {
             int gear=u(diffButtonWidth(localView.ignoreWhitespace()));
             place(DIFF_OPTIONS,width-u(8)-gear,patchTop-u(27),gear,u(25));
             if(localView.findDiff)patchTop=placeDiffSearch(h,patchLeft,patchTop,width,mainHasDiffContext());
+            patchTop=placeReview(h,patchLeft,patchTop,width,mainReviewOpen());
             if(notice) {
                 place(DIFF_NOTICE,patchLeft,patchTop,width-patchLeft,notice);
                 patchTop+=notice;

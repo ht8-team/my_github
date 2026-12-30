@@ -12,32 +12,6 @@ bool hasTreeArchives() {
     return !common.empty() && std::any_of(repoLibrary.removedTrees.begin(),repoLibrary.removedTrees.end(),
         [&](const Json& item){return item.at("receipt").at("tree").value("common","")==common;});
 }
-// Retain the standard combo's keyboard navigation, popup and accessibility.
-LRESULT CALLBACK archiveChoice(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
-    if(msg!=WM_PAINT && msg!=WM_PRINTCLIENT && msg!=WM_PRINT) {
-        auto result=DefSubclassProc(item,msg,w,l);
-        if(msg==WM_SETFOCUS || msg==WM_KILLFOCUS || msg==CB_SETCURSEL || msg==WM_ENABLE)
-            InvalidateRect(item,nullptr,FALSE);
-        return result;
-    }
-    PAINTSTRUCT paint{};
-    HDC dc=msg==WM_PAINT?BeginPaint(item,&paint):HDC(w);
-    auto save=SaveDC(dc);
-    RECT r{};GetClientRect(item,&r);fill(dc,r,surface);
-    auto u=[&](int n){return px(item,n);};
-    RECT frame=r;InflateRect(&frame,-1,-1);
-    inputFrame(item,dc,frame,GetFocus()==item);
-    auto fg=IsWindowEnabled(item)?ink:muted;
-    int x=r.right-u(16),y=r.bottom/2;
-    r.left+=u(9);r.right-=u(32);
-    label(dc,r,text(GetParent(item),TREE_ARCHIVES),bodyFont,fg);
-    auto pen=SelectObject(dc,GetStockObject(DC_PEN));
-    SetDCPenColor(dc,fg);
-    MoveToEx(dc,x-u(4),y-u(2),nullptr);LineTo(dc,x,y+u(2));LineTo(dc,x+u(4),y-u(2));
-    SelectObject(dc,pen);RestoreDC(dc,save);
-    if(msg==WM_PAINT)EndPaint(item,&paint);
-    return 0;
-}
 struct ArchiveTreeForm : TreeDialog {
     Json row,checkout;
     std::vector<Json> choices;
@@ -145,8 +119,6 @@ INT_PTR CALLBACK archiveTreeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             SetWindowPos(h,nullptr,0,0,frame.right-frame.left,frame.bottom-frame.top-gap.bottom,SWP_NOMOVE|SWP_NOZORDER);
         }
         if(form->restore) {
-            SetWindowSubclass(GetDlgItem(h,TREE_ARCHIVES),archiveChoice,4,0);
-            send(h,TREE_ARCHIVES,CB_SETITEMHEIGHT,WPARAM(-1),px(h,26));
             ShowWindow(GetDlgItem(h,LIB_REVEAL),SW_SHOWNA);
             SetWindowTextW(h,L"恢复工作树");set(h,HEADING,L"恢复已移除的工作树");
             ShowWindow(GetDlgItem(h,REPO_GUIDE),SW_HIDE);ShowWindow(GetDlgItem(h,TREE_ARCHIVES),SW_SHOWNA);

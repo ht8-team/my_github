@@ -19,7 +19,9 @@
 
 ### 窗口字体与布局
 
-Windows 列表和多行文本区使用 [GetScrollBarInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getscrollbarinfo) 读取标准滚动条的实际位置。Win32 子类只绘制控件客户区之外的轨道，横向和纵向可同时显示。系统仍处理鼠标捕获、箭头、翻页及辅助功能。高对比度或无法核对位置时沿用系统绘制，未调用未公开的主题接口。下拉组合框由系统管理。
+Windows 列表和多行文本区使用 [GetScrollBarInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getscrollbarinfo) 读取标准滚动条的实际位置。Win32 子类只绘制控件客户区之外的轨道，横向和纵向可同时显示。系统仍处理鼠标捕获、箭头、翻页及辅助功能。高对比度或无法核对位置时沿用系统绘制，未调用未公开的主题接口。下拉列表也沿用系统的滚动范围。
+
+Windows 的账号分组、代理协议、ZIP 和 WebDAV 恢复、提交标签及工作树恢复使用 [Win32 组合框](https://learn.microsoft.com/en-us/windows/win32/controls/about-combo-boxes) 和 [共用绘制代码](../windows/choices.inc)。保留系统字符串、焦点、键盘操作与弹出窗口。展开时根据字体和显示器右侧可用空间设置列表宽度，超长名称以省略号收尾。高对比度下收起区域交给系统，列表行使用系统颜色。账号分组按原始名称匹配，显示的数量不参与筛选。
 
 Windows 主窗口字号保存在本机选项中。Win32 通过 GDI 检查字体名称和中文字形，优先使用 Microsoft YaHei UI，其次尝试系统中已安装的其他中文字体。找不到匹配字体时使用 Segoe UI 和系统字形回退。程序不下载或分发字体。字号与主窗口缩放独立，固定布局的对话框仍按系统 DPI 显示。
 

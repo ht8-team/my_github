@@ -18,12 +18,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         seen.append((self.path, self.headers.get("Authorization"), self.headers.get("Cookie"),
                      self.headers.get("Proxy-Authorization")))
         item = dict(source="multiPort", indexId="demo", protocol="socks5", port=21030, listening=True)
-        if case in ("mixed", "local", "unverified"):
+        if case in ("mixed", "local", "bare", "unverified"):
             item.pop("protocol")
             item.update(http="http://127.0.0.1:21030", socks5="socks5://127.0.0.1:21030",
                         listenerPort=21030, publicIPv4=None, publicIPv6=None, remotePort=443)
         if case == "local":
             item.update(http="  localhost:21030 ", socks5="SOCKS5H://LOCALHOST:21030/")
+        if case == "bare":
+            item.update(http="127.0.0.1:21030", socks5="127.0.0.1:21030")
         if case == "unverified":
             item.update(http="http://example.invalid:21030", socks5="127.0.0.1:21031")
         if self.path == "/api/listeners":
@@ -48,7 +50,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     env = dict(os.environ, http_proxy="http://127.0.0.1:1", no_proxy="", NO_PROXY="")
-    for case in ("normal", "mixed", "local", "unverified", "empty", "redirect", "error", "invalid", "deep"):
+    for case in ("normal", "mixed", "local", "bare", "unverified", "empty", "redirect", "error", "invalid", "deep"):
         seen.clear()
         run = subprocess.run([sys.argv[1], str(server.server_port)], env=env, capture_output=True,
                              text=True, timeout=10)
@@ -56,8 +58,8 @@ with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
         if case == "normal":
             paths.append("/api/listeners")
         assert seen == [(path, None, None, None) for path in paths], (case, seen)
-        assert run.returncode == (0 if case in ("normal", "empty", "mixed", "local") else 3), (case, run)
+        assert run.returncode == (0 if case in ("normal", "empty", "mixed", "local", "bare") else 3), (case, run)
         expected = {"normal": "socks5 21030", "mixed": "http 21030\nsocks5 21030"}
-        expected["local"] = expected["mixed"]
+        expected["bare"] = expected["local"] = expected["mixed"]
         assert run.stdout.strip() == expected.get(case, ""), (case, run)
     server.shutdown()

@@ -1,4 +1,5 @@
 #include "fields.inc"
+#include "choices.inc"
 void drawMergeLabel(HWND item,HDC dc,RECT r,const std::wstring& caption,COLORREF fg);
 // Leave native button state, accessibility, default-button handling and
 // keyboard navigation intact. Paint push buttons and checks in the app palette.
@@ -119,6 +120,20 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     return 0;
 }
 LRESULT CALLBACK dialogColors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
+    if(msg==WM_DRAWITEM && l && reinterpret_cast<DRAWITEMSTRUCT*>(l)->CtlType==ODT_COMBOBOX) {
+        choices::draw(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
+    }
+    if(msg==WM_COMMAND && l && (HIWORD(w)==CBN_DROPDOWN || HIWORD(w)==CBN_CLOSEUP || HIWORD(w)==CBN_SELCHANGE)) {
+        DWORD_PTR data{};
+        if(GetWindowSubclass(HWND(l),choices::face,1,&data)) {
+            if(HIWORD(w)==CBN_DROPDOWN)choices::fitPopup(HWND(l));
+            InvalidateRect(HWND(l),nullptr,FALSE);
+        }
+    }
+    if(msg==WM_CTLCOLORLISTBOX && scrollbars::useSystem) {
+        wchar_t name[32]{};GetClassNameW(HWND(l),name,32);
+        if(!_wcsicmp(name,L"ComboLBox"))return DefSubclassProc(h,msg,w,l);
+    }
     if(msg==WM_CTLCOLORDLG)return (LRESULT)paper;
     if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN || msg==WM_CTLCOLORLISTBOX) {
         int id=GetDlgCtrlID((HWND)l);
@@ -158,6 +173,8 @@ void styleDialog(HWND h,bool forwardOnly=false) {
     bool decorate=GetDlgItem(h,POOL_PORT) || GetDlgItem(h,IDENTITY_LOCAL) || GetDlgItem(h,AUTH_TARGET) || (GetDlgItem(h,MERGE_NOTE) && GetDlgItem(h,BODY_INPUT)) || GetDlgItem(h,DISCARD_LIST) || GetDlgItem(h,IGNORE_RULES) || GetDlgItem(h,CREDIT_COUNT) || (GetDlgItem(h,CF_REVIEW) && GetDlgItem(h,AUTHOR_NAME)) || GetDlgItem(h,LIB_TITLE) || GetDlgItem(h,ACCOUNT_MORE) || GetDlgItem(h,CLONE_GITHUB) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
         GetDlgItem(h,NEW_BRANCH) || GetDlgItem(h,REPO_NAME) || (GetDlgItem(h,PICKER_LIST) && GetDlgItem(h,HEADING));
     decorate=decorate || GetDlgItem(h,RANGE_COUNT) || GetDlgItem(h,FILE_JUMP_COUNT) || GetDlgItem(h,SYNC_FROM) || GetDlgItem(h,REPO_ACCOUNT_ROUTE) || GetDlgItem(h,SERIES_LIST) || GetDlgItem(h,LFS_HASH) || GetDlgItem(h,PEOPLE_IDENTITY) || GetDlgItem(h,SIGN_FINGERPRINT);
+    decorate=decorate || GetDlgItem(h,TAG_CHOICE) || GetDlgItem(h,DAV_UPLOAD) ||
+        (GetDlgItem(h,ACCOUNTS) && GetDlgItem(h,PASS_INPUT));
     if(decorate) {
         SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);
         SetWindowSubclass(h,dialogFields,2,0);
@@ -166,6 +183,7 @@ void styleDialog(HWND h,bool forwardOnly=false) {
         wchar_t type[40]{};
         GetClassNameW(item,type,40);
         scrollbars::attach(item);
+        if(!_wcsicmp(type,L"ComboBox"))choices::attach(h,item);
         if(decorate && _wcsicmp(type,L"Edit")==0)insetField(h,item);
         if(_wcsicmp(type,L"Button")==0) {
             auto style=GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK;

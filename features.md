@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.141 Windows 账号分组和下拉选择 · implemented
+
+- windows/directory.inc 按原始分组名筛选并显示组内账号数。未分组、大小写不同的组和与系统选项同名的组可单独选择。搜索保留仍在结果中的选中账号，代理分配预览沿用筛选范围。
+- windows/choices.inc 统一原生下拉框与弹出列表，按当前显示器空间展开长名称。tests/windows_choices.inc 覆盖键盘、展开列表像素、分组范围和代理协议。真实系统高对比度切换仍待人工核对。
+
 ### v0.140 Windows 滚动条随主题显示 · implemented
 
 - windows/scrollbars.inc 用系统返回的滑块位置绘制横向和纵向滚动条。主窗口、菜单、原生列表及多行文本控件共用主题色，保留系统的命中范围和滚动操作。高对比度模式沿用系统绘制。
@@ -821,6 +826,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-31 v0.141.0 Windows 下拉框跟随明暗主题，账号按原始分组名筛选，新增未分组入口、组内数量和筛选时保留选中项。
 
 - 2026-12-31 v0.140.0 Windows 列表与多行文本滚动条支持主题色、悬停加宽和高对比度回退。
 - 2026-12-31 v0.139.0 Windows 新建工作树可模糊搜索、滚动和补全本地与远程分支。

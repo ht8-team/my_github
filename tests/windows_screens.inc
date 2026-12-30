@@ -217,7 +217,7 @@ void pumpFixturePaint() {
 #include "windows_foldout.inc"
 #include "windows_scrollbars.inc"
 bool snapshot(HWND window,const wchar_t* name) {
-    if(!IsZoomed(window) && !std::wstring_view(name).starts_with(L"foldout-"))ShowWindow(window,SW_SHOWNOACTIVATE);
+    if(!IsZoomed(window) && !std::wstring_view(name).starts_with(L"foldout-") && std::wstring_view(name)!=L"group-options")ShowWindow(window,SW_SHOWNOACTIVATE);
     pumpFixturePaint();
     RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
     RECT rect{};
@@ -242,6 +242,25 @@ bool snapshot(HWND window,const wchar_t* name) {
         auto expected=(restoreTree || savingIdentity || screen==L"rebase-fast-forward")?blue:RGB(199,34,53);
         if(GetPixel(target,point.x,point.y)!=expected) {
             std::cerr<<"Unexpected confirmation color"<<std::endl;ok=false;
+        }
+    }
+    if(ok && (screen==L"account-switch" || screen==L"proxy-template" || screen==L"tag-multiple")) {
+        auto box=GetDlgItem(window,screen==L"account-switch"?FILTER_GROUP:screen==L"proxy-template"?PROXY_MODE:TAG_CHOICE);
+        RECT r{};GetClientRect(box,&r);
+        POINT point{px(window,5),r.bottom/2};MapWindowPoints(box,window,&point,1);
+        if(GetPixel(target,point.x,point.y)!=surface) {
+            std::cerr<<"Unexpected combo background"<<std::endl;ok=false;
+        }
+    }
+    if(ok && screen==L"group-options") {
+        RECT first{},second{};
+        SendMessageW(window,LB_GETITEMRECT,0,LPARAM(&first));
+        SendMessageW(window,LB_GETITEMRECT,1,LPARAM(&second));
+        int x=px(window,6);
+        auto a=GetPixel(target,x,(first.top+first.bottom)/2),b=GetPixel(target,x,(second.top+second.bottom)/2);
+        if(a!=highlight || b!=surface) {
+            std::cerr<<"Unexpected group colors "<<a<<" / "<<b<<" expected "<<highlight<<" / "<<surface<<std::endl;
+            ok=false;
         }
     }
     if(ok && restoreTree) {
@@ -487,6 +506,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_clean_pull.inc"
 #include "windows_recent_commit.inc"
 #include "windows_proxy_assignment.inc"
+#include "windows_choices.inc"
 #include "windows_menu.inc"
 #include "windows_shortcuts.inc"
 #include "windows_diff_options.inc"
@@ -620,6 +640,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     set(picker,QUERY,L"cloud");
     if(directory.visible!=std::vector<int>{1} || send(picker,ITEMS,LB_GETCURSEL)!=0)return 205;
     DestroyWindow(picker);
+    choiceWindows(h);
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"compact"))return 26;
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);

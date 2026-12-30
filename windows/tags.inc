@@ -110,7 +110,9 @@ INT_PTR CALLBACK tagProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             auto choice=GetDlgItem(h,TAG_CHOICE),details=GetDlgItem(h,TAG_DETAILS);
             RECT above{},box{};
             GetWindowRect(choice,&above);GetWindowRect(details,&box);
-            box.top=above.top;
+            DWORD_PTR padding{};
+            GetWindowSubclass(details,fieldFocus,1,&padding);
+            box.top=above.top+HIWORD(padding);
             MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&box),2);
             ShowWindow(choice,SW_HIDE);
             MoveWindow(details,box.left,box.top,box.right-box.left,box.bottom-box.top,TRUE);

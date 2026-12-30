@@ -35,11 +35,17 @@ INT_PTR CALLBACK davProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 EndDialog(h,IDCANCEL);
                 return TRUE;
             }
-            state->preview=std::move(result);
-            for(const auto& item:state->preview) {
+            send(h,ACCOUNTS,CB_RESETCONTENT);
+            if(!result.is_array() || result.empty()){set(h,INFO,L"备份中没有可恢复的账号。");return TRUE;}
+            for(size_t i=0;i<result.size();++i) {
+                const auto& item=result.at(i);
                 auto name=wide(display(item)+" · "+item.value("mode","direct"));
-                send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)name.c_str());
+                if(send(h,ACCOUNTS,CB_ADDSTRING,0,LPARAM(name.c_str()))!=LRESULT(i)) {
+                    send(h,ACCOUNTS,CB_RESETCONTENT);
+                    set(h,INFO,L"无法列出全部档案，请重新下载。");return TRUE;
+                }
             }
+            state->preview=std::move(result);
             for(int id:{SERVER,USER_INPUT,PASS_INPUT,ZIP_AGAIN,DAV_UPLOAD})enabled(h,id,false);
             enabled(h,ACCOUNTS,true);send(h,ACCOUNTS,CB_SETCURSEL,0);
             set(h,INFO,L"请选择要恢复的账号。核对后点「保存」才会更新本机档案。");

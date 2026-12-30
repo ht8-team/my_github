@@ -720,13 +720,17 @@ INT_PTR CALLBACK restoreProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         for(auto& p:profiles) {
             if(std::any_of(accounts.begin(),accounts.end(),[&](auto& a){return a.at("id")==p.at("id");}))continue;
             auto name=wide(display(p)+" · "+p.value("mode","direct"));
-            send(h,ACCOUNTS,CB_ADDSTRING,0,(LPARAM)name.c_str());
+            if(send(h,ACCOUNTS,CB_ADDSTRING,0,LPARAM(name.c_str()))!=LRESULT(state.available.size())) {
+                state.available.clear();send(h,ACCOUNTS,CB_RESETCONTENT);
+                set(h,INFO,L"无法列出全部档案，请重新解密。");return TRUE;
+            }
             state.available.push_back(std::move(p));
         }
         if(state.available.empty()){set(h,INFO,L"所有档案均已存在");return TRUE;}
         enabled(h,PASS_INPUT,false);enabled(h,ACCOUNTS,true);
         send(h,ACCOUNTS,CB_SETCURSEL,0);set(h,IDOK,L"核对档案");set(h,INFO,L"已跳过本机已有的账号");
     } catch(...) {
+        state.available.clear();send(h,ACCOUNTS,CB_RESETCONTENT);
         SecureZeroMemory(pw.data(),pw.size());
         state.key.failed(h,PASS_INPUT);set(h,INFO,L"密码错误或备份无效，请重新输入。已记住的密码保持不变。");
     }

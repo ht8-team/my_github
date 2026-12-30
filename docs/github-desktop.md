@@ -4,6 +4,7 @@
 
 | 官方模块 | MyGitHub 的对应实现 | 当前差异 |
 | --- | --- | --- |
+| [选择框](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_select.scss) | [原生组合框](../windows/choices.inc)、[账号目录](../windows/directory.inc)、[窗口测试](../tests/windows_choices.inc) | 收起时与输入框对齐，展开时按主题显示选中行。弹出位置与键盘行为由 Windows 管理。多账号分组与代理筛选为本项目扩展。 |
 | [Windows 滚动条](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_scroll.scss) | [主题绘制](../windows/scrollbars.inc)、[像素回归](../tests/windows_scrollbars.inc) | 滑块在 100% 缩放下由 4 像素加宽至 8 像素，保留系统轨道宽度、两端按钮和命中区域。高对比度模式沿用系统滚动条。 |
 | [提交按钮与提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx#L1940-L2079) | [按钮和提示](../windows/commit_button.inc)、[操作条件](../windows/desktop.inc)、[窗口回归](../tests/windows_commit_button.inc) | 按钮强调分支名，悬停显示禁用原因或过长的标题，写入时显示进度。原生版增加提交框 F1、不可用时 Ctrl+Enter 提示，保留写入前确认。 |
 | [提交框和拼写开关](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx#L1305-L1354) | [分词](../core/commit_spelling.hpp)、[Win32 菜单](../windows/commit_spelling.inc)、[窗口回归](../tests/windows_spelling.inc) | 默认启用，右键提供编辑、共同作者和拼写操作。使用 Windows 英文词典，支持 F7 定位。暂不支持编辑词典和其他语种。 |

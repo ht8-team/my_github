@@ -5,6 +5,8 @@ struct Directory {
     std::vector<Json> library;
     std::vector<vault::fs::path> failed;
     std::vector<int> visible;
+    // Index zero means all accounts. An empty group name means ungrouped.
+    std::vector<std::string> groups;
     const std::vector<Json>& items() const {return routes?library:accounts;}
 };
 void drawDirectory(HWND h,const Directory& directory,const DRAWITEMSTRUCT& item);
@@ -36,7 +38,9 @@ INT_PTR CALLBACK routeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         SetWindowLongPtrW(h,DWLP_USER,l);
         e=reinterpret_cast<Editor*>(l);
         set(h,ROUTE_NAME,wide(e->data.value("name","")));
-        for(auto name:{L"HTTP",L"SOCKS5"})send(h,PROXY_MODE,CB_ADDSTRING,0,(LPARAM)name);
+        for(auto name:{L"HTTP",L"SOCKS5"})if(send(h,PROXY_MODE,CB_ADDSTRING,0,LPARAM(name))<0) {
+            EndDialog(h,IDCANCEL);return TRUE;
+        }
         fillRoute(h,e->data,false);
         ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->data.contains("id")?SW_SHOW:SW_HIDE);
         return TRUE;
@@ -73,8 +77,10 @@ INT_PTR CALLBACK routeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(!port || port>65535 || text(h,SERVER).empty()) {
             set(h,INFO,L"请检查主机和端口（1–65535）");return TRUE;
         }
+        auto mode=send(h,PROXY_MODE,CB_GETCURSEL);
+        if(mode!=0 && mode!=1){set(h,INFO,L"请选择连接方式");return TRUE;}
         Json route={{"name",readField(h,ROUTE_NAME)},{"host",readField(h,SERVER)},{"port",port},
-            {"mode",send(h,PROXY_MODE,CB_GETCURSEL)==0?"http":"socks5"},
+            {"mode",mode==0?"http":"socks5"},
             {"user",readField(h,USER_INPUT)},{"password",readField(h,PASS_INPUT)}};
         if(id==TEST_BUTTON) {
             fields(false);set(h,INFO,L"正在通过代理连接 GitHub…");
@@ -92,14 +98,34 @@ INT_PTR CALLBACK routeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
 void enableFields(HWND,bool);
 #include "proxy_assignment.inc"
 
+bool loadGroups(HWND h,Directory& d) {
+    std::map<std::string,size_t> counts;
+    for(const auto& account:accounts)++counts[account.value("group","")];
+    auto add=[&](const std::wstring& label,size_t count,size_t index) {
+        auto name=label+L"  ("+std::to_wstring(count)+L")";
+        return send(h,FILTER_GROUP,CB_ADDSTRING,0,LPARAM(name.c_str()))==LRESULT(index);
+    };
+    d.groups.clear();
+    if(!add(L"全部分组",accounts.size(),0))return false;
+    for(const auto& [name,count]:counts) {
+        auto label=name.empty()?L"未分组":wide(name);
+        if(name=="全部分组" || name=="未分组")label=L"分组「"+label+L"」";
+        if(!add(label,count,d.groups.size()+1))return false;
+        d.groups.push_back(name);
+    }
+    return send(h,FILTER_GROUP,CB_SETCURSEL,0)==0;
+}
+
 void filterDirectory(HWND h,Directory& d) {
     auto search=text(h,QUERY);
-    auto group=!d.forAuthorization && send(h,FILTER_GROUP,CB_GETCURSEL)>0?readField(h,FILTER_GROUP):"";
+    auto row=send(h,ITEMS,LB_GETCURSEL);
+    int prior=!d.routes && size_t(row)<d.visible.size()?d.visible[row]:-1;
+    int group=d.routes || d.forAuthorization?0:int(send(h,FILTER_GROUP,CB_GETCURSEL));
     send(h,ITEMS,LB_RESETCONTENT);d.visible.clear();
     for(int i=0;i<static_cast<int>(d.items().size());++i) {
         const auto& p=d.items()[i];
         if(d.forAuthorization && (p.contains("sshRepo") || p.value("login","").empty()))continue;
-        if(!group.empty() && p.value("group","")!=group)continue;
+        if(group && (size_t(group)>d.groups.size() || p.value("group","")!=d.groups[group-1]))continue;
         std::string name;
         if(d.routes)name=p.value("name","")+"   ·   "+p.value("host","")+":"+std::to_string(p.value("port",0));
         else {
@@ -109,17 +135,22 @@ void filterDirectory(HWND h,Directory& d) {
         }
         auto label=wide(name)+L"   ·   "+routeName(p);
         if(!search.empty() && FindStringOrdinal(FIND_FROMSTART,label.c_str(),-1,search.c_str(),-1,TRUE)<0)continue;
+        if(send(h,ITEMS,LB_ADDSTRING,0,LPARAM(label.c_str()))<0) {
+            send(h,ITEMS,LB_RESETCONTENT);d.visible.clear();break;
+        }
         d.visible.push_back(i);
-        send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)label.c_str());
     }
     if(!d.visible.empty()) {
-        auto found=std::find(d.visible.begin(),d.visible.end(),d.routes?-1:selected);
+        auto found=std::find(d.visible.begin(),d.visible.end(),prior);
+        if(found==d.visible.end() && !d.routes)found=std::find(d.visible.begin(),d.visible.end(),selected);
         send(h,ITEMS,LB_SETCURSEL,found==d.visible.end()?0:int(found-d.visible.begin()));
     }
     InvalidateRect(GetDlgItem(h,ITEMS),nullptr,TRUE);
     enabled(h,ASSIGN_PROXY,!d.visible.empty());
     enabled(h,IDOK,!d.visible.empty());enabled(h,EDIT_ACCOUNT,!d.visible.empty());
     auto info=std::to_wstring(d.visible.size())+(d.routes?L" 个代理配置":L" 个账号");
+    if(d.visible.empty() && (!search.empty() || group))
+        info=d.routes?L"没有匹配的代理配置，请调整搜索内容。":L"没有匹配的账号，请调整分组或搜索内容。";
     if(!d.failed.empty())info+=L" · 部分配置不可用";
     set(h,INFO,info);
 }
@@ -137,19 +168,16 @@ INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         ShowWindow(GetDlgItem(h,FILTER_GROUP),d->routes?SW_HIDE:SW_SHOW);
         if(d->routes) {
+            auto query=GetDlgItem(h,QUERY);
+            RECT r{},list{};GetWindowRect(query,&r);GetWindowRect(GetDlgItem(h,ITEMS),&list);
+            SetWindowPos(query,nullptr,0,0,list.right-r.left-px(h,8),r.bottom-r.top,SWP_NOMOVE|SWP_NOZORDER);
             SetWindowTextW(h,d->pick?L"选择代理 · 复制到当前档案":L"代理管理");
             set(h,IDOK,d->pick?L"使用":L"编辑");
             ShowWindow(GetDlgItem(h,EDIT_ACCOUNT),d->pick?SW_SHOW:SW_HIDE);
             send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索配置名称、主机或类型");
         } else {
             send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索账号、分组或备注");
-            send(h,FILTER_GROUP,CB_ADDSTRING,0,(LPARAM)L"全部分组");
-            for(const auto& p:accounts) {
-                auto group=wide(p.value("group",""));
-                if(!group.empty() && send(h,FILTER_GROUP,CB_FINDSTRINGEXACT,-1,(LPARAM)group.c_str())==CB_ERR)
-                    send(h,FILTER_GROUP,CB_ADDSTRING,0,(LPARAM)group.c_str());
-            }
-            send(h,FILTER_GROUP,CB_SETCURSEL,0);
+            if(!loadGroups(h,*d)){EndDialog(h,IDCANCEL);return TRUE;}
         }
         filterDirectory(h,*d);return TRUE;
     }
@@ -159,7 +187,7 @@ INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(!d || msg!=WM_COMMAND)return FALSE;
     int id=LOWORD(w);
     if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
-    if((id==QUERY && HIWORD(w)==EN_CHANGE) || (id==FILTER_GROUP && HIWORD(w)==CBN_SELCHANGE)) {
+    if((id==QUERY && HIWORD(w)==EN_CHANGE) || (id==FILTER_GROUP && (HIWORD(w)==CBN_SELCHANGE || HIWORD(w)==CBN_CLOSEUP))) {
         filterDirectory(h,*d);return TRUE;
     }
     if(id==ASSIGN_PROXY && !d->routes && !d->visible.empty()) {

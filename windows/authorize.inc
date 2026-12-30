@@ -75,12 +75,7 @@ INT_PTR CALLBACK authorizeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         showAuthorizationChoice(h,*d);return TRUE;
     }
     if((action==QUERY || action==OAUTH_FIELD) && HIWORD(w)==EN_CHANGE) {
-        if(action==QUERY) {
-            int prior=authorizationChoice(h,*d);
-            filterDirectory(h,*d);
-            auto found=std::find(d->visible.begin(),d->visible.end(),prior);
-            if(found!=d->visible.end())send(h,ITEMS,LB_SETCURSEL,found-d->visible.begin());
-        }
+        if(action==QUERY)filterDirectory(h,*d);
         showAuthorizationChoice(h,*d);return TRUE;
     }
     if(action==ITEMS && HIWORD(w)==LBN_SELCHANGE){showAuthorizationChoice(h,*d);return TRUE;}

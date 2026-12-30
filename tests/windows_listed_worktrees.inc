@@ -90,7 +90,13 @@ struct ListedTreeDriver {
                 key(VK_PRIOR);key(VK_UP);
                 require(send(h,HINT_LIST,LB_GETCURSEL)==count-1 && send(h,HINT_LIST,LB_GETTOPINDEX)>0,__LINE__);
                 key(VK_ESCAPE);require(!visible() && text(h,NEW_BRANCH).empty() && GetFocus()==edit,__LINE__);
-                set(h,NEW_BRANCH,L"no-such-reference");require(!visible(),__LINE__);
+                set(h,NEW_BRANCH,L"contrast-review");
+                require(visible() && send(h,HINT_LIST,LB_GETCOUNT)==1,__LINE__);
+                key(VK_F1);
+                require(form->hints.tip.visible && GetFocus()==edit &&
+                    form->hints.tip.content.find(L"settings/large-screen/header")!=std::wstring::npos,__LINE__);
+                set(h,NEW_BRANCH,L"no-such-reference");
+                require(!visible() && !form->hints.tip.visible,__LINE__);
                 key(VK_DOWN);require(visible() && send(h,HINT_LIST,LB_GETCOUNT)==count,__LINE__);
                 send(h,NEW_BRANCH,WM_IME_STARTCOMPOSITION);
                 set(h,NEW_BRANCH,L"tly");
@@ -105,7 +111,8 @@ struct ListedTreeDriver {
                 set(h,REPO_NAME,L"cancel-tree");
                 set(h,NEW_BRANCH,L"origin/dual");
                 require(visible() && send(h,HINT_LIST,LB_GETCOUNT)==2,__LINE__);
-                key(VK_DOWN);key(VK_RETURN);
+                key(VK_DOWN);
+                send(h,NEW_BRANCH,WM_KEYDOWN,VK_RETURN,1);send(h,NEW_BRANCH,WM_CHAR,VK_RETURN,1);
                 require(!visible() && form->hints.remoteChoice && text(h,REPO_NAME)==L"cancel-tree" &&
                     !form->writing && !form->task.valid(),__LINE__);
                 ++s->step;return;
@@ -113,6 +120,14 @@ struct ListedTreeDriver {
             if(s->step==2) {
                 require(ready && form->request.at("mode")=="origin" && form->request.at("target")=="dual" &&
                     form->request.at("expectedTip")==form->trackingTips.at("origin/dual"),__LINE__);
+                // Dialog navigation gets the MSG address. Repeating the very
+                // same Enter after the async preview must not confirm it.
+                MSG repeat{edit,WM_KEYDOWN,VK_RETURN,1|(1L<<30)};
+                require(send(h,NEW_BRANCH,WM_GETDLGCODE,VK_RETURN,LPARAM(&repeat))&DLGC_WANTMESSAGE,__LINE__);
+                require(IsDialogMessageW(h,&repeat) && !form->writing && !form->task.valid(),__LINE__);
+                MSG translated{};
+                while(PeekMessageW(&translated,edit,WM_CHAR,WM_CHAR,PM_REMOVE))DispatchMessageW(&translated);
+                send(h,NEW_BRANCH,WM_KEYUP,VK_RETURN,1);
                 set(h,NEW_BRANCH,L"dual");
                 require(visible() && !IsWindowEnabled(GetDlgItem(h,IDOK)) && send(h,HINT_LIST,LB_GETCOUNT)==2,__LINE__);
                 RECT first{};send(h,HINT_LIST,LB_GETITEMRECT,0,(LPARAM)&first);

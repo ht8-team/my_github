@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.139 Windows 新建工作树时补全分支 · implemented
 
-- windows/worktree_completion.inc 在分支输入框下显示本地和已抓取的 origin 分支。沿用工具栏的模糊排序，标出匹配字符、来源和短提交号。可浏览超过 50 个分支，同名引用按所选行确定起点。
+- windows/worktree_completion.inc 在分支输入框下显示本地和已抓取的 origin 分支。沿用工具栏的模糊排序，标出匹配字符、来源和短提交号。可浏览超过 50 个分支，悬停或按 F1 查看长名称，同名引用按所选行确定起点。
 - tests/windows_listed_worktrees.inc 配合 Native CI 的真实 Git 引用，检查键鼠填入、滚动、撤销、输入法组词、同名本地与远程分支，以及填入后预览和确认分离。PR 检出继续使用已核对的请求提交。
 
 ### v0.138 Windows 从仓库列表管理工作树 · implemented

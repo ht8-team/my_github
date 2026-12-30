@@ -74,7 +74,7 @@
 
 对照 [Desktop 新建工作树](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/worktrees/add-worktree-dialog.tsx)、[分支预填](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L407)与[仓库菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L398)。[Win32 对话框](../windows/new_worktree.inc)支持 Ctrl+Shift+W、分支右键预填、工作树名称推导、已有分支筛选与后台路径预览。支持本地、已抓取的 origin 引用和已核对的拉取请求。
 
-对照 [Desktop 分支补全](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/autocompletion/branch-autocompletion-provider.tsx)和[键盘交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/autocompletion/autocompleting-text-input.tsx#L693-L751)。[Win32 原生候选列表](../windows/worktree_completion.inc)保留编辑框焦点，输入时用工具栏的规则查找有序字符并标出匹配位置。支持方向键、翻页、Tab、Enter、Esc 和鼠标单击。列表在固定对话框内临时占用预览区域。填入分支后重新核对目录与起点，不会直接创建工作树。
+对照 [Desktop 分支补全](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/autocompletion/branch-autocompletion-provider.tsx)和[键盘交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/autocompletion/autocompleting-text-input.tsx#L693-L751)。[Win32 原生候选列表](../windows/worktree_completion.inc)保留编辑框焦点，输入时用工具栏的规则查找有序字符并标出匹配位置。支持方向键、翻页、Tab、Enter、Esc 和鼠标单击，悬停或按 F1 显示完整分支名。列表在固定对话框内临时占用预览区域。填入分支后重新核对目录与起点，不会直接创建工作树。
 
 [核心测试](../tests/worktrees.cpp)在两个实际目录间核对分支和提交，覆盖目录被移动和替换。[窗口回归](../tests/windows_worktrees.inc)使用中文路径、分离 HEAD、失效目录与两份独立的提交草稿。Native CI 通过 Git 核对切换前后的工作树注册信息、分支、索引和磁盘文件。
 

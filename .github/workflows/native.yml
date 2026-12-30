@@ -1003,6 +1003,7 @@ jobs:
               git update-ref refs/remotes/origin/dual HEAD
               git branch topic/layout
               git branch feature/sidebar-navigation
+              git branch design/contrast-review/toolbar/preview/long-path/zoom/placement/settings/large-screen/header
               for i in {01..64}; do printf 'create refs/heads/release/build-%s HEAD\n' "$i"; done | git update-ref --stdin
               echo source > layout.txt
               git commit -am '本地工作树起点'

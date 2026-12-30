@@ -8,6 +8,7 @@ struct BranchHints {
     std::vector<Entry> entries;
     std::vector<size_t> rows;
     ChangeList search;
+    ListTips tip;
     bool open=false,composing=false,inserting=false,remoteChoice=false;
     int pressed=-1;
     WPARAM swallow=0;
@@ -19,6 +20,17 @@ struct BranchHints {
             auto name=wide(ref);
             entries.push_back({name,ChangeList::fold(name),wide(id.get_ref<const std::string&>().substr(0,8)),tips==&tracking});
         }
+    }
+    void describe(HWND h,int row) {
+        if(!open || size_t(row)>=rows.size())return;
+        RECT r{};
+        auto list=GetDlgItem(h,HINT_LIST);
+        if(send(h,HINT_LIST,LB_GETITEMRECT,row,(LPARAM)&r)==LB_ERR)return;
+        const auto& entry=entries[rows[row]];
+        if(!tip.window)tip.init(h);
+        tip.clear();tip.list=list;tip.index=row;
+        tip.show(list,row,{px(h,12),r.bottom-px(h,10)},entry.name+
+            (entry.remote?L"\r\n远程跟踪分支    ":L"\r\n本地分支    ")+entry.tip);
     }
     void draw(HWND h,const DRAWITEMSTRUCT& d) const {
         auto u=[&](int n){return px(h,n);};
@@ -35,7 +47,7 @@ struct BranchHints {
         if(title) {
             label(dc,r,caption,compactBold,ink);
             r.left+=labelWidth(dc,caption,compactBold)+u(12);
-            if(r.right>r.left)label(dc,r,L"↑↓ 选择    Tab 填入    Esc 收起",smallFont,muted,DT_RIGHT);
+            if(r.right>r.left)label(dc,r,L"↑↓ 选择    Tab 填入    F1 详情    Esc 收起",smallFont,muted,DT_RIGHT);
             return;
         }
         if(d.itemID>=rows.size())return;
@@ -64,7 +76,7 @@ struct BranchHints {
 
 void hideHints(HWND h) {
     if(!hints.open)return;
-    hints.open=false;hints.pressed=-1;
+    hints.open=false;hints.pressed=-1;hints.tip.clear();
     if(GetCapture()==GetDlgItem(h,HINT_LIST))ReleaseCapture();
     for(int id:{HINT_LIST,HINT_TITLE})ShowWindow(GetDlgItem(h,id),SW_HIDE);
     send(h,HINT_LIST,LB_RESETCONTENT);
@@ -92,7 +104,7 @@ void showHints(HWND h,bool all=false) {
         for(int id:{INFO,REPO_DIVIDER,REPO_LOCATION})ShowWindow(GetDlgItem(h,id),SW_HIDE);
         hints.open=true;enabled(h,IDOK,false);
     }
-    hints.pressed=-1;
+    hints.pressed=-1;hints.tip.clear();
     ShowWindow(list,SW_HIDE);
     send(h,HINT_LIST,LB_RESETCONTENT);
     hints.rows.clear();
@@ -141,9 +153,21 @@ static LRESULT CALLBACK hintInput(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,
     auto h=GetParent(item);
     if(GetDlgCtrlID(item)==HINT_LIST) {
         if(msg==WM_CAPTURECHANGED)state.pressed=-1;
+        if(msg==WM_MOUSELEAVE || msg==WM_MOUSEWHEEL || msg==WM_VSCROLL || msg==WM_LBUTTONDOWN)
+            state.tip.clear();
+        if(msg==WM_MOUSEHOVER) {
+            auto hit=SendMessageW(item,LB_ITEMFROMPOINT,0,l);
+            if(!HIWORD(hit) && !(w&MK_LBUTTON))state.describe(h,LOWORD(hit));
+            return 0;
+        }
+        if(msg==WM_MOUSEMOVE) {
+            TRACKMOUSEEVENT track{sizeof track,TME_HOVER|TME_LEAVE,item,500};
+            TrackMouseEvent(&track);
+        }
         if(msg==WM_LBUTTONDOWN || msg==WM_LBUTTONUP || msg==WM_LBUTTONDBLCLK || msg==WM_MOUSEMOVE) {
             auto hit=SendMessageW(item,LB_ITEMFROMPOINT,0,l);
             int row=HIWORD(hit)?-1:LOWORD(hit);
+            if(row!=state.tip.index)state.tip.clear();
             if(row>=0 && SendMessageW(item,LB_GETCURSEL,0,0)!=row)SendMessageW(item,LB_SETCURSEL,row,0);
             if(msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK){state.pressed=row;SetCapture(item);}
             if(msg==WM_LBUTTONUP) {
@@ -164,17 +188,20 @@ static LRESULT CALLBACK hintInput(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,
     // A held Enter after acceptance must not submit the completed preview.
     if(state.swallow && w==state.swallow) {
         if(msg==WM_CHAR)return 0;
-        if((msg==WM_GETDLGCODE || msg==WM_KEYDOWN) && (l&(1L<<30)))
-            return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE:0;
+        // WM_GETDLGCODE carries an MSG pointer, not the key's repeat bit.
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(msg==WM_KEYDOWN && (l&(1L<<30)))return 0;
     }
     if(msg==WM_KEYUP || msg==WM_KEYDOWN)state.swallow=0;
     if(!state.composing && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN) && GetKeyState(VK_CONTROL)>=0 &&
        GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0) {
         bool arrows=w==VK_UP || w==VK_DOWN;
-        if(arrows || (state.open && (w==VK_RETURN || w==VK_TAB || w==VK_ESCAPE || w==VK_PRIOR || w==VK_NEXT))) {
+        if(arrows || (state.open && (w==VK_RETURN || w==VK_TAB || w==VK_ESCAPE || w==VK_F1 || w==VK_PRIOR || w==VK_NEXT))) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
             if(!state.open){form.showHints(h,true);return 0;}
             int row=int(send(h,HINT_LIST,LB_GETCURSEL)),count=int(state.rows.size());
+            if(w==VK_F1){state.describe(h,row);return 0;}
+            state.tip.clear();
             if(w==VK_ESCAPE || w==VK_TAB || w==VK_RETURN) {
                 state.swallow=w;
                 if(w==VK_ESCAPE)form.hideHints(h);

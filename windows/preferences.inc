@@ -116,9 +116,27 @@ struct OptionsForm {
     int choice=selected<0 && !accounts.empty()?0:selected;
     int page=0;
     std::future<Json> task;
-    static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络",L"集成",L"辅助功能"};
+    static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络",L"集成",L"辅助功能",L"高级"};
     static constexpr int count=int(mygh::appearance::styles.size());
+    void indicatorExample(HWND h) const {
+        set(h,OPT_INDICATORS_KEY,draft.repositoryIndicators?
+            L"示例中本地领先 2 个提交、落后 1 个提交，蓝点表示有未提交的改动。":
+            L"手动检查的结果只保留到关闭仓库列表。");
+        InvalidateRect(GetDlgItem(h,OPT_INDICATORS_SAMPLE),nullptr,FALSE);
+    }
     void draw(HWND h,const DRAWITEMSTRUCT& item) {
+        if(item.CtlID==OPT_INDICATORS_SAMPLE) {
+            auto dc=item.hDC;auto r=item.rcItem;
+            auto u=[&](int n){return px(h,n);};
+            fill(dc,r,border());InflateRect(&r,-1,-1);fill(dc,r,surface);
+            InflateRect(&r,-u(10),0);
+            glyph(dc,REPOSITORY,r.left,(r.top+r.bottom-u(16))/2,u(16),muted);
+            r.left+=u(23);
+            if(draft.repositoryIndicators)drawRepositoryIndicators(h,dc,r,2,1,true,false,false);
+            else label(dc,r,L"按 F5 检查",smallFont,muted,DT_RIGHT);
+            label(dc,r,L"octo-lab / orbit",bodyFont,ink);
+            return;
+        }
         if(item.CtlID==OPT_LINK_SAMPLE || item.CtlID==OPT_MARKS_SAMPLE) {
             drawAccessibilitySample(h,item,draft);return;
         }
@@ -169,7 +187,7 @@ struct OptionsForm {
             if(item.itemID+1<accounts.size())fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
             return;
         }
-        constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT,TOOL_EDITOR,OPT_UNDERLINE};
+        constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT,TOOL_EDITOR,OPT_UNDERLINE,DIFF_OPTIONS};
         drawSettingsTab(h,item,names,icons);
     }
     void detach(HWND h) {
@@ -197,12 +215,14 @@ struct OptionsForm {
             for(int id:ids)ShowWindow(GetDlgItem(h,id),page==tab?SW_SHOWNA:SW_HIDE);
         };
         for(int i=0;i<count;++i)ShowWindow(GetDlgItem(h,STYLE_FIRST+i),page==2?SW_SHOWNA:SW_HIDE);
-        group(0,{OPT_ADD,STORAGE_INFO,OPT_REOPEN,OPT_REOPEN_HINT});
+        group(0,{OPT_ADD,STORAGE_INFO});
         group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT,OPT_AUTO_LFS,OPT_SIGNING});
         group(2,{OPT_WORKTREES,OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE,
                  OPT_DATE_LABEL,OPT_DATE,OPT_TIME_LABEL,OPT_TIME,OPT_NUMBER_LABEL,OPT_NUMBER});
-        group(4,{TOOL_LABEL,TOOL_CHOICE,TOOL_PATH,TOOL_BROWSE,OPT_EDITOR_NOTE,OPT_SHELL_LABEL,OPT_SHELL,OPT_SHELL_NOTE,OPT_FOCUS_REFRESH});
+        group(4,{TOOL_LABEL,TOOL_CHOICE,TOOL_PATH,TOOL_BROWSE,OPT_EDITOR_NOTE,OPT_SHELL_LABEL,OPT_SHELL,OPT_SHELL_NOTE});
         group(5,{OPT_UNDERLINE,OPT_UNDERLINE_HINT,OPT_LINK_SAMPLE,OPT_MARKS,OPT_MARKS_HINT,OPT_MARKS_SAMPLE});
+        group(6,{OPT_REOPEN,OPT_REOPEN_HINT,OPT_FOCUS_REFRESH,OPT_REFRESH_HINT,OPT_INDICATORS,OPT_INDICATORS_HINT,
+                 OPT_INDICATORS_SAMPLE,OPT_INDICATORS_KEY});
         if(page==4) {
             externalTools.scan();
             externalTools.render(h,draft.editor,false);
@@ -216,7 +236,8 @@ struct OptionsForm {
         const std::wstring help[]={L"下次打开时自动恢复上次使用的账号。",
             L"提交身份   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected)))),
             L"选择配色即时预览，取消后恢复。   Ctrl+Shift+Y",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。",
-            L"预览链接和行号的显示方式，保存后应用到本机所有账号。"};
+            L"预览链接和行号的显示方式，保存后应用到本机所有账号。",
+            L"这些本地检查不会联网，也不会更改定时抓取设置。"};
         set(h,OPT_ABOUT,help[page]);
         InvalidateRect(h,nullptr,TRUE);
     }
@@ -263,6 +284,7 @@ struct OptionsForm {
         enabled(h,AUTHOR_NAME,custom);enabled(h,AUTHOR_EMAIL,custom);
         draft.underlineLinks=IsDlgButtonChecked(h,OPT_UNDERLINE)==BST_CHECKED;
         draft.showDiffCheckMarks=IsDlgButtonChecked(h,OPT_MARKS)==BST_CHECKED;
+        draft.repositoryIndicators=IsDlgButtonChecked(h,OPT_INDICATORS)==BST_CHECKED;
         draft.refreshOnFocus=IsDlgButtonChecked(h,OPT_FOCUS_REFRESH)==BST_CHECKED;
         draft.reopenRepository=IsDlgButtonChecked(h,OPT_REOPEN)==BST_CHECKED;
         draft.autoLfs=IsDlgButtonChecked(h,OPT_AUTO_LFS)==BST_CHECKED;
@@ -299,7 +321,7 @@ struct OptionsForm {
         }
         styleDialog(h);
         for(int id:{HEADING,OPT_SECTION,TOOL_LABEL,OPT_SHELL_LABEL})send(h,id,WM_SETFONT,(WPARAM)heading);
-        for(int id:{OPT_UNDERLINE_HINT,OPT_MARKS_HINT,TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_REOPEN_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
+        for(int id:{OPT_INDICATORS_HINT,OPT_INDICATORS_KEY,OPT_REFRESH_HINT,OPT_UNDERLINE_HINT,OPT_MARKS_HINT,TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_REOPEN_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
         send(h,OPT_NAV,LB_SETITEMHEIGHT,0,px(h,36));
         for(auto name:names)send(h,OPT_NAV,LB_ADDSTRING,0,(LPARAM)name);
         send(h,OPT_NAV,LB_SETCURSEL,page);
@@ -321,6 +343,8 @@ struct OptionsForm {
         CheckDlgButton(h,OPT_CUSTOM,git.custom()?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_UNDERLINE,draft.underlineLinks?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_MARKS,draft.showDiffCheckMarks?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,OPT_INDICATORS,draft.repositoryIndicators?BST_CHECKED:BST_UNCHECKED);
+        indicatorExample(h);
         CheckDlgButton(h,OPT_FOCUS_REFRESH,draft.refreshOnFocus?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_REOPEN,draft.reopenRepository?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_AUTO_LFS,draft.autoLfs?BST_CHECKED:BST_UNCHECKED);
@@ -415,6 +439,9 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             form->draft.update(signingForm.owner,signingForm.profile);
             form->validate(h);
         }
+    }
+    else if(id==OPT_INDICATORS) {
+        form->validate(h);form->indicatorExample(h);
     }
     else if(id==OPT_UNDERLINE || id==OPT_MARKS) {
         form->validate(h);

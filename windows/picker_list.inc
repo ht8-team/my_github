@@ -51,7 +51,7 @@ void describeRepository(HWND h,int row) {
     if(trees()) {
         auto& tree=localView.worktrees.at(index);
         if(tree.contains("identity"))tip+=L"\r\n"+wide(tree.at("identity").value("head",""));
-    } else if(repository())tip+=L"\r\n"+RepositoryStatus::describe(status.values.at(index));
+    } else if(repository())tip+=L"\r\n"+status.describe(index);
     repoTips.clear();
     repoTips.list=GetDlgItem(h,PICKER_LIST);repoTips.index=row;
     repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
@@ -80,7 +80,11 @@ void prepare() {
         auto name=tree.contains("identity")?tree.at("identity").value("branch",""):tree.value("reservedBranch","");
         if(!name.empty())occupied.emplace(name,&tree);
     }
-    if(repository()){status.owner=recentOwner();status.values.resize(entries.size());}
+    if(repository()) {
+        status.automatic=preferences.repositoryIndicators;
+        status.owner=recentOwner();
+        status.values.resize(entries.size());
+    }
     items.resize(entries.size());
     for(int i=0;i<int(entries.size());++i) {
         auto& item=items[i];
@@ -410,27 +414,12 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     const auto& value=directories()?item.title:entries[d.itemData];
     if(repository()) {
         auto& summary=status.values.at(d.itemData);
-        if(summary.is_null())status.wake(h);
-        bool fallback=checked && summary.is_null();
+        if(status.automatic && summary.is_null())status.wake(h);
+        bool fallback=status.automatic && checked && summary.is_null();
         if(fallback || (summary.is_object() && summary.value("ok",false))) {
             auto& comparison=fallback?desktop.origin:summary;
-            std::wstring sync;
-            for(auto key:{"behind","ahead"})if(auto count=comparison.value(key,size_t{});count>0)
-                sync+=(key[0]=='b'?L" ↓":L" ↑")+displayCount(count);
-            if(fallback?desktop.changeCount:summary.value("changed",size_t{})) {
-                Gdiplus::Graphics g(dc);
-                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-                Gdiplus::SolidBrush dot(rgb(active?white:accent));
-                g.FillEllipse(&dot,int(r.right)-u(9),mid-u(3),u(6),u(6));
-                r.right-=u(15);
-            }
-            if(!sync.empty()) {
-                auto width=labelWidth(dc,sync,uiFonts(h).compactFont)+u(8);
-                RECT box{r.right-width,mid-u(8),r.right,mid+u(8)};
-                fill(dc,box,active?RGB(6,77,166):picked?(dark?RGB(54,80,110):RGB(187,216,250)):canvas);
-                label(dc,box,sync,uiFonts(h).compactFont,fg,DT_CENTER);
-                r.right-=width+u(6);
-            }
+            drawRepositoryIndicators(h,dc,r,comparison.value("ahead",size_t{}),comparison.value("behind",size_t{}),
+                fallback?desktop.changeCount!=0:summary.value("changed",size_t{})!=0,active,picked);
         } else if(summary.is_object() && !summary.value("skipped",false)) {
             auto color=active?white:dark?RGB(255,183,86):RGB(146,84,0);
             label(dc,{r.right-u(52),r.top,r.right,r.bottom},L"不可用",uiFonts(h).smallFont,color,DT_RIGHT);

@@ -42,7 +42,7 @@ struct Settings {
     int tabs=4;
     int zoom=100;
     bool split=false,absolute=false,alwaysTrees=false,autoLfs=true,reopenRepository=true,refreshOnFocus=true;
-    bool underlineLinks=true,showDiffCheckMarks=true;
+    bool underlineLinks=true,showDiffCheckMarks=true,repositoryIndicators=true;
     mygh::formatting::Formats formats;
     Filters hideSpace{};
     std::string editor; // An empty path selects the first detected editor.
@@ -68,7 +68,7 @@ struct Settings {
             if(!value.key.empty())profiles[key]["signing"]={{"enabled",value.sign},{"public",value.key.publicKey},{"sealed",value.key.sealed}};
         }
         return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"zoom",zoom},{"split",split},
-                {"underlineLinks",underlineLinks},{"showDiffCheckMarks",showDiffCheckMarks},
+                {"repositoryIndicators",repositoryIndicators},{"underlineLinks",underlineLinks},{"showDiffCheckMarks",showDiffCheckMarks},
                 {"hideChanges",hideSpace[changesDiff]},{"hideHistory",hideSpace[historyDiff]},
                 {"hideStash",hideSpace[stashDiff]},{"hidePull",hideSpace[pullDiff]},
                 {"dateFormat",formats.date},{"timeFormat",formats.time},{"numberFormat",formats.number},
@@ -92,6 +92,7 @@ struct Settings {
         result.style=data.value("style",0);
         if(unsigned(result.style)>=mygh::appearance::styles.size())result.style=0;
         result.split=data.at("split").get<bool>();
+        result.repositoryIndicators=data.value("repositoryIndicators",true);
         result.underlineLinks=data.value("underlineLinks",true);
         result.showDiffCheckMarks=data.value("showDiffCheckMarks",true);
         result.hideSpace={data.value("hideChanges",false),data.value("hideHistory",false),

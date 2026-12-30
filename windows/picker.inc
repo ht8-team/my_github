@@ -187,12 +187,17 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     }
     if(state->repository() && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
         bool ctrl=GetKeyState(VK_CONTROL)<0;
-        int action=w==VK_F5?RELOAD:ctrl && w=='N'?CREATE_REPO:ctrl && w=='O'?(GetKeyState(VK_SHIFT)<0?GIT_CLONE:LOCAL_OPEN):
+        bool plainList=list && GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0;
+        int action=plainList && !ctrl && w==VK_F2?LIB_ALIAS:plainList && !ctrl && w==VK_DELETE?LIB_REMOVE:
+            plainList && ctrl && w=='C'?LIB_COPY_PATH:
+            w==VK_F5?RELOAD:ctrl && w=='N'?CREATE_REPO:ctrl && w=='O'?(GetKeyState(VK_SHIFT)<0?GIT_CLONE:LOCAL_OPEN):
             w==VK_RETURN && GetDlgCtrlID(item)!=PICKER_ADD?IDOK:0;
         if(action || w==VK_F1 || (state->repoTips.visible && w==VK_ESCAPE)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
             state->repoTips.clear();
-            if(action)SendMessageW(dialog,WM_COMMAND,action,0);
+            if(action) {
+                if(!(l&(1L<<30)))SendMessageW(dialog,WM_COMMAND,action,0);
+            }
             else if(w==VK_F1)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)));
             return 0;
         }
@@ -484,7 +489,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
     }
     if(state->repository()) {
-        if(id==RELOAD){state->repoTips.clear();state->status.refresh(h);return TRUE;}
+        if(id==RELOAD){state->repoTips.clear();state->status.refresh(h,state->selectedRow(h));return TRUE;}
         if(id==PICKER_ADD) {
             auto menu=CreatePopupMenu();
             AppendMenuW(menu,MF_STRING,GIT_CLONE,L"克隆仓库…\tCtrl+Shift+O");

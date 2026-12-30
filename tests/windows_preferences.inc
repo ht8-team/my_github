@@ -65,6 +65,19 @@ struct OptionsDriver {
             require((GetMenuState(list,command,MF_BYCOMMAND)&MF_CHECKED)!=0,__LINE__);
             DestroyMenu(list);
         };
+        if(!self->pass)require(snapshot(h,L"options-accounts"),__LINE__);
+        require(!IsWindowVisible(GetDlgItem(h,OPT_INDICATORS)) && !IsWindowVisible(GetDlgItem(h,OPT_REOPEN)),__LINE__);
+        select(OPT_NAV,6);
+        require(text(h,HEADING)==L"高级" && IsWindowVisible(GetDlgItem(h,OPT_INDICATORS_SAMPLE)) &&
+            IsDlgButtonChecked(h,OPT_INDICATORS)==(self->pass==2?BST_UNCHECKED:BST_CHECKED) &&
+            form->draft.repositoryIndicators==(self->pass!=2),__LINE__);
+        if(self->pass!=2) {
+            if(!self->pass)require(snapshot(h,L"options-advanced"),__LINE__);
+            send(h,OPT_INDICATORS,BM_CLICK);
+            require(!form->draft.repositoryIndicators && preferences.repositoryIndicators &&
+                text(h,OPT_INDICATORS_KEY).find(L"手动")!=std::wstring::npos,__LINE__);
+            if(!self->pass)require(snapshot(h,L"options-advanced-manual"),__LINE__);
+        }
         require(IsWindowVisible(GetDlgItem(h,OPT_REOPEN)) && form->draft.reopenRepository==(self->pass!=2) &&
             IsDlgButtonChecked(h,OPT_REOPEN)==(self->pass==2?BST_UNCHECKED:BST_CHECKED),__LINE__);
         select(OPT_NAV,5);
@@ -82,7 +95,7 @@ struct OptionsDriver {
                 snapshot(h,L"options-accessibility-compact"),__LINE__);
         }
         if(self->pass==2) {
-            select(OPT_NAV,4);
+            select(OPT_NAV,6);
             require(!IsWindowVisible(GetDlgItem(h,OPT_MARKS)) && !IsWindowVisible(GetDlgItem(h,OPT_LINK_SAMPLE)),__LINE__);
             require(IsDlgButtonChecked(h,OPT_FOCUS_REFRESH)==BST_UNCHECKED && !form->draft.refreshOnFocus,__LINE__);
             select(OPT_NAV,2);
@@ -112,7 +125,7 @@ struct OptionsDriver {
             DestroyMenu(menu);
             SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_DBLCLK),(LPARAM)GetDlgItem(h,ITEMS));return;
         }
-        if(!self->pass)require(snapshot(h,L"options-accounts"),__LINE__);
+        select(OPT_NAV,6);
         send(h,OPT_REOPEN,BM_CLICK);
         require(!form->draft.reopenRepository && preferences.reopenRepository,__LINE__);
         if(!self->pass) {
@@ -148,10 +161,10 @@ struct OptionsDriver {
             require(dark!=fixtureSystemDark && preferences.theme==prefs::systemDefault,__LINE__);
             send(h,IDCANCEL,BM_CLICK);return;
         }
-        select(OPT_NAV,4);
-        require(IsDlgButtonChecked(h,OPT_FOCUS_REFRESH)==BST_CHECKED,__LINE__);
+        require(IsWindowVisible(GetDlgItem(h,OPT_FOCUS_REFRESH)) && IsDlgButtonChecked(h,OPT_FOCUS_REFRESH)==BST_CHECKED,__LINE__);
         send(h,OPT_FOCUS_REFRESH,BM_CLICK);
         require(preferences.refreshOnFocus && !form->draft.refreshOnFocus,__LINE__);
+        select(OPT_NAV,4);
         form->draft.editor=utfPath(externalTools.editors.at(1).program);form->draft.commandPrompt=true;
         select(OPT_NAV,1);
         send(h,OPT_CUSTOM,BM_CLICK);set(h,AUTHOR_NAME,L"Lin Chen");set(h,AUTHOR_EMAIL,L"invalid");
@@ -207,7 +220,7 @@ void preferencesWindows(HWND h) {
             require(preferences==prefs::Settings::read(fixtureSettings) && preferences.tabs==8 &&
                 !preferences.underlineLinks && !preferences.showDiffCheckMarks &&
                 preferences.commandPrompt && preferences.editor==utfPath(externalTools.editors.at(1).program) &&
-                !preferences.refreshOnFocus && !preferences.reopenRepository && !preferences.autoLfs && preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
+                !preferences.repositoryIndicators && !preferences.refreshOnFocus && !preferences.reopenRepository && !preferences.autoLfs && preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
                 gitSettings().branch=="team/develop" && desktop.author=="Lin Chen" &&
                 preferences.formats==fmt::Formats{"MMMM do, yyyy","h:mm:ss aaa","#.##0,0"} &&
                 relativeTime(record)==commitTime(record) && displayCount(12345)==L"12.345" &&

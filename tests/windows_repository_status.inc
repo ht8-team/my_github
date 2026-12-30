@@ -24,7 +24,7 @@ void repositoryStatusWindows(HWND h,bool night) {
         check(d!=nullptr,__LINE__);
         ShowWindow(d,SW_SHOWNOACTIVATE);
         RedrawWindow(d,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW|RDW_ALLCHILDREN);
-        check(picker.status.ticking,__LINE__);
+        check(picker.status.ticking==preferences.repositoryIndicators,__LINE__);
         return d;
     };
     auto tick=[](HWND d){SendMessageW(d,WM_TIMER,RepositoryStatus::timer,0);};
@@ -77,9 +77,43 @@ void repositoryStatusWindows(HWND h,bool night) {
     send(d,PICKER_LIST,WM_KEYDOWN,VK_F1);
     check(picker.repoTips.visible && picker.repoTips.content.find(L"F5")!=std::wstring::npos,__LINE__);
     DestroyWindow(d);
+    preferences.repositoryIndicators=false;
+    auto serial=repositoryReader.serial;
+    Picker manual{REPOSITORY,picker.entries,2};
+    d=show(manual);
+    set(d,QUERY,L"atlas");
+    pumpFixturePaint();tick(d);
+    send(d,QUERY,WM_KEYDOWN,VK_F1);
+    check(manual.selectedRow(d)==1 && manual.repoTips.visible &&
+        manual.repoTips.content.find(L"按 F5")!=std::wstring::npos && !manual.status.ticking &&
+        !repositoryReader.task.valid() && repositoryReader.serial==serial,__LINE__);
+    send(d,QUERY,WM_KEYDOWN,VK_F5);
+    send(d,PICKER_LIST,WM_KEYDOWN,VK_F5);
+    check(manual.status.ticking && manual.status.requests.size()==1,__LINE__);
+    set(d,QUERY,L"orbit");finish(d,manual);
+    const auto& results=manual.status.values;
+    check(results[1].at("changed")==2 && results[0].is_null() && results[2].is_null() &&
+        repositoryReader.serial==serial+1 && manual.selectedRow(d)==0,__LINE__);
+    SendMessageW(d,WM_COMMAND,RELOAD,0);tick(d);
+    check(manual.status.pending==0,__LINE__);
+    set(d,QUERY,L"offline");
+    send(d,PICKER_LIST,WM_KEYDOWN,VK_F5);
+    set(d,QUERY,L"");finish(d,manual);
+    check(results[0].at("ahead")==2 && results[1].at("changed")==2 && results[2].is_null() &&
+        !results[3].value("ok",true) && results[4].is_null() && repositoryReader.serial==serial+3 &&
+        snapshot(d,L"repositories-manual"),__LINE__);
+    DestroyWindow(d);
+    Picker reopened{REPOSITORY,picker.entries,2};
+    d=show(reopened);
+    set(d,QUERY,L"nothing-matches-this");
+    send(d,QUERY,WM_KEYDOWN,VK_F5);tick(d);
+    check(!reopened.status.ticking && reopened.status.values.at(1).is_null() &&
+        repositoryReader.serial==serial+3 && !repositoryReader.task.valid(),__LINE__);
+    DestroyWindow(d);
+    preferences.repositoryIndicators=true;
     check(repoLibrary.contains(utfPath(orbit)) && desktop.version==before && selected==0 &&
         jobs.size()==count && text(h,LOCAL_SUMMARY)==draft && !desktop.task.valid(),__LINE__);
     repoLibrary=std::move(prior);
     SetWindowPos(h,nullptr,original.left,original.top,original.right-original.left,original.bottom-original.top,SWP_NOZORDER);
-    std::cout<<"PASS repository status: visible rows, tracking mismatch, stale popup, refresh, missing checkout and draft"<<std::endl;
+    std::cout<<"PASS repository status: visible rows, manual queue, filter changes, tracking mismatch, stale popup, refresh, missing checkout and draft"<<std::endl;
 }

@@ -10,20 +10,20 @@ std::string repositoryWebUrl(const std::string& path,int command) {
 }
 HMENU repositoryMenu(const std::string& path) {
     auto menu=CreatePopupMenu();
-    AppendMenuW(menu,MF_STRING,RELOAD,L"刷新仓库状态\tF5");
+    AppendMenuW(menu,MF_STRING,RELOAD,preferences.repositoryIndicators?L"刷新仓库状态\tF5":L"检查此仓库状态\tF5");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     bool alias=repoLibrary.aliases.contains(path);
-    AppendMenuW(menu,MF_STRING,LIB_ALIAS,alias?L"更改仓库别名…":L"创建仓库别名…");
+    AppendMenuW(menu,MF_STRING,LIB_ALIAS,alias?L"更改仓库别名…\tF2":L"创建仓库别名…\tF2");
     if(alias)AppendMenuW(menu,MF_STRING,LIB_RESET,L"移除别名");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,LIB_COPY_NAME,L"复制仓库名称");
-    AppendMenuW(menu,MF_STRING,LIB_COPY_PATH,L"复制本地路径");
+    AppendMenuW(menu,MF_STRING,LIB_COPY_PATH,L"复制本地路径\tCtrl+C");
     AppendMenuW(menu,MF_STRING|(repositoryRemote(path).empty()?MF_GRAYED:0),LIB_WEB,L"在 GitHub 上查看");
     AppendMenuW(menu,MF_STRING,TOOL_EDITOR,menuText(externalTools.editorCaption()).c_str());
     AppendMenuW(menu,MF_STRING,TOOL_SHELL,L"在终端中打开");
     AppendMenuW(menu,MF_STRING,LIB_REVEAL,L"在资源管理器中显示");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-    AppendMenuW(menu,MF_STRING,LIB_REMOVE,L"移除仓库…");
+    AppendMenuW(menu,MF_STRING,LIB_REMOVE,L"移除仓库…\tDelete");
     return menu;
 }
 bool repositoryDivider(WPARAM w,LPARAM l) {

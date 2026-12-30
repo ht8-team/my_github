@@ -11,7 +11,8 @@ struct LibraryDriver {
             if(!snapshot(owner,L"foldout-repositories"))std::exit(226);
             set(h,QUERY,L"labs/desktop");
             if(send(h,PICKER_LIST,LB_GETCOUNT)!=1)std::exit(226);
-            ++driver->step;SendMessageW(h,WM_COMMAND,LIB_ALIAS,0);
+            SetFocus(GetDlgItem(h,PICKER_LIST));
+            ++driver->step;send(h,PICKER_LIST,WM_KEYDOWN,VK_F2);
         } else if(GetDlgItem(h,LIB_NAME) && driver->step==1) {
             if(text(h,LIB_NAME)!=L"desktop" || IsWindowEnabled(GetDlgItem(h,IDOK)))std::exit(227);
             set(h,LIB_NAME,L"   ");
@@ -19,6 +20,18 @@ struct LibraryDriver {
             set(h,LIB_NAME,L"Desktop Preview");
             if(!IsWindowEnabled(GetDlgItem(h,IDOK)) || !snapshot(h,L"repository-alias"))std::exit(229);
             ++driver->step;send(h,IDOK,BM_CLICK);
+        } else if(GetDlgItem(h,PICKER_LIST) && driver->step==2) {
+            set(h,QUERY,L"clean-desktop");
+            if(send(h,PICKER_LIST,LB_GETCOUNT)!=1)std::exit(226);
+            SetFocus(GetDlgItem(h,PICKER_LIST));
+            send(h,PICKER_LIST,WM_KEYDOWN,VK_DELETE);
+        } else if(GetDlgItem(h,PICKER_LIST) && driver->step==4) {
+            set(h,QUERY,L"archive");
+            SetFocus(GetDlgItem(h,PICKER_LIST));
+            BYTE saved[256]{},keys[256]{};keys[VK_CONTROL]=0x80;
+            if(!GetKeyboardState(saved) || !SetKeyboardState(keys))std::exit(226);
+            ++driver->step;send(h,PICKER_LIST,WM_KEYDOWN,'C');
+            if(!SetKeyboardState(saved))std::exit(226);
         } else if(GetDlgItem(h,LIB_PATH) && driver->step>=2) {
             if(GetFocus()!=GetDlgItem(h,IDCANCEL) || text(h,LIB_PATH)!=L"clean-desktop")std::exit(230);
             if(driver->step==2 && !snapshot(h,L"repository-remove"))std::exit(231);
@@ -64,10 +77,18 @@ bool libraryWindows(HWND h) {
     repositoryCommand(h,LIB_RESET,target);
     if(repositoryTitle(target)!=L"desktop")return false;
     repoLibrary.remember("clean-desktop",Json::object());
-    repositoryCommand(h,LIB_REMOVE,"clean-desktop");
+    pickLocal(h,REPOSITORY);
     if(driver.step!=3 || !repoLibrary.contains("clean-desktop"))return false;
     repositoryCommand(h,LIB_REMOVE,"clean-desktop");
+    if(driver.step!=4)return false;
+    pickLocal(h,REPOSITORY);
     KillTimer(h,96);RemovePropW(h,L"LibraryDriver");
-    return driver.step==4 && !repoLibrary.contains("clean-desktop") && desktop.path==path &&
+    if(driver.step!=5 || !Reader::acquireClipboard(h))return false;
+    auto data=GetClipboardData(CF_UNICODETEXT);
+    auto copied=data?static_cast<const wchar_t*>(GlobalLock(data)):nullptr;
+    bool correct=copied && wide(target)==copied;
+    if(copied)GlobalUnlock(data);
+    EmptyClipboard();CloseClipboard();
+    return correct && !repoLibrary.contains("clean-desktop") && desktop.path==path &&
         localMode && std::filesystem::is_directory("clean-desktop/.git");
 }

@@ -15,6 +15,9 @@ struct ToolsDriver {
             auto state=reinterpret_cast<OptionsForm*>(GetWindowLongPtrW(h,DWLP_USER));
             require(state && state->page==4 && send(h,OPT_NAV,LB_GETCURSEL)==4 &&
                 text(h,OPT_SHELL)==L"Windows PowerShell" && snapshot(h,L"options-tools"),__LINE__);
+            send(h,OPT_NAV,LB_SETCURSEL,6);
+            SendMessageW(h,WM_COMMAND,MAKEWPARAM(OPT_NAV,LBN_SELCHANGE),(LPARAM)GetDlgItem(h,OPT_NAV));
+            require(state->page==6 && IsWindowVisible(GetDlgItem(h,OPT_FOCUS_REFRESH)),__LINE__);
             send(h,OPT_FOCUS_REFRESH,BM_CLICK);
             require(!state->draft.refreshOnFocus && preferences.refreshOnFocus,__LINE__);
             state->draft.commandPrompt=true;

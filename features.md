@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.118 Windows 高级选项与仓库状态按需检查 · implemented
+
+- windows/preferences.inc 将启动重开、切回刷新及仓库列表自动检查集中到高级页。状态示例复用实际列表的计数与改动标记，旧配置默认开启自动检查。
+- windows/repository_status.inc 在手动模式下按原始索引排队，F5 仅检查选中项。windows/picker.inc 支持在列表用 F2、Ctrl+C、Delete 设置别名、复制路径和确认移除。
+- tests/windows_repository_status.inc、windows_preferences.inc、windows_library.inc 与 windows_vault.cpp 覆盖筛选切换、重复请求、关闭重开、保存取消、键盘入口及旧配置。
+
 ### v0.117 Windows 提交说明预览与展开阅读 · implemented
 
 - windows/commit_links.inc、layout.inc 和 local_draw.inc 在单条历史中按实际栏宽和 Rich Edit 行距预览正文，编辑菜单与 Ctrl+A、Ctrl+C 操作当前说明，展开后以整个右栏显示可选取的标题、说明和署名。多选列表仍可同时查看差异。
@@ -694,6 +700,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.118.0 Windows 高级页可关闭仓库列表自动检查，按 F5 单独检查选中仓库。
+- 2026-12-30 v0.117.0 Windows 历史记录支持提交说明预览、整栏阅读及复制，返回后恢复差异选择。
 - 2026-12-30 v0.116.0 Windows 增加辅助功能页，可切换下划线和勾选标记，在展开的提交说明里打开议题引用。
 - 2026-12-30 v0.115.0 Windows 切换文件时短暂保留只读画面，慢速预览显示加载提示。
 - 2026-12-30 v0.114.0 Windows 可按账号和工作树开启提交后推送，确认时可仅提交到本地。

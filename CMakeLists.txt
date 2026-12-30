@@ -160,6 +160,8 @@ else()
     set(WINDOWS_LIBS mygh crypt32 comctl32 shell32 ole32 dwmapi comdlg32 gdiplus windowscodecs)
     target_link_libraries(MyGitHub PRIVATE ${WINDOWS_LIBS})
     add_executable(windows_reader_tests tests/windows_reader.cpp windows/ui.rc)
+    # The real Win32 controls and GUI fixtures share one translation unit.
+    target_compile_options(windows_reader_tests PRIVATE "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/bigobj>")
     target_link_libraries(windows_reader_tests PRIVATE ${WINDOWS_LIBS})
     add_test(NAME windows_reader COMMAND windows_reader_tests)
     add_executable(lfs_download_tests tests/lfs_download.cpp)

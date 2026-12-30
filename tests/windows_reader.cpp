@@ -12,6 +12,7 @@ int main(int argc,char** argv) {
         std::string mode=argv[1];
         auto result=captureWindows(mode.ends_with("dark"),mode.starts_with("--pause-")?1:mode.starts_with("--stale-")?2:0);
         if(repositoryReader.task.valid())repositoryReader.task.wait();
+        if(Picker::detailRead.valid())Picker::detailRead.wait();
         return result;
     }
     auto failure=[](int n) {

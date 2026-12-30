@@ -387,6 +387,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     bool hit=(d.itemState&ODS_SELECTED)!=0;
     bool hot=hovered==d.hwndItem;
     bool disabled=(d.itemState&ODS_DISABLED)!=0;
+    if(id==BRANCH_BADGE){drawBranchBadge(h,d,hot,hit);return;}
     if(id==ZOOM_HINT) {
         fill(dc,r,dark?RGB(9,13,18):RGB(49,56,65));
         label(dc,r,text(h,id),uiFonts(h).heading,white,DT_CENTER);

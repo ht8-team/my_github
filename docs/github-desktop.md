@@ -421,6 +421,8 @@
 
 对照 [Desktop 分支菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branch-list-item-context-menu.tsx)、[当前分支工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L500)与 [PR 编号和 CI 状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-badge.tsx)。[Win32 实现](../windows/branch_pulls.inc)使用用户主动查询得到的开放请求，在工具栏和分支行显示关联。匿名或多个关联时，点击编号打开按分支筛选的原生列表，按 F1 查看请求预览。
 
+[编号按钮](../windows/branch_badge.inc)是独立的 Win32 控件，名称包含 PR 编号或数量及已知检查状态。支持 Tab 聚焦、左右键切换、F1 提示和单个链接复制。对照 [Desktop 的开放请求判断](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/no-changes.tsx#L387-L395)，已知存在开放 PR 时，工作区不再推荐创建。发布、推送、拉取、处理分叉及查看搁置仍优先显示。用户可从分支菜单发起面向其他目标的请求。仅依据当前账号、目录、贡献目标和已加载的跟踪分支结果判断，刷新失败保留有效缓存。[窗口测试](../tests/windows_branch_badge.inc)覆盖单个、多个、来源不匹配、过期及空结果。
+
 ### 当前分支的检查浮窗
 
 对照 [Desktop CI 浮窗](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/check-runs/ci-check-run-popover.tsx)，[Win32 浮窗](../windows/check_popover.inc)从工具栏的单个 PR 编号打开。按显示器可用空间定位，宽度最多 440 逻辑像素。圆环和数量展示已读取的结果，标题采用 GitHub 的整体状态。失败项优先显示。单击、空格、回车或左右键控制展开，Esc 或点到外面可关闭。

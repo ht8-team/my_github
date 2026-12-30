@@ -123,6 +123,7 @@ const Json* unchangedMove(HWND h,const Json& files) {
 }
 int mainDiffNoticeHeight(HWND h);
 bool hasCheckoutNotice();
+void layoutBranchBadge(HWND h);
 void arrange(HWND h) {
     panes.treeGrip=panes.branchGrip=panes.syncGrip={};panes.treeWidth=0;
     bool trees=localMode && (preferences.alwaysTrees || localView.showTrees || localView.worktrees.size()>1);
@@ -132,6 +133,7 @@ void arrange(HWND h) {
     bool showChoices=localMode && !cloning.job && !localLog && rows.empty() && !localView.stash &&
         !localView.merging() && !localView.suggestions.empty() && !localView.suggestions.front().compareUrl.empty();
     if(!showChoices)ShowWindow(GetDlgItem(h,EMPTY_PR_MORE),SW_HIDE);
+    if(!localMode || cloning.job)ShowWindow(GetDlgItem(h,BRANCH_BADGE),SW_HIDE);
     if(cloning.job){cloning.layout(h);return;}
     titleBar.layout(h);
     RECT r{};GetClientRect(h,&r);
@@ -235,6 +237,7 @@ void arrange(HWND h) {
         panes.syncGrip={end+sync-u(3),caption,end+sync+u(3),bar};
         place(REPOSITORY,0,caption,split,bar-caption);
         place(BRANCH_PICK,split+tree,caption,center,bar-caption);
+        layoutBranchBadge(h);
         int arrow=localView.syncMenu?u(39):0;
         place(RELOAD,end,caption,sync-arrow,bar-caption);
         if(arrow)place(SYNC_MORE,end+sync-arrow,caption,arrow,bar-caption);

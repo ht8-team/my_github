@@ -183,8 +183,8 @@ void loadPulls(HWND h,int page) {
     requestedPage=page;
     if(page==1) {
         KillTimer(h,3);checks.reset();pulls.clear();loadedPage=0;more=false;pullCaption(h);
-        branchPulls.refresh(GetParent(h),scopeRef);
-        if(foldout.branch)InvalidateRect(foldout.branch,nullptr,FALSE);
+        // Keep the last successful association until a reply replaces it.
+        // A failed refresh is not evidence that an open PR was closed.
     }
 #ifdef MYGH_SCREEN_FIXTURE
     simulated=std::promise<Json>{};pullTask=simulated.get_future();

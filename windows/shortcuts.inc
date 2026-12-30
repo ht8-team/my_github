@@ -51,6 +51,8 @@ struct ShortcutGuide {
         {Branches,BRANCH_WEB,L"在 GitHub 上查看分支",L"Ctrl+Alt+B"},
         {Branches,PR_PREVIEW,L"本地预览拉取请求",L"Ctrl+Alt+P"},
         {Branches,0,L"在拉取请求建议按钮上选择操作",L"Alt+↓ / F4"},
+        {Branches,0,L"在当前分支和拉取请求编号间切换",L"← / →"},
+        {Branches,0,L"在拉取请求编号上复制链接",L"Ctrl+C"},
         {Branches,0,L"查看或创建拉取请求",L"Ctrl+R"},
         {Branches,BRANCH_MERGE,L"合并到当前分支",L"Ctrl+Shift+M"},
         {Branches,BRANCH_SQUASH,L"压缩合并到当前分支",L"Ctrl+Shift+H"},

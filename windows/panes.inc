@@ -53,7 +53,7 @@ struct PaneWidths {
     Pane files() const {return localLog?Pane::history:Pane::stash;}
     Pane active(int control) const {
         if(control==WORKTREE_PICK && treeWidth)return Pane::tree;
-        if(control==BRANCH_PICK)return Pane::branch;
+        if(control==BRANCH_PICK || control==BRANCH_BADGE)return Pane::branch;
         if(control==RELOAD || control==SYNC_MORE)return Pane::sync;
         return control==LOG_FILES && fileDivider.right?files():Pane::sidebar;
     }

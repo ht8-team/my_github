@@ -1,5 +1,6 @@
 int popup(HWND h,int id,HMENU menu);
 std::string pullCompareUrl();
+bool hasCurrentPull();
 #include "stash.inc"
 #include "rebase_draft.inc"
 #include "rebase_queue.inc"
@@ -380,9 +381,9 @@ struct Desktop {
         else if(onBranch && syncAction()==GIT_PULL)
             suggest(GIT_PULL,GIT_PULL,L"从 origin 拉取 "+displayCount(origin.value("behind",0))+L" 个新提交",
                 L"仓库  ›  快进拉取    Ctrl+Shift+P",L"拉取 origin");
-        else if(github && onBranch && forkParent().is_object() && origin.value("ahead",-1)==0 && origin.value("behind",-1)==0)
+        else if(github && onBranch && !hasCurrentPull() && forkParent().is_object() && origin.value("ahead",-1)==0 && origin.value("behind",-1)==0)
             suggest(PULL_COMPARE,PICKER_PULLS,L"向上游发起拉取请求",wide(contributionRepo())+L"    ·    Ctrl+R",L"在 GitHub 比较");
-        else if(github && onBranch && syncBranch()!=defaultBranch &&
+        else if(github && onBranch && !hasCurrentPull() && syncBranch()!=defaultBranch &&
                 (trackingNames.size()>1 || (trackingNames.size()==1 && trackingNames.front()!="origin/"+syncBranch()))) {
             auto url=pullCompareUrl();
             if(preferences.webPullSuggestion && !url.empty())
@@ -1101,7 +1102,7 @@ struct Desktop {
             enabled(h,id,ready);
         if(fetching.visible())fetching.controls(h);
         if(fetchNotice.visible())for(int id:{FETCH_ACTION,FETCH_HELP})enabled(h,id,!task.valid());
-        enabled(h,BRANCH_PICK,ready);enabled(h,WORKTREE_PICK,ready);
+        enabled(h,BRANCH_PICK,ready);enabled(h,BRANCH_BADGE,ready);enabled(h,WORKTREE_PICK,ready);
         if(localView.detached)for(int id:{LOCAL_SUMMARY,LOCAL_BODY})enabled(h,id,false);
         for(int id:{EMPTY_ACTION,EMPTY_PR_MORE,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
@@ -2391,6 +2392,7 @@ void branchFromHistory(HWND h,const Json& row) {
 #include "pull_checks.inc"
 #include "branch_pulls.inc"
 #include "branch_actions.inc"
+#include "branch_badge.inc"
 #include "check_popover.inc"
 #include "picker.inc"
 #include "default_update.inc"

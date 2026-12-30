@@ -474,6 +474,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_title.inc"
 #include "windows_fullscreen.inc"
 #include "windows_zoom.inc"
+#include "windows_branch_badge.inc"
 #include "windows_clean_pull.inc"
 #include "windows_recent_commit.inc"
 #include "windows_proxy_assignment.inc"

@@ -78,6 +78,11 @@ struct BranchPullDriver {
             checks();
             check(picker.pulls.size()==2 && branchPulls.current() && branchPulls.current()->count==2 &&
                 snapshot(h,L"branch-pulls-multiple"),__LINE__);
+            send(h,QUERY,WM_KEYDOWN,VK_F5);
+            check(branchPulls.current() && picker.pullTask.valid(),__LINE__);
+            picker.simulated.set_value({{"ok",false},{"error","刷新中断"}});
+            SendMessageW(h,WM_TIMER,2,0);
+            check(branchPulls.current() && branchPulls.current()->count==2 && !picker.pullError.empty(),__LINE__);
             send(h,QUERY,WM_KEYDOWN,VK_F5);finish(Json::array({foreign}));
             check(!branchPulls.current() && picker.emptyAction()==Picker::Empty::all &&
                 snapshot(h,L"branch-pulls-empty"),__LINE__);
@@ -118,10 +123,10 @@ bool branchPullWindows(HWND h) {
     bool copied=value && std::wstring_view(value)==L"https://github.com/octo-lab/desktop/pull/73";
     if(value)GlobalUnlock(memory);
     EmptyClipboard();CloseClipboard();
-    if(!copied || !run(Driver::All) || !snapshot(h,L"branch-pull-badge") || IsRectEmpty(&branchPulls.hit))return fail(__LINE__);
+    if(!copied || !run(Driver::All) || !snapshot(h,L"branch-pull-badge") || !branchBadgeReady(h))return fail(__LINE__);
     auto original=branchPulls.owner;
     branchPulls.owner="other";
-    if(branchPulls.current() || !BranchTarget{"main"}.pullUrl().empty())return fail(__LINE__);
+    if(branchPulls.current() || branchBadgeReady(h) || !BranchTarget{"main"}.pullUrl().empty())return fail(__LINE__);
     branchPulls.owner=original;
     BYTE saved[256]{},keys[256]{};keys[VK_CONTROL]=0x80;
     if(!GetKeyboardState(saved) || !SetKeyboardState(keys))return fail(__LINE__);

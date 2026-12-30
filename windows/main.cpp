@@ -1062,6 +1062,7 @@ void refreshStageControls(HWND h);
 void togglePatchGroup(HWND,int);
 void discardPatchLines(HWND,const std::vector<int>&);
 bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
+void drawBranchBadge(HWND,const DRAWITEMSTRUCT&,bool,bool);
 void paintCommitCaption(HWND,HDC,RECT,COLORREF);
 #include "theme.inc"
 #include "commit_button.inc"
@@ -1177,7 +1178,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             return 0;
         }
     }
-    if(id==BRANCH_PICK && localMode && branchPulls.input(item,msg,l))return 0;
+    if(localMode && (id==BRANCH_BADGE || id==BRANCH_PICK) && branchBadgeInput(h,item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(TitleBar::control(id)) {
         if(msg==WM_LBUTTONDOWN)titleBar.priorFocus=GetFocus();
         if(msg==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,IDC_ARROW));return TRUE;}
@@ -1861,6 +1863,11 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && id==EMPTY_WEB) {
             if(!desktop.busy() && desktop.origin.contains("repo"))
                 browser(h,"https://github.com/"+desktop.contributionRepo());
+            return TRUE;
+        }
+        if(id==BRANCH_BADGE) {
+            if(HIWORD(w)==BN_CLICKED && branchBadgeReady(h))
+                SendMessageW(h,WM_COMMAND,branchPulls.canInspect()?BRANCH_CHECKS:BRANCH_PULLS,0);
             return TRUE;
         }
         if(localMode && id==BRANCH_CHECKS){showBranchChecks(h);return TRUE;}

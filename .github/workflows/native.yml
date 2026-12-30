@@ -280,6 +280,7 @@ jobs:
             git add tests
             git commit -m "核对置顶顺序"
             git update-ref refs/remotes/origin/feature/navigation HEAD
+            git branch --set-upstream-to=origin/feature/navigation feature/navigation
             git update-ref refs/remotes/origin/release/current HEAD
             git update-ref refs/remotes/origin/release/next HEAD^
           )

@@ -12,7 +12,7 @@ struct CleanPullMenu {
         return index?L"在 GitHub 网页中填写并确认":L"在本地查看提交和文件差异";
     }
     bool available(HWND h) const {
-        if(!localMode || localLog || localView.stash || localView.merging() || localView.detached ||
+        if(!localMode || localLog || localView.stash || localView.merging() || localView.detached || hasCurrentPull() ||
            !rows.empty() || desktop.busy() || !desktop.version.is_object() || localView.suggestions.empty() ||
            !IsWindowVisible(GetDlgItem(h,EMPTY_PR_MORE)))return false;
         auto& row=localView.suggestions.front();
@@ -135,3 +135,15 @@ struct CleanPullMenu {
         label(dc,{u(35),mid,r.right-u(8),r.bottom-u(3)},note(d.itemID),uiFonts(h).compactFont,muted);
     }
 } cleanPull;
+
+void updatePullSuggestions(HWND h) {
+    if(!localMode || localLog || !rows.empty() || localView.stash || localView.merging() ||
+       cloning.job || !desktop.version.is_object())return;
+    bool focused=GetFocus()==GetDlgItem(h,EMPTY_ACTION) || GetFocus()==GetDlgItem(h,EMPTY_PR_MORE) ||
+        GetFocus()==GetDlgItem(h,EMPTY_PR_CHOICES);
+    if(cleanPull.open && !cleanPull.current(h))cleanPull.close(h,false);
+    desktop.suggest(h);
+    arrange(h);
+    if(focused && !IsWindowVisible(GetDlgItem(h,EMPTY_ACTION)) && IsWindowEnabled(h))
+        SetFocus(GetDlgItem(h,IsWindowVisible(GetDlgItem(h,BRANCH_BADGE))?BRANCH_BADGE:BRANCH_PICK));
+}

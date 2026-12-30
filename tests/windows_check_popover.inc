@@ -125,14 +125,19 @@ struct CheckPopoverDriver {
 bool checkPopoverWindows(HWND h) {
     CheckPopoverDriver driver;
     if(!branchPulls.canInspect() || !SetPropW(h,L"CheckPopoverDriver",&driver) || !SetTimer(h,133,40,driver.tick))return false;
-    RECT r=branchPulls.hit;
-    auto point=MAKELPARAM((r.left+r.right)/2,(r.top+r.bottom)/2);
-    send(h,BRANCH_PICK,WM_LBUTTONDOWN,MK_LBUTTON,point);
-    send(h,BRANCH_PICK,WM_LBUTTONUP,0,point);
-    MSG cmd{};
-    if(PeekMessageW(&cmd,h,WM_COMMAND,WM_COMMAND,PM_REMOVE) && LOWORD(cmd.wParam)==BRANCH_CHECKS)DispatchMessageW(&cmd);
+    if(!branchBadgeReady(h))return false;
+    if(dark) {
+        SetFocus(GetDlgItem(h,BRANCH_BADGE));
+        if(!(send(h,BRANCH_BADGE,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE))return false;
+        send(h,BRANCH_BADGE,WM_KEYDOWN,VK_RETURN);
+    } else {
+        RECT r{};GetClientRect(GetDlgItem(h,BRANCH_BADGE),&r);
+        auto point=MAKELPARAM(r.right/2,r.bottom/2);
+        send(h,BRANCH_BADGE,WM_LBUTTONDOWN,MK_LBUTTON,point);
+        send(h,BRANCH_BADGE,WM_LBUTTONUP,0,point);
+    }
     KillTimer(h,133);RemovePropW(h,L"CheckPopoverDriver");
-    if(!driver.seen || branchPulls.current() || desktop.staged!=1 || text(h,LOCAL_SUMMARY)!=L"当前分支草稿")return false;
+    if(!driver.seen || branchPulls.current() || IsWindowVisible(GetDlgItem(h,BRANCH_BADGE)) || desktop.staged!=1 || text(h,LOCAL_SUMMARY)!=L"当前分支草稿")return false;
     std::cout<<"PASS CI popover steps, automatic refresh, retry, new head and retired PR"<<std::endl;
     return true;
 }

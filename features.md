@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.136 Windows 拉取请求编号与工作区建议 · implemented
+
+- windows/branch_badge.inc 使用可聚焦的 Win32 按钮展示当前分支关联，支持方向键、F1、复制单个链接及打开检查。windows/branch_pulls.inc 与 windows/clean_pull.inc 联动隐藏重复创建建议，刷新失败保留有效关联。
+- tests/windows_branch_badge.inc、tests/windows_branch_pulls.inc 和 tests/windows_check_popover.inc 使用跟踪分支、原生剪贴板和模拟 GitHub 响应覆盖鼠标、键盘、多条关联、失效与重试。
+
 ### v0.135 Windows 干净工作区 · implemented
 
 - windows/clean_pull.inc 提供本地预览和网页创建拉取请求的分段按钮，按本机用户记住选择。windows/layout.inc 按字体宽度排列工具按钮和编辑器选项，窄屏保留快捷键。
@@ -797,6 +802,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.136.0 Windows 支持聚焦工具栏 PR 编号、查看状态及复制链接，避免为已知开放请求重复推荐创建。
 - 2026-12-30 v0.135.0 Windows 新增拉取请求建议下拉菜单，改善窄窗口和大字号排版，区分本机代理无监听与无法核对地址。
 - 2026-12-30 v0.134.0 Windows 可从本地只读 API 一键分配代理，支持保留节点、分散出口和复用端口。
 - 2026-12-30 v0.134.0 Windows 最近提交栏适配较大字号和窄侧栏，支持查看摘要和跳转历史。

@@ -70,6 +70,7 @@ void cleanPullWindows(HWND h) {
     GetWindowRect(GetDlgItem(h,TOOL_EDITOR),&editor);
     check(!visible() && settings.right<editor.left && snapshot(h,L"clean-large-small"),__LINE__);
     preferences=before;panes.side=side;fonts(h,false);arrange(h);
+    cleanBranchBadgeWindows(h);
     fixtureBrowserUrl=std::move(browserBefore);
     std::cout<<"PASS clean pull menu, preference conflict, guarded browser dispatch and compact layout"<<std::endl;
 }

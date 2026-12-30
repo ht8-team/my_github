@@ -547,6 +547,31 @@ Json inspectRepository(const std::string& folder) {
     if(!work || !fs::equivalent(path,fs::u8path(work)))return {{"kind","invalid"}};
     return {{"kind","worktree"}};
 }
+// Resolve by the row's namespace. A local branch may itself be named origin/foo.
+git_oid comparisonTip(git_repository* repo,const Json& q,const Json& version) {
+    auto name=q.value("compare","");
+    bool remote=q.value("compareRemote",false);
+    if(name.empty() || name.find('\0')!=name.npos || (remote && !name.starts_with("origin/")))
+        throw std::runtime_error("请选择有效的比较分支");
+    Ref target;
+    check(git_branch_lookup(target.out(),repo,name.c_str(),remote?GIT_BRANCH_REMOTE:GIT_BRANCH_LOCAL),"比较分支不存在，请刷新仓库");
+    auto other=git_reference_target(target);
+    if(!other)throw std::runtime_error("无法读取比较分支");
+    if(q.at("op")=="branchDetails" || q.contains("expectedCompareHead")) {
+        if(version.at("head")=="" || q.value("head","")!=version.at("head") || q.value("branch","")!=version.at("branch") ||
+           q.value("expectedCompareHead","")!=oid(other))
+            throw std::runtime_error("分支已变化，请刷新仓库");
+    }
+    return *other;
+}
+std::string previewText(const char* raw) {
+    std::string_view value=raw?raw:"";
+    constexpr size_t limit=384;
+    if(value.size()<=limit)return std::string(value);
+    size_t n=limit;
+    while(n && (static_cast<unsigned char>(value[n])&0xc0)==0x80)--n;
+    return std::string(value.substr(0,n))+"…";
+}
 Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* context,const CommitSigner* signer) {
     ensureGit();
     if(q.value("op","")=="inspectRepository") {
@@ -611,6 +636,18 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         readBranches(repo,result,true);
         result["undo"]=git_repository_state(repo)==GIT_REPOSITORY_STATE_NONE?undoCandidate(repo,tip,index):Json(nullptr);
         return result;
+    }
+    if(op=="branchDetails") {
+        auto other=comparisonTip(repo,q,version);
+        Commit commit;
+        check(git_commit_lookup(commit.out(),repo,&other),"无法读取分支提交");
+        auto author=git_commit_author(commit);
+        if(!author)throw std::runtime_error("无法读取提交作者");
+        size_t ahead=0,behind=0;
+        if(!git_oid_equal(git_commit_id(tip),&other))
+            check(git_graph_ahead_behind(&ahead,&behind,repo,git_commit_id(tip),&other));
+        return {{"sha",oid(&other)},{"author",previewText(author->name)},{"time",author->when.time},
+                {"title",previewText(git_commit_summary(commit))},{"ahead",ahead},{"behind",behind}};
     }
     if(op=="branchCounts") {
         // One bounded batch per visible slice. Count each immutable tip only
@@ -804,8 +841,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         Json next=nullptr;
         const auto compare=q.value("compare","");
         const bool incoming=q.value("incoming",false),remote=q.value("compareRemote",false);
-        if(compare.find('\0')!=std::string::npos || (remote && !compare.starts_with("origin/")) ||
-           (incoming && compare.empty()) || (unborn && !compare.empty()))
+        if(((incoming || remote || q.contains("expectedCompareHead")) && compare.empty()) || (unborn && !compare.empty()))
             throw std::runtime_error("请选择有效的比较分支");
         std::string compareHead,mergeStatus;
         const auto page=q.value("page",Json::object());
@@ -820,10 +856,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             check(git_revwalk_new(walk.out(),repo));
             auto current=git_commit_id(tip);
             if(!compare.empty()) {
-                Ref target;
-                check(git_branch_lookup(target.out(),repo,compare.c_str(),remote?GIT_BRANCH_REMOTE:GIT_BRANCH_LOCAL),"比较分支不存在");
-                auto other=git_reference_target(target);
-                if(!other)throw std::runtime_error("无法读取比较分支");
+                auto comparison=comparisonTip(repo,q,version);
+                auto other=&comparison;
                 compareHead=oid(other);
                 if(!append)check(git_graph_ahead_behind(&ahead,&behind,repo,git_commit_id(tip),other));
                 if(incoming && behind && q.value("mergeStatus",false)) {

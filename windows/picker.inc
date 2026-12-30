@@ -34,7 +34,10 @@ struct Picker {
         return pos<0?-1:int(send(h,PICKER_LIST,LB_GETITEMDATA,pos));
     }
     BranchTarget branchTarget(int index) const {
-        return {toUtf8(entries.at(index)),hasRemote && size_t(index)>=localCount};
+        auto target=detailScope.value_or(BranchTarget{});
+        target.name=toUtf8(entries.at(index));target.tracking=hasRemote && size_t(index)>=localCount;
+        if(detailScope)target.expectedTip=items.at(index).branchHead;
+        return target;
     }
     void selectSource(HWND h) {
         if(!merge)return;
@@ -163,17 +166,24 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     }
     if(state->branchPanel() && (list || search) && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
         bool copy=list && w=='C' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0;
-        int command=copy?BRANCH_COPY_NAME:w==VK_F2?BRANCH_RENAME:list && w==VK_DELETE?BRANCH_DELETE:0;
+        bool compare=w=='B' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_SHIFT)<0 && GetKeyState(VK_MENU)>=0;
+        int command=compare?BRANCH_COMPARE_LOCAL:copy?BRANCH_COPY_NAME:w==VK_F2?BRANCH_RENAME:list && w==VK_DELETE?BRANCH_DELETE:0;
         if(command || w==VK_F1 || (w==VK_ESCAPE && state->repoTips.visible)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
-            state->repoTips.clear();
-            if(command) {
-                if(!(l&(1L<<30)))SendMessageW(dialog,WM_COMMAND,command,0);
+            if(l&(1L<<30))return 0;
+            if(w==VK_F1 && !state->repoTips.keyboard)
+                state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)),true);
+            else {
+                state->repoTips.clear();
+                if(command)SendMessageW(dialog,WM_COMMAND,command,0);
             }
-            else if(w==VK_F1)state->describeRepository(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)));
             return 0;
         }
-        if(msg==WM_KEYDOWN)state->repoTips.clear();
+        if(msg==WM_KEYDOWN) {
+            bool follow=state->repoTips.keyboard && (w==VK_DOWN || w==VK_UP ||
+                (list && (w==VK_HOME || w==VK_END || w==VK_PRIOR || w==VK_NEXT)));
+            if(!follow)state->repoTips.clear();
+        }
     }
     if((state->directories() || state->branchPanel()) && search && msg==WM_CONTEXTMENU && l==-1) {
         return send(dialog,PICKER_LIST,WM_CONTEXTMENU,(WPARAM)GetDlgItem(dialog,PICKER_LIST),-1);
@@ -395,6 +405,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         EndDialog(h,swap?int(w):IDCANCEL);return TRUE;
     }
     if(msg==WM_DESTROY) {
+        KillTimer(h,Picker::detailTimer);
         if(state->repository())state->status.stop(h);
         state->foldout.close();
         state->repoTips.close();
@@ -404,6 +415,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_APP+72 && state->pullTab && w==size_t(state->quick.index) && w<state->pulls.size()) {
         state->choice=int(w);EndDialog(h,PULL_WEB);return TRUE;
     }
+    if(msg==WM_TIMER && w==Picker::detailTimer){state->pollBranchDetails(h);return TRUE;}
     if(msg==WM_TIMER && w==RepositoryStatus::timer && state->repository()) {
         int updated=state->status.poll(h,state->entries);
         auto& tip=state->repoTips;

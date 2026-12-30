@@ -45,7 +45,7 @@ struct BranchTreeDriver {
             }
             if(route==Return)check(item.worktreePath.empty(),__LINE__);
             else {
-                check(!item.worktreePath.empty() && item.unavailable==(route!=Linked && route!=Main),__LINE__);
+                check(picker->branchTarget(pos).allows(BRANCH_COMPARE_LOCAL) && !item.worktreePath.empty() && item.unavailable==(route!=Linked && route!=Main),__LINE__);
                 send(dlg,QUERY,WM_KEYDOWN,VK_F1);
                 check(picker->repoTips.visible && picker->repoTips.content.find(item.worktreePath)!=std::wstring::npos,__LINE__);
                 send(dlg,QUERY,WM_KEYDOWN,VK_ESCAPE);

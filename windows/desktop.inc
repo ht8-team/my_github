@@ -523,9 +523,13 @@ struct Desktop {
         form.request["op"]=id==TAG_CREATE?"createTag":"deleteTag";
         start(h,std::move(form.request));
     }
-    void compareHistory(HWND h,const std::string& target,bool incoming,bool remote) {
+    void compareHistory(HWND h,const std::string& target,bool incoming,bool remote,const std::string& expectedTip={}) {
         if(busy() || !localMode)return;
         Json q={{"op","history"},{"compare",target},{"incoming",incoming},{"compareRemote",remote}};
+        if(!expectedTip.empty()) {
+            q["expectedCompareHead"]=expectedTip;
+            q["head"]=version.at("head");q["branch"]=version.at("branch");
+        }
         if(task.valid()){queuedComparison=std::move(q);deferred=COMPARE_ACCEPT;return;}
         start(h,std::move(q));
     }

@@ -1,6 +1,6 @@
 void pickLocal(HWND h,int id,std::string ref={});
 bool branchAction(int id) {
-    return id==BRANCH_COPY_NAME || id==BRANCH_RENAME || id==BRANCH_DELETE || id==BRANCH_WEB ||
+    return id==BRANCH_COMPARE_LOCAL || id==BRANCH_COPY_TIP || id==BRANCH_COPY_NAME || id==BRANCH_RENAME || id==BRANCH_DELETE || id==BRANCH_WEB ||
         id==BRANCH_COPY_WEB || id==BRANCH_COMPARE_WEB || id==BRANCH_COPY_COMPARE || id==BRANCH_PULLS || id==BRANCH_PULL_WEB || id==BRANCH_PULL_COPY;
 }
 // A local name may start with "origin/". Only the source group determines
@@ -10,7 +10,11 @@ struct BranchTarget {
     bool tracking=false;
     std::string folder=desktop.path,owner=recentOwner();
     Json version=desktop.version;
+    std::optional<std::string> expectedTip;
     bool current() const {return !tracking && name==version.value("branch","");}
+    std::string tip() const {
+        return (tracking?desktop.trackingTips:desktop.branchTips).value(name,"");
+    }
     bool occupied() const {
         if(tracking)return false;
         for(const auto& tree:localView.worktrees) {
@@ -51,6 +55,9 @@ struct BranchTarget {
     bool allows(int id) const {
         if(id==BRANCH_PULLS)return (selected<0 || !accounts.at(selected).contains("sshRepo")) && !upstream().empty();
         if(id==BRANCH_PULL_WEB || id==BRANCH_PULL_COPY)return !pullUrl().empty();
+        if(id==BRANCH_COMPARE_LOCAL)return !current() && localView.canCompare && !localView.merging() &&
+            localView.amendSha.empty() && !version.value("head","").empty() && !tip().empty();
+        if(id==BRANCH_COPY_TIP)return !tip().empty();
         if(id==BRANCH_COPY_NAME)return !name.empty();
         if(id==BRANCH_RENAME)return editable();
         if(id==BRANCH_DELETE)return removable();
@@ -64,8 +71,10 @@ struct BranchTarget {
         };
         bool bound=occupied();
         if(!toolbar)add(IDOK,!bound?L"切换到此分支":unavailable?L"检查工作树记录…":L"切换到已有工作树",!current());
+        if(!toolbar)add(BRANCH_COMPARE_LOCAL,L"与当前分支比较\tCtrl+Shift+B",allows(BRANCH_COMPARE_LOCAL));
         add(BRANCH_RENAME,toolbar?L"重命名…":L"重命名…\tF2",editable());
         add(BRANCH_COPY_NAME,toolbar?L"复制分支名":L"复制分支名\tCtrl+C",true);
+        add(BRANCH_COPY_TIP,L"复制最新提交 ID",allows(BRANCH_COPY_TIP));
         if(!web().empty()) {
             add(BRANCH_WEB,L"在 GitHub 上查看分支",true);
             add(BRANCH_COPY_WEB,L"复制 GitHub 分支链接",true);
@@ -86,10 +95,16 @@ struct BranchTarget {
         return out;
     }
     bool matches() const {
-        return localMode && folder==desktop.path && version==desktop.version && owner==recentOwner() && !desktop.busy();
+        return localMode && folder==desktop.path && version==desktop.version && owner==recentOwner() &&
+            !desktop.busy() && (!expectedTip || *expectedTip==tip());
     }
     void run(HWND h,int id) const {
-        if(!matches() || !allows(id))return;
+        if(!matches()){set(h,STATUS,L"分支已变化，请刷新仓库后重试");return;}
+        if(!allows(id))return;
+        if(id==BRANCH_COMPARE_LOCAL){desktop.compareHistory(h,name,true,tracking,tip());return;}
+        if(id==BRANCH_COPY_TIP) {
+            set(h,STATUS,Reader::copyUnicode(h,wide(tip()))?L"已复制最新提交 ID":L"无法写入剪贴板，请重试");return;
+        }
         if(id==BRANCH_PULLS){pickLocal(h,BRANCH_PICK,upstream());return;}
         if(id==BRANCH_COPY_COMPARE) {
             set(h,STATUS,Reader::copyUnicode(h,wide(web(true)))?L"已复制 GitHub 比较链接":L"无法写入剪贴板，请重试");
@@ -110,17 +125,17 @@ struct BranchTarget {
             return;
         }
         if(desktop.task.valid()){set(h,STATUS,L"请等待仓库刷新后再试");return;}
-        auto tip=desktop.branchTips.at(name);
+        auto sourceTip=tip();
         if(id==BRANCH_RENAME) {
             if(current() && !localView.stashes.empty()){set(h,STATUS,L"请先处理当前分支的搁置记录");return;}
             BranchForm form{true,name};
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&form)!=IDOK)return;
             if(!matches() || desktop.task.valid() || !editable()){set(h,STATUS,L"请刷新后重新选择分支");return;}
-            desktop.start(h,{{"op","renameBranch"},{"version",version},{"source",name},{"sourceHead",tip},
+            desktop.start(h,{{"op","renameBranch"},{"version",version},{"source",name},{"sourceHead",sourceTip},
                 {"target",form.name},{"confirmed",true}});
         } else if(id==BRANCH_DELETE) {
             if(hasDraft()){set(h,STATUS,L"该分支有提交草稿，请先切回该分支处理");return;}
-            desktop.start(h,{{"op","deleteBranchPreview"},{"version",version},{"target",name},{"targetHead",tip}});
+            desktop.start(h,{{"op","deleteBranchPreview"},{"version",version},{"target",name},{"targetHead",sourceTip}});
         }
     }
 };

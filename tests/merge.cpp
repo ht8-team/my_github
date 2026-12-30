@@ -154,6 +154,34 @@ int main() {
     }
     action("checkout",{{"target","main"}});
     auto currentId=commit("current version");
+    {
+        Json request={{"op","branchDetails"},{"branch","main"},{"head",currentId},{"compare","feature"},{"expectedCompareHead",feature}};
+        auto info=call(request);
+        if(info.at("sha")!=feature || info.at("title")!="merge preview" || info.at("author")!="Fixture" ||
+           info.contains("email") || info.at("time")<=0 || info.at("ahead")!=1 || info.at("behind")!=1)return 110;
+        for(auto op:{"branchDetails","history"}) {
+            request["op"]=op;
+            call(request);
+            for(auto key:{"head","branch","compare","expectedCompareHead"}) {
+                auto stale=request;stale[key]="wrong";call(stale,false);
+            }
+            auto invalid=request;invalid["compare"]=std::string("feature\0extra",13);call(invalid,false);
+            invalid["compare"]="";call(invalid,false);
+        }
+        request["op"]="branchDetails";
+        request.erase("expectedCompareHead");call(request,false);
+        Ref localName,remoteName;
+        git_oid a{},b{};check(git_oid_fromstr(&a,currentId.c_str()));check(git_oid_fromstr(&b,feature.c_str()));
+        check(git_reference_create(localName.out(),repo,"refs/heads/origin/same",&a,0,nullptr));
+        check(git_reference_create(remoteName.out(),repo,"refs/remotes/origin/same",&b,0,nullptr));
+        request["compare"]="origin/same";request["expectedCompareHead"]=currentId;
+        auto same=call(request);
+        if(same.at("sha")!=currentId || same.at("ahead")!=0 || same.at("behind")!=0)return 111;
+        request["compareRemote"]=true;call(request,false);
+        request["expectedCompareHead"]=feature;
+        if(call(request).at("sha")!=feature)return 112;
+        check(git_reference_delete(localName));check(git_reference_delete(remoteName));
+    }
     Json batch={{"op","branchCounts"},{"branch","main"},{"head",currentId},
                 {"tips",Json::array({currentId,base,feature,feature,std::string(40,'a')})}};
     auto counts=call(batch).at("counts");

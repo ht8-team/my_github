@@ -7,7 +7,8 @@ struct RepositoryTip : ListTips {
         COLORREF color;
     };
     std::vector<Field> fields;
-    std::wstring title;
+    std::wstring title,currentLabel;
+    int headerIcon=REPOSITORY;
     bool current=false,keyboard=false;
     HWND card=nullptr;
     struct Line {
@@ -32,17 +33,21 @@ struct RepositoryTip : ListTips {
         if(window)DestroyWindow(window);
         window=card=nullptr;
     }
+    void begin(std::wstring caption,bool active,int icon,const wchar_t* badge) {
+        if(visible && (!card || !IsWindowVisible(card)))ListTips::clear();
+        title=std::move(caption);current=active;headerIcon=icon;currentLabel=badge;
+        content=title;
+        if(active)content+=L"    ·    "+currentLabel;
+        fields.clear();
+    }
+    void add(int icon,std::wstring name,std::wstring value,COLORREF color) {
+        if(value.empty())return;
+        content+=L"\r\n"+name+L"    "+value;
+        fields.push_back({icon,std::move(name),std::move(value),color});
+    }
     void details(const std::wstring& path,const std::wstring& remote,const std::wstring& alias,
                  bool active,const RepositoryStatus& status,int source) {
-        if(visible && (!card || !IsWindowVisible(card)))ListTips::clear();
-        title=remote.empty()?path.substr(path.find_last_of(L"\\/")+1):remote;
-        current=active;
-        content=title+(active?L"    ·    当前仓库":L"");
-        fields.clear();
-        auto add=[&](int icon,std::wstring name,std::wstring value,COLORREF color) {
-            content+=L"\r\n"+name+L"    "+value;
-            fields.push_back({icon,std::move(name),std::move(value),color});
-        };
+        begin(remote.empty()?path.substr(path.find_last_of(L"\\/")+1):remote,active,REPOSITORY,L"当前仓库");
         if(!alias.empty())add(LOG_TAGS,L"别名",alias,ink);
         add(LOCAL_OPEN,L"路径",path,ink);
         const auto& summary=status.values.at(source);
@@ -108,8 +113,8 @@ struct RepositoryTip : ListTips {
         auto u=[&](int n){return px(h,n);};
         fill(dc,r,surface);fill(dc,{0,0,r.right,header},canvas);
         fill(dc,{0,header,r.right,header+1},border());
-        glyph(dc,REPOSITORY,u(14),(header-u(18))/2,u(18),accent);
-        if(current)label(dc,{r.right-u(81),0,r.right-u(14),header},L"当前仓库",smallFont,accent,DT_RIGHT);
+        glyph(dc,headerIcon,u(14),(header-u(18))/2,u(18),accent);
+        if(current)label(dc,{r.right-u(81),0,r.right-u(14),header},currentLabel,smallFont,accent,DT_RIGHT);
         for(auto& line:lines) {
             int y=line.top;
             if(line.field==fields.size()) {

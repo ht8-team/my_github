@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.122 Windows 分支详情与本地比较 · implemented
+
+- windows/branch_details.inc 在悬停或 F1 时读取一行，显示作者、摘要、独有提交数和工作树。windows/branch_actions.inc 支持复制完整提交 ID 和 Ctrl+Shift+B 直接进入比较。
+- core/local.cpp 复核当前和所选引用，按来源区分同名分支。tests/merge.cpp、windows_picker.inc 和 windows_branch_actions.inc 覆盖快照失效、换行后返回、键盘比较与草稿保留。
+
 ### v0.121 Windows 变更筛选面板 · implemented
 
 - windows/filter_panel.inc 通过原生复选框显示八个选项、分组计数和清除入口。Alt+↓ 在路径框中展开面板，支持键盘导航、取消和焦点恢复，空间不足时保留系统菜单。
@@ -717,6 +722,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.122.0 Windows 分支列表可预览最新提交，直接比较所选分支并保留工作区。
 - 2026-12-30 v0.121.0 Windows 变更筛选支持明暗主题面板，组合条件保留路径框宽度，空结果显示正在使用的条件。
 - 2026-12-30 v0.120.0 Windows 新建和克隆可按账号复用最近位置，目标重名时可选用建议名称。
 - 2026-12-30 v0.119.0 Windows 仓库详情分项显示别名、路径和跟踪状态，按 F1 后可用方向键连续查看。

@@ -5,6 +5,7 @@ struct Item {
     std::wstring title,sortName,remote,remoteKey,context;
     bool alias=false;
     std::wstring worktreePath;
+    std::string branchHead;
     bool unavailable=false;
 };
 std::vector<Item> items;
@@ -23,37 +24,25 @@ const BranchPullIndex::Badge* pullBadge(size_t index) const {
     auto ref=hasRemote && index>=localCount && name.starts_with("origin/")?name.substr(7):desktop.originBranches.value(name,"");
     return branchPulls.find(ref);
 }
+#include "branch_details.inc"
 void describeRepository(HWND h,int row,bool keys=false) {
     auto index=send(h,PICKER_LIST,LB_GETITEMDATA,row);
     RECT r{};
     if(size_t(index)>=items.size() || send(h,PICKER_LIST,LB_GETITEMRECT,row,(LPARAM)&r)==LB_ERR)return;
     auto& item=items[index];
+    if(keys && (repository() || branchPanel())) {
+        RECT view{};GetClientRect(GetDlgItem(h,PICKER_LIST),&view);
+        if(r.bottom<=0 || r.top>=view.bottom) {
+            send(h,PICKER_LIST,LB_SETTOPINDEX,row);
+            if(send(h,PICKER_LIST,LB_GETITEMRECT,row,LPARAM(&r))==LB_ERR)return;
+        }
+    }
     if(branchPanel()) {
-        auto tip=L"分支全名    "+entries[index];
-        const auto& tips=hasRemote && size_t(index)>=localCount?desktop.trackingTips:desktop.branchTips;
-        auto sha=tips.value(toUtf8(entries[index]),"");
-        if(desktop.tipDates.contains(sha))tip+=L"\r\n最后提交    "+commitTime(Json{{"time",desktop.tipDates.at(sha)}});
-        if(auto pr=pullBadge(index)) {
-            tip+=L"\r\n拉取请求    "+pr->caption();
-            if(!pr->state.empty())tip+=L"    ·    "+checkLabel(pr->state);
-        }
-        if(!item.worktreePath.empty()) {
-            tip+=item.unavailable?L"\r\n目录不可用    ":L"\r\n切换到工作树    ";
-            tip+=item.worktreePath;
-        }
-        repoTips.clear();
-        repoTips.show(GetDlgItem(h,PICKER_LIST),row,{px(h,16),r.bottom-px(h,12)},std::move(tip));
+        showBranchDetails(h,int(index),row,r,keys);
         return;
     }
     if(repository()) {
         if(status.owner!=recentOwner()){repoTips.clear();return;}
-        if(keys) {
-            RECT view{};GetClientRect(GetDlgItem(h,PICKER_LIST),&view);
-            if(r.bottom<=0 || r.top>=view.bottom) {
-                send(h,PICKER_LIST,LB_SETTOPINDEX,row);
-                if(send(h,PICKER_LIST,LB_GETITEMRECT,row,LPARAM(&r))==LB_ERR)return;
-            }
-        }
         repoTips.details(entries[index],item.remote,item.alias?item.title:L"",index==current,status,int(index));
         repoTips.present(h,row,r,keys);
         return;
@@ -88,6 +77,7 @@ void prepare() {
     std::map<std::string,int> byPath;
     std::map<std::pair<std::string,std::wstring>,int> perOwner;
     std::map<std::string,const Json*> occupied;
+    if(branchPanel())detailScope=BranchTarget{};
     if(branchPanel())for(const auto& tree:localView.worktrees) {
         if(tree.value("current",false))continue;
         auto name=tree.contains("identity")?tree.at("identity").value("branch",""):tree.value("reservedBranch","");
@@ -157,6 +147,7 @@ void prepare() {
             else if(it!=desktop.recentBranches.end())recent[size_t(it-desktop.recentBranches.begin())]=i;
             else other.push_back(i);
         }
+        if(branchPanel())item.branchHead=(tracking?desktop.trackingTips:desktop.branchTips).value(name,"");
         auto found=occupied.find(name);
         if(!tracking && found!=occupied.end()) {
             const auto& tree=*found->second;

@@ -1,5 +1,5 @@
 struct BranchActionDriver {
-    enum Action { CancelRename, Rename, Link, CompareLink, Blocked, CancelDelete, DeleteMerged } action;
+    enum Action { CancelRename, Rename, Link, CompareLink, CompareLocal, CompareRemote, CopyTip, Blocked, CancelDelete, DeleteMerged } action;
     int step=0;
     ULONGLONG deadline=GetTickCount64()+16000;
     static void CALLBACK tick(HWND h,UINT,UINT_PTR,DWORD) {
@@ -17,7 +17,8 @@ struct BranchActionDriver {
         auto action=self->action;
         bool rename=action==Rename || action==CancelRename;
         bool link=action==Link || action==CompareLink;
-        auto name=rename?L"review-old":link?L"review-new":action==Blocked?L"unmerged":L"obsolete";
+        bool compare=action==CompareLocal || action==CompareRemote;
+        auto name=action==CompareRemote?L"origin/team/sidebar":action==CompareLocal || action==CopyTip?L"unmerged":rename?L"review-old":link?L"review-new":action==Blocked?L"unmerged":L"obsolete";
         if(!self->step && GetDlgItem(dlg,PICKER_LIST)) {
             auto picker=reinterpret_cast<Picker*>(GetWindowLongPtrW(dlg,DWLP_USER));
             check(picker && picker->branchPanel(),__LINE__);
@@ -26,6 +27,19 @@ struct BranchActionDriver {
             check(send(dlg,PICKER_LIST,LB_GETCOUNT)==1 && size_t(pos)<picker->entries.size() &&
                 picker->entries.at(pos)==name,__LINE__);
             auto target=picker->branchTarget(pos);
+            if(compare || action==CopyTip) {
+                check(target.allows(BRANCH_COMPARE_LOCAL) && target.tracking==(action==CompareRemote) &&
+                    target.allows(BRANCH_COPY_TIP),__LINE__);
+                ++self->step;
+                if(action==CopyTip)SendMessageW(dlg,WM_COMMAND,BRANCH_COPY_TIP,0);
+                else {
+                    BYTE saved[256]{},keys[256]{};keys[VK_CONTROL]=keys[VK_SHIFT]=0x80;
+                    check(GetKeyboardState(saved) && SetKeyboardState(keys),__LINE__);
+                    send(dlg,QUERY,WM_KEYDOWN,'B');
+                    check(SetKeyboardState(saved),__LINE__);
+                }
+                return;
+            }
             check(target.editable() && target.removable() && target.web().empty()==(!rename && !link),__LINE__);
             ++self->step;
             if(rename)send(dlg,QUERY,WM_KEYDOWN,VK_F2);
@@ -114,20 +128,32 @@ bool branchActionsWindows(HWND h,bool night,const auto& settle) {
         Driver driver{action};
         if(!SetPropW(h,L"BranchActionDriver",&driver) || !SetTimer(h,131,40,Driver::tick))return false;
         SendMessageW(h,WM_COMMAND,BRANCH_PICK,0);
-        bool ok=settle() && driver.step==((action==Driver::Link || action==Driver::CompareLink)?1:2);
+        bool single=action>=Driver::Link && action<=Driver::CopyTip;
+        bool ok=settle() && driver.step==(single?1:2);
         KillTimer(h,131);RemovePropW(h,L"BranchActionDriver");
         return ok && desktop.version==before && desktop.staged==1 && text(h,LOCAL_SUMMARY)==L"当前分支草稿" &&
             desktop.messages.at({scope,"saved-draft"}).title==L"已有的草稿";
     };
+    if(BranchTarget{"main"}.allows(BRANCH_COMPARE_LOCAL) || !remote.allows(BRANCH_COMPARE_LOCAL))return fail(__LINE__);
+    for(auto action:{Driver::CompareLocal,Driver::CompareRemote}) {
+        bool tracking=action==Driver::CompareRemote;
+        if(!run(action) || !localLog || localView.compareRemote!=tracking || !localView.incoming ||
+           localView.compare!=(tracking?"origin/team/sidebar":"unmerged") || localView.behind!=(tracking?0:1) ||
+           !fixtureBrowserUrl.empty())return fail(__LINE__);
+        send(h,LOCAL_CHANGES,BM_CLICK);
+        if(!settle() || localLog || desktop.version!=before || desktop.staged!=1 ||
+           text(h,LOCAL_SUMMARY)!=L"当前分支草稿")return fail(__LINE__);
+    }
     if(!run(Driver::CancelRename) || !desktop.branchTips.contains("review-old") || !run(Driver::Rename) ||
        desktop.branchTips.contains("review-old") || desktop.messages.contains({scope,"review-old"}) ||
        !desktop.branchTips.contains("review-new") || desktop.messages.at({scope,"review-new"}).title!=L"侧栏草稿")
         return fail(__LINE__);
-    for(auto action:{Driver::Link,Driver::CompareLink}) {
+    for(auto action:{Driver::Link,Driver::CompareLink,Driver::CopyTip}) {
         if(!run(action) || !OpenClipboard(h))return fail(__LINE__);
         auto memory=GetClipboardData(CF_UNICODETEXT);
         auto value=memory?static_cast<const wchar_t*>(GlobalLock(memory)):nullptr;
-        bool linked=value && wide(action==Driver::Link?url:compare)==value;
+        auto expected=action==Driver::CopyTip?BranchTarget{"unmerged"}.tip():std::string(action==Driver::Link?url:compare);
+        bool linked=value && wide(expected)==value;
         if(value)GlobalUnlock(memory);
         EmptyClipboard();CloseClipboard();
         if(!linked || !fixtureBrowserUrl.empty())return fail(__LINE__);

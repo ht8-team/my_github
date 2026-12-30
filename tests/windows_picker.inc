@@ -58,7 +58,32 @@ int pickerWindows(HWND h) {
     send(chooser,PICKER_LIST,WM_KEYDOWN,VK_UP);
     if(GetFocus()!=search)return fail(__LINE__);
     send(chooser,QUERY,WM_KEYDOWN,VK_DOWN);
+    send(chooser,PICKER_LIST,WM_KEYDOWN,VK_F1);
+    auto& tip=fixture.repoTips;
+    if(!tip.keyboard || !tip.visible || tip.title!=L"main" || !tip.current || GetFocus()!=list)return fail(__LINE__);
+    fixture.detailDue=0;
+    SendMessageW(chooser,WM_TIMER,Picker::detailTimer,0);
+    if(!Picker::detailRead.valid())return fail(__LINE__);
+    // Complete the previous row's read only after the keyboard selection moves.
     send(chooser,PICKER_LIST,WM_KEYDOWN,VK_DOWN);
+    for(int i=0;i<500 && !fixture.detailCache.contains(1);++i) {
+        SendMessageW(chooser,WM_TIMER,Picker::detailTimer,0);Sleep(10);
+    }
+    if(!tip.visible || !tip.keyboard || tip.title!=L"feature/pins" || tip.current || GetFocus()!=list ||
+       tip.content.find(L"Lin Chen")==std::wstring::npos || tip.content.find(L"创建桌面工作区")==std::wstring::npos ||
+       tip.content.find(L"当前 1 个")==std::wstring::npos || tip.content.find(L"所选 0 个")==std::wstring::npos ||
+       tip.content.find(L"加载最近访问的仓库")!=std::wstring::npos || !tip.card || !IsWindowVisible(tip.card) ||
+       SendMessageW(tip.card,WM_MOUSEACTIVATE,WPARAM(chooser),0)!=MA_NOACTIVATE ||
+       !snapshot(tip.card,L"branch-details") || !snapshot(h,L"foldout-branch-details"))return fail(__LINE__);
+    send(chooser,PICKER_LIST,WM_KEYDOWN,VK_ESCAPE);
+    if(tip.visible || !IsWindowVisible(chooser))return fail(__LINE__);
+    RECT hover{};
+    if(send(chooser,PICKER_LIST,LB_GETITEMRECT,0,LPARAM(&hover))==LB_ERR)return fail(__LINE__);
+    auto point=MAKELPARAM(px(chooser,20),hover.bottom-px(chooser,8));
+    send(chooser,PICKER_LIST,WM_MOUSEMOVE,0,point);
+    send(chooser,PICKER_LIST,WM_MOUSEHOVER,0,point);
+    if(!tip.visible || tip.keyboard || !tip.current || tip.title!=L"main")return fail(__LINE__);
+    send(chooser,PICKER_LIST,WM_MOUSELEAVE);
     if(send(chooser,PICKER_LIST,LB_GETCURSEL)!=1 || fixture.choice!=-1)return fail(__LINE__);
     SetFocus(search);
     set(chooser,QUERY,L"Fpin");
@@ -70,7 +95,26 @@ int pickerWindows(HWND h) {
     if(!IsWindowVisible(GetDlgItem(chooser,IDOK)) || !snapshot(h,L"foldout-create"))return fail(__LINE__);
     auto shade=fixture.foldout.right;
     DestroyWindow(chooser);
-    if(IsWindow(shade) || GetPropW(GetDlgItem(h,BRANCH_PICK),L"MyGitHub.Foldout"))return fail(__LINE__);
+    if(tip.card || IsWindow(shade) || GetPropW(GetDlgItem(h,BRANCH_PICK),L"MyGitHub.Foldout"))return fail(__LINE__);
+    // A new panel may reuse index zero for a different branch. Never adopt
+    // the result of the panel that closed with its read still in flight.
+    for(int pass=0;pass<2;++pass) {
+        Picker next{BRANCH_PICK,{pass?L"feature/pins":L"main"},pass?-1:0};
+        next.localCount=1;
+        auto d=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&next);
+        if(!d)return fail(__LINE__);
+        ShowWindow(d,SW_SHOWNOACTIVATE);
+        send(d,QUERY,WM_KEYDOWN,VK_F1);
+        next.detailDue=0;
+        SendMessageW(d,WM_TIMER,Picker::detailTimer,0);
+        if(!pass && !Picker::detailRead.valid())return fail(__LINE__);
+        if(pass) {
+            for(int i=0;i<500 && next.detailCache.empty();++i){SendMessageW(d,WM_TIMER,Picker::detailTimer,0);Sleep(10);}
+            if(next.repoTips.content.find(L"创建桌面工作区")==std::wstring::npos ||
+               next.repoTips.content.find(L"加载最近访问的仓库")!=std::wstring::npos)return fail(__LINE__);
+        }
+        DestroyWindow(d);
+    }
     auto library=repoLibrary;
     repoLibrary.remember("C:\\Dev\\offline",Json::object());
     repoLibrary.remember("C:\\Dev\\archive\\desktop",{{"repo","labs/desktop"}});

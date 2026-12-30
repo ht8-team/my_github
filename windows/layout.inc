@@ -322,9 +322,7 @@ void arrange(HWND h) {
                         auto item=GetDlgItem(h,LOG_MESSAGE);
                         RECT prior{};GetWindowRect(item,&prior);
                         if(prior.right-prior.left!=room)MoveWindow(item,x,y,room,u(80),FALSE);
-                        auto lines=std::clamp(int(send(h,LOG_MESSAGE,EM_GETLINECOUNT)),1,5);
-                        int height=std::clamp(u(18*lines+4),u(30),u(80));
-                        patchTop=y+height+u(38);
+                        patchTop=y+commitLinks.previewHeight(h)+u(38);
                     }
                     place(LOG_MESSAGE,x,y,room,patchTop-y-u(38));
                 } else hide(LOG_MESSAGE);

@@ -2340,6 +2340,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
     auto edit=localView.lastEdit;
     auto focus=GetFocus();
     if(TitleBar::menuFocused(h) || focus==GetDlgItem(h,MENU_PANE))focus=titleBar.beforeMenu;
+    bool note=localLog && focus==GetDlgItem(h,LOG_MESSAGE) && IsWindowVisible(focus);
     bool diff=focus==GetDlgItem(h,PATCH_VIEW) && IsWindowVisible(focus);
     bool input=!diff && !localLog && edit && IsWindowVisible(edit);
     switch(id) {
@@ -2352,15 +2353,18 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…");add(APP_APPEARANCE,L"外观…");separator();add(IDCANCEL,L"退出");break;
         case MENU_EDIT:
             add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
-            add(diff?DIFF_COPY_TEXT:WM_COPY,L"复制\tCtrl+C",diff?patchView.hasTextSelection():input);
+            if(note)add(LOG_COPY_MESSAGE,L"复制\tCtrl+C",commitLinks.hasSelection(h));
+            else add(diff?DIFF_COPY_TEXT:WM_COPY,L"复制\tCtrl+C",diff?patchView.hasTextSelection():input);
             add(WM_PASTE,L"粘贴\tCtrl+V",input);
-            if(diff)add(DIFF_SELECT_TEXT,patchView.split()?L"全选此栏代码":L"全选差异代码",
+            if(note)add(LOG_SELECT_MESSAGE,L"全选提交说明\tCtrl+A",!commitLinks.content.empty());
+            else if(diff)add(DIFF_SELECT_TEXT,patchView.split()?L"全选此栏代码":L"全选差异代码",
                 patchView.nextCodeRow(0,1,patchView.rightSide)>=0);
             else add(FILE_SELECT_ALL,L"选中全部可见行",!localView.merging() && fileList(ITEMS) && !changeList.indices.empty());
             add(LOCAL_TOGGLE,L"切换选中项的勾选状态",!localLog && !localView.stash && !localView.merging() && !changeList.indices.empty());
             add(PICK_ALL,L"切换全部可见文件",IsWindowEnabled(GetDlgItem(h,PICK_ALL)));break;
         case MENU_VIEW:
-            if(localLog || localView.stash)add(FILE_JUMP,L"定位变更文件…",canJumpToFile(h));
+            if(localLog || localView.stash)add(FILE_JUMP,L"定位变更文件…",canJumpToFile(h) ||
+                (localView.readingCommit() && !localView.files.empty() && !desktop.busy()));
             else add(CF_TOGGLE_BAR,changeList.open?L"隐藏变更筛选栏":L"显示变更筛选栏");
             add(DIFF_OPTIONS,L"差异选项…",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
             add(DIFF_FIND,L"在差异中查找",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
@@ -2474,6 +2478,7 @@ void menuCommand(HWND h,int choice) {
     else if(choice>=PANE_SHRINK && choice<=PANE_RESET)
         panes.step(h,panes.active(panes.lastControl),choice==PANE_RESET?0:choice==PANE_EXPAND?5:-5);
     else if(choice==NEW_BRANCH)createBranch(h);
+    else if(choice==LOG_COPY_MESSAGE || choice==LOG_SELECT_MESSAGE)commitLinks.editAction(h,choice);
     else if(choice==DIFF_COPY_TEXT || choice==DIFF_SELECT_TEXT) {
         auto list=GetDlgItem(h,PATCH_VIEW);
         if(!IsWindowVisible(list))return;

@@ -109,6 +109,13 @@ void commitReadingWindows(HWND h) {
                  <<" links="<<commitLinks.links.size()<<std::endl;
         std::exit(441);
     };
+    auto scrollable=[&] {
+        send(h,LOG_MESSAGE,WM_VSCROLL,SB_BOTTOM);
+        POINT scroll{};
+        send(h,LOG_MESSAGE,EM_GETSCROLLPOS,0,LPARAM(&scroll));
+        send(h,LOG_MESSAGE,WM_VSCROLL,SB_TOP);
+        return scroll.y>0;
+    };
     auto revision=patchView.revision;
     auto file=desktop.fileIndex;
     auto message=commitLinks.message;
@@ -119,9 +126,29 @@ void commitReadingWindows(HWND h) {
           preview.starts_with(L"保留置顶仓库的原有顺序。") && preview.find(L"按更新时间排列仓库")==preview.npos &&
           preview.find(wide(localView.summary.sha))==preview.npos && height()<=px(h,80) &&
           commitLinks.links.size()==2 && snapshot(h,L"commit-preview"),__LINE__);
+    check(!scrollable(),__LINE__);
     SetFocus(GetDlgItem(h,LOG_MESSAGE));
     send(h,LOG_MESSAGE,WM_KEYDOWN,VK_F8);
     check(text(h,STATUS).ends_with(L"/issues/128"),__LINE__);
+    auto entries=menuEntries(h,MENU_EDIT);
+    auto available=[&](int id) {
+        return std::any_of(entries.begin(),entries.end(),[&](const auto& entry){return entry.command==id && entry.enabled;});
+    };
+    check(available(LOG_COPY_MESSAGE) && available(LOG_SELECT_MESSAGE) && !available(WM_PASTE) && !available(WM_CUT),__LINE__);
+    menuCommand(h,LOG_COPY_MESSAGE);
+    check(Reader::acquireClipboard(h),__LINE__);
+    auto data=GetClipboardData(CF_UNICODETEXT);
+    auto value=data?static_cast<const wchar_t*>(GlobalLock(data)):nullptr;
+    bool copied=value && std::wstring_view(value)==L"#128";
+    if(value)GlobalUnlock(data);
+    CloseClipboard();
+    check(copied,__LINE__);
+    BYTE old[256]{},ctrl[256]{};ctrl[VK_CONTROL]=0x80;
+    check(GetKeyboardState(old) && SetKeyboardState(ctrl),__LINE__);
+    send(h,LOG_MESSAGE,WM_KEYDOWN,'A');
+    check(SetKeyboardState(old)!=FALSE,__LINE__);
+    CHARRANGE selectedText{};send(h,LOG_MESSAGE,EM_EXGETSEL,0,LPARAM(&selectedText));
+    check(!selectedText.cpMin && size_t(selectedText.cpMax)>=commitLinks.content.size() && commitLinks.hint.empty(),__LINE__);
     diffCommand(h,DIFF_FIND,0);
     set(h,DIFF_QUERY,L"updated");
     check(visible(DIFF_QUERY) && patchView.hits.size()==1,__LINE__);
@@ -133,6 +160,8 @@ void commitReadingWindows(HWND h) {
           !visible(DIFF_OPTIONS) && !fileDivider.right && visible(LOG_COPY) && visible(LOG_PEOPLE) &&
           text(h,LOG_MESSAGE).find(wide(localView.summary.sha))!=std::wstring::npos &&
           text(h,LOG_MESSAGE).find(commitTime(row))!=std::wstring::npos,__LINE__);
+    entries=menuEntries(h,MENU_VIEW);
+    check(available(FILE_JUMP) && !available(DIFF_FIND),__LINE__);
     check(send(h,LOG_MESSAGE,WM_GETDLGCODE,VK_ESCAPE)&DLGC_WANTMESSAGE,__LINE__);
     send(h,LOG_MESSAGE,WM_KEYDOWN,VK_ESCAPE);
     check(!localView.expanded && GetFocus()==GetDlgItem(h,ITEMS) && text(h,LOG_MESSAGE)==preview &&
@@ -154,7 +183,7 @@ void commitReadingWindows(HWND h) {
     std::wstring longNote=L"标题 #15\r\r";
     for(int i=1;i<=90;++i)longNote+=L"检查变更记录    "+std::to_wstring(i)+L"\r";
     show(longNote+L"最后一项 #37");
-    check(height()==px(h,80) && commitLinks.links.size()==1 &&
+    check(height()==px(h,80) && scrollable() && commitLinks.links.size()==1 &&
           commitLinks.links.front().url.ends_with("/37"),__LINE__);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_DBLCLK),LPARAM(GetDlgItem(h,ITEMS)));
     check(localView.readingCommit() && commitLinks.links.size()==2 &&

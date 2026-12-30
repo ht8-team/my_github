@@ -25,6 +25,26 @@ struct CommitLinks {
     void syncMode(HWND h) {
         if(single && full!=localView.readingCommit())render(h);
     }
+    int previewHeight(HWND h) const {
+        // Font fallback (notably CJK and emoji) can make adjacent paragraphs
+        // taller than Segoe UI. Measure the wrapped lines in the control.
+        auto lines=send(h,LOG_MESSAGE,EM_GETLINECOUNT);
+        if(lines<=1)return px(h,30);
+        if(lines>=5)return px(h,80);
+        auto y=[&](int line) {
+            POINTL point{};
+            auto start=send(h,LOG_MESSAGE,EM_LINEINDEX,line);
+            send(h,LOG_MESSAGE,EM_POSFROMCHAR,WPARAM(&point),start);
+            return int(point.y);
+        };
+        int first=y(0),prior=first,tallest=px(h,22);
+        for(int i=1;i<lines;++i) {
+            int current=y(i);
+            tallest=std::max(tallest,current-prior);
+            prior=current;
+        }
+        return std::clamp(prior-first+tallest+px(h,4),px(h,30),px(h,80));
+    }
     void render(HWND h) {
         full=localView.readingCommit();
         auto first=message.find(L'\r');
@@ -40,16 +60,15 @@ struct CommitLinks {
     }
     void display(HWND h,std::wstring list) {
         // Range summaries and a pending selection have no interactive links.
-        if(!single && content.empty() && list.empty())return;
-        single=full=false;
-        repo.clear();message.clear();details.clear();email.clear();messageEnd=0;
         size_t n=0;
         for(size_t i=0;i<list.size();++i) {
             if(list[i]==L'\r' && i+1<list.size() && list[i+1]==L'\n')continue;
             list[n++]=list[i]==L'\n'?L'\r':list[i];
         }
         list.resize(n);
-        if(list==content && links.empty() && !list.empty())return;
+        if(!single && list==content)return;
+        single=full=false;
+        repo.clear();message.clear();details.clear();email.clear();messageEnd=0;
         replace(h,std::move(list));
     }
     std::vector<mygh::IssueReference> links;
@@ -148,7 +167,27 @@ struct CommitLinks {
         auto url=links[index].url;
         if(!browser(h,url))set(h,STATUS,L"无法打开默认浏览器");
     }
+    bool hasSelection(HWND h) const {
+        CHARRANGE range{};
+        send(h,LOG_MESSAGE,EM_EXGETSEL,0,LPARAM(&range));
+        return range.cpMax>range.cpMin;
+    }
+    void editAction(HWND h,int command) {
+        auto item=GetDlgItem(h,LOG_MESSAGE);
+        if(!localMode || !localLog || !IsWindowVisible(item) || content.empty())return;
+        SetFocus(item);
+        if(command==LOG_SELECT_MESSAGE)send(h,LOG_MESSAGE,EM_SETSEL,0,-1);
+        else if(command==LOG_COPY_MESSAGE && hasSelection(h))send(h,LOG_MESSAGE,WM_COPY);
+    }
     bool input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
+        if((msg==WM_GETDLGCODE || msg==WM_KEYDOWN || msg==WM_CHAR) &&
+           GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0) {
+            if(msg==WM_CHAR)return w==1 || w==3;
+            if(w=='A' || w=='C') {
+                if(msg==WM_KEYDOWN && !(l&(1L<<30)))editAction(h,w=='A'?LOG_SELECT_MESSAGE:LOG_COPY_MESSAGE);
+                return true;
+            }
+        }
         if(msg==WM_KILLFOCUS || (msg==WM_SHOWWINDOW && !w) || msg==WM_LBUTTONDOWN ||
            msg==WM_RBUTTONDOWN || msg==WM_CANCELMODE || msg==EM_SETSEL ||
            (msg==WM_KEYDOWN && w!=VK_RETURN && w!=VK_F8 && w!=VK_SHIFT && w!=VK_CONTROL))

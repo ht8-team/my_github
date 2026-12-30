@@ -244,6 +244,13 @@ void commitWindows(HWND h,bool night,Settle settle) {
         text(h,LOG_PEOPLE)==L"查看提交署名    3 人" && creditCaption(rows.at(1))==L"Mina Park、Lin Chen",__LINE__);
     SetFocus(GetDlgItem(h,ITEMS));
     check(snapshot(h,L"history-coauthors"),__LINE__);
+    send(h,LOG_EXPAND,BM_CLICK);
+    auto expandedCredits=text(h,LOG_MESSAGE);
+    check(expandedCredits.find(L"共同作者    李琳 <lin@example.invalid>")!=expandedCredits.npos &&
+          expandedCredits.find(L"共同作者    Sam Lee <214+sam-lee@users.noreply.github.com>")!=expandedCredits.npos &&
+          snapshot(h,L"history-coauthor-details"),__LINE__);
+    send(h,LOG_EXPAND,BM_CLICK);
+    check(GetFocus()==GetDlgItem(h,ITEMS),__LINE__);
     send(h,ITEMS,WM_KEYDOWN,VK_F1);
     check(listTips.visible && listTips.content.find(L"共同作者    李琳")!=std::wstring::npos &&
         listTips.content.find(L"Sam Lee")!=std::wstring::npos,__LINE__);

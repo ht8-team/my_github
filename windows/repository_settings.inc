@@ -232,6 +232,7 @@ struct RepositorySettings {
         if(!current) {
             checkout=result.at("target").at("checkoutReference");
             sharedConfig=result.at("target").at("sharedConfig").get<bool>();
+            if(sharedConfig)set(h,ORIGIN_CAPTION,L"GitHub 仓库地址（共享，只读）");
         }
         const auto& remote=result.at("origin");
         if(remote.value("ok",false)) {
@@ -264,7 +265,7 @@ struct RepositorySettings {
             select(h,!local.empty());
         } else identityError=wide(identity.value("error","无法读取 Git 配置"));
         enable(h,true);page(h,active);
-        auto focus=active==Remote && origin.is_object()?ORIGIN_URL:
+        auto focus=sharedConfig?OPT_NAV:active==Remote && origin.is_object()?ORIGIN_URL:
             active==Identity && review.is_object()?(custom?IDENTITY_LOCAL:IDENTITY_INHERIT):OPT_NAV;
         SendMessageW(h,WM_NEXTDLGCTL,(WPARAM)GetDlgItem(h,focus),TRUE);
         SendMessageW(h,DM_SETDEFID,IDOK,0);

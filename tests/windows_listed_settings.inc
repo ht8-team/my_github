@@ -35,11 +35,18 @@ struct ListedSettingsDriver {
             send(h,IDCANCEL,BM_CLICK);return;
         }
         check(form->checkout.value("path","")==s->path && form->canEdit() && form->origin.is_object(),__LINE__);
+        // A multiline Win32 edit sends no EN_CHANGE on WM_SETTEXT. Use the
+        // same replacement path as a paste and check the button before leaving the page.
+        auto editRules=[&](const wchar_t* lines) {
+            form->page(h,RepositorySettings::Ignore);
+            check(text(h,RULES_EDITOR).empty() && ready(RULES_EDITOR),__LINE__);
+            send(h,RULES_EDITOR,EM_REPLACESEL,TRUE,(LPARAM)lines);
+            check(form->rulesDirty && ready(IDOK),__LINE__);
+        };
         if(s->mode==Shared) {
             check(form->sharedConfig && (GetWindowLongPtrW(GetDlgItem(h,ORIGIN_URL),GWL_STYLE)&ES_READONLY) &&
                 !ready(IDENTITY_LOCAL) && !ready(AUTHOR_NAME) && snapshot(h,L"repository-settings-shared"),__LINE__);
-            form->page(h,RepositorySettings::Ignore);
-            set(h,RULES_EDITOR,L"*.tmp\r\n");
+            editRules(L"*.tmp\r\n");
         } else {
             check(!form->sharedConfig && form->fork.source=="design/notes" &&
                 send(h,OPT_NAV,LB_GETCOUNT)==4 && IsWindowVisible(GetDlgItem(h,ORIGIN_AUTO_FETCH)),__LINE__);
@@ -51,9 +58,7 @@ struct ListedSettingsDriver {
                 send(h,ORIGIN_CONFIRM,BM_CLICK);
             } else {
                 send(h,ORIGIN_AUTO_FETCH,BM_CLICK);
-                form->page(h,RepositorySettings::Ignore);
-                check(text(h,RULES_EDITOR).empty(),__LINE__);
-                set(h,RULES_EDITOR,L"*.sketch\r\n");
+                editRules(L"*.sketch\r\n");
                 form->page(h,RepositorySettings::Identity);
                 check(text(h,AUTHOR_NAME)==L"Notes Author",__LINE__);
                 set(h,AUTHOR_NAME,L"Updated Author");

@@ -475,6 +475,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_fullscreen.inc"
 #include "windows_zoom.inc"
 #include "windows_recent_commit.inc"
+#include "windows_proxy_assignment.inc"
 #include "windows_menu.inc"
 #include "windows_shortcuts.inc"
 #include "windows_diff_options.inc"
@@ -599,6 +600,7 @@ int captureWindows(bool night,int rebasePhase=0) {
         {"recent",Json::array({"mity/md4c","curl/curl","libgit2/libgit2"})}};
     selectAccount(h,0);
     preferencesWindows(h);
+    proxyAssignmentWindows(h);
     if(!snapshot(h,L"home"))return 25;
     Directory directory;
     auto picker=CreateDialogParamW(app,MAKEINTRESOURCEW(DIRECTORY_DIALOG),h,directoryProc,(LPARAM)&directory);

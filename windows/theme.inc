@@ -218,6 +218,8 @@ void drawDirectory(HWND h,const Directory& directory,const DRAWITEMSTRUCT& item)
     if(current)title+=L"   ·   当前账号";
     auto detail=directory.routes?wide(profile.value("host",""))+L":"+std::to_wstring(profile.value("port",0)):
         profile.contains("sshRepo")?wide(profile.value("sshRepo","")):L"GitHub.com";
+    if(!directory.routes && !pool::binding(profile).id.empty())
+        detail+=L"   ·   本机端口 "+std::to_wstring(profile.value("port",0));
     if(!directory.routes)for(auto field:{"group","note"}) {
         auto value=profile.value(field,"");
         if(!value.empty())detail+=L"   ·   "+wide(value);

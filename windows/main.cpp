@@ -2,6 +2,7 @@
 #include "preferences.hpp"
 #include "ui.h"
 #include "backup.hpp"
+#include "proxy_pool.hpp"
 #include "webdav.hpp"
 #include "login.hpp"
 #include <commdlg.h>
@@ -435,6 +436,8 @@ struct Editor {
     bool save=false,quick=false,forPublish=false,forClone=false;
     bool full=false,notices=false,setup=false,restoring=false;
     int index=-1;
+    bool assigning=false;
+    Json assigned;
 };
 #include "directory.inc"
 #include "authorize.inc"
@@ -452,7 +455,7 @@ void enableFields(HWND h, bool ready) {
         ShowWindow(GetDlgItem(h,id),proxy?SW_SHOWNA:SW_HIDE);
         enabled(h,id,ready && proxy);
     }
-    for (int id:{IDOK,PROFILE_NOTE,PROFILE_GROUP,ROUTE_PICK,TEST_BUTTON,AUTH_VERIFY,DEVICE_LOGIN,
+    for (int id:{IDOK,PROFILE_NOTE,PROFILE_GROUP,ROUTE_PICK,POOL_PORT,ASSIGN_PROXY,TEST_BUTTON,AUTH_VERIFY,DEVICE_LOGIN,
             WEB_SCOPE,TOKEN_INPUT,NET_DIRECT,NET_HTTP,NET_SOCKS,DELETE_ACCOUNT,SSH_REPO,SSH_KEY,SSH_CERT,SSH_CLEAR,SSH_PHRASE})
         enabled(h,id,ready);
     auto editor=reinterpret_cast<Editor*>(GetWindowLongPtrW(h,DWLP_USER));
@@ -491,6 +494,8 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(e->forPublish)set(h,INFO,L"发布仓库需勾选「仓库读写和通知」，或使用具备建仓和推送权限的 Token。");
         set(h,PROFILE_NOTE,wide(p.value("note","")));
         set(h,PROFILE_GROUP,wide(p.value("group","")));
+        send(h,POOL_PORT,EM_SETLIMITTEXT,5);
+        SetDlgItemInt(h,POOL_PORT,preferences.proxyApiPort,FALSE);
         fillRoute(h,p,true);
         ShowWindow(GetDlgItem(h,DELETE_ACCOUNT),e->index<0 || e->restoring?SW_HIDE:SW_SHOW);
         enableFields(h,true);
@@ -526,6 +531,9 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(action==IDOK && (compact || IsDlgButtonChecked(h,AUTH_WEB)==BST_CHECKED))action=OAUTH_LOGIN;
         switch(action) {
+        case ASSIGN_PROXY:
+            if(!compact && !e->task.valid())beginAssignment(h,*e);
+            return TRUE;
         case ROUTE_PICK: openRoutes(h,true);enableFields(h,true);return TRUE;
         case WEB_SCOPE: {
             bool full=IsDlgButtonChecked(h,WEB_SCOPE)==BST_CHECKED;
@@ -589,6 +597,7 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 for(auto name:{"sshRepo","sshKey","sshCert","sshPass"})p.erase(name);
                 if(!compact)p["token"]=readField(h,TOKEN_INPUT);
             }
+            if(!compact)rememberListener(p,e->assigned,route);
             p.update(route);
             p["group"]=compact?"":readField(h,PROFILE_GROUP);
             p["note"]=compact?"":readField(h,PROFILE_NOTE);
@@ -629,6 +638,17 @@ INT_PTR CALLBACK editProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_TIMER && e->task.valid() && e->task.wait_for(0s)==std::future_status::ready) {
         KillTimer(h,2);enableFields(h,true);
         auto r=e->task.get();
+        if(std::exchange(e->assigning,false)) {
+            if(!r.value("ok",false))set(h,INFO,wide(r.value("error","分配失败")));
+            else {
+                e->assigned=r.at("route");fillRoute(h,e->assigned,true);enableFields(h,true);
+                set(h,INFO,L"已填入 "+routeName(e->assigned)+L" · 127.0.0.1:"+std::to_wstring(e->assigned.value("port",0))+
+                    L"。可先测试网络，确认保存后生效。");
+                try {saveApiPort(r.at("apiPort").get<int>());}
+                catch(...) {set(h,INFO,L"已填入代理，但未能记住 API 端口，请检查本机设置。");}
+            }
+            return TRUE;
+        }
         if(!r.value("ok",false)) {set(h,INFO,wide(r.value("error","")));return TRUE;}
         auto who=r.contains("login")?L"已验证  "+wide(r.value("login","")):std::wstring(L"已连通 GitHub API");
         set(h,INFO,who+L"  ·  "+std::to_wstring(r.value("ms",0))+L" ms");

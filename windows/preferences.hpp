@@ -1,5 +1,6 @@
 #pragma once
 #include "vault.hpp"
+#include "proxy_pool.hpp"
 #include "signing_key.hpp"
 #include "appearance.hpp"
 #include "formatting.hpp"
@@ -44,6 +45,7 @@ struct Settings {
     int style=0;
     int tabs=4;
     int zoom=100;
+    int proxyApiPort=mygh::pool::defaultApiPort;
     int textSize=13; // Workspace base in logical pixels, before DPI and zoom.
     bool split=false,absolute=false,alwaysTrees=false,autoLfs=true,reopenRepository=true,refreshOnFocus=true;
     bool underlineLinks=true,showDiffCheckMarks=true,repositoryIndicators=true,highlightCode=true,commitSpelling=true;
@@ -78,7 +80,7 @@ struct Settings {
             if(!value.warnLongSummary)profiles[key]["warnLongSummary"]=false;
             if(!value.key.empty())profiles[key]["signing"]={{"enabled",value.sign},{"public",value.key.publicKey},{"sealed",value.key.sealed}};
         }
-        return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"zoom",zoom},{"textSize",textSize},{"split",split},
+        return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"zoom",zoom},{"textSize",textSize},{"proxyApiPort",proxyApiPort},{"split",split},
                 {"commitSpelling",commitSpelling},{"highlightCode",highlightCode},{"repositoryIndicators",repositoryIndicators},{"underlineLinks",underlineLinks},{"showDiffCheckMarks",showDiffCheckMarks},
                 {"hideChanges",hideSpace[changesDiff]},{"hideHistory",hideSpace[historyDiff]},
                 {"hideStash",hideSpace[stashDiff]},{"hidePull",hideSpace[pullDiff]},
@@ -102,6 +104,8 @@ struct Settings {
             for(int level:zoomLevels)if(*zoom==level)result.zoom=level;
         if(auto size=data.find("textSize");size!=data.end() && size->is_number_integer())
             for(int value:{12,13,14})if(*size==value)result.textSize=value;
+        if(auto it=data.find("proxyApiPort");it!=data.end() && it->is_number_integer() && *it>=1 && *it<=65535)
+            result.proxyApiPort=it->get<int>();
         result.style=data.value("style",0);
         if(unsigned(result.style)>=mygh::appearance::styles.size())result.style=0;
         result.split=data.at("split").get<bool>();

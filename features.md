@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.134 Windows 一键分配本机代理 · implemented
+
+- core/local_proxy_api.cpp 读取本机只读 API，core/proxy_pool.cpp 独立执行节点保留、按出口分散、端口降级和重复分配。windows/proxy_assignment.inc 提供单账号填入、筛选后的批量预览和确认。新请求使用保存后的配置。
+- tests/proxy_pool.cpp、tests/local_proxy_api.py 和 tests/windows_proxy_assignment.inc 覆盖混合端口、IPv6、真实回环 HTTP、手动配置、无监听、过期档案和 DPAPI 持久化。暂未依赖服务端 /select，也不在应用启动时查询服务。
+
 ### v0.134 Windows 最近提交栏 · implemented
 
 - windows/recent_commit.inc 按字号、缩放和侧栏宽度安排标题与操作按钮。悬停或 F1 可查看摘要，Ctrl+C 复制完整提交 ID，Enter 直达历史记录。抓取期间暂停撤销。
@@ -787,6 +792,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.134.0 Windows 可从本地只读 API 一键分配代理，支持保留节点、分散出口和复用端口。
 - 2026-12-30 v0.134.0 Windows 最近提交栏适配较大字号和窄侧栏，支持查看摘要和跳转历史。
 - 2026-12-30 v0.133.0 Windows 支持用 F7 逐处审阅当前差异，Tab 可定位修改组和折叠行。
 - 2026-12-30 v0.132.0 Windows 支持从旧行号跨栏拖到新行号，预览将勾选的行并可在松开前取消。

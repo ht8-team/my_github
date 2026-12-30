@@ -89,6 +89,9 @@ INT_PTR CALLBACK routeProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return TRUE;
 }
 
+void enableFields(HWND,bool);
+#include "proxy_assignment.inc"
+
 void filterDirectory(HWND h,Directory& d) {
     auto search=text(h,QUERY);
     auto group=!d.forAuthorization && send(h,FILTER_GROUP,CB_GETCURSEL)>0?readField(h,FILTER_GROUP):"";
@@ -114,6 +117,7 @@ void filterDirectory(HWND h,Directory& d) {
         send(h,ITEMS,LB_SETCURSEL,found==d.visible.end()?0:int(found-d.visible.begin()));
     }
     InvalidateRect(GetDlgItem(h,ITEMS),nullptr,TRUE);
+    enabled(h,ASSIGN_PROXY,!d.visible.empty());
     enabled(h,IDOK,!d.visible.empty());enabled(h,EDIT_ACCOUNT,!d.visible.empty());
     auto info=std::to_wstring(d.visible.size())+(d.routes?L" 个代理配置":L" 个账号");
     if(!d.failed.empty())info+=L" · 部分配置不可用";
@@ -127,7 +131,10 @@ INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         d=reinterpret_cast<Directory*>(l);
         SetWindowLongPtrW(h,DWLP_USER,l);
         send(h,ITEMS,LB_SETITEMHEIGHT,0,MulDiv(54,GetDpiForWindow(h),96));
-        if(!d->routes)set(h,NEW_ROUTE,L"添加账号");
+        if(!d->routes) {
+            set(h,NEW_ROUTE,L"添加账号");
+            ShowWindow(GetDlgItem(h,ASSIGN_PROXY),SW_SHOWNA);
+        }
         ShowWindow(GetDlgItem(h,FILTER_GROUP),d->routes?SW_HIDE:SW_SHOW);
         if(d->routes) {
             SetWindowTextW(h,d->pick?L"选择代理 · 复制到当前档案":L"代理管理");
@@ -154,6 +161,14 @@ INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
     if((id==QUERY && HIWORD(w)==EN_CHANGE) || (id==FILTER_GROUP && HIWORD(w)==CBN_SELCHANGE)) {
         filterDirectory(h,*d);return TRUE;
+    }
+    if(id==ASSIGN_PROXY && !d->routes && !d->visible.empty()) {
+        ProxyAssignment form;
+        form.indices=d->visible;
+        DialogBoxParamW(app,MAKEINTRESOURCEW(PROXY_POOL_DIALOG),h,ProxyAssignment::window,LPARAM(&form));
+        filterDirectory(h,*d);
+        if(!form.outcome.empty())set(h,INFO,form.outcome);
+        return TRUE;
     }
     if(id==NEW_ROUTE && !d->routes){EndDialog(h,QUICK_LOGIN);return TRUE;}
     if(id==ITEMS && HIWORD(w)==LBN_DBLCLK)id=IDOK;

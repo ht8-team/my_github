@@ -39,6 +39,6 @@ Json checkoutLfs(git_repository* repo,git_index* index,const Json& request);
 Json stageLfs(git_repository* repo,git_index* index,const git_diff_delta* delta,const Json& request);
 #endif
 bool lfsFilter(git_repository* repo,const char* path,bool staged);
-void inspectSize(Json& row,git_repository* repo,const git_diff_delta* delta,bool staged);
+void inspectSize(Json& row,git_repository* repo,const git_diff_delta* delta,bool staged,Json* stamps=nullptr);
 void checkFileWrite(git_repository* repo,const git_diff_delta* delta,bool staged,const Json* selection);
 }

@@ -97,7 +97,7 @@ bool lfsFilter(git_repository* repo,const char* path,bool staged) {
                        path,"filter"),"无法读取 Git 文件属性，请核对 .gitattributes");
     return GIT_ATTR_HAS_VALUE(filter) && std::string_view(filter)=="lfs";
 }
-void inspectSize(Json& row,git_repository* repo,const git_diff_delta* delta,bool staged) {
+void inspectSize(Json& row,git_repository* repo,const git_diff_delta* delta,bool staged,[[maybe_unused]] Json* stamps) {
     const auto& file=delta->new_file;
     if(delta->status==GIT_DELTA_DELETED ||
        (file.mode!=GIT_FILEMODE_BLOB && file.mode!=GIT_FILEMODE_BLOB_EXECUTABLE))return;
@@ -118,13 +118,11 @@ void inspectSize(Json& row,git_repository* repo,const git_diff_delta* delta,bool
         // Query both values in one operation. A second save can change a
         // displayed patch without changing the path, Git status or byte count.
         WIN32_FILE_ATTRIBUTE_DATA data{};
-        if(GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&data) &&
+        if(stamps && GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&data) &&
            !(data.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))) {
             size=(uint64_t(data.nFileSizeHigh)<<32)|data.nFileSizeLow;
-            if(row.contains("path")) {
-                row["worktreeBytes"]=size;
-                row["worktreeTime"]=(uint64_t(data.ftLastWriteTime.dwHighDateTime)<<32)|data.ftLastWriteTime.dwLowDateTime;
-            }
+            auto time=(uint64_t(data.ftLastWriteTime.dwHighDateTime)<<32)|data.ftLastWriteTime.dwLowDateTime;
+            (*stamps)[file.path]=Json::array({size,time});
         } else
 #endif
         size=fs::file_size(path);

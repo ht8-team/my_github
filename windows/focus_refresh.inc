@@ -35,7 +35,7 @@ struct FocusRefresh {
         } else if(std::exchange(away,false) && pending)due=GetTickCount64()+250;
     }
     static Snapshot read(const std::string& path,const Json& reference,Json history) {
-        auto changes=mygh::local(path,{{"op","changes"},{"branchActivity",true},{"restoreCheckout",reference}});
+        auto changes=mygh::local(path,{{"op","changes"},{"branchActivity",true},{"fileTimes",history.is_null()},{"restoreCheckout",reference}});
         if(!changes.value("ok",false) || history.is_null())return {std::move(changes)};
         history["restoreCheckout"]=reference;history["branchActivity"]=true;
         if(history.value("incoming",false))history["mergeStatus"]=true;
@@ -62,11 +62,11 @@ struct FocusRefresh {
     }
     // Do not silently widen a draft when an editor creates a new path. A
     // changed partial patch will also be revalidated by the diff reader.
-    static bool reconcile(HWND h,const Json& next,bool indexChanged) {
+    static bool reconcile(HWND h,const Json& next,const Json& stamps,bool indexChanged) {
         bool restrictNew=!desktop.draft(h).empty() || localView.mixed || changeList.active();
-        std::map<std::pair<std::string,bool>,const Json*> prior;
+        std::set<std::pair<std::string,bool>> prior;
         for(const auto& row:rows) {
-            prior[{row.at("path").get<std::string>(),row.value("staged",false)}]=&row;
+            prior.emplace(row.at("path").get<std::string>(),row.value("staged",false));
             if(localView.selectable(row) && !localView.chosen(row))restrictNew=true;
         }
         bool cleared=false;
@@ -80,9 +80,8 @@ struct FocusRefresh {
             auto old=prior.find({path,row.value("staged",false)});
             if(old==prior.end() && restrictNew && localView.selectable(row))localView.choices[path]=false;
             if(row.value("staged",false))continue;
-            if(old!=prior.end() && old->second->contains("worktreeTime") &&
-               old->second->at("worktreeTime")==row.value("worktreeTime",uint64_t{}) &&
-               old->second->at("worktreeBytes")==row.value("worktreeBytes",uint64_t{}))continue;
+            if(old!=prior.end() && stamps.contains(path) && desktop.fileTimes.contains(path) &&
+               desktop.fileTimes.at(path)==stamps.at(path))continue;
             if(localView.toStage.erase(path))cleared=true;
             auto part=localView.parts.find(path);
             if(part!=localView.parts.end() && !part->second.staged) {
@@ -108,7 +107,7 @@ struct FocusRefresh {
         const auto& version=data.at("version");
         bool preserve=!localLog && !localView.merging() && !data.contains("mergeState") &&
             desktop.version.at("head")==version.at("head") && desktop.version.at("branch")==version.at("branch");
-        bool cleared=preserve && reconcile(h,next,desktop.version!=version);
+        bool cleared=preserve && reconcile(h,next,data.at("fileTimes"),desktop.version!=version);
         bool retained=keepCursor(next);
         desktop.render(h,data,localLog,localLog && retained,preserve);
         int row=int(send(h,ITEMS,LB_GETCURSEL));

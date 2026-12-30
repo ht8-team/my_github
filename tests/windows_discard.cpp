@@ -59,6 +59,9 @@ int main() {
     Json paths={"a[1].txt","added","gone","中文.bin"};
     if(call(plan(paths,false,true)).at("ok") || call(plan({"../outside"})).at("ok"))return 5;
     auto before=status();
+    auto timed=ok({{"op","changes"},{"fileTimes",true}});
+    if(timed.at("rows")!=before.at("rows") || before.contains("fileTimes") ||
+       timed.at("fileTimes").at("a[1].txt").at(0)!=4)return 37;
     auto q=confirm(plan(paths));
     auto invalid=q;invalid["confirmed"]=false;
     if(call(invalid).at("ok"))return 6;
@@ -89,6 +92,7 @@ int main() {
     ok(ready);
     if(status().at("rows")!=before.at("rows") || read("a[1].txt")!="work" || read("中文.bin")!=binary ||
        read("added")!="new" || fs::exists(folder/"gone") || call(plan(nullptr,true)).at("ok"))return 14;
+    if(ok({{"op","changes"},{"fileTimes",true}}).at("rows")!=before.at("rows"))return 38;
     auto diff=ok({{"op","diff"},{"staged",true},{"path","a[1].txt"}});
     if(diff.value("text","").find("+stage")==std::string::npos)return 15;
     auto link=folder/"hardlink";

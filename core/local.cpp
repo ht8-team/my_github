@@ -1057,6 +1057,9 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
 #ifdef _WIN32
     if(!write)active=pendingMerge(repo,index,version,rows);
 #endif
+    // File timestamps are only a repaint hint. Never make them part of
+    // Git status rows, which must compare equal after a faithful restore.
+    Json stamps=q.value("fileTimes",false)?Json::object():Json(nullptr);
     int staged=0;
     for(size_t n=0;n<rawCount;++n) {
         auto entry=git_status_byindex(list,n);
@@ -1097,7 +1100,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
                 {"partial",bool(entry->head_to_index && entry->index_to_workdir && !hydrated.contains(n))},{"next",nullptr},
                 {"detail",std::string(cached?"已暂存":"未暂存")+"   ·   "+kind}});
             if(!gitlink(delta)) {
-                try {inspectSize(rows.back(),repo,delta,cached);}
+                try {inspectSize(rows.back(),repo,delta,cached,stamps.is_object()?&stamps:nullptr);}
                 catch(const std::runtime_error&) {rows.back()["sizeUnknown"]=true;}
             } else {
                 auto& row=rows.back();
@@ -1112,6 +1115,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     }
     if(write)throw std::runtime_error("文件状态已改变，请刷新");
     Json result={{"version",version},{"rows",rows},{"staged",staged}};
+    if(stamps.is_object())result["fileTimes"]=std::move(stamps);
     if(active.is_object()) {
         result["mergeState"]=std::move(active);
         result["undo"]=nullptr;

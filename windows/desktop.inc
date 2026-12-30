@@ -160,6 +160,7 @@ struct Desktop {
     // Only used to avoid repainting an unchanged snapshot. Repository and
     // operation identity checks are independent of this rendering shortcut.
     size_t viewKey=0;
+    Json fileTimes=Json::object();
     unsigned revision=0;
     static size_t snapshotKey(const Json& data) {
         size_t key=0;
@@ -991,6 +992,7 @@ struct Desktop {
         if(operation!="diff"){++revision;historyDrag.cancel(h);queuedDrop=nullptr;}
         if(operation!="diff")dismissCompareSearch(h);
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
+        if(operation=="changes")request["fileTimes"]=true;
         if(operation=="history")request["attribution"]=true;
         if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
         if(operation=="rebase")finishingRebase=request.contains("draftRevision")?
@@ -1106,6 +1108,7 @@ struct Desktop {
     }
     void render(HWND h,const Json& result,bool log,bool retainedCommit=false,bool preserveChoices=false) {
         viewKey=snapshotKey(result);
+        fileTimes=result.value("fileTimes",Json::object());
         bool expanded=retainedCommit && localView.expanded;
         if(!localMode)remember(h);
         if(!log && version.is_object() && version.value("branch","")!=result.at("version").value("branch",""))

@@ -10,6 +10,15 @@ using namespace mygh::gitdetail;
 namespace fs=std::filesystem;
 int main() {
     {
+        const std::set<std::string> names{"build/v1.0","release/v1.0","v1.0","v1.1","预览/版本&2"};
+        using Matches=std::vector<std::string>;
+        if(tagSuggestions(names,"v1")!=Matches{"v1.0","v1.1","build/v1.0"} ||
+           tagSuggestions(names,"v1.0")!=Matches{"v1.0","build/v1.0","release/v1.0"} ||
+           tagSuggestions(names,"版本")!=Matches{"预览/版本&2"} ||
+           tagSuggestions(names,"").size()!=3 || !tagSuggestions(names,"V1").empty() ||
+           !tagSuggestions({},"").empty())return 91;
+    }
+    {
         std::wstring body=L"修复 📌 #123，另见 (team-A/demo.app#9)。\r\n#42";
         auto refs=issueReferences(body,"octo-lab/desktop");
         if(refs.size()!=3 || refs[0].url!="https://github.com/octo-lab/desktop/issues/123" ||

@@ -4,6 +4,24 @@
 #include <algorithm>
 #include <string_view>
 
+namespace mygh {
+// Search the cached local names only. Prefix matches come first and keep
+// their Git spelling. Infix matches let a version find e.g. release/v2.1.
+std::vector<std::string> tagSuggestions(const std::set<std::string>& names,const std::string& query) {
+    std::vector<std::string> matches;
+    constexpr size_t limit=3;
+    for(auto it=names.lower_bound(query);it!=names.end() && it->starts_with(query) && matches.size()<limit;++it)
+        matches.push_back(*it);
+    if(matches.size()<limit && !query.empty()) {
+        for(const auto& name:names) {
+            if(!name.starts_with(query) && name.find(query)!=name.npos)matches.push_back(name);
+            if(matches.size()==limit)break;
+        }
+    }
+    return matches;
+}
+}
+
 namespace mygh::gitdetail {
 namespace {
 std::string tagRef(const Json& q) {

@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.146 Windows 标签建议与紧凑确认 · implemented
+
+- core/tags.cpp 在本地索引中匹配名称片段。windows/tags.inc 在创建窗口提供最多三个可编辑的参考名称，复用后选中末尾数字，继续阻止同名创建。标签详情按类型和字体预留高度，标题突出操作与名称，删除按钮使用警示色。
+- windows/local_draw.inc、windows/list_tips.inc 在历史列表保留多标签叠层，悬停或按 F1 查看名称和类型。tests/history.cpp、tests/windows_tag_menu.inc、tests/windows_screens.inc 覆盖筛选、复用、窄侧栏、确认位置和深浅色窗口。
+
 ### v0.145 Windows 按名称操作历史标签 · implemented
 
 - windows/tags.inc 与 windows/desktop.inc 在提交菜单显示单标签名称，多标签可直接选择目标进行查看、复制、发布或本地删除。保留复制全部和详情区下拉框，长名称或大量标签使用原有完整选择窗口。
@@ -847,6 +852,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.146.0 Windows 支持沿用已有标签名称，改进历史列表多标签提示和标签确认窗口。
 - 2026-12-31 v0.145.0 Windows 历史菜单支持按标签名称查看、复制、发布和删除本地引用。
 - 2026-12-31 v0.144.0 Windows 支持从缺失仓库的修复窗口重新克隆原 GitHub 来源，保留别名与贡献目标。
 - 2026-12-31 v0.143.0 Windows 支持从仓库列表指定账号打开所选目录或工作树，保留原账号的草稿与仓库记录。

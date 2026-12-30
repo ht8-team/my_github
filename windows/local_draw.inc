@@ -88,9 +88,9 @@ int labelWidth(HDC dc,const std::wstring& text,HFONT font) {
 int historyIndicators(HWND h,HDC dc,RECT row,const Json& commit,bool picked,bool focused) {
     auto u=[&](int n){return px(h,n);};
     int right=row.right-u(12),mid=(row.top+row.bottom)/2;
-    auto tag=localView.tagLabel(commit);
+    auto tags=localView.commitTags(commit);
     bool outgoing=!commit.value("onOrigin",true);
-    if(!outgoing && tag.empty())return right;
+    if(!outgoing && !tags)return right;
     auto bg=focused?white:dark?(picked?RGB(80,93,109):RGB(53,65,79)):
                                (picked?RGB(199,213,230):RGB(231,236,242));
     auto fg=focused?RGB(26,35,46):ink;
@@ -102,10 +102,17 @@ int historyIndicators(HWND h,HDC dc,RECT row,const Json& commit,bool picked,bool
         glyph(dc,LOG_WEB,right-u(19),mid-u(7),u(14),fg);
         right-=u(28);
     }
-    if(!tag.empty()) {
-        int room=right-std::max(int(row.right)/2,u(70));
+    if(tags) {
+        auto tag=wide(tags->front().value("name",""));
+        int stack=tags->size()>1?u(6):0;
+        int room=right-std::max(int(row.right)/2,u(70))-stack;
         int width=std::min(room,labelWidth(dc,tag,uiFonts(h).smallFont)+u(10));
         if(width>=u(24)) {
+            // The trailing edge stays visible even if the name is ellipsized.
+            if(stack) {
+                RoundRect(dc,right-stack+u(1),mid-u(8),right,mid+u(8),u(5),u(5));
+                right-=stack;
+            }
             RoundRect(dc,right-width,mid-u(8),right,mid+u(8),u(6),u(6));
             label(dc,{right-width+u(5),mid-u(9),right-u(5),mid+u(9)},tag,uiFonts(h).smallFont,fg);
             right-=width+u(4);

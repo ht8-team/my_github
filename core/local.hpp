@@ -1,6 +1,7 @@
 #pragma once
 #include "github.hpp"
 #include <vector>
+#include <set>
 #include <string_view>
 
 namespace mygh {
@@ -32,6 +33,7 @@ struct IssueReference {
     std::string url;
 };
 std::vector<IssueReference> issueReferences(std::wstring_view text,const std::string& repository);
+std::vector<std::string> tagSuggestions(const std::set<std::string>& names,const std::string& query);
 bool validTagName(const std::string& name);
 bool validBranchName(const std::string& name);
 }

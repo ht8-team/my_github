@@ -484,6 +484,8 @@
 
 ## 历史中的 Git 标签
 
+- 对照 Desktop 的[历史标签标记](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list-item.tsx#L251-L267)，列表将多标签绘制为叠层，窄侧栏优先保留末端标记。详情按钮仍显示数量，悬停或 F1 提示按顺序显示至多六个名称和类型，沿用提示总长度上限。
+- 对照[已有标签建议](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/create-tag/create-tag-dialog.tsx)和[删除确认](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/delete-tag/delete-tag-dialog.tsx)，[原生窗口](../windows/tags.inc)将建议做成可点击的名称，复用后选中末尾数字。删除确认标题突出具体名称，在窗口显示前缩短轻量标签预览。切换标签后确认位置保持不变，删除使用红色，发布和复制使用主题强调色。
 - 对照 Desktop 的[按名称选择标签](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx#L896-L934)，[原生菜单](../windows/tags.inc)在单个标签时显示名称，多标签时提供按名称查看、复制、发布和本地删除。直接选中名称后，确认窗口只显示该标签。保留详情区的完整列表。Desktop 依据未推送标签列表限制删除，本客户端允许单独移除本地引用，不从提交可达性推测远程是否有同名标签。
 - [菜单回归](../tests/windows_tag_menu.inc)核对原生子菜单、中文与 &、剪贴板、过期的账号与标签对象、预览期间换行取消、删除打包引用。Actions 另用 Git 检查剩下的标签与提交。
 - 首次载入历史时建立本地标签索引，继续分页时复用。只显示能解析到提交的直接引用。标签详情按需读取，切换选择后旧结果不能开启确认按钮。附注预览按 UTF-8 字符边界截取最多 16 KiB，发布仍使用原始对象。当前不验证签名。

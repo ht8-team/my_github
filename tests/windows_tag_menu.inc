@@ -4,6 +4,16 @@ void checkTagMenu(HWND h,const auto& runHistory,const auto& settle) {
     auto require=[](bool ok,int line) {
         if(!ok){std::cerr<<"Named tag menu failed at "<<line<<std::endl;std::exit(456);}
     };
+    auto side=panes.side;
+    panes.resize(h,Pane::sidebar,220);
+    SetFocus(GetDlgItem(h,ITEMS));
+    send(h,ITEMS,WM_KEYDOWN,VK_F1);
+    require(listTips.visible && listTips.index==1 && listTips.content.find(L"轻量标签  v0.8.0")!=std::wstring::npos &&
+        listTips.content.find(L"轻量标签  v0.9.0")!=std::wstring::npos,__LINE__);
+    send(h,ITEMS,WM_KEYDOWN,VK_ESCAPE);
+    require(!listTips.visible && desktop.cursor==1 && snapshot(h,L"history-tag-stack"),__LINE__);
+    panes.resize(h,Pane::sidebar,side);
+    std::cout<<"PASS stacked history badges, named F1 tooltip and compact tag dialogs"<<std::endl;
     CommitTagMenu tags;
     auto menu=commitMenu(1,tags);
     std::map<int,TagChoice> second;

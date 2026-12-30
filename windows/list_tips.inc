@@ -36,8 +36,15 @@ struct ListTips {
             value+=L"\r\n"+creditTip(row)+L"\r\n"+commitTime(row)+L"    "+wide(row.value("sha",""));
             if(row.contains("onOrigin"))value+=row.at("onOrigin").get<bool>()?
                 L"\r\n已包含在 origin 跟踪分支中":L"\r\n未包含在 origin 跟踪分支中，请先抓取或推送";
-            auto tag=localView.tagLabel(row);
-            if(!tag.empty())value+=L"\r\n标签  "+tag;
+            if(auto tags=localView.commitTags(row)) {
+                auto count=std::min<size_t>(6,tags->size());
+                for(size_t i=0;i<count && value.size()<2048;++i) {
+                    const auto& tag=tags->at(i);
+                    value+=tag.value("annotated",false)?L"\r\n附注标签  ":L"\r\n轻量标签  ";
+                    value+=wide(tag.value("name",""));
+                }
+                if(count<tags->size())value+=L"\r\n另有 "+displayCount(tags->size()-count)+L" 个标签，点击提交详情中的标签查看";
+            }
         } else {
             auto group=row.value("group","");
             if(id==ITEMS)group=row.value("staged",false)?"已暂存":"工作区";

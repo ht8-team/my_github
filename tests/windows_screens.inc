@@ -12,6 +12,7 @@ struct HistoryDriver {
     int command,step=0;
     ULONGLONG deadline=GetTickCount64()+10000;
     bool cancel=false,switched=false,byName=false;
+    RECT originalConfirm{};
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
         auto state=reinterpret_cast<HistoryDriver*>(GetPropW(owner,L"HistoryDriver"));
         if(!state)return;
@@ -19,7 +20,18 @@ struct HistoryDriver {
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
         if(state->command==TAG_CREATE && GetDlgItem(dlg,TAG_NAME)) {
-            if(IsWindowEnabled(GetDlgItem(dlg,IDOK)) || text(dlg,INFO).find(L"v0.9.0")==std::wstring::npos)std::exit(180);
+            if(IsWindowEnabled(GetDlgItem(dlg,IDOK)) || text(dlg,TAG_SAMPLE_FIRST)!=L"v0.9.0" ||
+               !IsWindowVisible(GetDlgItem(dlg,TAG_SAMPLE_FIRST)) || IsWindowVisible(GetDlgItem(dlg,TAG_SAMPLE_EMPTY)))std::exit(180);
+            set(dlg,TAG_NAME,L"0.9");
+            if(!IsWindowVisible(GetDlgItem(dlg,TAG_SAMPLE_FIRST)) || !snapshot(dlg,L"tag-suggestions"))std::exit(461);
+            send(dlg,TAG_SAMPLE_FIRST,BM_CLICK);
+            DWORD begin{},end{};
+            send(dlg,TAG_NAME,EM_GETSEL,(WPARAM)&begin,(LPARAM)&end);
+            if(begin!=5 || end!=6 || GetFocus()!=GetDlgItem(dlg,TAG_NAME) ||
+               text(dlg,TAG_NAME)!=L"v0.9.0" || IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(462);
+            send(dlg,TAG_NAME,EM_REPLACESEL,TRUE,(LPARAM)L"1");
+            if(text(dlg,TAG_NAME)!=L"v0.9.1" || !IsWindowEnabled(GetDlgItem(dlg,IDOK)) ||
+               !IsWindowVisible(GetDlgItem(dlg,TAG_SAMPLE_EMPTY)) || IsWindowVisible(GetDlgItem(dlg,TAG_SAMPLE_FIRST)))std::exit(463);
             for(auto bad:{L"bad..tag",L"bad name",L"v0.9.0"}) {
                 set(dlg,TAG_NAME,bad);
                 if(IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(181);
@@ -28,6 +40,11 @@ struct HistoryDriver {
             set(dlg,TAG_NAME,light?L"v0.8.0":L"v1.0.0");
             if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) || text(dlg,INFO).find(L"轻量")==std::wstring::npos)std::exit(182);
             if(light){++state->step;send(dlg,IDOK,BM_CLICK);return;}
+            send(dlg,TAG_MESSAGE,EM_REPLACESEL,TRUE,(LPARAM)L"第一行\r\n第二行\r\n第三行\r\n第四行\r\n第五行\r\n第六行");
+            if(!(GetWindowLongPtrW(GetDlgItem(dlg,TAG_MESSAGE),GWL_STYLE)&WS_VSCROLL))std::exit(464);
+            send(dlg,TAG_MESSAGE,EM_SETSEL,0,-1);
+            send(dlg,TAG_MESSAGE,EM_REPLACESEL,TRUE,(LPARAM)L"");
+            if(GetWindowLongPtrW(GetDlgItem(dlg,TAG_MESSAGE),GWL_STYLE)&WS_VSCROLL)std::exit(465);
             send(dlg,TAG_MESSAGE,EM_REPLACESEL,TRUE,(LPARAM)L"发布首个稳定版本。\r\n保留置顶仓库顺序。");
             if(text(dlg,INFO).find(L"附注作者")==std::wstring::npos ||
                text(dlg,INFO).find(L"Lin Chen  <fixture@example.invalid>")==std::wstring::npos ||
@@ -40,6 +57,10 @@ struct HistoryDriver {
                    IsWindowVisible(GetDlgItem(dlg,TAG_COPY_ALL)))std::exit(457);
                 if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)))return;
                 auto detail=text(dlg,TAG_DETAILS);
+                RECT box{};GetClientRect(dlg,&box);
+                if(box.bottom>=px(dlg,400) || text(dlg,HEADING).find(L"v0.9.0")==std::wstring::npos ||
+                   (GetWindowLongPtrW(GetDlgItem(dlg,TAG_DETAILS),GWL_STYLE)&WS_VSCROLL) ||
+                   text(dlg,ROUTE_TITLE).find(L"初始化工作区")==std::wstring::npos)std::exit(466);
                 if(detail.find(L"v0.9.0")==detail.npos || detail.find(L"v0.8.0")!=detail.npos ||
                    detail.find(L"轻量标签")==detail.npos || (remove && GetFocus()!=GetDlgItem(dlg,IDCANCEL)) ||
                    !snapshot(dlg,remove?L"tag-named-delete":L"tag-named-details"))std::exit(458);
@@ -47,6 +68,7 @@ struct HistoryDriver {
             }
             if(send(dlg,TAG_CHOICE,CB_GETCOUNT)==2 && !state->switched) {
                 state->switched=true;
+                GetWindowRect(GetDlgItem(dlg,IDOK),&state->originalConfirm);
                 send(dlg,TAG_CHOICE,CB_SETCURSEL,1);
                 SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(TAG_CHOICE,CBN_SELCHANGE),(LPARAM)GetDlgItem(dlg,TAG_CHOICE));
                 if(IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(194);
@@ -55,6 +77,8 @@ struct HistoryDriver {
             if(!IsWindowEnabled(GetDlgItem(dlg,IDOK)))return;
             auto detail=text(dlg,TAG_DETAILS);
             if(state->switched) {
+                RECT current{};GetWindowRect(GetDlgItem(dlg,IDOK),&current);
+                if(!EqualRect(&current,&state->originalConfirm) || text(dlg,HEADING).find(L"v0.9.0")==std::wstring::npos)std::exit(467);
                 if(detail.find(L"v0.9.0")==std::wstring::npos || detail.find(L"轻量")==std::wstring::npos ||
                    bool(IsWindowVisible(GetDlgItem(dlg,TAG_COPY_ALL)))==remove || publish)std::exit(195);
                 if(!remove && !snapshot(dlg,L"tag-multiple"))std::exit(198);
@@ -250,10 +274,12 @@ bool snapshot(HWND window,const wchar_t* name) {
     if(ok && screen==L"repository-settings-scroll")ok=checkScrollImage(window,target,RULES_EDITOR,true);
     bool savingIdentity=screen==L"repository-settings" || screen==L"repository-settings-inherit";
     bool removeTree=screen.starts_with(L"worktree-remove"),restoreTree=screen.starts_with(L"worktree-restore");
-    if(ok && (removeTree || restoreTree || screen==L"branch-delete" || savingIdentity || screen==L"rebase-fast-forward" || screen==L"rebase-undo" || screen==L"merge-abort")) {
+    bool deleteTag=screen==L"tag-named-delete" || screen==L"tag-delete";
+    bool tagPrimary=screen==L"tag-publish" || screen==L"tag-details" || screen==L"tag-named-details";
+    if(ok && (deleteTag || tagPrimary || removeTree || restoreTree || screen==L"branch-delete" || savingIdentity || screen==L"rebase-fast-forward" || screen==L"rebase-undo" || screen==L"merge-abort")) {
         POINT point{px(window,12),px(window,12)};
         MapWindowPoints(GetDlgItem(window,IDOK),window,&point,1);
-        auto expected=(restoreTree || savingIdentity || screen==L"rebase-fast-forward")?blue:RGB(199,34,53);
+        auto expected=(tagPrimary || restoreTree || savingIdentity || screen==L"rebase-fast-forward")?blue:RGB(199,34,53);
         if(GetPixel(target,point.x,point.y)!=expected) {
             std::cerr<<"Unexpected confirmation color"<<std::endl;ok=false;
         }
@@ -395,6 +421,19 @@ bool snapshot(HWND window,const wchar_t* name) {
         int y=rect.bottom*2/5+px(window,2);
         ok=GetPixel(target,rect.right/2-px(window,100),y)==blue &&
            GetPixel(target,rect.right/2+px(window,220),y)==border();
+    }
+    if(ok && screen==L"history-tag-stack") {
+        RECT row{};
+        ok=send(window,ITEMS,LB_GETITEMRECT,1,(LPARAM)&row)!=LB_ERR;
+        MapWindowPoints(GetDlgItem(window,ITEMS),window,reinterpret_cast<POINT*>(&row),2);
+        auto mid=(row.top+row.bottom)/2;
+        int edge=row.right-px(window,12)-(rows.at(1).value("onOrigin",true)?0:px(window,28));
+        auto back=GetPixel(target,edge-px(window,3),mid);
+        auto gap=GetPixel(target,edge-px(window,6),mid);
+        auto front=GetPixel(target,edge-px(window,9),mid);
+        if(back==CLR_INVALID || back!=front || gap==back) {
+            std::cerr<<"Missing stacked tag indicator "<<front<<" / "<<gap<<" / "<<back<<std::endl;ok=false;
+        }
     }
     if(ok && (screen==L"history-outgoing" || screen==L"history-web" || screen==L"history-tags-narrow")) {
         auto list=GetDlgItem(window,ITEMS);

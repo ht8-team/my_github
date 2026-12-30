@@ -1024,12 +1024,15 @@ struct LocalView {
         if(tags.empty())byCommit.erase(group);
         tagNames.erase(name);
     }
-    std::wstring tagLabel(const Json& row) const {
+    const Json* commitTags(const Json& row) const {
         auto group=byCommit.find(row.value("sha",""));
-        if(group==byCommit.end())return {};
-        auto& tags=group->second;
-        auto label=wide(tags.front().value("name",""));
-        if(tags.size()>1)label+=L"  +"+std::to_wstring(tags.size()-1);
+        return group==byCommit.end() || group->second.empty()?nullptr:&group->second;
+    }
+    std::wstring tagLabel(const Json& row) const {
+        auto tags=commitTags(row);
+        if(!tags)return {};
+        auto label=wide(tags->front().value("name",""));
+        if(tags->size()>1)label+=L"  +"+std::to_wstring(tags->size()-1);
         return label;
     }
     std::wstring author;

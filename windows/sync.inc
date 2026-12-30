@@ -21,6 +21,10 @@ std::string utfPath(const std::filesystem::path& p) {
     auto utf=p.u8string();
     return {utf.begin(),utf.end()};
 }
+#ifdef MYGH_SCREEN_FIXTURE
+// Only the network boundary is substituted in the UI fixture.
+Json fixturePushRequest,fixturePushResponse;
+#endif
 struct GitJob {
     Json account=Json::object(),query=Json::object(),result;
     std::string path;
@@ -36,6 +40,37 @@ struct GitJob {
         uploadPlan=plan;
         reviewPending=true;
         return decision.get();
+    }
+    Json transfer() {
+        if(query.contains("commitCheckout")) {
+            try {
+                auto& checkout=query.at("commitCheckout");
+                auto library=repositories::Library::read(recentFolder(),query.value("confirmedId",""));
+                if(!library.pushAfterCommit(path,query.value("repo",""),checkout))
+                    return {{"ok",false},{"error","工作树的推送选项已变化，请重新打开仓库"}};
+                // Bind the fresh index to the exact commit just created, never
+                // to a later commit made while the progress window was opening.
+                auto state=mygh::local(path,{{"op","syncStatus"},{"restoreCheckout",checkout}});
+                if(!state.value("ok",false) || state.at("version").value("head","")!=query.value("committedHead","") ||
+                   state.at("version").value("branch","")!=query.value("localBranch","") ||
+                   state.at("origin").value("repo","")!=query.value("repo","") ||
+                   state.at("origin").value("syncBlocked",false) ||
+                   state.at("origin").value("branch",query.value("localBranch",""))!=query.value("originBranch","") ||
+                   state.at("trackingTips").value("origin/"+query.value("originBranch",""),"")!=query.value("reviewedTip",""))
+                    return {{"ok",false},{"error","本地提交、分支或推送目标已变化，请先刷新并核对"}};
+                auto approved=query;
+                approved["version"]=state.at("version");
+#ifdef MYGH_SCREEN_FIXTURE
+                fixturePushRequest=approved;
+                return fixturePushResponse;
+#else
+                return mygh::remote(path,account,approved,progress);
+#endif
+            } catch(const std::exception&) {
+                return {{"ok",false},{"error","无法核对本机工作树和推送设置，请重新打开仓库"}};
+            }
+        }
+        return mygh::remote(path,account,query,progress);
     }
     std::wstring route() const {
         auto mode=account.value("mode","direct");
@@ -107,9 +142,11 @@ INT_PTR CALLBACK syncProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,ROUTE_TITLE,job->route());set(h,INFO,L"正在连接 github.com…");
         send(h,SYNC_PROGRESS,PBM_SETMARQUEE,TRUE,35);
         job->progress.confirmLfs=[job](const Json& plan){return job->confirmUpload(plan);};
-        job->task=std::async(std::launch::async,[job]{
-            return mygh::remote(job->path,job->account,job->query,job->progress);
-        });
+        try {job->task=std::async(std::launch::async,[job]{return job->transfer();});}
+        catch(const std::exception&) {
+            job->result={{"ok",false},{"error","无法启动传输，请稍后重试"}};
+            EndDialog(h,IDOK);return TRUE;
+        }
         SetTimer(h,1,100,nullptr);return TRUE;
     }
     if(!job)return FALSE;
@@ -120,7 +157,10 @@ INT_PTR CALLBACK syncProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_TIMER && job->task.valid()) {
         if(pollUpload(h,*job))return TRUE;
         if(job->task.wait_for(0s)==std::future_status::ready) {
-            KillTimer(h,1);job->result=job->task.get();EndDialog(h,IDOK);
+            KillTimer(h,1);
+            try {job->result=job->task.get();}
+            catch(const std::exception&){job->result={{"ok",false},{"error","未能确认传输结果，请刷新后核对"}};}
+            EndDialog(h,IDOK);
         } else if(!job->progress.cancel && job->progress.lfsScanning) {
             set(h,INFO,L"正在核对待推送的提交和远端 Git LFS 原件…");
         } else if(!job->progress.cancel && job->progress.lfsTotal) {

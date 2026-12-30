@@ -333,6 +333,17 @@ int main(int argc,char** argv) {
     changed=run(a,"push",false,{{"reviewedTip",firstHead}});
     if(changed.value("error","").find("远程提交在预览后")==std::string::npos)return 96;
     setTracking(original.at("head").get<std::string>());
+    auto existing=run(a,"push",false,{{"createOnly",true}});
+    if(existing.value("error","").find("远程分支信息已变化")==std::string::npos)return 101;
+    {
+        using namespace mygh::gitdetail;
+        Handle<git_repository,git_repository_free> repo;
+        check(git_repository_open(repo.out(),a.c_str()));
+        check(git_reference_remove(repo,"refs/remotes/origin/main"));
+        auto advertised=run(a,"push",false,{{"createOnly",true}});
+        if(advertised.value("error","").find("同名分支")==std::string::npos)return 102;
+        setTracking(original.at("head").get<std::string>());
+    }
     run(a,"push",true,{{"reviewedTip",original.at("head")}});
     if(status(a).at("origin").value("ahead",-1)!=0)return 6;
     auto beforePull=status(b).at("version");
@@ -371,7 +382,8 @@ int main(int argc,char** argv) {
     run(b,"push",false);run(b,"pull",false);
     if(status(b).at("version").at("head")!=saved || !status(b).at("rows").empty())return 9;
     if(!local(a,{{"op","createBranch"},{"version",status(a).at("version")},{"target","feature/topic"}}).at("ok"))return 10;
-    run(a,"push");
+    run(a,"push",true,{{"createOnly",true}});
+    std::cout<<"PASS commit push: create-only branch and remote name collision protection"<<std::endl;
     if(status(a).at("origin").value("ahead",-1)!=0)return 11;
     run(b,"fetch");
     auto state=status(b);

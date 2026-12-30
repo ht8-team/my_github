@@ -48,6 +48,7 @@ void FetchProgress::begin(HWND h,const GitJob& source) {
     } catch(const std::exception&) {
         job.reset();set(h,STATUS,L"无法启动抓取，请稍后重试");return;
     }
+    desktop.commitLabels(h);
     set(h,SYNC_MORE,L"取消抓取");
     set(h,STATUS,(automatic()?L"正在自动抓取 ":L"正在抓取 ")+wide(job->query.value("repo",""))+L"    ·    "+job->route());
     if(GetFocus()==GetDlgItem(h,RELOAD))SetFocus(GetDlgItem(h,SYNC_MORE));
@@ -124,6 +125,7 @@ void FetchProgress::poll(HWND h) {
     bool stopped=job->progress.fetchPhase==Phase::Stopping;
     bool updating=job->progress.fetchPhase==Phase::Updating;
     job.reset();
+    if(localMode)desktop.commitLabels(h);
     if(retired)return;
     set(h,SYNC_MORE,L"更多同步操作");
     if(result.value("skipped",false) && !stopped) {
@@ -142,6 +144,7 @@ void FetchProgress::poll(HWND h) {
         else {
             refresh=localLog && status.at("trackingTips")!=desktop.trackingTips;
             desktop.updateSyncStatus(h,status);
+            desktop.commitLabels(h);
             auto tip=desktop.trackingTips.value("origin/"+previousTarget,"");
             fetchNotice.show(h,result,previousTarget==desktop.syncBranch() && !tip.empty() && previousTip!=tip);
         }

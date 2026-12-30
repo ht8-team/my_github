@@ -124,6 +124,10 @@ void verifyDestination(const std::string& folder,const Json& request,bool push) 
     Handle<git_repository,git_repository_free> fresh;
     check(git_repository_open_ext(fresh.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
     auto branch=request.at("version").value("branch","");
+#ifdef _WIN32
+    if(request.contains("commitCheckout") && checkoutReference(folder)!=request.at("commitCheckout"))
+        throw std::runtime_error("提交后的工作树已变化，请手动核对并推送");
+#endif
     auto target=originBranch(fresh,branch);
     if(originName(fresh,push)!=request.value("repo","") || target.empty() ||
        target!=request.value("originBranch",branch) || git_repository_state(fresh)!=GIT_REPOSITORY_STATE_NONE)
@@ -273,6 +277,11 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             if(op=="fetch")fetchIssue="workspace";
             auto& version=q.at("version");
             checkScheduled(repo);
+#ifdef _WIN32
+            if(q.contains("commitCheckout") && (op!="push" || !q.at("commitCheckout").is_object() ||
+               checkoutReference(folder)!=q.at("commitCheckout")))
+                throw std::runtime_error("提交后的工作树已变化，请手动核对并推送");
+#endif
             verify(folder,version,pull);
             fetchIssue=nullptr;
 #ifdef _WIN32
@@ -291,6 +300,13 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 if(destination.empty() || destination!=q.value("originBranch",branch))
                     throw std::runtime_error("请刷新并核对 origin 跟踪分支，当前设置已改变或不受支持");
                 http.ref="refs/heads/"+destination;
+                if(q.value("createOnly",false)) {
+                    git_oid tracked{};
+                    if(!push || q.contains("reviewedTip") || destination!=branch ||
+                       git_reference_name_to_id(&tracked,repo,("refs/remotes/origin/"+destination).c_str())!=GIT_ENOTFOUND)
+                        throw std::runtime_error("远程分支信息已变化，请先抓取再核对");
+                    http.firstPush=true;
+                }
                 if(q.contains("reviewedTip")) {
                     Ref tracked;
                     check(git_reference_lookup(tracked.out(),repo,("refs/remotes/origin/"+destination).c_str()),

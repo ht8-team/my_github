@@ -1188,6 +1188,9 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
     if(images)*images={};
     try {
 #ifdef _WIN32
+        if(request.contains("commitCheckout") && (request.value("op","")!="commit" ||
+           !request.at("commitCheckout").is_object() || gitdetail::checkoutReference(folder)!=request.at("commitCheckout")))
+            throw std::runtime_error("提交前工作树已变化，请重新打开仓库");
         bool restoring=request.contains("restoreCheckout");
         bool opening=request.value("rememberCheckout",false) || restoring;
         Json checkout=opening?gitdetail::checkoutReference(folder):Json(nullptr);

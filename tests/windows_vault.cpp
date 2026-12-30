@@ -110,6 +110,16 @@ int main(int argc,char** argv) {
     if(!timed.fetchCheckouts.empty())return 104;
     auto off=Library::update(storage,"10",[&](Library& list){list.setAutomatic(source,"octo/legacy",reference,false);});
     if(!off.fetchCheckouts.empty() || Library::read(storage,"10")!=off)return 105;
+    auto push=Library::update(storage,"10",[&](Library& list){list.setPushAfterCommit(source,"octo/legacy",reference,true);});
+    if(!Library::read(storage,"10").pushAfterCommit(source,"octo/legacy",reference) ||
+       Library::read(storage,"20").pushAfterCommit(source,"octo/legacy",reference) ||
+       push.pushAfterCommit(source,"other/repo",reference) || push.pushAfterCommit(source,"octo/legacy",replacement) ||
+       push.automatic(source,"octo/legacy",reference))return 106;
+    auto movedPush=push;movedPush.renameCheckout(source,legacy);
+    if(!movedPush.pushCheckouts.empty())return 107;
+    push.remember(source,{{"repo","other/repo"}});
+    if(!push.pushCheckouts.empty())return 108;
+    if(Library::update(storage,"10",[&](Library& list){list.setPushAfterCommit(source,"octo/legacy",reference,false);})!=off)return 109;
     auto clean=Library::update(storage,"10",[](Library& list){list.forget("D:\\Code\\new");});
     if(!clean.parents.empty() || clean.paths.size()!=15 || !clean.aliases.empty() || clean.owners.size()!=15 || clean.origins.size()!=15)return 36;
     std::ofstream(storage/"10.dpapi",std::ios::trunc)<<"damaged";

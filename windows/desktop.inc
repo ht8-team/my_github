@@ -45,6 +45,7 @@ std::string signingIssue(const Json& policy,const prefs::GitSettings& profile) {
         return "Git 指定了不同的签名密钥，请核对档案和配置。";
     return {};
 }
+#include "commit_push.inc"
 CoAuthor confirmedIdentity(HWND h) {
     return {trimCommitField(text(h,AUTHOR_NAME)),trimCommitField(text(h,AUTHOR_EMAIL))};
 }
@@ -108,6 +109,8 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
             set(h,IDOK,L"创建空提交");
         }
         if(changeList.hidden)ShowWindow(GetDlgItem(h,CF_REVIEW),SW_SHOWNA);
+        if(q.contains("pushPlan"))showCommitPush(h,q);
+        else if(q.contains("pushSkipped"))set(h,INFO,wide(q.value("pushSkipped",""))+L"。本次仅提交到本地，稍后可手动推送。");
         auto policy=q.value("signingPolicy",Json::object());
         auto profile=gitSettings();
         bool required=policy.value("required",false);
@@ -128,6 +131,11 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     }
     if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
+    if(msg==WM_COMMAND && LOWORD(w)==COMMIT_PUSH && HIWORD(w)==BN_CLICKED) {
+        auto q=reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(q && q->contains("pushPlan"))commitPushCaption(h,*q);
+        return TRUE;
+    }
     if(msg==WM_COMMAND && ((LOWORD(w)==COMMIT_SIGN_OFF && HIWORD(w)==BN_CLICKED) ||
        ((LOWORD(w)==AUTHOR_NAME || LOWORD(w)==AUTHOR_EMAIL) && HIWORD(w)==EN_CHANGE &&
         IsDlgButtonChecked(h,COMMIT_SIGN_OFF)==BST_CHECKED))) {
@@ -145,6 +153,7 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
             set(h,INFO,L"提交邮箱与共同作者重复，请核对署名。");return TRUE;
         }
         if(IsDlgButtonChecked(h,SIGN_ENABLED)==BST_CHECKED)q["signingKey"]=gitSettings().key.publicKey;
+        if(IsDlgButtonChecked(h,COMMIT_PUSH)!=BST_CHECKED)q.erase("pushPlan");
         q["message"]=confirmedMessage(h,q);
         q["author"]=toUtf8(primary.name);q["email"]=toUtf8(primary.email);
         EndDialog(h,IDOK);return TRUE;
@@ -269,8 +278,11 @@ struct Desktop {
     bool emptyCommit() const {
         return !localView.selection && localView.allowEmpty && localView.amendSha.empty();
     }
+    #include "commit_push_action.inc"
     void commitLabels(HWND h) {
+        localView.pushAfterCommit=pushEnabled();
         std::wstring options=L"提交选项";
+        if(localView.pushAfterCommit)options+=L"，提交后推送";
         if(localView.signOff)options+=L"，追加 Signed-off-by";
         if(localView.allowEmpty)options+=L"，允许空提交";
         set(h,COMMIT_OPTIONS,options);
@@ -287,6 +299,7 @@ struct Desktop {
         auto count=localView.selection?L" "+displayCount(localView.selection)+L" 个文件":L"";
         auto branch=wide(version.value("branch",""));
         set(h,LOCAL_COMMIT,localView.detached?L"从此提交新建分支…":amend?L"修改提交 "+wide(localView.amendSha.substr(0,8)):
+            localView.pushAfterCommit?(emptyCommit()?L"空提交并推送…":L"提交"+count+L"并推送…"):
             emptyCommit()?L"创建空提交…":L"提交"+count+(branch.empty()?L"":L"到 "+branch));
         auto cue=localView.detached?L"新建分支后可提交":!amend && !suggestion.empty()?suggestion:L"提交摘要（必填）";
         send(h,LOCAL_SUMMARY,EM_SETCUEBANNER,TRUE,(LPARAM)cue.c_str());
@@ -1293,6 +1306,7 @@ struct Desktop {
         pollOlder(h);
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto [result,pictures,context]=task.get();
+        auto push=std::move(pendingCommitPush);
         auto resumed=std::exchange(restoring,std::nullopt);
         if(resumed) {
             bool current=resumed->version==generation && resumed->session.account==selected && !localMode;
@@ -1806,6 +1820,7 @@ struct Desktop {
                 notice=L"已创建并切换到 "+wide(result.value("created",""))+
                     (result.value("stashed",false)?L"    ·    更改已搁置在原分支":L"    ·    仅本地");
             if(operation=="checkout" || operation=="createBranch")localView.clearCompare();
+            if(push && operation=="commit")finishCommitPush(h,*push,result);
             appendLfsStatus(notice,result);
             start(h,{{"op","changes"}});
         }
@@ -1879,7 +1894,11 @@ struct Desktop {
     }
     void toggleCommitOption(HWND h,int choice) {
         if(!localMode || localLog || localView.stash || localView.detached || localView.merging() || busy())return;
-        if(choice==COMMIT_SIGN_OFF)localView.signOff=!localView.signOff;
+        if(choice==COMMIT_PUSH && canConfigurePush()) {
+            auto enabled=!pushPreference();
+            if(!editLibrary(h,[&](auto& list){list.setPushAfterCommit(path,origin.value("repo",""),checkout,enabled);}))return;
+            set(h,STATUS,enabled?L"已开启提交后推送，确认提交前可取消本次推送":L"已关闭当前工作树的提交后推送");
+        } else if(choice==COMMIT_SIGN_OFF)localView.signOff=!localView.signOff;
         else if(choice==COMMIT_ALLOW_EMPTY && localView.amendSha.empty())localView.allowEmpty=!localView.allowEmpty;
         else return;
         commitLabels(h);controls(h);
@@ -1889,7 +1908,7 @@ struct Desktop {
             if(!IsWindowEnabled(GetDlgItem(h,id)) || !IsWindowVisible(GetDlgItem(h,id)))return true;
             auto key=draftKey;
             auto before=version;
-            auto menu=commitOptionsMenu();
+            auto menu=commitOptionsMenu(canConfigurePush(),pushPreference());
             RECT anchor{};GetWindowRect(GetDlgItem(h,id),&anchor);
             int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTALIGN|TPM_BOTTOMALIGN,
                 anchor.right,anchor.top,0,h,nullptr);
@@ -2035,9 +2054,21 @@ struct Desktop {
             q["signingPolicy"]=signingPolicy;
             q["signOff"]=localView.signOff;
             if(emptyCommit())q["emptyCommit"]=true;
+            auto push=commitPushJob();
+            if(push)q["pushPlan"]=push->query;
+            else if(pushPreference() && localView.amendSha.empty())
+                q["pushSkipped"]=fetching.job?"抓取尚未结束":origin.value("behind",0)?"分支落后于远程":"请核对跟踪设置";
             auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&q);
             if(answer==CF_REVIEW)filterCommand(h,CF_REVIEW);
             if(answer==IDOK) {
+                if(q.contains("pushPlan")) {
+                    if(!push || !sameCommitPush(*push)) {
+                        set(h,STATUS,L"账号或目标已变化，请重新确认提交和推送");return true;
+                    }
+                    q["commitCheckout"]=checkout;
+                    pendingCommitPush=std::move(push);
+                    q.erase("pushPlan");
+                }
                 q["confirmed"]=true;
                 start(h,std::move(q));
             }
@@ -2377,7 +2408,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
                 add(DISCARD_ALL,L"丢弃全部变更…",!rows.empty());
                 add(DISCARD_RESTORE,L"恢复上次丢弃…");
             }
-            add(LOCAL_COMMIT,localView.merging()?text(h,LOCAL_COMMIT).c_str():localView.detached?L"从此提交新建分支…":desktop.emptyCommit()?L"创建空提交…\tCtrl+Enter":localView.amendSha.empty()?L"提交勾选的文件…\tCtrl+Enter":L"修改最近提交…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
+            add(LOCAL_COMMIT,localView.merging()?text(h,LOCAL_COMMIT).c_str():localView.detached?L"从此提交新建分支…":localView.pushAfterCommit?L"提交并推送…\tCtrl+Enter":desktop.emptyCommit()?L"创建空提交…\tCtrl+Enter":localView.amendSha.empty()?L"提交勾选的文件…\tCtrl+Enter":L"修改最近提交…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
         case MENU_BRANCH:
             if(localView.merging()) {
                 add(MERGE_OVERVIEW,localView.externalRebase()?L"变基详情…":L"合并详情…",localView.canContinue());

@@ -707,6 +707,22 @@ jobs:
               git commit -am current
             )
             (
+              git init -b local "push-after-$theme"
+              cd "push-after-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              git remote add origin https://github.com/octo-lab/notes.git
+              echo first > README.md
+              git add README.md
+              git commit -m "首次提交"
+              git update-ref refs/remotes/origin/trunk HEAD
+              git branch --set-upstream-to=origin/trunk
+              echo second > README.md
+              git commit -am "准备文档"
+              echo third > README.md
+            )
+            (
               git init -b main "signoff-$theme"
               cd "signoff-$theme"
               git config user.name "Lin Chen"
@@ -1370,6 +1386,14 @@ jobs:
             git -C "review-$theme" show :workspace.cpp > reviewed.cpp
             sed -e '/loadRecent/d' -e 's/^  restoreFocus/    restoreFocus/' "review-$theme/workspace.cpp" > wanted.cpp
             cmp reviewed.cpp wanted.cpp
+            (
+              cd "push-after-$theme"
+              test "$(git rev-list --count HEAD)" = 6
+              test "$(git log -4 --format=%s)" = $'完成校验\n其他窗口已关闭推送\n记录本地基线\n补充使用说明'
+              test "$(git show HEAD:README.md)" = third
+              test "$(git rev-parse origin/trunk)" = "$(git rev-parse HEAD~5)"
+              test -z "$(git status --porcelain)"
+            )
             (
               cd "signoff-$theme"
               test "$(git rev-list --count HEAD)" = 2

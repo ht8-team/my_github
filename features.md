@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.114 Windows 提交后推送 · implemented
+
+- windows/commit_push.inc 在确认提交时显示账号、连接方式、仓库和远程目标。windows/commit_push_action.inc、windows/repositories.hpp 按账号和工作树保存选项，支持本次仅本地提交。
+- windows/sync.inc 和 core/remote.cpp 在传输前复核刚提交的 ID、档案和工作树。tests/windows_commit_push.inc、tests/windows_vault.cpp、tests/remote.cpp 覆盖取消、设置撤回、代理、远程拒绝与同名分支冲突。修改最近提交及无 origin 的仓库不自动推送。
+
 ### v0.113 Windows 提交选项 · implemented
 
 - windows/commit_message.inc 和 windows/desktop.inc 增加齿轮菜单、提交者署名预览和仅本次允许空提交。切换分支、工作树或账号重置开关，提交确认可单独选择 SSH 签名。
@@ -673,6 +678,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.114.0 Windows 可按账号和工作树开启提交后推送，确认时可仅提交到本地。
 - 2026-12-30 v0.113.0 Windows 可从提交框选择追加 Signed-off-by 和一次性允许空提交。
 - 2026-12-30 v0.112.0 Windows 仓库设置可按账号和工作树开启定时抓取，默认关闭。
 - 2026-12-30 v0.111.0 Windows 返回历史记录、刷新或抓取后保留分页内的选中提交、文件和滚动位置。

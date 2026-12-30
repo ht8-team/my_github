@@ -14,20 +14,35 @@ using Names=std::map<std::string,std::string>;
 struct Library {
     std::vector<std::string> paths,recent;
     Names owners,aliases,origins;
-    std::map<std::string,Json> parents,fetchCheckouts;
-    bool automatic(const std::string& path,const std::string& repo,const Json& checkout) const {
-        auto it=fetchCheckouts.find(path);
-        return it!=fetchCheckouts.end() && checkout.is_object() && it->second==checkout &&
+    using Checkouts=std::map<std::string,Json>;
+    Checkouts parents,fetchCheckouts,pushCheckouts;
+    bool matches(const Checkouts& records,const std::string& path,const std::string& repo,const Json& checkout) const {
+        auto it=records.find(path);
+        return it!=records.end() && checkout.is_object() && it->second==checkout &&
             origins.contains(path) && origins.at(path)==repo;
     }
+    bool pushAfterCommit(const std::string& path,const std::string& repo,const Json& checkout) const {
+        return matches(pushCheckouts,path,repo,checkout);
+    }
+    bool automatic(const std::string& path,const std::string& repo,const Json& checkout) const {
+        return matches(fetchCheckouts,path,repo,checkout);
+    }
     void setAutomatic(const std::string& path,const std::string& repo,const Json& checkout,bool enable) {
+        setCheckoutOption(fetchCheckouts,path,repo,checkout,enable);
+    }
+    void setPushAfterCommit(const std::string& path,const std::string& repo,const Json& checkout,bool enable) {
+        setCheckoutOption(pushCheckouts,path,repo,checkout,enable);
+    }
+private:
+    void setCheckoutOption(Checkouts& records,const std::string& path,const std::string& repo,const Json& checkout,bool enable) {
         if(!origins.contains(path) || origins.at(path)!=repo || !checkout.is_object() ||
            checkout.value("path","")!=path || !checkout.contains("directory") || !checkout.contains("admin"))
             throw std::runtime_error("请重新打开仓库并核对远程地址");
-        if(enable)fetchCheckouts[path]=checkout;
-        else if(automatic(path,repo,checkout))fetchCheckouts.erase(path);
-        else throw std::runtime_error("自动抓取设置已变化");
+        if(enable)records[path]=checkout;
+        else if(matches(records,path,repo,checkout))records.erase(path);
+        else throw std::runtime_error("工作树设置已变化");
     }
+public:
     std::vector<Json> removedTrees;
     void prepareRemoval(const std::string& path,const Json& receipt) {
         for(const auto& entry:removedTrees)if(entry.at("receipt").at("id")==receipt.at("id"))
@@ -89,7 +104,7 @@ struct Library {
         std::erase(recent,path);recent.insert(recent.begin(),path);
         if(recent.size()>10)recent.resize(10);
         if(!origins.contains(path) || origins.at(path)!=repo) {
-            parents.erase(path);fetchCheckouts.erase(path);
+            parents.erase(path);fetchCheckouts.erase(path);pushCheckouts.erase(path);
         }
         origins.erase(path);owners.erase(path);
         if(!repo.empty()) {
@@ -99,7 +114,7 @@ struct Library {
     }
     void forget(const std::string& path) {
         std::erase(recent,path);std::erase(paths,path);
-        owners.erase(path);aliases.erase(path);origins.erase(path);parents.erase(path);fetchCheckouts.erase(path);
+        owners.erase(path);aliases.erase(path);origins.erase(path);parents.erase(path);fetchCheckouts.erase(path);pushCheckouts.erase(path);
     }
     void renameCheckout(const std::string& old,const std::string& target) {
         if(contains(target))throw std::runtime_error("目标路径已登记");
@@ -110,7 +125,7 @@ struct Library {
             if(entry.empty())return;
             entry.key()=target;records.insert(std::move(entry));
         };
-        rekey(owners);rekey(aliases);rekey(origins);rekey(parents);fetchCheckouts.erase(old);
+        rekey(owners);rekey(aliases);rekey(origins);rekey(parents);fetchCheckouts.erase(old);pushCheckouts.erase(old);
     }
     void relocate(const std::string& old,const std::string& path,const Json& origin) {
         if(old!=path && (!contains(old) || contains(path)))throw std::runtime_error("目标记录已变化");
@@ -130,7 +145,8 @@ struct Library {
     Json encode(const std::string& id) const {
         auto data=identity(id);
         data.update({{"version",1},{"paths",paths},{"recent",recent},{"owners",owners},
-                     {"aliases",aliases},{"origins",origins},{"parents",parents},{"fetchCheckouts",fetchCheckouts},{"removedTrees",removedTrees}});
+                     {"aliases",aliases},{"origins",origins},{"parents",parents},{"fetchCheckouts",fetchCheckouts},
+                     {"pushCheckouts",pushCheckouts},{"removedTrees",removedTrees}});
         return data;
     }
     static Library read(const fs::path& folder,const std::string& id) {
@@ -152,6 +168,7 @@ struct Library {
             list.aliases=data.at("aliases").get<Names>();
             list.parents=data.value("parents",decltype(list.parents){});
             list.fetchCheckouts=data.value("fetchCheckouts",decltype(list.fetchCheckouts){});
+            list.pushCheckouts=data.value("pushCheckouts",Checkouts{});
             list.removedTrees=data.value("removedTrees",std::vector<Json>{});
             for(const auto& entry:list.removedTrees) {
                 auto& receipt=entry.at("receipt");
@@ -175,10 +192,10 @@ struct Library {
         for(auto& [path,repo]:list.origins)
             if(mygh::githubRepository(repo)!=repo)throw std::runtime_error("仓库来源无效");
         for(auto& [path,parent]:list.parents)mygh::checkParent(list.origins.at(path),parent);
-        for(const auto& [path,checkout]:list.fetchCheckouts)
+        for(const auto* records:{&list.fetchCheckouts,&list.pushCheckouts})for(const auto& [path,checkout]:*records)
             if(!list.origins.contains(path) || !checkout.is_object() || checkout.value("path","")!=path ||
                !checkout.contains("directory") || !checkout.contains("admin"))
-                throw std::runtime_error("自动抓取的工作树记录无效");
+                throw std::runtime_error("仓库选项的工作树记录无效");
         return list;
     }
     // Every mutation starts from the latest encrypted record while holding a

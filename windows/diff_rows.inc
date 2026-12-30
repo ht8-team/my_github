@@ -109,7 +109,7 @@ void locate(HWND h,int step=0) {
             send(h,PATCH_VIEW,WM_HSCROLL,MAKEWPARAM(SB_THUMBPOSITION,dest));
         }
     }
-    set(h,DIFF_COUNT,!matchSize?L"":hits.empty()?L"无匹配":std::to_wstring(currentHit+1)+L" / "+std::to_wstring(hits.size()));
+    set(h,DIFF_COUNT,!matchSize || transition.deadline?L"":hits.empty()?L"无匹配":std::to_wstring(currentHit+1)+L" / "+std::to_wstring(hits.size()));
     enabled(h,DIFF_CLEAR,matchSize!=0);
     enabled(h,DIFF_PREV,!hits.empty());enabled(h,DIFF_NEXT,!hits.empty());
     InvalidateRect(GetDlgItem(h,PATCH_VIEW),nullptr,FALSE);

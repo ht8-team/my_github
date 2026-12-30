@@ -1072,6 +1072,7 @@ void updateBodyScroll(HWND h,int id) {
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(id==PATCH_VIEW && patchView.transition.handle(item,msg,w))return TRUE;
     if((id==FULLSCREEN_HINT || id==ZOOM_HINT) && msg==WM_NCHITTEST)return HTTRANSPARENT;
     if(msg==WM_GETDLGCODE || msg==WM_KEYDOWN) {
         if(auto command=WorkspaceZoom::shortcut(w)) {
@@ -1608,6 +1609,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     case WM_TIMER:
         desktop.poll(h);
+        patchView.transition.tick(h);
         fetching.poll(h);
         syncPanel.tick(h);
         branchPulls.expire(h);

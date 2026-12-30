@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.115 Windows 切换差异文件 · implemented
+
+- windows/diff_transition.inc 和 windows/patch.inc 短暂重绘同一视图内的可见代码，约 150 毫秒后改用居中提示。windows/desktop.inc 和 windows/pull_preview.inc 立即更新选中文件，清除旧的行键、选区和查找结果。
+- tests/windows_diff_transition.inc、windows_history_range.inc、windows_screens.inc 和 windows_preview.inc 覆盖连切、慢加载、旧行隔离和返回原文件。超大视口、图片和子模块不保留上一屏。
+
 ### v0.114 Windows 提交后推送 · implemented
 
 - windows/commit_push.inc 在确认提交时显示账号、连接方式、仓库和远程目标。windows/commit_push_action.inc、windows/repositories.hpp 按账号和工作树保存选项，支持本次仅本地提交。
@@ -678,6 +683,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.115.0 Windows 切换文件时短暂保留只读画面，慢速预览显示加载提示。
 - 2026-12-30 v0.114.0 Windows 可按账号和工作树开启提交后推送，确认时可仅提交到本地。
 - 2026-12-30 v0.113.0 Windows 可从提交框选择追加 Signed-off-by 和一次性允许空提交。
 - 2026-12-30 v0.112.0 Windows 仓库设置可按账号和工作树开启定时抓取，默认关闭。

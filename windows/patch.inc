@@ -1,4 +1,5 @@
 #include "diff_syntax.inc"
+#include "diff_transition.inc"
 // Native, virtual list. The two columns count original and updated lines
 // independently across hunks. Binary, mode-only and truncated patches keep a label.
 struct PatchView {
@@ -136,7 +137,50 @@ struct PatchView {
         if(line<0 || lines[line].gap>=0)return -1;
         return int(std::upper_bound(headers.begin(),headers.end(),line)-headers.begin())-1;
     }
+    DiffTransition transition;
+    std::unique_ptr<DiffTransition::Frame> visibleFrame(HWND h) const {
+        // Render only visible rows into an app-owned bitmap. No window or
+        // screen pixels are read, even if another dialog covers the list.
+        auto list=GetDlgItem(h,PATCH_VIEW);
+        if(display.empty() || !IsWindowVisible(list) || IsIconic(h))return {};
+        auto frame=std::make_unique<DiffTransition::Frame>();
+        auto& r=frame->bounds;
+        if(!GetClientRect(list,&r) || IsRectEmpty(&r) || 1LL*r.right*r.bottom>4194304)return {};
+        auto client=GetDC(list);
+        if(!client)return {};
+        frame->dc=CreateCompatibleDC(client);
+        frame->bitmap=CreateCompatibleBitmap(client,r.right,r.bottom);
+        ReleaseDC(list,client);
+        if(!frame->dc || !frame->bitmap)return {};
+        frame->previous=SelectObject(frame->dc,frame->bitmap);
+        if(!frame->previous)return {};
+        fill(frame->dc,r,surface);
+        SetViewportOrgEx(frame->dc,-GetScrollPos(list,SB_HORZ),0,nullptr);
+        DRAWITEMSTRUCT item{};
+        item.hwndItem=list;item.hDC=frame->dc;item.itemAction=ODA_DRAWENTIRE;
+        int current=int(send(h,PATCH_VIEW,LB_GETCURSEL));
+        for(int i=int(send(h,PATCH_VIEW,LB_GETTOPINDEX));size_t(i)<display.size();++i) {
+            if(send(h,PATCH_VIEW,LB_GETITEMRECT,i,LPARAM(&item.rcItem))==LB_ERR || item.rcItem.top>=r.bottom)break;
+            item.itemID=i;item.itemState=i==current?ODS_SELECTED:0;
+            draw(h,item);
+        }
+        SetViewportOrgEx(frame->dc,0,0,nullptr);
+        return frame;
+    }
+    void switchFile(HWND h,bool retain) {
+        // Coalesced requests share the original deadline, so key repeat
+        // cannot keep presenting an obsolete file indefinitely.
+        if(retain && transition.deadline)return;
+        resetText(GetDlgItem(h,PATCH_VIEW));
+        auto frame=retain?visibleFrame(h):nullptr;
+        load(h,"");
+        transition.frame=std::move(frame);
+        transition.deadline=GetTickCount64()+150;
+        if(finding())set(h,DIFF_COUNT,L"");
+        InvalidateRect(GetDlgItem(h,PATCH_VIEW),nullptr,FALSE);
+    }
     void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array(),std::string_view path={},bool plain=false,const mygh::DiffContext& context={},const Json& conversion=nullptr) {
+        transition.finish(h);
         checkout=conversion;
         if(dragStart>=0 && GetCapture()==GetDlgItem(h,PATCH_VIEW))ReleaseCapture();
         total=checked=0;anchor=dragStart=dragEnd=-1;

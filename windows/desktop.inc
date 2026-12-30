@@ -705,8 +705,15 @@ struct Desktop {
     size_t stashPosition=0;
     void showStash(HWND h,size_t pos,int file=0) {
         if(task.valid() || pos>=localView.stashes.size())return;
+        bool same=localView.stash && stashPosition==pos;
         stashPosition=pos;fileIndex=file;
         start(h,{{"op","stashPreview"},{"ignoreWhitespace",localView.filters[prefs::stashDiff]},{"stash",localView.stashes.at(pos).at("sha")},{"fileIndex",file}});
+        if(localView.stash) {
+            imageReview.replace(h);
+            patchView.switchFile(h,same);
+            localView.meta=same && size_t(file)<localView.files.size()?previewName(localView.files.at(file)):L"";
+            arrange(h);
+        }
     }
     long long stashTime=-1;
     void stashLabels(HWND h) const {
@@ -1055,7 +1062,7 @@ struct Desktop {
         if(localView.externalRebase() && localView.canContinue() &&
            (operation=="mergeFilePreview" || operation=="resolveMergeFile" || (operation=="diff" && request.value("conflict",false))))
             request["rebaseState"]=localView.mergeState.at("rebaseState");
-        if(operation!="diff"){++revision;historyDrag.cancel(h);queuedDrop=nullptr;}
+        if(operation!="diff"){patchView.transition.finish(h);++revision;historyDrag.cancel(h);queuedDrop=nullptr;}
         if(operation!="diff")dismissCompareSearch(h);
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
         if(operation=="changes")request["fileTimes"]=true;
@@ -1094,13 +1101,14 @@ struct Desktop {
         controls(h);
     }
     void preview(HWND h) {
-        if(task.valid() && (!localLog || operation!="diff")){previewQueued=true;return;}
+        if(busy()){previewQueued=true;return;}
         int i=changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
         if(i<0 || size_t(i)>=rows.size()){controls(h);return;}
         cursor=i;
         auto q=rows.at(i);
         if(imageReview.pair.ready() || imageReview.module.ready()){imageReview.replace(h);arrange(h);}
-        patchView.load(h,"");
+        if(localLog && !localView.commits.contiguous())patchView.load(h,"");
+        else patchView.switchFile(h,!localLog || !localView.files.empty());
         if(IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) || IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT)))arrange(h);
         if(localLog) {
             if(localView.commits.multiple()) {
@@ -1139,13 +1147,10 @@ struct Desktop {
             InvalidateRect(h,nullptr,FALSE);
             q["includeTotals"]=!summary.calculated;
             q["fileIndex"]=fileIndex;
-            // Sync the title and the copy target immediately, even while the
-            // previous commit is still being decoded in the worker.
-            if(task.valid()){previewQueued=true;return;}
-            if(!localView.commits.contiguous()) {
-                controls(h);return;
-            }
         }
+        // Keep the title and copy target on the latest selection while a worker finishes.
+        if(task.valid()){previewQueued=true;controls(h);return;}
+        if(localLog && !localView.commits.contiguous()){controls(h);return;}
         q["op"]="diff";q["ignoreWhitespace"]=localView.ignoreWhitespace();
         start(h,std::move(q));
     }
@@ -1328,7 +1333,7 @@ struct Desktop {
         }
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
-            if(!localMode){previewQueued=false;deferred=0;queuedComparison=nullptr;queuedDrop=nullptr;return;}
+            if(!localMode){patchView.transition.finish(h);previewQueued=false;deferred=0;queuedComparison=nullptr;queuedDrop=nullptr;return;}
             if(deferred==COMPARE_ACCEPT) {
                 deferred=0;previewQueued=false;
                 start(h,std::exchange(queuedComparison,Json(nullptr)));return;

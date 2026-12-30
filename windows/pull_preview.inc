@@ -160,7 +160,8 @@ struct PullPreview {
         }
         if(!verify) {
             pictures.pair={};pictures.module.data=nullptr;stats=Json::object();
-            patch.load(h,reset?"":"正在读取文件差异…");
+            if(reset)patch.load(h,"");
+            else patch.switchFile(h,true);
         }
         pending={{"op","pullPreview"},{"originBranch",source},{"version",version},{"base",base},{"repo",repo},
                  {"fileIndex",index},{"summary",reset},{"ignoreWhitespace",ignore},{"verifyOnly",verify}};
@@ -183,6 +184,7 @@ struct PullPreview {
         auto& data=result.data;
         bool verify=std::exchange(verifying,false);
         if(!data.value("ok",false)) {
+            patch.load(h,"");
             summary=Json::object();files=Json::array();
             message=wide(data.value("error","无法比较分支"));set(h,INFO,message);
             send(h,LOG_FILES,LB_RESETCONTENT);layout(h);return;
@@ -262,6 +264,7 @@ LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD
     }
     if(id==PATCH_VIEW) {
         auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(view && view->patch.transition.handle(item,msg,w))return TRUE;
         if(view && view->patch.contextInput(h,item,msg,w,l))
             return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     }
@@ -354,7 +357,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     }
     if(msg==WM_CLOSE){EndDialog(h,IDCANCEL);return TRUE;}
-    if(msg==WM_TIMER && w==1){view->poll(h);return TRUE;}
+    if(msg==WM_TIMER && w==1){view->poll(h);view->patch.transition.tick(h);return TRUE;}
     if(msg!=WM_COMMAND)return FALSE;
     if(IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) &&
        view->patch.searchCommand(h,LOWORD(w),HIWORD(w),[&]{view->layout(h);}))return TRUE;

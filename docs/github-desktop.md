@@ -4,6 +4,7 @@
 
 | 官方模块 | MyGitHub 的对应实现 | 当前差异 |
 | --- | --- | --- |
+| [文件切换和慢加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/seamless-diff-switcher.tsx) | [原生过渡绘制](../windows/diff_transition.inc)、[差异列表](../windows/patch.inc)、[窗口测试](../tests/windows_diff_transition.inc) | 切换时立即清除可操作的行和选区，短暂保留同一视图的可见代码。约 150 毫秒后用居中提示替换旧画面。没有渐变动画。 |
 | [历史列表位置](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx#L442-L450) | [位置记录](../windows/history_position.inc)、[历史读取](../core/local.cpp) | 按 SHA 恢复选中项和顶部行，保留单个提交内的文件和说明。仅在当前工作区有效，最多重读最近 2,000 条。 |
 | [切回窗口时刷新](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/index.tsx#L367-L379) | [后台读取](../windows/focus_refresh.inc)、[原生窗口回归](../tests/windows_focus_refresh.inc) | 从其他应用返回时合并短时间内的重复通知，只读本地数据。保留文件、草稿和分页内的历史提交，跳过搁置预览。定时抓取独立调度。 |
 | [启动时选择仓库](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L3232) | [会话记录](../windows/vault.hpp)、[目录身份](../core/worktrees.cpp)、[重启测试](../tests/windows-startup.ps1) | 恢复上次明确选择的本地仓库或关联工作树，重新读取「变更」。可在账号选项中关闭。账号或目录失效时保留首页，不自动挑选其他仓库。 |

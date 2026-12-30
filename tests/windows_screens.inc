@@ -465,6 +465,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_menu.inc"
 #include "windows_shortcuts.inc"
 #include "windows_diff_options.inc"
+#include "windows_diff_transition.inc"
 #include "windows_context.inc"
 #include "windows_diff_groups.inc"
 #include "windows_default_update.inc"
@@ -653,6 +654,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(GetFocus()!=commitBody || !snapshot(h,L"commit-focus"))return 208;
     SetFocus(GetDlgItem(h,ITEMS));
     if(!snapshot(h,L"changes"))return 29;
+    diffTransitionWindows(h,settle);
     if(!titleWindows(h,true) || !menuWindows(h))return 29;
     fullScreenWindows(h);
     zoomWindows(h);
@@ -717,7 +719,8 @@ int captureWindows(bool night,int rebasePhase=0) {
        patchView.lines.empty() || !snapshot(h,L"stash"))return 67;
     if(!paneWindows(h))return 252;
     FileJumpDriver{L"workspace.cpp",L"jump-stash",3,false}.run(h);
-    if(!settle() || desktop.fileIndex!=3 || localView.meta.find(L"未跟踪")==std::wstring::npos)return 68;
+    if(!patchView.transition.frame || !patchView.lines.empty())return 68;
+    if(!settle() || patchView.transition.deadline || desktop.fileIndex!=3 || localView.meta.find(L"未跟踪")==std::wstring::npos)return 68;
     fileActivationWindows(h,LOG_FILES,false);
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"stash-small"))return 69;

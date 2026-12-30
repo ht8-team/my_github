@@ -49,14 +49,15 @@ bool historyRangeWindows(HWND h,const auto& wait) {
        text(h,LOG_MESSAGE).find(wide(root.substr(0,8)))==std::wstring::npos ||
        text(h,LOG_MESSAGE).find(wide(head.substr(0,8)))==std::wstring::npos)return fail(__LINE__);
     FileJumpDriver{L"src/wspcpp",L"jump-range",1,false}.run(h);
-    if(!wait() || desktop.fileIndex!=1 || localView.summary.file!=Json{{"added",7},{"removed",0}} ||
+    if(!patchView.transition.frame || !patchView.lines.empty() || !localView.summary.file.is_null())return fail(__LINE__);
+    if(!wait() || patchView.transition.deadline || desktop.fileIndex!=1 || localView.summary.file!=Json{{"added",7},{"removed",0}} ||
        localView.summary.totals.value("added",0)!=9 || !snapshot(h,L"history-range-files"))return fail(__LINE__);
     SendMessageW(h,WM_COMMAND,DIFF_SPACE,0);
     if(!wait() || !localView.commits.multiple() || localView.files.size()!=3 || desktop.fileIndex!=1)return fail(__LINE__);
     SendMessageW(h,WM_COMMAND,DIFF_SPACE,0);
     SetFocus(GetDlgItem(h,ITEMS));
     send(h,ITEMS,WM_KEYDOWN,VK_ESCAPE);
-    if(localView.commits.multiple() || !desktop.previewQueued || !historyKey(h,VK_SHIFT,VK_UP) ||
+    if(localView.commits.multiple() || patchView.transition.frame || !desktop.previewQueued || !historyKey(h,VK_SHIFT,VK_UP) ||
        !wait() || desktop.cursor!=0 || localView.summary.totals.value("added",0)!=9)return fail(__LINE__);
     send(h,ITEMS,WM_KEYDOWN,VK_ESCAPE);
     return wait() && !localView.commits.multiple() && !IsWindowVisible(GetDlgItem(h,LOG_INCLUDED)) &&

@@ -38,7 +38,13 @@ struct PreviewDriver {
                 SendMessageW(h,WM_COMMAND,MAKEWPARAM(LOG_FILES,LBN_SELCHANGE),0);
             };
             ++step;
-            FileJumpDriver{L"workspace.cpp",L"jump-pr",2,true}.run(h);select(0);
+            FileJumpDriver{L"workspace.cpp",L"jump-pr",2,true}.run(h);
+            require(state->patch.transition.frame && state->patch.lines.empty() && !state->canCreate(),__LINE__);
+            auto deadline=state->patch.transition.deadline;
+            select(0);
+            require(state->pending.is_object() && state->patch.transition.deadline==deadline,__LINE__);
+            state->patch.transition.tick(h,deadline);
+            require(state->patch.transition.slow && snapshot(h,L"preview-loading"),__LINE__);
             send(h,DIFF_OPTIONS,BM_CLICK);
             auto panel=state->options.panel;
             require(state->options.open() && IsWindowVisible(GetDlgItem(panel,DIFF_FIND)),__LINE__);
@@ -46,7 +52,7 @@ struct PreviewDriver {
             require(IsDlgButtonChecked(panel,DIFF_SPACE)==BST_CHECKED && state->patch.split(),__LINE__);
             require(!IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
         } else if(step==1) {
-            require(ready && state->index==0 && state->patch.split()!=localView.splitDiff &&
+            require(ready && !state->patch.transition.deadline && state->index==0 && state->patch.split()!=localView.splitDiff &&
                     state->ignore!=localView.ignoreWhitespace() && state->summary.at("commits")==2,__LINE__);
             require(state->options.open() && snapshot(h,L"preview-diff-options"),__LINE__);
             send(state->options.panel,DIFF_SPACE,WM_KEYDOWN,VK_ESCAPE);

@@ -117,7 +117,9 @@ void listedSettingsWindows(HWND h,bool night) {
             desktop.draft(h)==draft && recentOwner()==account && send(h,ITEMS,LB_GETCURSEL)==selection &&
             repoLibrary.paths==before.paths && repoLibrary.recent==before.recent && repoLibrary.aliases==before.aliases,__LINE__);
     };
+    auto automatic=std::exchange(preferences.repositoryIndicators,false);
     run(Driver::Missing,missing);
+    preferences.repositoryIndicators=automatic;
     run(Driver::Stale,path);
     run(Driver::Cancel,path);
     check(repoLibrary==before,__LINE__);

@@ -119,6 +119,11 @@ struct RepositoryStatus {
     bool queued(int index) const {
         return std::find(requests.begin(),requests.end(),index)!=requests.end();
     }
+    bool unavailable(int index) const {
+        if(size_t(index)>=values.size())return false;
+        const auto& item=values[index];
+        return item.is_object() && !item.value("skipped",false) && !item.value("ok",true);
+    }
     std::wstring notice(int index) const {
         const auto& value=values.at(index);
         if(value.is_null() && !automatic && pending!=index && !queued(index))return L"按 F5 检查此仓库的本地状态";

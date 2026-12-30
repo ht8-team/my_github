@@ -603,7 +603,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     if(opened==GIT_ENOTFOUND)return {{"missing",true}};
     check(opened,"无法读取本地仓库，请检查目录和权限");
     if(git_repository_is_bare(repo))throw std::runtime_error("裸仓库没有工作区");
-    if(q.value("op","")=="repositorySummary" || q.value("op","")=="worktreeSource" ||
+    if(q.value("op","")=="repositorySummary" || q.value("op","")=="worktreeSource" || q.value("op","")=="repositoryAccount" ||
        q.contains("restoreCheckout") || q.contains("settingsCheckout") || q.contains("worktreeCheckout")) {
         auto root=git_repository_workdir(repo);
         std::error_code ec;
@@ -639,12 +639,20 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
     if(detached)version["detached"]=true;
-    if(op=="worktreeSource") {
-        if(unborn)throw std::runtime_error("请先在来源仓库完成首次提交");
+    if(op=="worktreeSource" || op=="repositoryAccount") {
+        if(unborn && op=="worktreeSource")throw std::runtime_error("请先在来源仓库完成首次提交");
         if(git_index_has_conflicts(index) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
             throw std::runtime_error("请先在来源仓库处理冲突或未完成的 Git 操作");
         Json result={{"version",version}};
         readBranches(repo,result,true,true);
+        // A profile preview needs the selected checkout's Git settings and
+        // branch tips, but never file contents, history or network access.
+        if(op=="repositoryAccount") {
+            result["origin"]=originState(repo,branch,sha);
+            readIdentity(repo,result);
+            try {result["worktrees"]=worktreeList(repo);}
+            catch(const std::exception&) {result["worktrees"]=Json::array();}
+        }
         return result;
     }
     if(op=="syncStatus") {

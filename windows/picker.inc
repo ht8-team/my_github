@@ -134,10 +134,15 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     // A keyboard action in the repository list belongs to the filtered row.
     // Clicking a different toolbar button still changes panels for the active checkout.
     if(state->repository() && (search || list) && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN) &&
-       w=='W' && GetKeyState(VK_CONTROL)<0 && ((GetKeyState(VK_SHIFT)<0)!=(GetKeyState(VK_MENU)<0))) {
-        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
-        if(!(l&(1L<<30)))SendMessageW(dialog,WM_COMMAND,GetKeyState(VK_SHIFT)<0?TREE_NEW:WORKTREE_PICK,0);
-        return 0;
+       GetKeyState(VK_CONTROL)<0) {
+        bool shift=GetKeyState(VK_SHIFT)<0,alt=GetKeyState(VK_MENU)<0;
+        int action=w=='K' && shift && !alt?REPO_ACCOUNT:
+            w=='W' && shift!=alt?(shift?TREE_NEW:WORKTREE_PICK):0;
+        if(action) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            if(!(l&(1L<<30)))SendMessageW(dialog,WM_COMMAND,action,0);
+            return 0;
+        }
     }
     if(state->toolbar() && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
         bool ctrl=GetKeyState(VK_CONTROL)<0,shift=GetKeyState(VK_SHIFT)<0;
@@ -314,7 +319,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             } else if(state->repository()) {
                 auto index=state->selectedRow(dialog);
                 if(size_t(index)>=state->entries.size())return 0;
-                menu=repositoryMenu(toUtf8(state->entries[index]));
+                menu=repositoryMenu(toUtf8(state->entries[index]),false,state->status.unavailable(index));
             } else if(state->branchPanel()) {
                 int index=state->selectedRow(dialog);
                 if(size_t(index)>=state->entries.size())return 0;
@@ -493,7 +498,13 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         return TRUE;
     }
-    if(state->repository() && (id==WORKTREE_PICK || id==TREE_NEW)) {
+    if(state->repository() && (id==REPO_ACCOUNT || id==WORKTREE_PICK || id==TREE_NEW ||
+       id==REPOSITORY_SETTINGS || id==TOOL_EDITOR || id==TOOL_SHELL || id==LIB_REVEAL)) {
+        if(state->status.unavailable(state->selectedRow(h))) {
+            state->describeRepository(h,int(send(h,PICKER_LIST,LB_GETCURSEL)),true);
+            return TRUE;
+        }
+        if(id==REPO_ACCOUNT && !canSwitchRepositoryAccount(true))return TRUE;
         int index=state->selectedRow(h);
         if(size_t(index)<state->entries.size() && state->status.owner==recentOwner()) {
             state->choice=index;EndDialog(h,id);
@@ -544,7 +555,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(!id)return TRUE;
         }
         if(id==CREATE_REPO || id==GIT_CLONE || id==LOCAL_OPEN){EndDialog(h,id);return TRUE;}
-        if(repositoryAction(id) || id==REPOSITORY_SETTINGS) {
+        if(repositoryAction(id)) {
             auto index=state->selectedRow(h);
             if(size_t(index)<state->entries.size()){state->choice=index;EndDialog(h,id);}
             return TRUE;
@@ -684,6 +695,7 @@ void pickLocal(HWND h,int id,std::string ref) {
         else if(size_t(picker.choice)<picker.entries.size()) {
             auto path=toUtf8(picker.entries[picker.choice]);
             if(answer==IDOK && picker.choice!=picker.current)desktop.open(h,path);
+            else if(answer==REPO_ACCOUNT && repoLibrary.contains(path))switchRepositoryAccount(h,path);
             else if(answer==REPOSITORY_SETTINGS)openListedRepositorySettings(h,path);
             else if(repositoryAction(int(answer)))repositoryCommand(h,int(answer),path);
         }

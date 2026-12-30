@@ -52,6 +52,12 @@ int main() {
        local((folder/".git").string(),{{"op","repositorySummary"}}).value("ok",false))return 100;
     auto start=changes();
     if(start.at("rows").size()!=1)return 3;
+    auto account=[&]{return call({{"op","repositoryAccount"}});};
+    auto unseen=account();
+    if(unseen.at("version")!=start.at("version") || unseen.value("author","")!="Local Fixture" ||
+       unseen.value("email","")!="fixture@example.invalid" || unseen.contains("rows") ||
+       unseen.at("signingPolicy")!=start.at("signingPolicy") ||
+       local((folder/".git").string(),{{"op","repositoryAccount"}}).value("ok",false))return 104;
     if(call({{"op","diff"},{"path","a[1].txt"}}).at("text").get<std::string>().find("+v1")==std::string::npos)return 4;
     write("stage");
     if(local(path,{{"op","commit"},{"message","stale"},{"version",start.at("version")}}).at("ok"))return 5;
@@ -88,6 +94,9 @@ int main() {
     std::ofstream(folder/"a[1].txt")<<"v3\n";
     if(changes().at("rows").size()!=2)return 10;
     auto mixed=changes().at("version");
+    auto review=account();
+    if(review.at("version")!=mixed || review.at("branchTips").at("topic")!=first ||
+       review.contains("rows") || review.contains("tipDates") || !review.at("worktrees").is_array())return 105;
     if(summary().at("changed")!=1 || summary().at("branch")!="main" || changes().at("version")!=mixed)return 101;
     if(local(path,{{"op","checkout"},{"target","topic"},{"version",changes().at("version")}}).at("ok"))return 11;
     write("unstage");

@@ -6,8 +6,10 @@ struct RepositoryAccountChange {
     bool created;
     Json reviewed;
     bool worktree=false;
+    std::string listedSource;
     bool matches() const {
-        return recentOwner()==from && index>=-1 && index<int(accounts.size()) && profileId(index)==to;
+        return recentOwner()==from && (listedSource.empty() || repoLibrary.contains(listedSource)) &&
+            index>=-1 && index<int(accounts.size()) && profileId(index)==to;
     }
     static Json snapshot(const Json& version,const Json& origin,const std::string& author,
                          const std::string& email,const Json& policy) {

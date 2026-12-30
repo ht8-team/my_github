@@ -497,6 +497,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_preview.inc"
 #include "windows_new_repository.inc"
 #include "windows_repository_account.inc"
+#include "windows_listed_account.inc"
 #include "windows_account_worktree.inc"
 #include "windows_repository_status.inc"
 #include "windows_tracking_sync.inc"
@@ -1414,6 +1415,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(auto error=publishWindows(h))return error;
     accountWorktreeWindows(h,night,settle);
     repositoryStatusWindows(h,night);
+    listedAccountWindows(h,night,settle);
     patchTextWindows(h,night,settle);
     movePreviewWindows(h,settle);
     rangeDetailsWindows(h,settle);

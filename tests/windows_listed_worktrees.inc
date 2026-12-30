@@ -232,7 +232,9 @@ void listedWorktreeWindows(HWND h,bool night,const auto& settle) {
         check(driver.step==expected && recentOwner()==owner && !desktop.treeOpen && !desktop.task.valid(),__LINE__);
         return driver.reviewed;
     };
+    auto automatic=std::exchange(preferences.repositoryIndicators,false);
     run(Driver::Missing,2);
+    preferences.repositoryIndicators=automatic;
     run(Driver::Complete,4);
     check(initial==repoLibrary && desktop.path==active && desktop.version==version,__LINE__);
     std::cout<<"PASS worktree branch completion, over 50 refs, IME, mouse, keyboard and ambiguous names"<<std::endl;

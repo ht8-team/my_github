@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.143 Windows 从仓库列表选择账号 · implemented
+
+- windows/picker.inc 将右键菜单和 Ctrl+Shift+K 绑定到筛选后的仓库。windows/repository_account_picker.inc 异步读取目标目录的分支和 Git 署名，可共用所选目录、新建独立工作树或返回目标账号已登记的工作树。筛选账号时保留仍可见的选择。
+- core/local.cpp 和 windows/repository_account.inc 复核目录与身份。tests/windows_listed_account.inc 覆盖取消、过期预览、档案、别名和草稿隔离。已知不可用的仓库保留刷新、复制和移除，禁用依赖本地目录的菜单。
+
 ### v0.142 Windows 差异文件标题栏 · implemented
 
 - windows/diff_header.inc 在变更、历史、搁置、PR 与同步预览中绘制文件状态、原路径和现路径、行数与复制图标。鼠标悬停或 F1 可看完整路径，点击或按回车复制，右键进入文件菜单。
@@ -832,6 +837,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.143.0 Windows 支持从仓库列表指定账号打开所选目录或工作树，保留原账号的草稿与仓库记录。
 - 2026-12-31 v0.142.0 Windows 五种差异视图共用文件标题栏，支持状态图标、完整路径提示、复制和右键菜单。
 
 - 2026-12-31 v0.141.0 Windows 下拉框跟随明暗主题，账号按原始分组名筛选，新增未分组入口、组内数量和筛选时保留选中项。

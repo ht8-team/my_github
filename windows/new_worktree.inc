@@ -182,7 +182,7 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         auto parent=std::filesystem::absolute(path,ec).parent_path();
         if(!ec)set(h,CLONE_TARGET,parent.wstring());
         set(h,REPO_GUIDE,repositoryTitle(form->folder));
-        if(form->listed) {
+        if(form->listed && !form->destination) {
             set(h,IDOK,L"创建并切换");
             SetWindowTextW(h,(L"新建工作树  ·  "+repositoryTitle(form->folder)).c_str());
         } else if(form->destination) {
@@ -213,7 +213,7 @@ INT_PTR CALLBACK worktreeFormProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(!form->reviewing())for(int id:{NEW_BRANCH,HINT_LIST})
             SetWindowSubclass(GetDlgItem(h,id),WorktreeForm::hintInput,4,DWORD_PTR(form));
         if(!SetTimer(h,1,40,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
-        if(form->listed){form->readSource(h);return TRUE;}
+        if(form->listed && !form->version.is_object()){form->readSource(h);return TRUE;}
         form->changed(h);
         SetFocus(GetDlgItem(h,REPO_NAME));send(h,REPO_NAME,EM_SETSEL,0,-1);return FALSE;
     }

@@ -1,9 +1,50 @@
 // Profile-specific history and drafts stay separate even though the Git index
 // and working directory are shared. Network access is not part of the preview.
-bool canSwitchRepositoryAccount() {
-    return localMode && !accounts.empty() && localView.amendSha.empty() && !localView.merging();
+bool canSwitchRepositoryAccount(bool listed) {
+    return !accounts.empty() && (localMode?(localView.amendSha.empty() && !localView.merging()):listed);
 }
 struct RepositoryAccountPicker {
+    const std::string folder,from=recentOwner(),workspace=localMode?desktop.path:"";
+    const bool listed;
+    std::future<LocalResult> task;
+    Json source;
+    std::wstring problem;
+    explicit RepositoryAccountPicker(const std::string& path):folder(path),listed(path!=workspace) {}
+    bool matches() const {
+        return from==recentOwner() && workspace==(localMode?desktop.path:"") &&
+            (!listed || repoLibrary.contains(folder)) && canSwitchRepositoryAccount(listed);
+    }
+    bool ready() const {return !listed || source.contains("checkoutReference");}
+    bool canCreate() const {
+        return listed?(ready() && !source.at("version").value("head","").empty()):canAddWorktree();
+    }
+    void load(HWND h) {
+        set(h,REPO_LOCATION,wide(folder));
+        if(!listed) {
+            set(h,HEADING,L"切换仓库账号    ·    "+repositoryTitle(folder));
+            return;
+        }
+        SetWindowTextW(h,L"使用其他账号打开");
+        set(h,HEADING,repositoryTitle(folder));
+        problem=L"正在核对所选仓库、分支和 Git 配置…";
+        if(!SetTimer(h,1,40,nullptr)){EndDialog(h,IDCANCEL);return;}
+        task=readLocalAsync(folder,{{"op","repositoryAccount"},{"rememberCheckout",true}});
+    }
+    void poll(HWND h) {
+        if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
+        KillTimer(h,1);
+        auto data=task.get().data;
+        if(!matches())problem=L"账号或仓库列表已变化，请重新选择。";
+        else if(!data.value("ok",false) || !data.contains("checkoutReference"))
+            problem=wide(data.value("error","无法核对本机目录，请先打开所选仓库。"));
+        else {
+            source=std::move(data);
+            set(h,HEADING,repositoryTitle(folder)+L"    ·    "+wide(source.at("version").value("branch","")));
+            destination(h,Location::Current);
+        }
+        if(!ready())set(h,IDCANCEL,L"关闭");
+        preview(h);
+    }
     Directory list;
     int choice=-2;
     enum class Location { Current,Create,Existing };
@@ -19,9 +60,9 @@ struct RepositoryAccountPicker {
     void destination(HWND h,Location where,Json row=nullptr) {
         location=where;tree=std::move(row);
         bool create=location==Location::Create,existing=location==Location::Existing;
-        set(h,REPO_ACCOUNT_PATH,existing?title(tree):create?L"新建独立工作树…":L"共用当前目录");
+        set(h,REPO_ACCOUNT_PATH,existing?title(tree):create?L"新建独立工作树…":listed?L"共用所选目录":L"共用当前目录");
         set(h,IDOK,create?L"下一步":L"切换并打开");
-        set(h,REPO_LOCATION,wide(existing?tree.value("path",""):desktop.path));
+        set(h,REPO_LOCATION,wide(existing?tree.value("path",""):folder));
         set(h,INFO,create?L"从已提交的内容开始，原目录的改动和暂存区保持不变。\r\n工作树共享 Git 对象、分支和大部分配置。":
             existing?L"打开该档案已登记的工作树，恢复它的文件、暂存区和草稿。\r\n工作树共享 Git 对象、分支和大部分配置。":
             L"共用本地文件和暂存区。提交草稿与仓库列表按档案分开保存。\r\n切换后会重置文件和行选择，不会抓取或推送。");
@@ -29,7 +70,7 @@ struct RepositoryAccountPicker {
     std::vector<Json> registered() const {
         std::vector<Json> found;
         auto library=repositories::Library::read(recentFolder(),owner);
-        for(const auto& row:localView.worktrees) {
+        for(const auto& row:listed?source.at("worktrees"):localView.worktrees) {
             if(row.value("current",false) || !row.contains("identity"))continue;
             auto target=std::filesystem::path(wide(row.value("path","")));
             for(const auto& path:library.paths) {
@@ -43,9 +84,9 @@ struct RepositoryAccountPicker {
     }
     HMENU folderMenu(const std::vector<Json>& trees) const {
         auto menu=CreatePopupMenu();
-        AppendMenuW(menu,MF_STRING|(location==Location::Current?MF_CHECKED:0),1,L"共用当前目录");
-        AppendMenuW(menu,MF_STRING|(location==Location::Create?MF_CHECKED:0)|(canAddWorktree()?0:MF_GRAYED),
-            2,canAddWorktree()?L"新建独立工作树…":L"新建独立工作树（需先提交）");
+        AppendMenuW(menu,MF_STRING|(location==Location::Current?MF_CHECKED:0),1,listed?L"共用所选目录":L"共用当前目录");
+        AppendMenuW(menu,MF_STRING|(location==Location::Create?MF_CHECKED:0)|(canCreate()?0:MF_GRAYED),
+            2,canCreate()?L"新建独立工作树…":L"新建独立工作树（需先提交）");
         if(!trees.empty())AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
         for(size_t i=0;i<trees.size();++i) {
             auto item=menuText(title(trees[i])+L"\t"+wide(trees[i].value("path","")));
@@ -54,13 +95,13 @@ struct RepositoryAccountPicker {
         return menu;
     }
     void chooseFolder(HWND h) {
-        if(choice==selected || choice==-2)return;
+        if(!ready() || !matches() || choice==selected || choice==-2)return;
         std::vector<Json> trees;
         try {trees=registered();}
         catch(...) {set(h,INFO,L"无法读取目标档案的仓库列表，请检查本机记录。");return;}
         int item=popup(h,REPO_ACCOUNT_PATH,folderMenu(trees));
         if(item==1)destination(h,Location::Current);
-        if(item==2 && canAddWorktree())destination(h,Location::Create);
+        if(item==2 && canCreate())destination(h,Location::Create);
         if(item>=3 && size_t(item-3)<trees.size())destination(h,Location::Existing,trees[item-3]);
     }
     static std::wstring route(int index) {
@@ -79,19 +120,22 @@ struct RepositoryAccountPicker {
             owner=empty?"":profileId(choice);
             destination(h,Location::Current);
         }
-        enabled(h,REPO_ACCOUNT_PATH,!empty && choice!=selected);
-        enabled(h,IDOK,!empty && choice!=selected);
+        bool valid=matches();
+        bool allow=ready() && valid && !empty && choice!=selected;
+        enabled(h,REPO_ACCOUNT_PATH,allow);
+        enabled(h,IDOK,allow);
         ShowWindow(GetDlgItem(h,REPO_ACCOUNT_EMPTY),empty?SW_SHOWNA:SW_HIDE);
         ShowWindow(GetDlgItem(h,ITEMS),empty?SW_HIDE:SW_SHOWNA);
         InvalidateRect(h,nullptr,TRUE);
-        if(empty) {
+        if(empty || !ready() || !valid) {
             for(int id:{REPO_ACCOUNT_ROUTE,IDENTITY_PREVIEW,SIGN_STATUS})set(h,id,L"");
-            set(h,INFO,L"请更换搜索内容，或清空搜索框查看所有档案。");return;
+            set(h,INFO,!ready()?problem:!valid?L"账号或仓库列表已变化，请重新选择。":
+                L"请更换搜索内容，或清空搜索框查看所有档案。");return;
         }
         auto profile=preferences.forAccount(profileId(choice));
-        auto name=profile.custom()?profile.name:desktop.gitAuthor;
-        auto email=profile.custom()?profile.email:desktop.gitEmail;
-        auto& policy=desktop.signingPolicy;
+        auto name=profile.custom()?profile.name:listed?source.value("author",""):desktop.gitAuthor;
+        auto email=profile.custom()?profile.email:listed?source.value("email",""):desktop.gitEmail;
+        const auto& policy=listed?source.at("signingPolicy"):desktop.signingPolicy;
         auto issue=signingIssue(policy,profile);
         auto title=choice==selected?L"当前    ":L"切换到    ";
         set(h,REPO_ACCOUNT_ROUTE,title+profileTitle(choice)+L"    ·    "+route(choice));
@@ -112,10 +156,13 @@ struct RepositoryAccountPicker {
             if(profile.custom())value+=L"    "+wide(profile.name+" "+profile.email);
             if(!query.empty() && FindStringOrdinal(FIND_FROMSTART,value.c_str(),-1,query.c_str(),-1,TRUE)<0)continue;
             if(index==selected)value+=L"    当前";
+            if(send(h,ITEMS,LB_ADDSTRING,0,LPARAM(value.c_str()))<0) {
+                send(h,ITEMS,LB_RESETCONTENT);list.visible.clear();break;
+            }
             list.visible.push_back(index);
-            send(h,ITEMS,LB_ADDSTRING,0,LPARAM(value.c_str()));
         }
-        auto current=std::find(list.visible.begin(),list.visible.end(),selected);
+        auto current=std::find(list.visible.begin(),list.visible.end(),choice);
+        if(current==list.visible.end())current=std::find(list.visible.begin(),list.visible.end(),selected);
         if(!list.visible.empty())send(h,ITEMS,LB_SETCURSEL,current==list.visible.end()?0:int(current-list.visible.begin()));
         preview(h);
     }
@@ -138,8 +185,7 @@ struct RepositoryAccountPicker {
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
             send(h,REPO_ACCOUNT_ROUTE,WM_SETFONT,(WPARAM)bodyFont,TRUE);
             for(int id:{REPO_LOCATION,INFO,IDENTITY_PREVIEW,SIGN_STATUS})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
-            set(h,HEADING,L"切换仓库账号    ·    "+repositoryTitle(desktop.path));
-            set(h,REPO_LOCATION,wide(desktop.path));
+            self->load(h);
             send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索账号、分组、备注、代理类型或提交邮箱");
             SetWindowSubclass(GetDlgItem(h,QUERY),keyboard,4,0);
             RECT area{};GetClientRect(GetDlgItem(h,ITEMS),&area);
@@ -148,6 +194,7 @@ struct RepositoryAccountPicker {
             SetFocus(GetDlgItem(h,QUERY));return FALSE;
         }
         if(!self)return FALSE;
+        if(msg==WM_TIMER && w==1){self->poll(h);return TRUE;}
         if(msg==WM_DRAWITEM && w==ITEMS) {
             drawDirectory(h,self->list,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
         }
@@ -166,18 +213,37 @@ struct RepositoryAccountPicker {
         return FALSE;
     }
 };
-void switchRepositoryAccount(HWND h) {
-    if(desktop.task.valid())return;
-    if(!canSwitchRepositoryAccount()) {
+void switchRepositoryAccount(HWND h,const std::string& folder) {
+    if(desktop.task.valid() || folder.empty())return;
+    RepositoryAccountPicker picker(folder);
+    if(!picker.matches()) {
         set(h,STATUS,accounts.empty()?L"请先添加账号":L"请先完成或取消当前的修改提交、合并或变基操作。");return;
     }
-    RepositoryAccountPicker picker;
-    if(DialogBoxParamW(app,MAKEINTRESOURCEW(REPO_ACCOUNT_DIALOG),h,RepositoryAccountPicker::window,(LPARAM)&picker)!=IDOK)return;
-    if(picker.choice < -1 || picker.choice>=int(accounts.size()) || picker.owner!=profileId(picker.choice)) {
+    auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(REPO_ACCOUNT_DIALOG),h,RepositoryAccountPicker::window,(LPARAM)&picker);
+    if(picker.task.valid()){desktop.operation="discardPreview";desktop.task=std::move(picker.task);desktop.controls(h);}
+    if(answer!=IDOK || desktop.task.valid() || !picker.ready())return;
+    if(!picker.matches() || picker.choice < -1 || picker.choice>=int(accounts.size()) || picker.owner!=profileId(picker.choice)) {
         set(h,STATUS,L"账号列表已变化，请重新选择档案。");return;
     }
     using Location=RepositoryAccountPicker::Location;
-    if(picker.location==Location::Create)newWorktree(h,{},nullptr,{},desktop.treeAccount(picker.choice,true));
+    if(picker.listed) {
+        const auto& data=picker.source;
+        bool create=picker.location==Location::Create,tree=picker.location!=Location::Current;
+        auto reviewed=RepositoryAccountChange::snapshot(tree?Json(nullptr):data.at("version"),data.at("origin"),
+            data.value("author",""),data.value("email",""),data.at("signingPolicy"));
+        RepositoryAccountChange change{picker.from,picker.owner,picker.choice,create,std::move(reviewed),tree,folder};
+        if(create) {
+            WorktreeForm form(folder);
+            form.destination=std::move(change);
+            form.version=data.at("version");form.checkout=data.at("checkoutReference");
+            form.branches=data.at("branches");form.branchTips=data.at("branchTips");form.trackingTips=data.at("trackingTips");
+            showWorktreeForm(h,form);
+        } else if(tree)desktop.switchTree(h,picker.tree,false,std::move(change));
+        else desktop.openReviewed(h,folder,std::move(change),data.at("checkoutReference"));
+    } else if(picker.location==Location::Create)newWorktree(h,{},nullptr,{},desktop.treeAccount(picker.choice,true));
     else if(picker.location==Location::Existing)desktop.switchTree(h,picker.tree,false,desktop.treeAccount(picker.choice,false));
     else desktop.openAs(h,desktop.path,picker.choice);
+}
+void switchRepositoryAccount(HWND h) {
+    if(localMode)switchRepositoryAccount(h,desktop.path);
 }

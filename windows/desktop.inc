@@ -1976,6 +1976,12 @@ struct Desktop {
         treeOpen=TreeOpen{recentOwner(),folder,folder,true};
         open(h,folder);
     }
+    void openReviewed(HWND h,const std::string& folder,RepositoryAccountChange change,const Json& reference) {
+        if(task.valid() || !change.matches() || change.listedSource!=folder || !reference.is_object())return;
+        relocating.clear();pendingPath=folder;
+        accountChange=std::move(change);
+        start(h,{{"op","changes"},{"restoreCheckout",reference}});
+    }
     void openAs(HWND h,const std::string& folder,int index,bool created=false) {
         if(task.valid() || folder.empty() || index < -1 || index>=int(accounts.size()))return;
         if(index==selected){open(h,folder,created);return;}

@@ -62,7 +62,10 @@ void cleanPullWindows(HWND h) {
     popup();
     auto side=std::exchange(panes.side,500);
     preferences.textSize=14;fonts(h,false);
-    SetWindowPos(h,nullptr,0,0,818,530,SWP_NOMOVE|SWP_NOZORDER);
+    // 820 is the minimum tracking width. Grow first so WM_SIZE is real,
+    // then capture the tightest layout at the original window size.
+    check(SetWindowPos(h,nullptr,0,0,860,530,SWP_NOMOVE|SWP_NOZORDER) && !visible(),__LINE__);
+    check(SetWindowPos(h,nullptr,0,0,820,530,SWP_NOMOVE|SWP_NOZORDER)!=FALSE,__LINE__);
     RECT settings{};GetWindowRect(GetDlgItem(h,TOOL_SETTINGS),&settings);
     GetWindowRect(GetDlgItem(h,TOOL_EDITOR),&editor);
     check(!visible() && settings.right<editor.left && snapshot(h,L"clean-large-small"),__LINE__);

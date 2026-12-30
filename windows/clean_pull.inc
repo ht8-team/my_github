@@ -38,8 +38,8 @@ struct CleanPullMenu {
         RECT anchor{};GetWindowRect(GetDlgItem(h,EMPTY_PR_MORE),&anchor);
         MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&anchor),2);
         int height=std::max(px(h,52),2*uiFonts(h).metrics.compact+px(h,12));
-        int width=px(h,288),y=anchor.bottom+px(h,4);
-        if(y+2*height>footerTop(h))y=anchor.top-px(h,4)-2*height;
+        int width=px(h,288),y=anchor.bottom+px(h,12);
+        if(y+2*height>footerTop(h))y=anchor.top-px(h,12)-2*height;
         send(h,EMPTY_PR_CHOICES,LB_RESETCONTENT);
         send(h,EMPTY_PR_CHOICES,LB_SETITEMHEIGHT,0,height);
         for(int i:{0,1})send(h,EMPTY_PR_CHOICES,LB_ADDSTRING,0,(LPARAM)title(i));

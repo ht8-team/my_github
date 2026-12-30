@@ -80,7 +80,9 @@ void groupWindows(HWND h,bool night,auto& settle) {
     };
     auto startDrag=[&](int from,int to) {
         send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,pointFor(from));
-        check(view.lineDrag.active() && !view.textDrag && GetCapture()==GetDlgItem(h,PATCH_VIEW),__LINE__);
+        check(view.lineDrag.active() && !view.textDrag && GetCapture()==GetDlgItem(h,PATCH_VIEW) &&
+              !IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)) && !IsWindowEnabled(GetDlgItem(h,LOCAL_HUNK)) &&
+              text(h,LOCAL_HUNK)==L"松开确认选择",__LINE__);
         send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,pointFor(to));
         check(view.lines.at(view.lineDrag.last).key==to,__LINE__);
     };
@@ -132,9 +134,13 @@ void groupWindows(HWND h,bool night,auto& settle) {
           text(h,HEADING).find(L"预览 1/6 行")!=std::wstring::npos &&
           (send(h,PATCH_VIEW,WM_GETDLGCODE,VK_ESCAPE)&DLGC_WANTMESSAGE) &&
           snapshot(h,L"groups-drag-remove"),__LINE__);
+    action(LOCAL_HUNK);action(LOCAL_STAGE);
+    check(!desktop.task.valid() && view.lineDrag.active(),__LINE__);
     send(h,PATCH_VIEW,WM_KEYDOWN,VK_SPACE);
     send(h,PATCH_VIEW,WM_KEYDOWN,VK_ESCAPE);
     check(!view.lineDrag.active() && !GetCapture() && view.picked()==replacement && text(h,HEADING)==title,__LINE__);
+    check(IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)) && IsWindowEnabled(GetDlgItem(h,LOCAL_HUNK)) &&
+          text(h,LOCAL_HUNK)==L"暂存 3 行",__LINE__);
     startDrag(3,-4);
     SetCapture(h);
     check(GetCapture()==h && !view.lineDrag.active() && view.picked()==replacement,__LINE__);

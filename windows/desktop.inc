@@ -1065,6 +1065,27 @@ struct Desktop {
         if(changeList.eligible)return State::Files;
         return changeList.active()?State::Filtered:State::Unselectable;
     }
+    void stageControls(HWND h) {
+        if(patchView.lineDrag.active()) {
+            enabled(h,LOCAL_HUNK,false);
+            enabled(h,LOCAL_STAGE,false);
+            set(h,LOCAL_HUNK,L"松开确认选择");
+            return;
+        }
+        bool ready=!busy();
+        bool canApply=!localLog && !localView.stash && !changeList.multiple() && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
+        bool some=stagePickedLines();
+        enabled(h,LOCAL_HUNK,!localView.merging() && !localView.detached && !localView.ignoreWhitespace() && (canApply || some));
+        if(!localLog && size_t(cursor)<rows.size()) {
+            auto action=rows.at(cursor).value("staged",false)?L"取消暂存块":L"暂存此块";
+            if(some)set(h,LOCAL_HUNK,(rows.at(cursor).value("staged",false)?L"取消暂存 ":L"暂存 ")+
+                displayCount(patchView.checked)+L" 行");
+            else set(h,LOCAL_HUNK,canApply?std::wstring(action)+L"  "+displayCount(patchView.selected(h)+1)+L"/"+
+                displayCount(patchView.headers.size()):action);
+        }
+        enabled(h,LOCAL_STAGE,(localView.merging()?(localView.canContinue() && size_t(cursor)<rows.size() &&
+            rows.at(cursor).value("conflict",false)):!localView.detached) && ready && !localView.stash && !changeList.multiple() && size_t(cursor)<rows.size() && !rows.at(cursor).value("moduleOnly",false) && !localLog && !task.valid());
+    }
     void controls(HWND h) {
         bool ready=!busy();
         for(int id:{LOCAL_CHANGES,LOCAL_HISTORY,LOCAL_SUMMARY,LOCAL_BODY,REPOSITORY,ACCOUNTS,RELOAD,SYNC_MORE,LOCAL_OPEN,CREATE_REPO})
@@ -1084,19 +1105,8 @@ struct Desktop {
         enabled(h,STASH_DROP,ready);
         enabled(h,STASH_PREV,ready && stashPosition>0);
         enabled(h,STASH_NEXT,ready && stashPosition+1<localView.stashes.size());
-        bool canApply=!localLog && !localView.stash && !changeList.multiple() && !task.valid() && !patchView.headers.empty() && patchView.selected(h)>=0;
-        bool some=stagePickedLines();
         enabled(h,DIFF_OPTIONS,!task.valid());enabled(h,DIFF_REVEAL,!task.valid());
-        enabled(h,LOCAL_HUNK,!localView.merging() && !localView.detached && !localView.ignoreWhitespace() && (canApply || some));
-        if(!localLog && size_t(cursor)<rows.size()) {
-            auto action=rows.at(cursor).value("staged",false)?L"取消暂存块":L"暂存此块";
-            if(some)set(h,LOCAL_HUNK,(rows.at(cursor).value("staged",false)?L"取消暂存 ":L"暂存 ")+
-                displayCount(patchView.checked)+L" 行");
-            else set(h,LOCAL_HUNK,canApply?std::wstring(action)+L"  "+displayCount(patchView.selected(h)+1)+L"/"+
-                displayCount(patchView.headers.size()):action);
-        }
-        enabled(h,LOCAL_STAGE,(localView.merging()?(localView.canContinue() && size_t(cursor)<rows.size() &&
-            rows.at(cursor).value("conflict",false)):!localView.detached) && ready && !localView.stash && !changeList.multiple() && size_t(cursor)<rows.size() && !rows.at(cursor).value("moduleOnly",false) && !localLog && !task.valid());
+        stageControls(h);
         enabled(h,PICK_ALL,ready && !localLog && !localView.stash && changeList.eligible);
         for(int id:{CF_QUERY,CF_OPTIONS,CF_TOGGLE_BAR,CF_REVIEW,CF_RESET})enabled(h,id,ready);
         enabled(h,CF_CLEAR,ready && changeList.active());
@@ -1983,6 +1993,8 @@ struct Desktop {
         commitLabels(h);controls(h);
     }
     bool command(HWND h,int id,int notification) {
+        if(patchView.lineDrag.active() && (id==LOCAL_STAGE || id==LOCAL_HUNK || id==LOCAL_COMMIT ||
+           id==PICK_ALL || id==LOCAL_TOGGLE))return true;
         if(id==COMMIT_OPTIONS) {
             if(!IsWindowEnabled(GetDlgItem(h,id)) || !IsWindowVisible(GetDlgItem(h,id)))return true;
             auto key=draftKey;
@@ -2155,6 +2167,7 @@ struct Desktop {
         return true;
     }
 } desktop;
+void refreshStageControls(HWND h){desktop.stageControls(h);}
 
 HMENU commitMenu(size_t row) {
     auto menu=CreatePopupMenu();

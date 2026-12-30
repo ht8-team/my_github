@@ -153,6 +153,7 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
                 view.lineDrag.begin(view.lines,index);
                 view.dragPoint={x,y};
                 SetTimer(item,PatchView::scrollLinesTimer,60,nullptr);
+                desktop.stageControls(h);
                 desktop.showLineCount(h);
             }
         }

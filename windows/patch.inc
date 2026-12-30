@@ -97,6 +97,7 @@ struct PatchView {
         if(GetCapture()==item)ReleaseCapture();
         InvalidateRect(item,nullptr,FALSE);
         refreshChangeHeading(GetParent(item));
+        refreshStageControls(GetParent(item));
     }
     std::vector<mygh::patch_text::ChangeGroup> groups;
     #include "diff_rows.inc"

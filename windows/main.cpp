@@ -1036,6 +1036,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "layout.inc"
 #include "list_tips.inc"
 bool canDiscardLines();
+void refreshStageControls(HWND h);
 void togglePatchGroup(HWND,int);
 void discardPatchLines(HWND,const std::vector<int>&);
 bool paintBranchBadge(HWND,HDC,RECT&,int,bool);

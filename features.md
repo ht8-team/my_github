@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.132 Windows 差异跨栏拖选 · implemented
 
-- windows/line_input.inc 按 Git 补丁顺序处理跨栏、跨块拖选和 Shift 扩选。core/patch_text.hpp 预计算勾选数量的变化，拖动时同步预览行号、组标记和文件行数。支持边缘滚动、Esc 取消和失去鼠标捕获后撤销预览。
+- windows/line_input.inc 按 Git 补丁顺序处理跨栏、跨块拖选和 Shift 扩选。core/patch_text.hpp 预计算勾选数量的变化，拖动时同步预览行号、组标记和文件行数。拖动时暂停暂存并显示「松开确认选择」，支持边缘滚动、Esc 取消和失去鼠标捕获后撤销预览。
 - tests/patch_text.cpp 对照逐行计算检查正反向选择。tests/windows_diff_groups.inc 和 windows_context.inc 驱动分栏窗口，覆盖不等长替换、空白占位、取消、扩选和长文件滚动。Actions 用 Git 独立检查跨栏选择后暂存的文件。
 
 ### v0.131 Windows 折叠区查找与视图恢复 · implemented

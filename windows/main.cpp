@@ -926,7 +926,8 @@ struct LocalView {
     prefs::Filters filters{};
     prefs::DiffPage diffPage() const {return stash?prefs::stashDiff:localLog?prefs::historyDiff:prefs::changesDiff;}
     bool ignoreWhitespace() const {return filters[diffPage()];}
-    int historyUnits() const {return expanded?169:64;}
+    int historyBottom=0;
+    bool readingCommit() const {return localMode && localLog && expanded && !commits.multiple() && !rows.empty();}
     Json files=Json::array(),stashes=Json::array(),undo;
     Json mergeState;
     bool merging() const {return localMode && !localLog && mergeState.is_object();}
@@ -970,7 +971,7 @@ struct LocalView {
             if(highlightGroup==LOG_EXCLUDED)return excluded.contains(id);
             return picked?!excluded.contains(id):extras.contains(id);
         }
-        std::wstring author,when;
+        std::wstring author,when,title;
         Json totals,file,people;
         bool calculated=false;
     } summary;
@@ -1027,13 +1028,13 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "sync.inc"
 #include "clone_progress.inc"
 #include "fetch_progress.inc"
+#include "commit_links.inc"
 #include "layout.inc"
 #include "list_tips.inc"
 bool canDiscardLines();
 void togglePatchGroup(HWND,int);
 void discardPatchLines(HWND,const std::vector<int>&);
 bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
-#include "commit_links.inc"
 #include "theme.inc"
 #include "module_preview.inc"
 #include "diff_panel.inc"
@@ -1189,6 +1190,18 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):msg==WM_SETCURSOR?TRUE:0;
     if(msg==WM_SETFOCUS && (id==LOCAL_SUMMARY || id==LOCAL_BODY))localView.lastEdit=item;
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
+    if((msg==WM_GETDLGCODE || msg==WM_KEYDOWN || msg==WM_CHAR) && localMode && localLog &&
+       !rows.empty() && !localView.choosing && !localView.commits.multiple() &&
+       (id==ITEMS || id==LOG_EXPAND || id==LOG_MESSAGE) && GetKeyState(VK_CONTROL)>=0 &&
+       GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0 &&
+       ((w==VK_ESCAPE && localView.expanded) || (id==ITEMS && w==VK_RETURN))) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(msg==WM_KEYDOWN) {
+            if(!(l&(1L<<30)))SendMessageW(h,WM_COMMAND,LOG_EXPAND,0);
+            return 0;
+        }
+        if(msg==WM_CHAR)return 0;
+    }
     if(id==ITEMS && localMode && localLog && historyInput(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(msg==WM_LBUTTONDBLCLK && fileList(id) && !(id==ITEMS && localView.merging())) {
@@ -1656,7 +1669,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && (id==CREDIT_EDIT || id==COMMIT_OPTIONS || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}
         if(id==FILE_JUMP) {
-            if(fileList(LOG_FILES) && !desktop.busy())jumpToFile(h,localView.files);
+            if(fileList(LOG_FILES) && !desktop.busy()) {
+                if(localView.readingCommit() && !localView.files.empty())SendMessageW(h,WM_COMMAND,LOG_EXPAND,0);
+                jumpToFile(h,localView.files);
+            }
             return TRUE;
         }
         if(id==SHORTCUT_GUIDE) {
@@ -1731,7 +1747,14 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && localLog && id==LOG_FILL){desktop.fillCommitRange(h);return TRUE;}
         if(localMode && localLog && id==LOG_MORE){desktop.loadOlder(h,true);return TRUE;}
         if(localMode && localLog && id==LOG_EXPAND) {
-            localView.expanded=!localView.expanded;arrange(h);return TRUE;
+            if(rows.empty())return TRUE;
+            localView.expanded=!localView.expanded;
+            arrange(h);
+            if(!localView.commits.multiple()) {
+                auto focus=GetDlgItem(h,localView.expanded?LOG_MESSAGE:ITEMS);
+                if(IsWindowVisible(focus) && IsWindowEnabled(focus))SetFocus(focus);
+            }
+            return TRUE;
         }
         if(localMode && historyCommand(id)) {
             if(id==LOG_ACTIONS)showCommitMenu(h,0,true);

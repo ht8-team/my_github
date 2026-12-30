@@ -250,7 +250,8 @@ void arrange(HWND h) {
     hide(LOCAL_HUNK);hide(DIFF_REVEAL);
     bool noMatch=changes && !stash && changeList.emptyResult();
     bool multiple=changes && !stash && changeList.multiple();
-    bool diff=localMode && !disjoint && (stash || (!rows.empty() && !noMatch && !multiple));
+    bool expandedCommit=localView.readingCommit();
+    bool diff=localMode && !expandedCommit && !disjoint && (stash || (!rows.empty() && !noMatch && !multiple));
     if(!noMatch)hide(CF_RESET);
     if(!changes || stash)hide(CF_TOGGLE_BAR);
     if(!changes || stash || !changeList.open)for(int id:{CF_QUERY,CF_CLEAR,CF_OPTIONS})hide(id);
@@ -268,7 +269,7 @@ void arrange(HWND h) {
     if(!picture || !imageReview.sliding())hide(PIC_RANGE);
     if(!diff || visual)hide(DIFF_OPTIONS);
     if(!diff || visual || !localView.findDiff)hideDiffSearch(h);
-    if(!localMode || (!localLog && !stash) || emptyComparison || disjoint)hide(FILE_JUMP);
+    if(!localMode || (!localLog && !stash) || emptyComparison || disjoint || expandedCommit)hide(FILE_JUMP);
     auto placeFiles=[&](int inset=0) {
         localView.filesWidth=panes.fit(h,panes.files(),width-patchLeft);
         place(FILE_JUMP,patchLeft+localView.filesWidth-u(29),patchTop+inset-u(27),u(27),u(25));
@@ -300,18 +301,36 @@ void arrange(HWND h) {
                 }
             }
             if(!choosing && localView.more)place(LOG_MORE,u(6),bottom-mergeHeight-u(32),split-u(12),u(26));
+            commitLinks.syncMode(h);
+            patchTop=bar+u(64);
+            if(!rows.empty() && !localView.commits.multiple() && !localView.summary.sha.empty())
+                set(h,HEADING,expandedCommit?L"提交详情":localView.summary.title);
             place(HEADING,split+u(12),bar+u(6),width-split-u(208),u(22));
             if(!rows.empty()) {
                 set(h,LOG_EXPAND,localView.commits.multiple()?(localView.expanded?L"收起列表":L"提交列表"):
                     localView.expanded?L"收起说明":L"展开说明");
                 set(h,LOG_ACTIONS,localView.commits.multiple()?L"选择操作  ▾":L"提交操作  ▾");
                 place(LOG_EXPAND,width-u(184),bar+u(5),u(75),u(25));
-                place(LOG_COPY,split+u(9),bar+u(localView.historyUnits()-30),u(99),u(22));
                 place(LOG_ACTIONS,width-u(103),bar+u(5),u(92),u(25));
-                if(localView.expanded)place(LOG_MESSAGE,split+u(18),bar+u(40),width-split-u(36),u(91));
-                else hide(LOG_MESSAGE);
+                if(localView.expanded || (commitLinks.single && !commitLinks.content.empty())) {
+                    int x=split+u(18),y=bar+u(40),room=width-split-u(36);
+                    if(expandedCommit)patchTop=bottom;
+                    else if(localView.expanded)patchTop=bar+u(169); // Multi-selection list above the range diff.
+                    else {
+                        // Measure native wrapping at the actual pane width. Keep
+                        // the preview scrollable and leave room for the patch.
+                        auto item=GetDlgItem(h,LOG_MESSAGE);
+                        RECT prior{};GetWindowRect(item,&prior);
+                        if(prior.right-prior.left!=room)MoveWindow(item,x,y,room,u(80),FALSE);
+                        auto lines=std::clamp(int(send(h,LOG_MESSAGE,EM_GETLINECOUNT)),1,5);
+                        int height=std::clamp(u(18*lines+4),u(30),u(80));
+                        patchTop=y+height+u(38);
+                    }
+                    place(LOG_MESSAGE,x,y,room,patchTop-y-u(38));
+                } else hide(LOG_MESSAGE);
+                place(LOG_COPY,split+u(9),patchTop-u(30),u(99),u(22));
             } else hide(LOG_COPY);
-            patchTop=bar+u(localView.historyUnits());
+            localView.historyBottom=patchTop;
             localView.tagWidth=0;
             if(!rows.empty() && !localView.tagTitle.empty()) {
                 auto dc=GetDC(h);
@@ -342,7 +361,8 @@ void arrange(HWND h) {
                 if(localView.peopleWidth>=u(20))place(LOG_PEOPLE,left,patchTop-u(30),localView.peopleWidth,u(22));
                 else hide(LOG_PEOPLE);
             } else hide(LOG_PEOPLE);
-            if(emptyComparison){hide(LOG_FILES);hide(HEADING);}
+            if(expandedCommit)hide(LOG_FILES);
+            else if(emptyComparison){hide(LOG_FILES);hide(HEADING);}
             else if(disjoint) {
                 hide(LOG_FILES);
                 place(LOG_FILL,(split+width-u(148))/2,(patchTop+bottom)/2+u(28),u(148),u(29));
@@ -465,7 +485,7 @@ void arrange(HWND h) {
                 patchTop+=u(31);
             }
             place(PATCH_VIEW,patchLeft,patchTop,width-patchLeft,bottom-patchTop);
-        } else if(multiple || emptyComparison || disjoint || (localView.merging() && rows.empty())) {
+        } else if(expandedCommit || multiple || emptyComparison || disjoint || (localView.merging() && rows.empty())) {
             hide(DETAIL);
         } else if(noMatch) {
             hide(DETAIL);

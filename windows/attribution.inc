@@ -43,12 +43,16 @@ std::wstring creditTip(const Json& row) {
     return text;
 }
 std::wstring creditDetails(const Json& row,const std::string& email) {
-    std::wstring text=L"作者    "+wide(row.value("author",""))+L" <"+wide(email)+L">    ·    "+wide(row.value("sha",""));
+    std::wstring text=L"作者    "+wide(row.value("author",""))+L" <"+wide(email)+L">";
     for(const auto& person:commitPeople(row)) {
-        if(person.value("committer",false) && !person.value("author",false))
-            text+=L"\r\n提交者    "+personIdentity(person);
+        if(person.value("author",false))continue;
+        if(person.value("coauthor",false))text+=L"\r共同作者    "+personIdentity(person);
+        if(person.value("committer",false))text+=L"\r提交者    "+personIdentity(person);
     }
-    if(row.value("webCommitter",false))text+=L"\r\n提交者    GitHub <noreply@github.com>";
-    if(row.value("partialPeople",false))text+=L"\r\n部分署名未显示，请核对原始提交。";
+    if(row.value("webCommitter",false))text+=L"\r提交者    GitHub <noreply@github.com>";
+    if(row.value("partialPeople",false))text+=L"\r部分署名未显示，请核对原始提交。";
+    if(row.contains("authoredAt") && row.at("authoredAt")!=row.at("time"))
+        text+=L"\r创作时间    "+commitTime(Json{{"time",row.at("authoredAt")}});
+    text+=L"\r提交时间    "+commitTime(row)+L"\r提交 ID    "+wide(row.value("sha",""));
     return text;
 }

@@ -1,9 +1,57 @@
 // Keep Rich Edit's native text selection and clipboard. Only explicit, parsed
 // references are interactive. Git text never goes through an RTF or URL parser.
 struct CommitLinks {
-    std::wstring content;
-    std::string repo;
-    size_t bodyStart=0;
+    std::wstring content,message,details;
+    std::string repo,email;
+    size_t messageEnd=0;
+    bool single=false,full=false;
+    // Keep the source separate from the control. The preview contains no
+    // attribution and never exposes a hidden link from the subject line.
+    void load(HWND h,const Json& row,std::wstring raw,std::string address,std::string repository) {
+        auto info=creditDetails(row,address);
+        if(single && raw==message && info==details && repo==repository)return;
+        message=std::move(raw);details=std::move(info);
+        repo=std::move(repository);email=std::move(address);
+        single=true;
+        render(h);
+    }
+    void refreshCredits(HWND h,const Json& row) {
+        if(!single)return;
+        auto info=creditDetails(row,email);
+        if(details==info)return;
+        details=std::move(info);
+        if(full)render(h);
+    }
+    void syncMode(HWND h) {
+        if(single && full!=localView.readingCommit())render(h);
+    }
+    void render(HWND h) {
+        full=localView.readingCommit();
+        auto first=message.find(L'\r');
+        auto start=full?0:first==message.npos?message.npos:message.find_first_not_of(L'\r',first);
+        std::wstring next=start==message.npos?std::wstring{}:message.substr(start);
+        while(!next.empty() && next.back()==L'\r')next.pop_back();
+        messageEnd=next.size();
+        if(full) {
+            if(!next.empty())next+=L"\r\r";
+            next+=details;
+        }
+        replace(h,std::move(next));
+    }
+    void display(HWND h,std::wstring list) {
+        // Range summaries and a pending selection have no interactive links.
+        if(!single && content.empty() && list.empty())return;
+        single=full=false;
+        repo.clear();message.clear();details.clear();email.clear();messageEnd=0;
+        size_t n=0;
+        for(size_t i=0;i<list.size();++i) {
+            if(list[i]==L'\r' && i+1<list.size() && list[i+1]==L'\n')continue;
+            list[n++]=list[i]==L'\n'?L'\r':list[i];
+        }
+        list.resize(n);
+        if(list==content && links.empty() && !list.empty())return;
+        replace(h,std::move(list));
+    }
     std::vector<mygh::IssueReference> links;
     int pressed=-1;
     std::wstring hint,previousStatus;
@@ -22,9 +70,21 @@ struct CommitLinks {
         send(h,LOG_MESSAGE,EM_GETSCROLLPOS,0,LPARAM(&scroll));
         send(h,LOG_MESSAGE,EM_SETBKGNDCOLOR,0,canvas);
         CHARFORMAT2W style{};
-        style.cbSize=sizeof style;style.dwMask=CFM_COLOR|CFM_UNDERLINE;
+        style.cbSize=sizeof style;style.dwMask=CFM_COLOR|CFM_UNDERLINE|CFM_BOLD;
         style.crTextColor=ink;
         send(h,LOG_MESSAGE,EM_SETCHARFORMAT,SCF_ALL,LPARAM(&style));
+        if(full) {
+            auto apply=[&](size_t begin,size_t end,COLORREF color,DWORD effects) {
+                if(begin>=end)return;
+                CHARRANGE where{LONG(begin),LONG(end)};
+                send(h,LOG_MESSAGE,EM_EXSETSEL,0,LPARAM(&where));
+                style.crTextColor=color;style.dwEffects=effects;
+                send(h,LOG_MESSAGE,EM_SETCHARFORMAT,SCF_SELECTION,LPARAM(&style));
+            };
+            apply(0,std::min(messageEnd,content.find(L'\r')),ink,CFE_BOLD);
+            apply(messageEnd,content.size(),muted,0);
+        }
+        style.dwMask=CFM_COLOR|CFM_UNDERLINE;
         style.crTextColor=accent;
         style.dwEffects=preferences.underlineLinks?CFE_UNDERLINE:0;
         for(auto& link:links) {
@@ -36,22 +96,9 @@ struct CommitLinks {
         send(h,LOG_MESSAGE,EM_SETSCROLLPOS,0,LPARAM(&scroll));
         InvalidateRect(item,nullptr,FALSE);
     }
-    void display(HWND h,std::wstring prefix,std::wstring body={},std::string repository={}) {
-        // Normalize CRLF to Rich Edit's one-character paragraph separators.
-        auto paragraphs=[](std::wstring& value) {
-            size_t n=0;
-            for(size_t i=0;i<value.size();++i) {
-                if(value[i]==L'\r' && i+1<value.size() && value[i+1]==L'\n')continue;
-                value[n++]=value[i]==L'\n'?L'\r':value[i];
-            }
-            value.resize(n);
-        };
-        paragraphs(prefix);paragraphs(body);
-        auto offset=prefix.size();
-        prefix+=body;
-        if(prefix==content && offset==bodyStart && repository==repo)return;
+    void replace(HWND h,std::wstring next) {
         dismiss(h);
-        content=std::move(prefix);repo=std::move(repository);bodyStart=offset;
+        content=std::move(next);
         pressed=-1;links.clear();
         auto item=GetDlgItem(h,LOG_MESSAGE);
         bool shown=(GetWindowLongPtrW(item,GWL_STYLE)&WS_VISIBLE)!=0;
@@ -63,11 +110,10 @@ struct CommitLinks {
         std::wstring rendered(content.size()+1,0);
         GETTEXTEX get{DWORD(rendered.size()*sizeof(wchar_t)),GT_DEFAULT,1200,nullptr,nullptr};
         auto count=send(h,LOG_MESSAGE,EM_GETTEXTEX,WPARAM(&get),LPARAM(rendered.data()));
-        if(!stream.dwError && !input.remaining && size_t(count)==content.size() &&
-           std::wstring_view(rendered.data(),content.size())==content && !mygh::patch_text::hasBidiControl(content)) {
-            links=mygh::issueReferences(body,repo);
-            for(auto& link:links){link.start+=offset;link.end+=offset;}
-        }
+        if(single && messageEnd && !stream.dwError && !input.remaining && size_t(count)==content.size() &&
+           std::wstring_view(rendered.data(),content.size())==content &&
+           !mygh::patch_text::hasBidiControl(message) && !mygh::patch_text::hasBidiControl(details))
+            links=mygh::issueReferences(std::wstring_view(content).substr(0,messageEnd),repo);
         send(h,LOG_MESSAGE,EM_SETSEL,0,0);
         send(h,LOG_MESSAGE,WM_VSCROLL,SB_TOP);
         format(h);

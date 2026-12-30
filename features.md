@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.117 Windows 提交说明预览与展开阅读 · implemented
+
+- windows/commit_links.inc、layout.inc 和 local_draw.inc 在单条历史中按实际栏宽预览正文，展开后以整个右栏显示可选取的标题、说明和署名。多选列表仍可同时查看差异。
+- windows/main.cpp、desktop.inc 和 attribution.inc 保留原文件与差异查找，支持 Enter、Esc、双击和引用定位。tests/windows_commit_links.inc、windows_screens.inc 和 windows_commit.inc 验证真实提交、长文滚动、署名和返回状态。沿用原有说明长度上限。
+
 ### v0.116 Windows 辅助功能和提交引用 · implemented
 
 - windows/preferences.inc 和 windows/accessibility.inc 新增辅助功能页，原生选项预览链接下划线及行号勾选标记。windows/reader.inc、patch.inc、diff_groups.inc 保留正文格式、行键和鼠标键盘操作。

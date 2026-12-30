@@ -29,7 +29,7 @@ void commitLinksWindows(HWND h) {
     auto check=[&](bool ok,int line) {
         if(ok)return;
         std::cerr<<"History reference failed at "<<line<<" links="<<refs.size()
-                 <<" length="<<commitLinks.content.size()<<" body="<<commitLinks.bodyStart<<std::endl;
+                 <<" length="<<commitLinks.content.size()<<" body="<<commitLinks.messageEnd<<std::endl;
         std::exit(440);
     };
     auto oldUrl=std::exchange(fixtureBrowserUrl,{});
@@ -92,4 +92,80 @@ void commitLinksWindows(HWND h) {
           (GetWindowLongPtrW(item,GWL_STYLE)&ES_READONLY) && snapshot(h,L"commit-links"),__LINE__);
     fixtureBrowserUrl=std::move(oldUrl);
     std::cout<<"PASS GitHub references: actual commit, Rich Edit, keyboard, mouse, drag and link settings"<<std::endl;
+}
+
+// Exercise the same Rich Edit and diff list before and after the layout change.
+// The caller has just amended a real repository with a two-line description.
+void commitReadingWindows(HWND h) {
+    auto visible=[&](int id){return IsWindowVisible(GetDlgItem(h,id))!=FALSE;};
+    auto height=[&] {
+        RECT rect{};GetWindowRect(GetDlgItem(h,LOG_MESSAGE),&rect);
+        return int(rect.bottom-rect.top);
+    };
+    auto check=[&](bool ok,int line) {
+        if(ok)return;
+        std::cerr<<"Commit reading check failed at "<<line<<" height="<<height()
+                 <<" expanded="<<localView.expanded<<" focus="<<GetDlgCtrlID(GetFocus())
+                 <<" links="<<commitLinks.links.size()<<std::endl;
+        std::exit(441);
+    };
+    auto revision=patchView.revision;
+    auto file=desktop.fileIndex;
+    auto message=commitLinks.message;
+    auto repo=commitLinks.repo,email=commitLinks.email;
+    auto row=rows.at(desktop.cursor);
+    auto preview=text(h,LOG_MESSAGE);
+    check(visible(LOG_MESSAGE) && visible(PATCH_VIEW) && visible(LOG_FILES) && visible(FILE_JUMP) &&
+          preview.starts_with(L"保留置顶仓库的原有顺序。") && preview.find(L"按更新时间排列仓库")==preview.npos &&
+          preview.find(wide(localView.summary.sha))==preview.npos && height()<=px(h,80) &&
+          commitLinks.links.size()==2 && snapshot(h,L"commit-preview"),__LINE__);
+    SetFocus(GetDlgItem(h,LOG_MESSAGE));
+    send(h,LOG_MESSAGE,WM_KEYDOWN,VK_F8);
+    check(text(h,STATUS).ends_with(L"/issues/128"),__LINE__);
+    diffCommand(h,DIFF_FIND,0);
+    set(h,DIFF_QUERY,L"updated");
+    check(visible(DIFF_QUERY) && patchView.hits.size()==1,__LINE__);
+    auto match=patchView.currentHit;
+    SetFocus(GetDlgItem(h,ITEMS));
+    send(h,ITEMS,WM_KEYDOWN,VK_RETURN);
+    check(localView.readingCommit() && GetFocus()==GetDlgItem(h,LOG_MESSAGE) && height()>px(h,200) &&
+          !visible(PATCH_VIEW) && !visible(LOG_FILES) && !visible(FILE_JUMP) && !visible(DIFF_QUERY) &&
+          !visible(DIFF_OPTIONS) && !fileDivider.right && visible(LOG_COPY) && visible(LOG_PEOPLE) &&
+          text(h,LOG_MESSAGE).find(wide(localView.summary.sha))!=std::wstring::npos &&
+          text(h,LOG_MESSAGE).find(commitTime(row))!=std::wstring::npos,__LINE__);
+    check(send(h,LOG_MESSAGE,WM_GETDLGCODE,VK_ESCAPE)&DLGC_WANTMESSAGE,__LINE__);
+    send(h,LOG_MESSAGE,WM_KEYDOWN,VK_ESCAPE);
+    check(!localView.expanded && GetFocus()==GetDlgItem(h,ITEMS) && text(h,LOG_MESSAGE)==preview &&
+          visible(PATCH_VIEW) && visible(LOG_FILES) && visible(DIFF_QUERY) && fileDivider.right &&
+          text(h,DIFF_QUERY)==L"updated" && patchView.currentHit==match && patchView.hits.size()==1 &&
+          patchView.revision==revision && desktop.fileIndex==file && send(h,LOG_FILES,LB_GETCURSEL)==file,__LINE__);
+    set(h,DIFF_QUERY,L"");diffCommand(h,DIFF_CLOSE,0);
+
+    // Long notes, a subject-only commit, and a hidden bidi control. Only the
+    // visible part of the original message may supply clickable references.
+    auto show=[&](std::wstring value) {
+        commitLinks.load(h,row,std::move(value),email,repo);
+        arrange(h);
+    };
+    show(L"仅有标题 #3\r");
+    check(!visible(LOG_MESSAGE) && commitLinks.links.empty() && visible(PATCH_VIEW),__LINE__);
+    show(L"标题\u202e\r\r参考 #8");
+    check(visible(LOG_MESSAGE) && commitLinks.links.empty(),__LINE__);
+    std::wstring longNote=L"标题 #15\r\r";
+    for(int i=1;i<=90;++i)longNote+=L"检查变更记录    "+std::to_wstring(i)+L"\r";
+    show(longNote+L"最后一项 #37");
+    check(height()==px(h,80) && commitLinks.links.size()==1 &&
+          commitLinks.links.front().url.ends_with("/37"),__LINE__);
+    SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_DBLCLK),LPARAM(GetDlgItem(h,ITEMS)));
+    check(localView.readingCommit() && commitLinks.links.size()==2 &&
+          commitLinks.links.front().url.ends_with("/15"),__LINE__);
+    send(h,LOG_MESSAGE,WM_KEYDOWN,VK_F8);
+    send(h,LOG_MESSAGE,WM_KEYDOWN,VK_F8);
+    check(send(h,LOG_MESSAGE,EM_GETFIRSTVISIBLELINE)>0 && text(h,STATUS).ends_with(L"/issues/37"),__LINE__);
+    send(h,LOG_EXPAND,BM_CLICK);
+    check(!localView.expanded && send(h,LOG_MESSAGE,EM_GETFIRSTVISIBLELINE)==0 &&
+          commitLinks.hint.empty() && patchView.revision==revision,__LINE__);
+    show(std::move(message));
+    check(text(h,LOG_MESSAGE)==preview && visible(PATCH_VIEW),__LINE__);
+    std::cout<<"PASS native commit preview, full-height reading, keyboard, scroll, references and diff search restoration"<<std::endl;
 }

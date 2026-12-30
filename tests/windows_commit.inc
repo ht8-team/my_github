@@ -260,9 +260,9 @@ void commitWindows(HWND h,bool night,Settle settle) {
     check(preview && snapshot(preview,L"history-people-range"),__LINE__);
     DestroyWindow(preview);
     desktop.selectCommits(h,1,{},1);
-    check(settle() && localView.summary.author==L"Mina Park、Lin Chen" &&
-        text(h,LOG_MESSAGE).find(L"提交者    Lin Chen <fixture@example.invalid>")!=std::wstring::npos,__LINE__);
+    check(settle() && localView.summary.author==L"Mina Park、Lin Chen",__LINE__);
     send(h,LOG_EXPAND,BM_CLICK);
+    check(text(h,LOG_MESSAGE).find(L"提交者    Lin Chen <fixture@example.invalid>")!=std::wstring::npos,__LINE__);
     SetWindowPos(h,nullptr,0,0,820,530,SWP_NOZORDER);
     check(snapshot(h,L"history-committer"),__LINE__);
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);

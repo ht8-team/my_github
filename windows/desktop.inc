@@ -1133,6 +1133,7 @@ struct Desktop {
                 summary.sha=q.at("sha").get<std::string>();
                 summary.people=q.value("people",Json::array());
                 summary.author=creditCaption(q);
+                summary.title=wide(q.value("title",""));
                 set(h,LOG_PEOPLE,L"查看提交署名    "+summary.author);
                 InvalidateRect(GetDlgItem(h,LOG_PEOPLE),nullptr,FALSE);
                 commitLinks.display(h,L"");
@@ -1363,17 +1364,17 @@ struct Desktop {
             if(pictures.ready())imageReview.replace(h,std::move(pictures));
             imageReview.module.data=result.value("module",Json(nullptr));
             if(localLog) {
-                auto message=commitText(result.value("message",""));
-                if(result.value("truncatedMessage",false))message+=L"\r\n… 提交说明已截断";
-                std::wstring credits;
-                if(size_t(cursor)<rows.size())credits=creditDetails(rows.at(cursor),result.value("email",""))+L"\r\n\r\n";
                 if(localView.commits.multiple()) {
                     if(result.contains("rangeInfo")) {
                         localView.summary.rangeInfo=std::move(result.at("rangeInfo"));
                         rangeSummary(h);arrange(h);
                         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
                     }
-                } else commitLinks.display(h,std::move(credits),std::move(message),origin.value("repo",""));
+                } else if(size_t(cursor)<rows.size()) {
+                    auto message=normalize(result.value("message",""));
+                    if(result.value("truncatedMessage",false))message+=L"\r… 提交说明已截断";
+                    commitLinks.load(h,rows.at(cursor),std::move(message),result.value("email",""),origin.value("repo",""));
+                }
                 auto files=result.value("files",Json::array());
                 if(files!=localView.files) {
                     send(h,LOG_FILES,LB_RESETCONTENT);localView.files=std::move(files);
@@ -1384,8 +1385,8 @@ struct Desktop {
                 if(result.contains("totals")) {
                     summary.totals=result.at("totals");
                     summary.calculated=true;
-                    if(!localView.commits.multiple())arrange(h);
                 }
+                if(!localView.commits.multiple())arrange(h);
                 if(result.contains("added") && result.contains("removed"))
                     summary.file={{"added",result.at("added")},{"removed",result.at("removed")}};
                 InvalidateRect(h,nullptr,TRUE);
@@ -1956,7 +1957,7 @@ struct Desktop {
         }
         if(id==ITEMS || id==LOG_FILES){
             if(id==ITEMS && localLog && notification==LBN_DBLCLK && !rows.empty()) {
-                localView.expanded=!localView.expanded;arrange(h);return true;
+                SendMessageW(h,WM_COMMAND,LOG_EXPAND,0);return true;
             }
             if(notification==LBN_SELCHANGE && !busy()) {
                 bool wasMultiple=changeList.multiple();

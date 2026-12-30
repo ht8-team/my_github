@@ -1029,6 +1029,7 @@ int captureWindows(bool night,int rebasePhase=0) {
        !localView.amendSha.empty() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)))return 110;
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || rows.size()!=2)return 111;
+    commitReadingWindows(h);
     send(h,LOG_EXPAND,BM_CLICK);
     auto body=text(h,LOG_MESSAGE);
     if(!IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)) || body.find(L"按最近更新时间排列其余仓库。")==std::wstring::npos ||
@@ -1036,7 +1037,8 @@ int captureWindows(bool night,int rebasePhase=0) {
        !snapshot(h,L"commit-detail"))return 114;
     commitLinksWindows(h);
     send(h,LOG_EXPAND,BM_CLICK);
-    if(IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)))return 115;
+    if(localView.expanded || !IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)) || !IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) ||
+       text(h,LOG_MESSAGE).find(wide(desktop.version.value("head","")))!=std::wstring::npos)return 115;
     auto sourceHead=desktop.version.at("head");
     if(!runHistory(LOG_PICK,true) || desktop.version.at("head")!=sourceHead || !localLog)return 102;
     if(!runHistory(LOG_PICK) || desktop.version.at("branch")!="release/preview" || !rows.empty() ||

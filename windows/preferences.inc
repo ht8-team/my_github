@@ -454,6 +454,7 @@ void refreshDisplayFormats(HWND h) {
         if(localView.commits.multiple())desktop.rangeSummary(h);
         else if(size_t(desktop.cursor)<rows.size()) {
             const auto& row=rows.at(desktop.cursor);
+            commitLinks.refreshCredits(h,row);
             localView.summary.when=relativeTime(row);
             localView.summary.author=creditCaption(row);
             set(h,LOG_PEOPLE,L"查看提交署名    "+localView.summary.author);

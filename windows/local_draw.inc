@@ -216,7 +216,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
     auto u=[&](int n){return px(h,n);};
     int split=divider.left;
     if(localLog) {
-        int bottom=bar+u(localView.historyUnits()),x=fileDivider.right;
+        int bottom=localView.historyBottom,x=fileDivider.right;
         fill(dc,{split+1,bar+u(29),r.right,bar+u(30)},surface);
         int listTop=contentTop(h)+u(localView.comparing() && !localView.choosing?73:39);
         fill(dc,{0,contentTop(h),split,listTop},canvas);
@@ -252,11 +252,13 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             return;
         }
         fill(dc,{split+1,bottom-1,r.right,bottom},border());
-        fill(dc,fileDivider,canvas);
-        fill(dc,{fileDivider.left,bottom,fileDivider.left+1,ft},border());
+        if(fileDivider.right) {
+            fill(dc,fileDivider,canvas);
+            fill(dc,{fileDivider.left,bottom,fileDivider.left+1,ft},border());
+        }
         auto& summary=localView.summary;
-        if(localView.expanded)
-            fill(dc,{split+u(11),bar+u(35),r.right-u(11),bar+u(136)},canvas);
+        if(IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)))
+            fill(dc,{split+u(11),bar+u(35),r.right-u(11),bottom-u(33)},canvas);
         if(!summary.sha.empty() && !localView.commits.multiple()) {
             int right=r.right-u(15)-localView.tagWidth-(localView.tagWidth?u(5):0);
             lineCounts(h,dc,{split+u(115)+localView.peopleWidth+u(6),bottom-u(30),right,bottom-u(8)},summary.totals);
@@ -277,6 +279,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             label(dc,{left,top,showDate?date-u(8):next,end},summary.author,uiFonts(h).compactFont,ink);
             if(showDate)label(dc,{date,top,next,end},summary.when,uiFonts(h).smallFont,muted);
         }
+        if(localView.readingCommit())return;
         if(!localView.commits.contiguous()) {
             int mid=(bottom+ft)/2,center=(split+r.right)/2;
             glyph(dc,LOCAL_HISTORY,center-u(19),mid-u(67),u(38),muted);

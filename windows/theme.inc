@@ -417,6 +417,15 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,{0,0,1,r.bottom},line);
         if(id==PIC_DIFF)fill(dc,{r.right-1,0,r.right,r.bottom},line);
         label(dc,r,text(h,id),uiFonts(h).compactFont,active?white:ink,DT_CENTER);
+    } else if(id==LOG_RECENT) {
+        bool link=!disabled && (hot || hit || GetFocus()==d.hwndItem);
+        fill(dc,r,hit?highlight:canvas);
+        auto box=r;InflateRect(&box,-u(4),0);
+        label(dc,box,recentCommit.title,uiFonts(h).compactFont,disabled?muted:link?accent:ink);
+        if(link && preferences.underlineLinks) {
+            int end=std::min<int>(box.right,box.left+labelWidth(dc,recentCommit.title,uiFonts(h).compactFont));
+            fill(dc,{box.left,box.bottom-u(2),end,box.bottom-u(2)+1},accent);
+        }
     } else if(id==COMMIT_IDENTITY) {
         fill(dc,r,hot || hit?highlight:canvas);
         avatar(h,dc,u(1),u(1),u(23),localView.author);
@@ -614,7 +623,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
             (id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0 && history.back().value("op","")==sections[id-REPO_TAB]));
         bool primary=id==BINARY_REVEAL || id==MODULE_OPEN || id==LOG_FILL || id==CLONE_RETRY || id==STASH_RESTORE || id==QUICK_LOGIN || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH || id==EMPTY_ACTION;
         bool welcomeAction=id==GIT_CLONE || id==QUICK_LOGIN || id==NEW_ACCOUNT || id==LOCAL_OPEN || id==CREATE_REPO || id==IMPORT_ZIP;
-        fill(dc,r,id==LOCAL_COMMIT?canvas:id==EMPTY_ACTION?highlight:surface);
+        fill(dc,r,(id==LOCAL_COMMIT || id==LOG_AMEND || id==LOG_UNDO)?canvas:id==EMPTY_ACTION?highlight:surface);
         if(tab) {
             if(hot && !disabled)fill(dc,r,canvas);
             fill(dc,{0,r.bottom-(active?u(3):1),r.right,r.bottom},active?blue:border());

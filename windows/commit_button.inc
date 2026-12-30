@@ -5,7 +5,8 @@ struct CommitButton {
     enum State { Ready,Inactive,Summary,Files,Filtered,Unselectable,Empty,Unchanged,
                  External,Reading,Working,Writing,Amending,Merging };
     State state=Inactive;
-    std::wstring normal,branch,wrapped;
+    std::wstring normal,branch,wrapped,headingText;
+    int hintOwner=LOCAL_COMMIT;
     ULONGLONG until=0;
     HWND tracking=nullptr;
     bool mouse=false;
@@ -77,26 +78,53 @@ struct CommitButton {
         if(!localMode || localLog || !IsWindowVisible(button) || state==Inactive ||
            (pointer && state==Ready && !overflow(h)))return;
         auto [heading,detail]=message();
+        present(h,LOCAL_COMMIT,pointer,heading,detail,state==Ready);
+    }
+    void showRecent(HWND h,bool pointer) {
+        if(!recentCommit.current() || !IsWindowVisible(GetDlgItem(h,LOG_RECENT)))return;
+        auto stamp=commitTime(localView.undo);
+        auto heading=wide(recentCommit.sha.substr(0,8))+L"    "+stamp;
+        auto author=wide(localView.undo.value("author",""));
+        if(author.size()>80)author.resize(IS_HIGH_SURROGATE(author[79])?79:80);
+        auto detail=recentCommit.title;
+        if(!author.empty())detail+=L"\r\n"+author;
+        detail+=L"\r\n\r\nEnter  查看历史记录    Ctrl+C  复制提交 ID";
+        if(fetching.visible())detail+=L"\r\n抓取期间暂时无法撤销提交。";
+        present(h,LOG_RECENT,pointer,heading,detail,true);
+    }
+    void present(HWND h,int id,bool pointer,const std::wstring& heading,const std::wstring& detail,bool wrapLines) {
+        auto button=GetDlgItem(h,id);
         auto hint=GetDlgItem(h,COMMIT_HELP);
         auto u=[&](int n){return px(h,n);};
         RECT anchor{},bounds{};GetWindowRect(button,&anchor);GetClientRect(h,&bounds);
         MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&anchor),2);
-        int x=anchor.right+u(16),width=std::min(u(310),int(bounds.right)-x-u(8));
+        int x=(id==LOG_RECENT?divider.left+u(8):int(anchor.right)+u(16));
+        int width=std::min(u(id==LOG_RECENT?360:310),int(bounds.right)-x-u(8));
         if(width<u(160))return;
         RECT lines{0,0,width-u(26),0};
         auto dc=GetDC(h);
         auto old=SelectObject(dc,uiFonts(h).smallFont);
-        wrapped=state==Ready?wrap(dc,detail,lines.right):detail;
+        wrapped.clear();
+        if(wrapLines) {
+            std::wstring_view rest(detail);
+            for(;;) {
+                auto end=rest.find(L"\r\n");
+                wrapped+=wrap(dc,rest.substr(0,end),lines.right);
+                if(end==rest.npos)break;
+                wrapped+=L"\r\n";rest.remove_prefix(end+2);
+            }
+        } else wrapped=detail;
         DrawTextW(dc,wrapped.c_str(),-1,&lines,DT_CALCRECT|DT_WORDBREAK|DT_EDITCONTROL|DT_NOPREFIX);
         SelectObject(dc,old);ReleaseDC(h,dc);
         int height=u(43)+std::clamp(int(lines.bottom),u(18),std::max(u(18),int(anchor.bottom)-contentTop(h)-u(46)));
+        hintOwner=id;headingText=heading;
         set(h,COMMIT_HELP,heading+L"\r\n"+detail);
         mouse=pointer;until=GetTickCount64()+6500;
         SetWindowPos(hint,HWND_TOP,x,anchor.bottom-height,width,height,SWP_SHOWWINDOW|SWP_NOACTIVATE);
         InvalidateRect(hint,nullptr,TRUE);
     }
     void drawHelp(HWND h,const DRAWITEMSTRUCT& d) const {
-        auto heading=message().first;
+        const auto& heading=headingText;
         auto u=[&](int n){return px(h,n);};
         auto dc=d.hDC;auto r=d.rcItem;
         fill(dc,r,border());InflateRect(&r,-1,-1);fill(dc,r,surface);
@@ -114,7 +142,8 @@ struct CommitButton {
             return;
         }
         if(msg!=WM_MOUSEMOVE && msg!=WM_MOUSEHOVER)return;
-        auto button=GetDlgItem(h,LOCAL_COMMIT);
+        bool recent=source!=h && GetDlgCtrlID(source)==LOG_RECENT;
+        auto button=GetDlgItem(h,recent?LOG_RECENT:LOCAL_COMMIT);
         if(!localMode || localLog || !IsWindowVisible(button))return;
         POINT point{short(LOWORD(l)),short(HIWORD(l))};
         if(source!=button)MapWindowPoints(source,button,&point,1);
@@ -126,20 +155,35 @@ struct CommitButton {
         if(tracking!=source) {
             TRACKMOUSEEVENT request{sizeof request,TME_HOVER|TME_LEAVE,source,450};
             tracking=source;TrackMouseEvent(&request);
-        } else if(msg==WM_MOUSEHOVER && !until)show(h,true);
+        } else if(msg==WM_MOUSEHOVER && !until) {
+            if(recent)showRecent(h,true);else show(h,true);
+        }
     }
     void tick(HWND h) {
-        if(until && (GetTickCount64()>=until || !IsWindowVisible(GetDlgItem(h,LOCAL_COMMIT))))close(h);
+        if(until && (GetTickCount64()>=until || !IsWindowVisible(GetDlgItem(h,hintOwner))))close(h);
         if(progress(state))InvalidateRect(GetDlgItem(h,LOCAL_COMMIT),nullptr,FALSE);
     }
     bool input(HWND h,HWND item,int id,UINT msg,WPARAM w,LPARAM l) {
-        if(id==LOCAL_COMMIT) {
+        if(id==LOCAL_COMMIT || id==LOG_RECENT) {
             hover(h,item,msg,w,l);
             if(msg==WM_WINDOWPOSCHANGED || msg==WM_SHOWWINDOW || msg==WM_ENABLE)close(h);
         }
         if(until && (msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || msg==WM_KILLFOCUS))close(h);
+        if(id==LOG_RECENT && msg==WM_CHAR && (w==VK_RETURN || w==3))return true;
         if(msg!=WM_KEYDOWN && msg!=WM_GETDLGCODE)return false;
         if(until && w==VK_ESCAPE){if(msg==WM_KEYDOWN)close(h);return true;}
+        if(id==LOG_RECENT && recentCommit.current() && GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0) {
+            bool copy=w=='C' && GetKeyState(VK_CONTROL)<0;
+            if(copy || ((w==VK_RETURN || w==VK_F1) && GetKeyState(VK_CONTROL)>=0)) {
+                if(msg==WM_KEYDOWN && !(l&(1L<<30))) {
+                    close(h);
+                    if(copy)set(h,STATUS,Reader::copyUnicode(h,wide(recentCommit.sha))?L"已复制提交 ID":L"无法写入剪贴板");
+                    else if(w==VK_F1)showRecent(h,false);
+                    else send(h,id,BM_CLICK);
+                }
+                return true;
+            }
+        }
         if(w==VK_F1 && (id==LOCAL_COMMIT || id==LOCAL_SUMMARY || id==LOCAL_BODY) && localMode && !localLog) {
             if(msg==WM_KEYDOWN)show(h,false);
             return true;

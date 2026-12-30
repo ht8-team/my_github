@@ -474,6 +474,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_title.inc"
 #include "windows_fullscreen.inc"
 #include "windows_zoom.inc"
+#include "windows_recent_commit.inc"
 #include "windows_menu.inc"
 #include "windows_shortcuts.inc"
 #include "windows_diff_options.inc"
@@ -981,6 +982,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!branchStartWindows(h,night,settle))return 371;
     desktop.open(h,night?"history-dark":"history-light");
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
+    recentCommitWindows(h,settle);
     auto runHistory=[&](int command,bool cancel=false) {
         HistoryDriver driver{command};driver.cancel=cancel;
         if(!SetPropW(h,L"HistoryDriver",&driver) || !SetTimer(h,89,40,HistoryDriver::tick))return false;

@@ -61,11 +61,31 @@ void zoomWindows(HWND h) {
     OptionDriver{OPT_SIZE_LARGE}.run(h,5);
     fitText(14);
     check(intact() && zoom.percent==100 && preferences.textSize==14 && snapshot(h,L"text-large-small-window"),__LINE__);
+    auto checkRecent=[&](int width,bool stacked) {
+        panes.resize(h,Pane::sidebar,width);
+        auto bounds=[&](int id){RECT box{};GetWindowRect(GetDlgItem(h,id),&box);return box;};
+        auto title=bounds(LOG_RECENT);
+        check(recentCommit.current() && IsWindowVisible(GetDlgItem(h,LOG_RECENT)) &&
+              recentCommit.stacked==stacked && title.bottom-title.top>=workspaceFonts.metrics.compact,__LINE__);
+        auto dc=GetDC(h);
+        auto measured=labelWidth(dc,recentCommit.title,workspaceFonts.compactFont);
+        ReleaseDC(h,dc);
+        check(measured<=title.right-title.left-2*px(h,4),__LINE__);
+        for(int id:{LOG_AMEND,LOG_UNDO}) {
+            auto action=bounds(id);
+            check(IsWindowVisible(GetDlgItem(h,id)) && (stacked?title.top>=action.bottom:title.right<=action.left),__LINE__);
+        }
+    };
+    checkRecent(220,true);
+    check(snapshot(h,L"recent-narrow"),__LINE__);
+    panes.resize(h,Pane::sidebar,side);
     SendMessageW(h,WM_COMMAND,DIFF_FIND,0);
     RECT query{};GetClientRect(GetDlgItem(h,DIFF_QUERY),&query);
     check(query.bottom>=workspaceFonts.metrics.body && snapshot(h,L"text-large-find"),__LINE__);
     SendMessageW(h,WM_COMMAND,DIFF_CLOSE,0);
     size(1160,768);
+    checkRecent(350,false);
+    panes.resize(h,Pane::sidebar,side);
     OptionDriver{OPT_SIZE_COMPACT}.run(h,5);
     fitText(12);
     check(intact() && preferences.textSize==12 && snapshot(h,L"text-compact"),__LINE__);

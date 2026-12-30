@@ -41,6 +41,9 @@ void fetchProgressWindows(HWND h,const auto& settle) {
     };
     fetching.simulate=true;
     start();
+    check(!IsWindowEnabled(GetDlgItem(h,LOG_UNDO)),__LINE__);
+    command(LOG_UNDO);
+    check(!desktop.task.valid() && text(h,STATUS).find(L"抓取期间")!=std::wstring::npos,__LINE__);
     auto& progress=fetching.job->progress;
     progress.bytes=8192;fetching.poll(h);
     check(fetching.detail.find(L"8 KiB")!=std::wstring::npos,__LINE__);
@@ -62,6 +65,8 @@ void fetchProgressWindows(HWND h,const auto& settle) {
     check(progress.cancel && !IsWindowEnabled(GetDlgItem(h,SYNC_MORE)),__LINE__);
     finish({{"ok",false},{"error","cancelled"}});
     check(text(h,STATUS)==L"已取消抓取" && text(h,SYNC_MORE)==L"更多同步操作" && desktop.version==before,__LINE__);
+    check((IsWindowEnabled(GetDlgItem(h,LOG_UNDO))!=FALSE)==
+        (localView.undo.is_object() && localView.amendSha.empty()),__LINE__);
     check(!fetchNotice.visible(),__LINE__);
     start();
     SetFocus(GetDlgItem(h,LOCAL_SUMMARY));

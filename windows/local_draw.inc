@@ -300,7 +300,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             previewPath(h,dc,{x+u(10),bottom,edge,bottom+u(29)},localView.files.at(i),ink,muted,uiFonts(h).compactBold);
         }
     } else {
-        int composeBottom=ft-(localView.undo.is_object()?u(47):0);
+        int composeBottom=ft-recentCommit.height;
         int composeTop=composeBottom-composerHeight(h);
         fill(dc,{0,composeTop,split,ft},canvas);
         fill(dc,{0,composeTop,split,composeTop+1},border());
@@ -314,14 +314,11 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
                 L"双击冲突文件，逐个解决并暂存":localView.externalRebase()?L"已解决冲突，请在原工具中继续":L"冲突已解决，请核对全部暂存变更";
             label(dc,{u(12),composeTop+u(28),split-u(10),composeTop+u(50)},detail,uiFonts(h).smallFont,muted);
         }
-        if(localView.undo.is_object()) {
+        if(recentCommit.current()) {
             fill(dc,{0,composeBottom,split,composeBottom+1},border());
-            bool editing=!localView.amendSha.empty();
-            int right=split-u(editing?95:localView.undo.contains("message")?118:66);
-            auto caption=editing?L"正在修改最近提交":L"本地提交  ·  "+relativeTime(localView.undo);
-            if(!editing && labelWidth(dc,caption,uiFonts(h).smallFont)>right-u(10))caption=L"本地提交";
-            label(dc,{u(10),composeBottom+u(4),right,ft-u(23)},caption,uiFonts(h).smallFont,editing?accent:muted);
-            label(dc,{u(10),ft-u(23),right,ft-u(4)},wide(localView.undo.value("title","")),uiFonts(h).compactFont,ink);
+            int end=recentCommit.stacked?composeBottom+u(29):ft-u(2)-recentCommit.lineHeight;
+            label(dc,{u(10),composeBottom+u(3),u(10)+recentCommit.captionWidth,end},
+                recentCommit.caption(h,dc),uiFonts(h).smallFont,localView.amendSha.empty()?muted:accent);
         }
         if(localView.stash) {
             int edge=fileDivider.left;

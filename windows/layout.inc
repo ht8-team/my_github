@@ -16,6 +16,7 @@ WelcomeLayout welcomeLayout(HWND h,RECT r) {
             std::min(px(h,500),split-2*margin)};
 }
 int labelWidth(HDC dc,const std::wstring& text,HFONT font);
+#include "recent_commit.inc"
 void refreshChangeHeading(HWND h);
 struct SuggestionLayout {
     int left,right,top,first,height,gap,button;
@@ -151,10 +152,17 @@ void arrange(HWND h) {
     bool stash=changes && localView.stash;
     bool hasStash=changes && !localView.stashes.empty();
     bool undo=changes && localView.undo.is_object();
-    int composeBottom=bottom-(undo?u(47):0);
+    if(undo)recentCommit.measure(h,panes.fit(h,Pane::sidebar,width));
+    else if(!recentCommit.sha.empty()) {
+        recentCommit={};
+        set(h,LOG_RECENT,L"");
+    }
+    int composeBottom=bottom-recentCommit.height;
     int composeTop=composeBottom-composerHeight(h);
     int listEnd=composeTop-(hasStash?u(36):0);
-    hide(LOG_UNDO);hide(LOG_AMEND);
+    if(!undo)hide(LOG_RECENT);
+    if(!undo || !localView.amendSha.empty())hide(LOG_UNDO);
+    if(!undo || !localView.undo.contains("message"))hide(LOG_AMEND);
     if(!localView.canContinue())hide(MERGE_OVERVIEW);
     if(!localMode || !localLog || rows.empty() || localView.tagTitle.empty())hide(LOG_TAGS);
     fileDivider={};
@@ -189,12 +197,7 @@ void arrange(HWND h) {
     if(localMode) {
         split=panes.fit(h,Pane::sidebar,width);
         if(hasStash)place(STASH_VIEW,0,listEnd,split,u(36));
-        if(undo) {
-            if(localView.amendSha.empty()) {
-                place(LOG_UNDO,split-u(59),bottom-u(36),u(49),u(25));
-                if(localView.undo.contains("message"))place(LOG_AMEND,split-u(113),bottom-u(36),u(49),u(25));
-            } else place(LOG_AMEND,split-u(88),bottom-u(36),u(78),u(25));
-        }
+        if(undo)recentCommit.layout(h,split,bottom,place);
         int x=u(33),caption=titleBar.visible()?u(28):0;
         for(int id=MENU_FILE;id<=MENU_HELP;++id) {
             if(caption)place(id,x,0,u(50),caption);

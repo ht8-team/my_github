@@ -6,6 +6,7 @@ bool FetchProgress::current() const {
 }
 void FetchProgress::controls(HWND h) const {
     enabled(h,RELOAD,false);
+    enabled(h,LOG_UNDO,false);
     enabled(h,SYNC_MORE,job->progress.fetchPhase==Phase::Download);
 }
 void FetchProgress::begin(HWND h,const GitJob& source) {
@@ -55,6 +56,7 @@ void FetchProgress::begin(HWND h,const GitJob& source) {
     bool layout=!localView.syncMenu;
     update(h);
     if(layout)arrange(h);
+    else if(recentCommit.current())InvalidateRect(h,nullptr,TRUE);
 }
 void FetchProgress::stop(HWND h) {
     job->progress.stopFetch();

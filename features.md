@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.134 Windows 最近提交栏 · implemented
+
+- windows/recent_commit.inc 按字号、缩放和侧栏宽度安排标题与操作按钮。悬停或 F1 可查看摘要，Ctrl+C 复制完整提交 ID，Enter 直达历史记录。抓取期间暂停撤销。
+- tests/windows_zoom.inc、windows_recent_commit.inc 和 windows_fetch_progress.inc 覆盖窄宽两种布局、剪贴板、定位、过期目标、草稿保留及抓取期间的命令检查。
+
 ### v0.133 Windows 主窗口字号适配 · implemented
 
 - 在「选项 → 辅助功能」预览和保存紧凑、标准、较大三档字号。windows/theme.inc 选择本机中文字体并测量实际行高，windows/layout.inc 调整输入框边距。文字大小独立于整体缩放和侧栏宽度。
@@ -782,6 +787,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.134.0 Windows 最近提交栏适配较大字号和窄侧栏，支持查看摘要和跳转历史。
 - 2026-12-30 v0.133.0 Windows 支持用 F7 逐处审阅当前差异，Tab 可定位修改组和折叠行。
 - 2026-12-30 v0.132.0 Windows 支持从旧行号跨栏拖到新行号，预览将勾选的行并可在松开前取消。
 - 2026-12-30 v0.131.0 Windows 查找可提示折叠区中的匹配，展开全文后支持恢复先前的展开范围和阅读位置。

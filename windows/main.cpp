@@ -1713,6 +1713,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if((id==LOCAL_BODY || id==LOCAL_SUMMARY) && HIWORD(w)==EN_CHANGE)spelling.changed(h);
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
+        if(id==LOG_RECENT) {
+            if(HIWORD(w)==BN_CLICKED && recentCommit.current())desktop.command(h,id,0);
+            return TRUE;
+        }
         if(localMode && (id==CREDIT_EDIT || id==COMMIT_OPTIONS || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}
         if(id==FILE_JUMP) {

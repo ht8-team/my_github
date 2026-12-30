@@ -642,6 +642,9 @@ struct Desktop {
         return q;
     }
     void historyAction(HWND h,int id) {
+        if(id==LOG_UNDO && fetching.visible()) {
+            set(h,STATUS,L"抓取期间无法撤销最近提交，请在抓取完成后核对。");return;
+        }
         bool series=localLog && localView.commits.multiple();
         if(series && ((id!=LOG_PICK && id!=LOG_SQUASH && id!=LOG_REORDER) || !localView.amendSha.empty()))return;
         if(id==LOG_REORDER) {
@@ -1114,7 +1117,8 @@ struct Desktop {
         enabled(h,LOG_ACTIONS,ready && localLog && !rows.empty());
         enabled(h,LOG_PEOPLE,ready && localLog && !rows.empty());
         enabled(h,LOG_TAGS,ready && localLog && !localView.tagTitle.empty());
-        enabled(h,LOG_UNDO,ready && localView.undo.is_object() && localView.amendSha.empty());
+        enabled(h,LOG_RECENT,ready && localView.undo.is_object());
+        enabled(h,LOG_UNDO,ready && !fetching.visible() && localView.undo.is_object() && localView.amendSha.empty());
         enabled(h,LOG_AMEND,ready && localView.undo.contains("message"));
         enabled(h,COMPARE_QUERY,ready && localView.canCompare);
         enabled(h,PICKER_LIST,ready);
@@ -1124,7 +1128,9 @@ struct Desktop {
             enabled(h,id,!localView.detached && ready && !localLog && !localView.stash && !localView.merging());
         commitButton.update(h,commitState(h));
     }
+    std::string recentTarget;
     void start(HWND h,Json request,bool resumeHistory=false) {
+        recentTarget.clear();
         pendingHistory.reset();
         if(resumeHistory) {
             pendingHistory=localLog?historyPosition(h):savedHistory;
@@ -1418,7 +1424,7 @@ struct Desktop {
                 start(h,std::exchange(queuedComparison,Json(nullptr)));return;
             }
             queuedComparison=nullptr;
-            if(deferred==LOCAL_HISTORY || deferred==LOCAL_CHANGES || deferred==RELOAD) {
+            if(deferred==LOCAL_HISTORY || deferred==LOCAL_CHANGES || deferred==RELOAD || deferred==LOG_RECENT) {
                 previewQueued=false;
                 command(h,std::exchange(deferred,0),0);
                 return;
@@ -1768,9 +1774,20 @@ struct Desktop {
                 checkout=std::move(reference);
                 path=std::move(target);cursor=0;savedHistory.reset();
             }
+            bool fromRecent=!recentTarget.empty();
+            if(fromRecent) {
+                auto sha=std::exchange(recentTarget,{});
+                const auto& commits=result.at("rows");
+                if(result.at("version").at("branch")!=version.at("branch") || result.at("version").at("head")!=sha ||
+                   commits.empty() || commits.front().at("sha")!=sha) {
+                    controls(h);
+                    set(h,STATUS,L"最近提交已变化，按 F5 刷新后再查看。");return;
+                }
+            }
             auto position=std::exchange(pendingHistory,std::nullopt);
             if((operation=="history")!=localLog || (operation=="history" && localView.commits.multiple()))cursor=0;
             render(h,result,operation=="history",position);
+            if(fromRecent)SetFocus(GetDlgItem(h,ITEMS));
 #ifdef MYGH_SCREEN_FIXTURE
             if(switching)rememberAccount(h,selected);
 #else
@@ -2071,7 +2088,15 @@ struct Desktop {
             return true;
         }
         if(task.valid()) {
-            if(operation=="diff" && (id==LFS_CHECKOUT || id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD))deferred=id;
+            if(operation=="diff" && (id==LFS_CHECKOUT || id==LOCAL_CHANGES || id==LOCAL_HISTORY || id==RELOAD || id==LOG_RECENT))deferred=id;
+            return true;
+        }
+        if(id==LOG_RECENT) {
+            if(!recentCommit.current() || !IsWindowVisible(GetDlgItem(h,id)) || version.value("head","")!=recentCommit.sha)return true;
+            // A direct visit deliberately leaves a saved comparison and any
+            // previously scrolled history position alone until the read succeeds.
+            start(h,{{"op","history"}});
+            recentTarget=recentCommit.sha;
             return true;
         }
         if(id==LFS_CHECKOUT) {
@@ -2199,7 +2224,7 @@ HMENU commitMenu(size_t row) {
         if(desktop.rewriteReceipt.is_object() && !desktop.rewriteReceipt.value("rebase",false) && !localView.comparing() && localView.amendSha.empty())
             add(LOG_UNDO_REWRITE,desktop.rewriteReceipt.value("reorder",false)?L"撤销上次重排…":L"撤销上次压缩…");
         if(localView.undo.contains("message"))add(LOG_AMEND,localView.amendSha.empty()?L"修改最近提交…":L"取消修改");
-        if(localView.amendSha.empty())add(LOG_UNDO,L"撤销最近提交…");
+        if(localView.amendSha.empty())add(LOG_UNDO,L"撤销最近提交…",!fetching.visible());
     }
     bool own=!localView.incoming && !localView.detached;
     add(LOG_RESET,L"重置到此提交…",!localView.comparing() && localView.amendSha.empty() &&
@@ -2499,7 +2524,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(LOG_ACTIONS,localView.commits.multiple()?L"选择操作…":L"提交操作…",localLog && !rows.empty());
             if(!localLog) {
                 add(LOG_AMEND,localView.amendSha.empty()?L"修改最近提交…":L"取消修改",localView.undo.contains("message"));
-                add(LOG_UNDO,L"撤销最近提交…",localView.undo.is_object() && localView.amendSha.empty());
+                add(LOG_UNDO,L"撤销最近提交…",!fetching.visible() && localView.undo.is_object() && localView.amendSha.empty());
             }
             add(LOCAL_STAGE,text(h,LOCAL_STAGE).c_str(),IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)));
             if(!localView.merging() && !localView.detached && fileList(ITEMS)) {

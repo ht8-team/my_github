@@ -121,6 +121,24 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     key(VK_ADD);
     check(view.hits.size()==1 && view.display.size()==122 && view.picked()==partial &&
           view.selected(h)==-1 && snapshot(h,L"context-expanded"),__LINE__);
+    // Drag beyond the lower edge and hold still. Only the timer advances
+    // through the expanded context, all of which has no staging keys.
+    auto list=GetDlgItem(h,PATCH_VIEW);
+    send(h,PATCH_VIEW,LB_SETTOPINDEX,view.rowOf[removed]-2);
+    RECT bounds{},start{};
+    GetClientRect(list,&bounds);
+    check(send(h,PATCH_VIEW,LB_GETITEMRECT,view.rowOf[removed],LPARAM(&start))!=LB_ERR,__LINE__);
+    send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(px(h,10),(start.top+start.bottom)/2));
+    auto outside=MAKELPARAM(bounds.right-15,bounds.bottom+20);
+    send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,outside);
+    auto firstTop=send(h,PATCH_VIEW,LB_GETTOPINDEX);
+    for(int n=0;n<120 && view.lineDrag.active() && view.lines.at(view.lineDrag.last).key!=90;++n)
+        send(h,PATCH_VIEW,WM_TIMER,PatchView::scrollLinesTimer);
+    check(view.lineDrag.active() && send(h,PATCH_VIEW,LB_GETTOPINDEX)>firstTop &&
+          view.lines.at(view.lineDrag.last).key==90 && view.previewCount()==4 &&
+          view.picked()==partial && !desktop.task.valid(),__LINE__);
+    send(h,PATCH_VIEW,WM_CANCELMODE);
+    check(!view.lineDrag.active() && GetCapture()!=list && view.picked()==partial && view.hits.size()==1,__LINE__);
     menuCommand(h,DIFF_SELECT_TEXT);
     check(view.selectedCode().find(L"updateRow(060)")!=patch.npos && view.picked()==partial,__LINE__);
     key(VK_SUBTRACT);

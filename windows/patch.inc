@@ -86,17 +86,24 @@ struct PatchView {
     }
     std::string preview;
     std::vector<int> headers;
-    int total=0,checked=0,anchor=-1,dragStart=-1,dragEnd=-1;
-    bool adding=false;
+    int total=0,checked=0,anchor=-1;
+    mygh::patch_text::LineDrag lineDrag;
+    static constexpr UINT_PTR scrollLinesTimer=0x635;
+    POINT dragPoint{};
+    void endLineDrag(HWND item) {
+        if(!lineDrag.active())return;
+        lineDrag={};
+        KillTimer(item,scrollLinesTimer);
+        if(GetCapture()==item)ReleaseCapture();
+        InvalidateRect(item,nullptr,FALSE);
+        refreshChangeHeading(GetParent(item));
+    }
     std::vector<mygh::patch_text::ChangeGroup> groups;
     #include "diff_rows.inc"
     #include "diff_groups.inc"
     #include "diff_text.inc"
     bool partial() const {return checked>0 && checked<total;}
-    bool inDrag(int index) const {
-        int row=rowOf[index];
-        return dragStart>=0 && logical(row,rightSide)==index && row>=std::min(dragStart,dragEnd) && row<=std::max(dragStart,dragEnd);
-    }
+    int previewCount() const {return lineDrag.projected(checked,0,int(lines.size())-1);}
     bool changeRange(int first,int last,bool include) {
         if(first>last)std::swap(first,last);
         if(first<0 || size_t(last)>=lines.size())return false;
@@ -111,19 +118,7 @@ struct PatchView {
         }
         return before!=checked;
     }
-    bool range(int start,int end,bool include) {
-        if(start>end)std::swap(start,end);
-        int before=checked;
-        for(int i=start;i<=end;++i) {
-            int index=logical(i,rightSide);
-            if(index>=0)changeRange(index,index,include);
-        }
-        return before!=checked;
-    }
-    void side(bool right) {
-        if(rightSide!=right)anchor=-1;
-        rightSide=right;
-    }
+    void side(bool right) {rightSide=right;}
     bool toggle(int visual,bool extend) {
         int row=logical(visual,rightSide,true);
         if(!total || size_t(row)>=lines.size())return false;
@@ -139,8 +134,8 @@ struct PatchView {
             return changeRange(row,end,!all);
         }
         if(!lines[row].key)return false;
-        if(!extend || anchor<0)anchor=visual;
-        return range(anchor,visual,!lines[row].included);
+        if(!extend || anchor<0)anchor=row;
+        return changeRange(anchor,row,!lines[row].included);
     }
     std::vector<int> picked() const {
         std::vector<int> keys;
@@ -149,6 +144,7 @@ struct PatchView {
         return keys;
     }
     void restore(bool all,const LineChoice* part=nullptr) {
+        anchor=-1;
         std::set<int> selectedKeys;
         if(part)selectedKeys.insert(part->keys.begin(),part->keys.end());
         checked=0;
@@ -198,6 +194,7 @@ struct PatchView {
         // cannot keep presenting an obsolete file indefinitely.
         if(retain && transition.deadline)return;
         resetText(GetDlgItem(h,PATCH_VIEW));
+        endLineDrag(GetDlgItem(h,PATCH_VIEW));
         auto frame=retain?visibleFrame(h):nullptr;
         load(h,"");
         transition.frame=std::move(frame);
@@ -208,8 +205,8 @@ struct PatchView {
     void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array(),std::string_view path={},bool plain=false,const mygh::DiffContext& context={},const Json& conversion=nullptr) {
         transition.finish(h);
         checkout=conversion;
-        if(dragStart>=0 && GetCapture()==GetDlgItem(h,PATCH_VIEW))ReleaseCapture();
-        total=checked=0;anchor=dragStart=dragEnd=-1;
+        endLineDrag(GetDlgItem(h,PATCH_VIEW));
+        total=checked=0;anchor=-1;
         ++revision;preview.clear();headers.clear();gaps.clear();beforeFull.reset();
         groups.clear();hotGroup=-1;
         lines.clear();tabbed.clear();display.clear();rowOf.clear();hits.clear();currentHit=-1;
@@ -396,7 +393,7 @@ struct PatchView {
             hunk?highlight:surface;
         fill(dc,r,bg);
         int edge=r.left+gutter(h,right);
-        bool included=line.key && (inDrag(index)?adding:line.included);
+        bool included=line.key && (lineDrag.contains(index)?lineDrag.adding:line.included);
         if(plus || minus) {
             auto shade=plus?(dark?RGB(26,71,47):RGB(186,242,201)):(dark?RGB(93,37,46):RGB(255,213,209));
             fill(dc,{r.left,r.top,edge,r.bottom},included?blue:shade);

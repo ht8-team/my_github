@@ -19,6 +19,34 @@ inline int appendChange(std::vector<ChangeGroup>& groups,int index,int key) {
     else groups.back().last=index;
     return int(groups.size())-1;
 }
+// A drag spans original patch indices, even when two edits share a visual
+// row. Prefix deltas let a repaint project any group's count in constant
+// time without changing the selected keys until the button is released.
+struct LineDrag {
+    int first=-1,last=-1;
+    bool adding=false;
+    std::vector<int> delta;
+    bool active() const {return first>=0;}
+    bool contains(int index) const {
+        return active() && index>=std::min(first,last) && index<=std::max(first,last);
+    }
+    template<class Lines>
+    void begin(const Lines& lines,int start) {
+        first=last=start;
+        adding=!lines[start].included;
+        delta.resize(lines.size()+1);
+        delta[0]=0;
+        for(size_t i=0;i<lines.size();++i) {
+            const auto& line=lines[i];
+            delta[i+1]=delta[i]+(line.key?int(adding)-int(line.included):0);
+        }
+    }
+    int projected(int count,int from,int to) const {
+        if(!active())return count;
+        int a=std::max(from,std::min(first,last)),b=std::min(to,std::max(first,last));
+        return a>b?count:count+delta[b+1]-delta[a];
+    }
+};
 enum class Ending { Unknown, LF, CRLF, Missing };
 struct Record {
     std::wstring_view text;

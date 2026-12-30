@@ -24,7 +24,7 @@ struct CodeDriver {
     }
     void drag(LPARAM a,LPARAM b) const {
         send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,a);
-        check(GetCapture()==GetDlgItem(h,PATCH_VIEW) && view.textDrag && view.dragStart<0,__LINE__);
+        check(GetCapture()==GetDlgItem(h,PATCH_VIEW) && view.textDrag && !view.lineDrag.active(),__LINE__);
         send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,b);
         send(h,PATCH_VIEW,WM_LBUTTONUP,0,b);
         check(GetCapture()!=GetDlgItem(h,PATCH_VIEW) && !view.textDrag,__LINE__);

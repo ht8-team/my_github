@@ -75,6 +75,8 @@ struct ShortcutGuide {
         {Diff,0,L"跳到上一处匹配",L"Shift+F3"},
         {Diff,0,L"复制选中的代码",L"Ctrl+C"},
         {Diff,0,L"全选代码或勾选所有变更行",L"Ctrl+A"},
+        {Diff,0,L"从上次选择处连续勾选或取消",L"Shift+Space"},
+        {Diff,0,L"取消正在拖动的行号选择",L"Esc"},
         {Diff,0,L"清空变更行的勾选",L"Ctrl+Shift+Space"},
         {Diff,0,L"在差异区展开整个文件",L"Num +"},
         {Diff,0,L"恢复原视图或收起已展开的行",L"Num −"},

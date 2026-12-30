@@ -43,5 +43,30 @@ int main() {
     for(int i=0;i<int(text.columns.size());++i)if(text.original(text.columns[i])!=i)return 14;
     DirectionText ordinary(L"שלום العربية [RLO] \u200d");
     if(!ordinary.markers.empty() || ordinary.visible!=L"שלום العربية [RLO] \u200d")return 15;
+    // Compare the preview with a direct selection for both directions,
+    // mixed initial choices, every possible subrange and gaps between edits.
+    struct Row { int key;bool included; };
+    std::vector<Row> rows;
+    for(int k:keys)rows.push_back({k,k!=0 && k%2==0});
+    for(int a=0;a<int(rows.size());++a)if(rows[a].key) {
+        LineDrag drag;
+        drag.begin(rows,a);
+        for(int b=0;b<int(rows.size());++b)if(rows[b].key) {
+            drag.last=b;
+            for(int start=0;start<int(rows.size());++start) {
+                int original=0,expectedCount=0;
+                for(int i=start;i<int(rows.size());++i) {
+                    bool inside=(i>=a && i<=b) || (i>=b && i<=a);
+                    if(drag.contains(i)!=inside)return 16;
+                    if(rows[i].key) {
+                        original+=rows[i].included;
+                        expectedCount+=inside?!rows[a].included:rows[i].included;
+                    }
+                    if(drag.projected(original,start,i)!=expectedCount)return 17;
+                }
+            }
+        }
+    }
+    if(LineDrag{}.projected(3,0,10)!=3 || LineDrag{}.contains(0))return 18;
     return 0;
 }

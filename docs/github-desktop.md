@@ -492,6 +492,7 @@
 - 远程操作与本地读取分开。工具栏按上次抓取的实际跟踪分支计算领先和落后数。对照 [Desktop 推送目标](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/push.ts#L111)，本地来源与远程目标可异名。未设置上游时使用同名目标。快进拉取只移动当前本地分支。推送前调用 GitHub 用户接口复核账号 ID，再由 libgit2 协商回调确认目标引用和提交 ID。服务器拒绝更新时不得报告成功。
 - 拉取只用本次抓取实际公布的分支，锁定 HEAD 和当前分支后复核本地状态，再安全检出并快进。抓取不会自动清理远程已删除的跟踪引用。切换未在本地创建的 origin 分支会核对所选提交，再设置上游。
 - 按块操作只更新索引。工作区暂存按最新完整差异和预览逐字核对，取消暂存用反向差异。仅接受同路径、同文件模式的普通文本修改。按行操作还支持普通文件的新增和删除。
+- 参考 Desktop 的[分栏行映射](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff.tsx#L1176-L1190)和[拖动确认](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff.tsx#L1246-L1354)。按原始补丁顺序跨栏选择，单侧新增或删除仍能通过另一侧的空白占位延伸选择。Win32 在[变更标题](../windows/desktop.inc)中预览结果行数，[分栏窗口测试](../tests/windows_diff_groups.inc)检查正反拖选、取消和实际暂存。
 - 对照[官方差异行与拖动选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff.tsx)，[原生行号栏](../windows/line_input.inc)可跨块勾选增删行。[行选择核心](../core/lines.cpp)按原始行号处理补丁，旧行使用负数，新行使用正数。选择状态与原始补丁绑定，提交时只对勾选版本构造新树，撤回暂存则从 HEAD 重建未撤回的内容。[回归](../tests/lines.cpp)直接比较 Git 对象、索引与磁盘版本。
 
 ## 文件定位与双击编辑

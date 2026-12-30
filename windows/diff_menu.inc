@@ -7,7 +7,7 @@ struct DiscardTarget {
 };
 DiscardTarget discardTarget(int row,bool right,bool keyboard) const {
     DiscardTarget result;
-    if(independent || !total || dragStart>=0 || !canDiscardLines())return result;
+    if(independent || !total || lineDrag.active() || !canDiscardLines())return result;
     int index=logical(row,right,keyboard);
     if(index<0 || lines[index].gap>=0)return result;
     auto& line=lines[index];

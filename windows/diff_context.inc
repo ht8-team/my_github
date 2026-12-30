@@ -83,7 +83,7 @@ void drawGap(HWND h,const DRAWITEMSTRUCT& item,RECT r,const Gap& gap) const {
 }
 enum class Expansion {Down,Up,All,Collapse};
 void changeContext(HWND h,Expansion action,int gapId=-1,bool fromSearch=false) {
-    if(gaps.empty() || dragStart>=0 || textDrag || transition.deadline)return;
+    if(gaps.empty() || lineDrag.active() || textDrag || transition.deadline)return;
     auto item=GetDlgItem(h,PATCH_VIEW);
     int previousTop=int(send(h,PATCH_VIEW,LB_GETTOPINDEX));
     std::optional<FoldView> restore;
@@ -140,7 +140,7 @@ void changeContext(HWND h,Expansion action,int gapId=-1,bool fromSearch=false) {
 #include "diff_menu.inc"
 bool contextInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     if(textInput(h,item,msg,w,l))return true;
-    if(dragStart>=0 || !IsWindowVisible(item))return false;
+    if(lineDrag.active() || !IsWindowVisible(item))return false;
     if(msg==WM_CONTEXTMENU)return showPatchMenu(h,item,l);
     if(!independent && total && (msg==WM_KEYDOWN || msg==WM_GETDLGCODE) && w==VK_RETURN &&
        GetKeyState(VK_CONTROL)>=0 && GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0) {

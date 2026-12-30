@@ -25,7 +25,9 @@ void refreshChangeHeading(HWND h) {
     else if(row.value("lfsRaw",false))suffix=row.value("staged",false)?L"    ·    请先取消暂存原件":L"    ·    Git LFS 原件";
     else if(row.value("lfs",false))suffix=L"    ·    Git LFS";
     else if(row.contains("largeBytes"))suffix=L"    ·    "+LargeReview::sizeText(row);
-    else if(patchView.total) {
+    else if(patchView.lineDrag.active()) {
+        suffix=L"    ·    预览 "+displayCount(patchView.previewCount())+L"/"+displayCount(patchView.total)+L" 行    Esc 取消";
+    } else if(patchView.total) {
         suffix=L"    ·    "+displayCount(patchView.checked)+L"/"+displayCount(patchView.total)+
             (localView.selectable(row)?L" 行将提交":L" 行待暂存");
     }

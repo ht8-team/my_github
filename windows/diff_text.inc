@@ -157,7 +157,7 @@ bool textInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         return false;
     }
     if(msg==WM_SHOWWINDOW && !w && textDrag)resetText(item);
-    if(display.empty() || dragStart>=0 || !IsWindowVisible(item))return false;
+    if(display.empty() || lineDrag.active() || !IsWindowVisible(item))return false;
     if(msg==WM_COPY){copyCode(h);return true;}
     if(msg==WM_CHAR && (w==1 || w==3))return true;
     if(msg==WM_KEYDOWN || msg==WM_GETDLGCODE) {

@@ -1,24 +1,65 @@
 void togglePatchGroup(HWND h,int id) {
     auto& view=patchView;
-    if(!desktop.canPickLines() || desktop.previewQueued || view.dragStart>=0 || view.textDrag ||
+    if(!desktop.canPickLines() || desktop.previewQueued || view.lineDrag.active() || view.textDrag ||
        view.hasTextSelection() || !view.toggleGroup(id))return;
     auto group=view.groups[id];
     desktop.linesChanged(h);
     set(h,STATUS,std::wstring(group.full()?L"已勾选":L"已取消勾选")+L"这组 "+displayCount(group.size())+
         L" 行变更    ·    回车切换整组，空格切换单行");
 }
+// Run before dialog accelerators while the gutter owns capture. Changes
+// remain a preview until mouse-up, including in the file and group counts.
+bool dragLineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
+    auto& view=patchView;
+    auto& drag=view.lineDrag;
+    bool timer=msg==WM_TIMER && w==PatchView::scrollLinesTimer;
+    bool escape=msg==WM_KEYDOWN && w==VK_ESCAPE;
+    if(escape || msg==WM_CAPTURECHANGED || msg==WM_CANCELMODE || msg==WM_KILLFOCUS ||
+       msg==WM_DESTROY || (msg==WM_SHOWWINDOW && !w) || !desktop.canPickLines() ||
+       desktop.previewQueued || GetCapture()!=item) {
+        view.endLineDrag(item);
+        return escape || timer || msg==WM_LBUTTONUP;
+    }
+    if(msg==WM_GETDLGCODE || msg==WM_KEYDOWN || msg==WM_CHAR || msg==WM_CONTEXTMENU ||
+       msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK || msg==WM_RBUTTONDOWN)return true;
+    if(!timer && msg!=WM_MOUSEMOVE && msg!=WM_LBUTTONUP)return false;
+    if(!timer)view.dragPoint={short(LOWORD(l)),short(HIWORD(l))};
+    RECT client{};GetClientRect(item,&client);
+    int y=view.dragPoint.y;
+    if(timer) {
+        if(y>=0 && y<client.bottom)return true;
+        // Keep scrolling when the pointer is stationary beyond an edge.
+        SendMessageW(item,WM_VSCROLL,y<0?SB_LINEUP:SB_LINEDOWN,0);
+    }
+    y=std::clamp(y,0,std::max(0,int(client.bottom)-1));
+    int height=std::max(1,int(send(h,PATCH_VIEW,LB_GETITEMHEIGHT)));
+    int row=int(send(h,PATCH_VIEW,LB_GETTOPINDEX))+y/height;
+    bool right=view.split() && view.dragPoint.x>=client.right/2;
+    // An unpaired insertion or deletion has only one meaningful side.
+    // Headers, context and fold controls never become range endpoints.
+    int index=view.logical(row,right,true);
+    if(index>=0 && view.lines[index].key && index!=drag.last) {
+        drag.last=index;
+        desktop.showLineCount(h);
+    }
+    if(msg==WM_LBUTTONUP) {
+        int end=drag.last;
+        view.anchor=drag.first;
+        bool changed=view.changeRange(drag.first,end,drag.adding);
+        view.endLineDrag(item);
+        int target=view.rowOf[end];
+        view.side(view.split() && view.display[target].right==end);
+        send(h,PATCH_VIEW,LB_SETCURSEL,target);
+        if(changed)desktop.linesChanged(h);
+        else desktop.controls(h);
+    }
+    return true;
+}
 // The native listbox keeps caret, focus and scrolling. Only its gutter
 // owns the drag gesture. The preview never writes to the Git index.
 bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     auto& view=patchView;
-    if(msg==WM_CAPTURECHANGED || msg==WM_CANCELMODE) {
-        if(view.dragStart>=0) {
-            view.dragStart=view.dragEnd=-1;
-            InvalidateRect(item,nullptr,FALSE);
-        }
-        return false;
-    }
-    if(localView.splitDiff && msg==WM_KEYDOWN && (w==VK_LEFT || w==VK_RIGHT) && view.dragStart<0) {
+    if(localView.splitDiff && msg==WM_KEYDOWN && (w==VK_LEFT || w==VK_RIGHT)) {
         view.side(w==VK_RIGHT);
         InvalidateRect(item,nullptr,FALSE);
         return true;
@@ -47,7 +88,7 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         if(msg!=WM_GETDLGCODE && (!keyboard || !(l&(1L<<30))))whitespaceHint.show(h,row,index,right);
         return true;
     }
-    if(view.dragStart<0 && (msg==WM_MOUSEMOVE || msg==WM_SETCURSOR || msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK)) {
+    if(msg==WM_MOUSEMOVE || msg==WM_SETCURSOR || msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK) {
         POINT p{short(LOWORD(l)),short(HIWORD(l))};
         if(msg==WM_SETCURSOR){GetCursorPos(&p);ScreenToClient(item,&p);}
         RECT client{};GetClientRect(item,&client);
@@ -73,6 +114,7 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         }
     }
     if(msg==WM_KEYDOWN && w==VK_SPACE && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_SHIFT)<0) {
+        view.anchor=-1;
         if(view.changeRange(0,int(view.lines.size())-1,false))desktop.linesChanged(h);
         return true;
     }
@@ -82,6 +124,7 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         return true;
     }
     if(msg==WM_KEYDOWN && w=='A' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_SHIFT)>=0) {
+        view.anchor=-1;
         if(view.changeRange(0,int(view.lines.size())-1,true))desktop.linesChanged(h);
         return true;
     }
@@ -103,31 +146,15 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         if(line.kind==L'@' || (w&MK_SHIFT)) {
             if(view.toggle(row,(w&MK_SHIFT)!=0))desktop.linesChanged(h);
         } else {
-            view.dragStart=view.dragEnd=view.anchor=row;
-            view.adding=!line.included;
+            if(desktop.previewQueued)return true;
             SetCapture(item);
-            InvalidateRect(item,nullptr,FALSE);
-        }
-        return true;
-    }
-    if((msg==WM_MOUSEMOVE || msg==WM_LBUTTONUP) && view.dragStart>=0 && GetCapture()==item) {
-        RECT client{};GetClientRect(item,&client);
-        int y=short(HIWORD(l));
-        if(y<0 || y>=client.bottom)SendMessageW(item,WM_VSCROLL,y<0?SB_LINEUP:SB_LINEDOWN,0);
-        y=std::clamp(y,0,std::max(0,int(client.bottom)-1));
-        auto height=std::max(1,int(send(h,PATCH_VIEW,LB_GETITEMHEIGHT)));
-        int row=std::clamp(int(send(h,PATCH_VIEW,LB_GETTOPINDEX))+y/height,0,int(view.display.size())-1);
-        if(row!=view.dragEnd) {
-            view.dragEnd=row;
-            InvalidateRect(item,nullptr,FALSE);
-        }
-        if(msg==WM_LBUTTONUP) {
-            bool changed=view.range(view.dragStart,row,view.adding);
-            view.dragStart=view.dragEnd=-1;
-            ReleaseCapture();
-            send(h,PATCH_VIEW,LB_SETCURSEL,row);
-            if(changed)desktop.linesChanged(h);
-            else desktop.controls(h);
+            if(GetCapture()==item) {
+                view.hotGroup=-1;
+                view.lineDrag.begin(view.lines,index);
+                view.dragPoint={x,y};
+                SetTimer(item,PatchView::scrollLinesTimer,60,nullptr);
+                desktop.showLineCount(h);
+            }
         }
         return true;
     }

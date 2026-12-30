@@ -76,7 +76,7 @@ void updateNotice(HWND h) const {
 }
 void nextDirection(HWND h,bool previous=false) {
     auto item=GetDlgItem(h,PATCH_VIEW);
-    if(!bidi || dragStart>=0 || textDrag || transition.deadline || !IsWindowVisible(item))return;
+    if(!bidi || lineDrag.active() || textDrag || transition.deadline || !IsWindowVisible(item))return;
     currentDirection=currentDirection<0?(previous?bidi-1:0):(currentDirection+(previous?-1:1)+bidi)%bidi;
     const auto& row=directionAt(currentDirection);
     auto& line=lines[row.line];

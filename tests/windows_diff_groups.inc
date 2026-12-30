@@ -69,7 +69,27 @@ void groupWindows(HWND h,bool night,auto& settle) {
         if(group)check(view.hotGroup==view.groupAt(row),__LINE__);
         send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,pt);
         send(h,PATCH_VIEW,WM_LBUTTONUP,0,pt);
-        check(!desktop.task.valid() && view.dragStart<0 && desktop.version==version && patch==view.preview,__LINE__);
+        check(!desktop.task.valid() && !view.lineDrag.active() && desktop.version==version && patch==view.preview,__LINE__);
+    };
+    auto pointFor=[&](int key) {
+        RECT r{};
+        check(send(h,PATCH_VIEW,LB_GETITEMRECT,rowFor(key),LPARAM(&r))!=LB_ERR,__LINE__);
+        bool right=view.split() && key>0;
+        int x=(right?view.width(h)/2:0)+view.groupWidth(h,right)+px(h,9);
+        return MAKELPARAM(x,(r.top+r.bottom)/2);
+    };
+    auto startDrag=[&](int from,int to) {
+        send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,pointFor(from));
+        check(view.lineDrag.active() && !view.textDrag && GetCapture()==GetDlgItem(h,PATCH_VIEW),__LINE__);
+        send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,pointFor(to));
+        check(view.lines.at(view.lineDrag.last).key==to,__LINE__);
+    };
+    auto finishDrag=[&](int key) {
+        int expected=view.previewCount();
+        send(h,PATCH_VIEW,WM_LBUTTONUP,0,pointFor(key));
+        check(!view.lineDrag.active() && GetCapture()!=GetDlgItem(h,PATCH_VIEW) &&
+              view.checked==expected && view.rightSide==(view.split() && key>0) &&
+              !desktop.task.valid() && view.preview==patch && desktop.version==version,__LINE__);
     };
     auto wideGutter=view.gutter(h);
     OptionDriver{OPT_MARKS}.run(h,5);
@@ -104,6 +124,39 @@ void groupWindows(HWND h,bool night,auto& settle) {
     check(view.checked==6,__LINE__);
     click(-8);click(5);
     check(view.picked()==replacement && snapshot(h,L"groups-split"),__LINE__);
+    // A 2 -> 1 replacement occupies two rows on screen, three lines in Git.
+    // Drag in both directions, including a blank cell and mixed selection.
+    auto title=text(h,HEADING);
+    startDrag(-4,5);
+    check(view.picked()==replacement && view.previewCount()==1 && view.groups[0].full() &&
+          text(h,HEADING).find(L"预览 1/6 行")!=std::wstring::npos &&
+          (send(h,PATCH_VIEW,WM_GETDLGCODE,VK_ESCAPE)&DLGC_WANTMESSAGE) &&
+          snapshot(h,L"groups-drag-remove"),__LINE__);
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_SPACE);
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_ESCAPE);
+    check(!view.lineDrag.active() && !GetCapture() && view.picked()==replacement && text(h,HEADING)==title,__LINE__);
+    startDrag(3,-4);
+    SetCapture(h);
+    check(GetCapture()==h && !view.lineDrag.active() && view.picked()==replacement,__LINE__);
+    ReleaseCapture();
+    startDrag(3,-4);finishDrag(-4);
+    check(view.picked()==std::vector<int>{-3},__LINE__);
+    startDrag(-4,6);
+    check(view.previewCount()==5 && view.checked==1 && snapshot(h,L"groups-drag-add"),__LINE__);
+    // Moving back shrinks the preview. The unpaired deletion has a blank
+    // right cell and must still resolve to the left deletion.
+    auto emptyCell=MAKELPARAM(view.width(h)/2+px(h,100),HIWORD(pointFor(-4)));
+    send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,emptyCell);
+    check(view.previewCount()==2 && view.lines.at(view.lineDrag.last).key==-4,__LINE__);
+    send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,pointFor(3));
+    finishDrag(3);
+    check(view.picked()==replacement,__LINE__);
+    startDrag(3,-3);finishDrag(-3);
+    check(!view.checked && !localView.selection,__LINE__);
+    click(-3,false);
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_RIGHT);
+    CodeDriver{h,view}.key(VK_SHIFT,VK_SPACE);
+    check(view.picked()==replacement && view.groups[0].full(),__LINE__);
     auto menu=view.patchMenu({},-1,1,true);
     check(menu && GetMenuItemCount(menu)==2 && GetMenuItemID(menu,0)==PatchView::ToggleGroup &&
           GetMenuItemID(menu,1)==PatchView::DiscardGroup,__LINE__);
@@ -144,11 +197,11 @@ void groupWindows(HWND h,bool night,auto& settle) {
                    "    focus();\n    finish();\n}\n",__LINE__);
     GroupDiscardDriver{true,false}.run(h);
     check(settle() && view.preview==patch && view.groups.size()==3 && !view.checked && desktop.version==version,__LINE__);
-    click(-4);
-    check(view.picked()==replacement,__LINE__);
+    startDrag(-3,3);finishDrag(3);
+    check(view.picked()==replacement && text(h,LOCAL_HUNK)==L"暂存 3 行",__LINE__);
     send(h,LOCAL_HUNK,BM_CLICK);
     check(settle() && desktop.staged==1 && rows.size()==2,__LINE__);
     if(!split)action(DIFF_UNIFIED);
     if(hidden){action(DIFF_SPACE);check(settle(),__LINE__);}
-    std::cout<<"PASS contiguous edits, split empty cells, mixed state, group discard and restore, keyboard and partial staging"<<std::endl;
+    std::cout<<"PASS bidirectional split drag, cancellation, contiguous edits, split empty cells, mixed state, group discard and restore, keyboard and partial staging"<<std::endl;
 }

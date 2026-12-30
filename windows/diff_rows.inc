@@ -197,12 +197,13 @@ bool searchCommand(HWND h,int id,int notification,Layout layout) {
 }
 void arrangeRows(HWND h,bool preserve,std::optional<Hit> target=std::nullopt) {
     resetText(GetDlgItem(h,PATCH_VIEW));
+    endLineDrag(GetDlgItem(h,PATCH_VIEW));
     auto caret=preserve?logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true):-1;
     auto top=preserve?logical(int(send(h,PATCH_VIEW,LB_GETTOPINDEX)),false,true):-1;
     auto hit=target.value_or(preserve && currentHit>=0?hits[currentHit]:Hit{-1,-1});
     hotGroup=-1;alignRows();measure(h);
     rightSide=caret>=0 && display[rowOf[caret]].left!=caret;
-    anchor=dragStart=dragEnd=-1;
+    anchor=-1;
     send(h,PATCH_VIEW,LB_SETCOUNT,display.size());
     int first=headers.empty()?(total?0:-1):headers.front();
     send(h,PATCH_VIEW,LB_SETCURSEL,caret>=0?rowOf[caret]:first<0?-1:rowOf[first]);

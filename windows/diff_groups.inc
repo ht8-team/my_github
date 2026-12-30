@@ -27,7 +27,8 @@ bool toggleGroup(int id) {
 void drawGroup(HWND h,HDC dc,const DRAWITEMSTRUCT& item,int left) const {
     int row=int(item.itemID),id=groupAt(row);
     if(id<0)return;
-    const auto& group=groups[id];
+    auto group=groups[id];
+    group.selected=lineDrag.projected(group.selected,group.first,group.last);
     auto u=[&](int n){return px(h,n);};
     int top=item.rcItem.top,bottom=item.rcItem.bottom;
     int right=left+groupWidth(h,true);

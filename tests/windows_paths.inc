@@ -24,16 +24,21 @@ void pathWindows(HWND h,Settle settle) {
     desktop.open(h,"path-layout");
     check(settle() && rows.size()==5 && localView.selection==1,__LINE__);
     SetFocus(GetDlgItem(h,ITEMS));
+    std::wstring shown;
     auto headingFits=[&] {
-        auto field=GetDlgItem(h,HEADING);
+        auto field=GetDlgItem(h,DIFF_COPY);
         RECT box{};GetClientRect(field,&box);
-        auto title=text(h,HEADING);
         auto dc=GetDC(field);
-        int width=labelWidth(dc,title,(HFONT)send(h,HEADING,WM_GETFONT));
+        auto bounds=diffHeader.measure(h,dc,box);
+        auto room=bounds.name.right-bounds.name.left;
+        shown=fitPath(dc,diffHeader.path,uiFonts(h).compactBold,room).text;
+        auto width=labelWidth(dc,shown,uiFonts(h).compactBold);
+        auto count=labelWidth(dc,diffHeader.detail,uiFonts(h).compactFont);
         ReleaseDC(field,dc);
-        return width<=box.right && title.find(L"1 行将提交")!=title.npos;
+        return IsWindowVisible(field) && width<=room && bounds.copy+px(h,16)<bounds.note.left &&
+            count<=bounds.note.right-bounds.note.left && text(h,DIFF_COPY).find(L"1 行将提交")!=std::wstring::npos;
     };
-    check(headingFits() && text(h,HEADING).find(L".md")!=std::wstring::npos && snapshot(h,L"changes-paths"),__LINE__);
+    check(headingFits() && shown.find(L".md")!=std::wstring::npos && snapshot(h,L"changes-paths"),__LINE__);
     send(h,CF_TOGGLE_BAR,BM_CLICK);
     set(h,CF_QUERY,L"cpp");
     check(settle() && changeList.indices.size()==3,__LINE__);
@@ -42,14 +47,23 @@ void pathWindows(HWND h,Settle settle) {
     check(ListTips::describe(ITEMS,0).starts_with(original) && original.find(L"…")==original.npos,__LINE__);
     auto sidebar=panes.side;
     panes.resize(h,Pane::sidebar,450);
-    check(headingFits() && text(h,HEADING).find(L"ChangeList.cpp")!=std::wstring::npos &&
-        text(h,HEADING).find(L'…')!=std::wstring::npos && snapshot(h,L"changes-paths-wide"),__LINE__);
+    check(headingFits() && shown.find(L"ChangeList.cpp")!=std::wstring::npos &&
+        shown.find(L'…')!=std::wstring::npos && snapshot(h,L"changes-paths-wide"),__LINE__);
+    checkDiffHeader(h,original,listTips,true);
+    auto current=fileTarget(ITEMS,0);
+    auto stale=current;stale.relative=L"stale.cpp";
+    check(headerCommand(h,diffHeader,stale,false,-1)==0 &&
+          headerCommand(h,diffHeader,current,false,-1)==FILE_COPY_RELATIVE,__LINE__);
     panes.resize(h,Pane::sidebar,220);
-    check(headingFits() && text(h,HEADING).starts_with(L"windows\\navigation\\") &&
+    check(headingFits() && shown.starts_with(L"windows\\navigation\\") &&
         snapshot(h,L"changes-paths-compact"),__LINE__);
     panes.resize(h,Pane::sidebar,sidebar);
     selectVisibleChanges(h);
-    check(changeList.marked.size()==3 && FileBatch::current().targets.size()==2,__LINE__);
+    check(changeList.marked.size()==3 && FileBatch::current().targets.size()==2 &&
+          !IsWindowVisible(GetDlgItem(h,DIFF_COPY)),__LINE__);
+    auto seq=GetClipboardSequenceNumber();
+    SendMessageW(h,WM_COMMAND,DIFF_COPY,0);
+    check(seq==GetClipboardSequenceNumber(),__LINE__);
     auto context=[&](int row) {
         RECT bounds{};
         check(send(h,ITEMS,LB_GETITEMRECT,row,(LPARAM)&bounds)!=LB_ERR,__LINE__);

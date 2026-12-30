@@ -4,6 +4,7 @@
 
 | 官方模块 | MyGitHub 的对应实现 | 当前差异 |
 | --- | --- | --- |
+| [差异标题](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-header.tsx)与[文件路径](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/lib/path-label.tsx) | [共用标题栏](../windows/diff_header.inc)、[文件操作](../windows/file_menu.inc)、[原生测试](../tests/windows_diff_header.inc) | 文件状态图标放在路径左侧，重命名两端分别省略。标题增加复制、完整路径提示和右键菜单。工作区保留暂存操作与勾选行数。 |
 | [选择框](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_select.scss) | [原生组合框](../windows/choices.inc)、[账号目录](../windows/directory.inc)、[窗口测试](../tests/windows_choices.inc) | 收起时与输入框对齐，展开时按主题显示选中行。弹出位置与键盘行为由 Windows 管理。多账号分组与代理筛选为本项目扩展。 |
 | [Windows 滚动条](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_scroll.scss) | [主题绘制](../windows/scrollbars.inc)、[像素回归](../tests/windows_scrollbars.inc) | 滑块在 100% 缩放下由 4 像素加宽至 8 像素，保留系统轨道宽度、两端按钮和命中区域。高对比度模式沿用系统滚动条。 |
 | [提交按钮与提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx#L1940-L2079) | [按钮和提示](../windows/commit_button.inc)、[操作条件](../windows/desktop.inc)、[窗口回归](../tests/windows_commit_button.inc) | 按钮强调分支名，悬停显示禁用原因或过长的标题，写入时显示进度。原生版增加提交框 F1、不可用时 Ctrl+Enter 提示，保留写入前确认。 |

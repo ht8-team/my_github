@@ -16,31 +16,31 @@ bool hasCurrentPull();
 #include "squash.inc"
 #include "large_files.inc"
 #include "repository_account.inc"
-// Reserve the line count before eliding the path. Recompute on both a new
-// diff and a divider drag, independent of the native static's ellipsis style.
-void refreshChangeHeading(HWND h) {
-    int source=changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
-    if(!localMode || localLog || localView.stash || changeList.multiple() || size_t(source)>=rows.size())return;
-    auto& row=rows.at(source);
-    std::wstring suffix;
-    if(localView.merging())suffix=row.value("conflict",false)?L"    ·    冲突":row.value("staged",false)?L"    ·    已暂存":L"    ·    未暂存";
-    else if(row.value("lfsRaw",false))suffix=row.value("staged",false)?L"    ·    请先取消暂存原件":L"    ·    Git LFS 原件";
-    else if(row.value("lfs",false))suffix=L"    ·    Git LFS";
-    else if(row.contains("largeBytes"))suffix=L"    ·    "+LargeReview::sizeText(row);
-    else if(patchView.lineDrag.active()) {
-        suffix=L"    ·    预览 "+displayCount(patchView.previewCount())+L"/"+displayCount(patchView.total)+L" 行    Esc 取消";
-    } else if(patchView.total) {
-        suffix=L"    ·    "+displayCount(patchView.checked)+L"/"+displayCount(patchView.total)+
-            (localView.selectable(row)?L" 行将提交":L" 行待暂存");
+void refreshDiffHeader(HWND h) {
+    if(!localMode || localView.readingCommit() || (localLog && !localView.commits.contiguous()))return;
+    if(localLog || localView.stash) {
+        auto i=size_t(send(h,LOG_FILES,LB_GETCURSEL));
+        auto row=i<localView.files.size()?&localView.files.at(i):nullptr;
+        diffHeader.update(h,row,false,localView.stash && row?wide(row->value("group","")):L"",
+            localLog?localView.summary.file:Json(nullptr));
+        return;
     }
-    auto field=GetDlgItem(h,HEADING);
-    RECT r{};GetClientRect(field,&r);
-    auto dc=GetDC(field);
-    auto font=(HFONT)send(h,HEADING,WM_GETFONT);
-    int room=r.right-px(h,4)-labelWidth(dc,suffix,font);
-    auto title=fitPath(dc,wide(row.value("title","")),font,room).text+suffix;
-    ReleaseDC(field,dc);
-    if(text(h,HEADING)!=title)set(h,HEADING,title);
+    int source=changeList.source(int(send(h,ITEMS,LB_GETCURSEL)));
+    if(changeList.multiple() || size_t(source)>=rows.size()) {
+        diffHeader.update(h,nullptr,true);return;
+    }
+    const auto& row=rows.at(source);
+    std::wstring suffix;
+    if(localView.merging())suffix=row.value("conflict",false)?L"冲突":row.value("staged",false)?L"已暂存":L"未暂存";
+    else if(row.value("lfsRaw",false))suffix=row.value("staged",false)?L"请先取消暂存原件":L"Git LFS 原件";
+    else if(row.value("lfs",false))suffix=L"Git LFS";
+    else if(row.contains("largeBytes"))suffix=LargeReview::sizeText(row);
+    else if(patchView.lineDrag.active())
+        suffix=L"预览 "+displayCount(patchView.previewCount())+L"/"+displayCount(patchView.total)+L" 行    Esc 取消";
+    else if(patchView.total)
+        suffix=displayCount(patchView.checked)+L"/"+displayCount(patchView.total)+
+            (localView.selectable(row)?L" 行将提交":L" 行待暂存");
+    diffHeader.update(h,&row,true,std::move(suffix));
 }
 std::string signingIssue(const Json& policy,const prefs::GitSettings& profile) {
     if(policy.contains("error"))return policy.value("error","");
@@ -772,7 +772,7 @@ struct Desktop {
         if(localView.stash) {
             imageReview.replace(h);
             patchView.switchFile(h,same);
-            localView.meta=same && size_t(file)<localView.files.size()?previewName(localView.files.at(file)):L"";
+            if(!same)send(h,LOG_FILES,LB_SETCURSEL,-1);
             arrange(h);
         }
     }
@@ -796,7 +796,6 @@ struct Desktop {
         for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)previewName(file).c_str());
         send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
         auto& file=localView.files.at(fileIndex);
-        localView.meta=wide(file.value("group",""))+L"   ·   "+previewName(file);
         patchView.load(h,result.value("text",""),0,Json::array(),file.value("title",""),false,context);
         controls(h);arrange(h);
         RedrawWindow(h,nullptr,nullptr,RDW_ALLCHILDREN|RDW_INVALIDATE);
@@ -977,7 +976,7 @@ struct Desktop {
     }
     void showLineCount(HWND h) {
         if(localLog || localView.stash || size_t(cursor)>=rows.size() || !patchView.total)return;
-        refreshChangeHeading(h);
+        refreshDiffHeader(h);
         InvalidateRect(GetDlgItem(h,PATCH_VIEW),nullptr,FALSE);
     }
     bool canPickLines() const {
@@ -1112,7 +1111,7 @@ struct Desktop {
         for(int id:{EMPTY_ACTION,EMPTY_PR_MORE,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
         for(int id:{LOG_INCLUDED,LOG_EXCLUDED})enabled(h,id,!task.valid());
-        enabled(h,LOG_FILES,ready);enabled(h,LOG_FILL,ready);
+        enabled(h,LOG_FILES,ready);enabled(h,LOG_FILL,ready);enabled(h,DIFF_COPY,ready);
         enabled(h,FILE_JUMP,ready && !localView.files.empty());
         enabled(h,MERGE_OVERVIEW,ready && localView.canContinue());
         enabled(h,STASH_VIEW,ready && !localView.merging());
@@ -1212,7 +1211,7 @@ struct Desktop {
                 q["range"]=Json::array();
                 for(int index:localView.commits.rows)q["range"].push_back(rows.at(index).at("sha"));
             } else set(h,HEADING,wide(q.value("title","")));
-        } else refreshChangeHeading(h);
+        } else refreshDiffHeader(h);
         set(h,LOCAL_STAGE,localView.merging()?L"解决冲突…":q.value("staged",false)?L"取消暂存":q.value("lfsRaw",false)?L"暂存 LFS…":q.value("gitlink",false)?L"暂存引用":L"暂存文件");
         if(localView.merging()) {
             if(q.value("conflict",false)) {
@@ -1240,6 +1239,7 @@ struct Desktop {
             summary.file=nullptr;
             updateTagTitle(h);
             if(changed)arrange(h);
+            else refreshDiffHeader(h);
             InvalidateRect(h,nullptr,FALSE);
             q["includeTotals"]=!summary.calculated;
             q["fileIndex"]=fileIndex;
@@ -1325,7 +1325,7 @@ struct Desktop {
         commitLinks.display(h,L"");
         reset(h);
         if(!retainedCommit)fileIndex=0;
-        localView.files=Json::array();localView.meta.clear();localView.summary={};
+        localView.files=Json::array();localView.summary={};
         send(h,LOG_FILES,LB_RESETCONTENT);
         auto expectedEmpty=std::exchange(emptyCommitHead,{});
         if(version!=result.at("version")) {
@@ -1492,6 +1492,7 @@ struct Desktop {
                 if(!localView.commits.multiple())arrange(h);
                 if(result.contains("added") && result.contains("removed"))
                     summary.file={{"added",result.at("added")},{"removed",result.at("removed")}};
+                refreshDiffHeader(h);
                 InvalidateRect(h,nullptr,TRUE);
             }
             std::string sourcePath;

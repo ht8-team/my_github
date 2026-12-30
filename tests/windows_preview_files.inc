@@ -33,6 +33,10 @@ void previewFileWindows(HWND h,PullPreview& view,bool published) {
         CloseClipboard();
         return matches;
     };
+    checkDiffHeader(h,L"src/workspace.cpp",view.headerTip,true);
+    auto sequence=GetClipboardSequenceNumber();
+    view.verifying=true;send(h,DIFF_COPY,BM_CLICK);view.verifying=false;
+    require(sequence==GetClipboardSequenceNumber(),__LINE__);
     auto oldUrl=std::exchange(fixtureBrowserUrl,{});
     target.perform(h,LOG_WEB);
     if(published) {

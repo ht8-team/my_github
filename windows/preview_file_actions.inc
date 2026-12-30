@@ -118,3 +118,12 @@ bool fileInput(HWND h,int id,UINT msg,WPARAM w,LPARAM l) {
     } else stepFiles(h,w=='9'?5:-5);
     return true;
 }
+void headerAction(HWND h,bool menu,LPARAM location) {
+    if(verifying || dragging || index!=send(h,LOG_FILES,LB_GETCURSEL))return;
+    auto target=fileAt(index);
+    auto opened=fileRevision;
+    auto command=headerCommand(h,header,target,menu,location);
+    if(!command || opened!=fileRevision || index!=send(h,LOG_FILES,LB_GETCURSEL) || target!=fileAt(index))return;
+    if(command==PR_RESET_FILES)stepFiles(h,0);
+    else target.perform(h,command);
+}

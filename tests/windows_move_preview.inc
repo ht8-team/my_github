@@ -37,6 +37,8 @@ void movePreviewWindows(HWND h,const auto& settle) {
     require(settle() && desktop.fileIndex==exact && visible(MOVE_VIEW) && !visible(PATCH_VIEW) &&
        !visible(DIFF_OPTIONS) && text(h,MOVE_VIEW).find(L"文档/指南.md")!=std::wstring::npos &&
        snapshot(h,L"move-unchanged"),__LINE__);
+    checkDiffHeader(h,L"文档/指南.md",listTips,true);
+    require(text(h,DIFF_COPY).find(L"docs/guide.md")!=std::wstring::npos,__LINE__);
     auto tip=ListTips::describe(LOG_FILES,exact);
     require(tip.find(L"docs/guide.md")!=tip.npos && tip.find(L"文档/指南.md")!=tip.npos &&
             tip.find(L"100%")!=tip.npos && tip.find(L"内容未变")!=tip.npos,__LINE__);

@@ -18,6 +18,8 @@ struct PullPreview {
     Json pending;
     int index=0;
     DiffPanel options;
+    DiffHeader header;
+    ListTips headerTip;
     bool ignore=localView.filters[prefs::pullDiff],verifying=false,upstream=desktop.forkParent().is_object();
     std::wstring message;
     bool syncing,incoming=true;
@@ -74,6 +76,9 @@ struct PullPreview {
         if(!code || verifying)options.close(false);
         int gear=u(diffButtonWidth(ignore));
         place(DIFF_OPTIONS,width-u(18)-gear,u(93),gear,u(24),code);
+        place(DIFF_COPY,middle+u(6),u(92),width-middle-u(28)-(code?gear:0),u(26),content);
+        header.update(h,size_t(index)<files.size()?&files.at(index):nullptr,false,{},stats);
+        enabled(h,DIFF_COPY,!verifying);
         int codeTop=top;
         if(code && patch.finding())codeTop=placeDiffSearch(h,middle+1,top,width-u(12),!patch.gaps.empty());
         else hideDiffSearch(h);
@@ -143,10 +148,6 @@ struct PullPreview {
             if(IsWindowVisible(GetDlgItem(h,DIFF_QUERY))) {
                 drawDiffSearch(h,dc);
             }
-            int limit=w-u(pictures.ready()?22:26+diffButtonWidth(ignore));
-            int stop=lineCounts(h,dc,{edge+u(123),u(87),limit,u(123)},stats);
-            if(size_t(index)<files.size())previewPath(h,dc,{edge+u(10),u(87),stop,u(123)},
-                files.at(index),ink,muted,compactBold);
         } else {
             int y=(end+u(86))/2;
             glyph(dc,icon,(w-u(40))/2,y-u(63),u(40),muted);
@@ -262,6 +263,11 @@ struct PullPreview {
 LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(id==DIFF_COPY) {
+        auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(view && DiffHeader::input(h,item,msg,w,l,view->headerTip))
+            return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    }
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
     if(fileJumpKey(h,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
@@ -325,6 +331,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         view=reinterpret_cast<PullPreview*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
+        view->headerTip.init(h);
         for(HWND child=GetWindow(h,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
             SetWindowLongPtrW(child,GWL_STYLE,GetWindowLongPtrW(child,GWL_STYLE)|WS_CLIPSIBLINGS);
             SetWindowSubclass(child,previewKeys,4,0);
@@ -359,6 +366,10 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(!view)return FALSE;
     view->options.outside(h,msg,w,l);
     if(view->resizeInput(h,msg,w,l))return TRUE;
+    if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)view->headerTip.clear();
+    if(msg==WM_CONTEXTMENU && HWND(w)==GetDlgItem(h,DIFF_COPY)) {
+        view->headerAction(h,true,l);return TRUE;
+    }
     if(msg==WM_CONTEXTMENU && HWND(w)==GetDlgItem(h,LOG_FILES)) {
         view->showFileActions(h,l,false);return TRUE;
     }
@@ -378,6 +389,7 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(diffSearchButton(h,item))return TRUE;
         if(w==FILE_JUMP || w==PR_FILE_ACTIONS)fileJumpButton(h,item);
         else if(w==DIFF_OPTIONS)diffButton(h,item,view->ignore,canvas);
+        else if(w==DIFF_COPY)view->header.draw(h,item);
         else if(w==LOG_FILES)localRow(h,item,&view->files);
         else if(w==PATCH_VIEW)view->patch.draw(h,item);
         else if(w==DIFF_NOTICE)view->patch.drawNotice(h,item);
@@ -404,6 +416,9 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         case MODULE_BEFORE:case MODULE_AFTER:case MODULE_WEB:
             view->pictures.module.command(h,LOWORD(w),INFO);return TRUE;
+        case DIFF_COPY:
+            if(HIWORD(w)==BN_CLICKED)view->headerAction(h,false,-1);
+            return TRUE;
         case PR_FILE_ACTIONS:view->showFileActions(h,-1,true);return TRUE;
         case FILE_JUMP:
             if(!view->verifying)jumpToFile(h,view->files);

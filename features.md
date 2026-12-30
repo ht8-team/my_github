@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.142 Windows 差异文件标题栏 · implemented
+
+- windows/diff_header.inc 在变更、历史、搁置、PR 与同步预览中绘制文件状态、原路径和现路径、行数与复制图标。鼠标悬停或 F1 可看完整路径，点击或按回车复制，右键进入文件菜单。
+- windows/file_menu.inc 和 windows/preview_file_actions.inc 在操作前重新解析当前行并检查文件和预览版本。tests/windows_diff_header.inc 配合真实仓库、剪贴板和窗口截图核对长路径、改名与快速切换。工作区多选时沿用列表菜单。
+
 ### v0.141 Windows 账号分组和下拉选择 · implemented
 
 - windows/directory.inc 按原始分组名筛选，按数字顺序排列组名，为组内账号数保留独立列。未分组、大小写不同的组和与系统选项同名的组可单独选择。搜索保留仍在结果中的选中账号，代理分配预览沿用筛选范围。
@@ -826,6 +831,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-31 v0.142.0 Windows 五种差异视图共用文件标题栏，支持状态图标、完整路径提示、复制和右键菜单。
 
 - 2026-12-31 v0.141.0 Windows 下拉框跟随明暗主题，账号按原始分组名筛选，新增未分组入口、组内数量和筛选时保留选中项。
 

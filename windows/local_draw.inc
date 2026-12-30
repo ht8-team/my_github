@@ -216,7 +216,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
     auto u=[&](int n){return px(h,n);};
     int split=divider.left;
     if(localLog) {
-        int bottom=localView.historyBottom,x=fileDivider.right;
+        int bottom=localView.historyBottom;
         fill(dc,{split+1,bar+u(29),r.right,bar+u(30)},surface);
         int listTop=contentTop(h)+u(localView.comparing() && !localView.choosing?73:39);
         fill(dc,{0,contentTop(h),split,listTop},canvas);
@@ -294,11 +294,6 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         fill(dc,{fileDivider.left,bottom,fileDivider.left+1,bottom+u(29)},border());
         if(!summary.sha.empty())label(dc,{split+u(2),bottom,fileDivider.left-u(29),bottom+u(29)},
             displayCount(localView.files.size())+L" 个变更文件",uiFonts(h).compactFont,ink,DT_CENTER);
-        auto i=send(h,LOG_FILES,LB_GETCURSEL);
-        if(i>=0 && size_t(i)<localView.files.size()) {
-            int edge=lineCounts(h,dc,{x+u(140),bottom,r.right-u(16+diffButtonWidth(localView.ignoreWhitespace())),bottom+u(29)},summary.file);
-            previewPath(h,dc,{x+u(10),bottom,edge,bottom+u(29)},localView.files.at(i),ink,muted,uiFonts(h).compactBold);
-        }
     } else {
         int composeBottom=ft-recentCommit.height;
         int composeTop=composeBottom-composerHeight(h);
@@ -330,11 +325,6 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             fill(dc,{edge,bar+u(43),edge+1,ft},border());
             label(dc,{split+u(12),bar+u(43),edge-u(30),bar+u(73)},
                 displayCount(localView.files.size())+L" 项更改",uiFonts(h).compactBold,ink);
-            RECT header{edge+u(10),bar+u(43),r.right-u(16+diffButtonWidth(localView.ignoreWhitespace())),bar+u(73)};
-            auto i=size_t(send(h,LOG_FILES,LB_GETCURSEL));
-            if(i<localView.files.size() && localView.files.at(i).contains("oldPath"))
-                previewPath(h,dc,header,localView.files.at(i),ink,muted,uiFonts(h).compactBold);
-            else label(dc,header,localView.meta,uiFonts(h).compactFont,ink);
         } else if(changeList.multiple()) {
             drawSelectedFiles(h,dc,{split+u(2),bar,r.right,ft});
         } else if(changeList.emptyResult()) {

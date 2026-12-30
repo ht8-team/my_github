@@ -17,7 +17,7 @@ WelcomeLayout welcomeLayout(HWND h,RECT r) {
 }
 int labelWidth(HDC dc,const std::wstring& text,HFONT font);
 #include "recent_commit.inc"
-void refreshChangeHeading(HWND h);
+void refreshDiffHeader(HWND h);
 struct SuggestionLayout {
     int left,right,top,first,height,gap,button;
     int titleEnd(HWND h,bool editor) const {
@@ -322,6 +322,7 @@ void arrange(HWND h) {
     if(!picture)hide(PIC_VIEW);
     if(!picture || !imageReview.pair.paired())for(int id=PIC_TWO;id<=PIC_DIFF;++id)hide(id);
     if(!picture || !imageReview.sliding())hide(PIC_RANGE);
+    if(!diff)hide(DIFF_COPY);
     if(!diff || visual){hide(DIFF_OPTIONS);placeReview(h,0,0,0,false);}
     if(!diff || visual || !localView.findDiff)hideDiffSearch(h);
     if(!localMode || (!localLog && !stash) || emptyComparison || disjoint || expandedCommit)hide(FILE_JUMP);
@@ -454,13 +455,18 @@ void arrange(HWND h) {
                 int inset=visual?8:diffButtonWidth(localView.ignoreWhitespace())+14;
                 int stage=inset+(resolve?94:80);
                 int actions=merging?(resolve?stage:inset):whole?stage:stage+130;
-                place(HEADING,split+u(12),bar+u(3),width-split-u(actions+20),u(23));
-                refreshChangeHeading(h);
+                place(DIFF_COPY,split+u(8),bar+u(2),width-split-u(actions+14),u(25));
+                refreshDiffHeader(h);
                 if(!whole && !merging)place(localView.ignoreWhitespace()?DIFF_REVEAL:LOCAL_HUNK,width-u(actions),bar+u(2),u(124),u(25));
                 if(merging && !resolve)hide(LOCAL_STAGE);
                 else place(LOCAL_STAGE,width-u(stage),bar+u(2),u(resolve?94:80),u(25));
             }
             else {hide(LOCAL_STAGE);hide(HEADING);}
+        }
+        if(diff && (localLog || stash)) {
+            int right=width-u(visual?10:14+diffButtonWidth(localView.ignoreWhitespace()));
+            place(DIFF_COPY,patchLeft+u(4),patchTop-u(27),right-patchLeft-u(4),u(25));
+            refreshDiffHeader(h);
         }
     } else {hide(LOCAL_CHANGES);hide(LOCAL_HISTORY);hide(PICK_ALL);}
     if(!localMode || !localLog)for(int id:{COMPARE_QUERY,LOG_COPY})hide(id);

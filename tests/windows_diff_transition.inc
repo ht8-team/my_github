@@ -32,7 +32,8 @@ void diffTransitionWindows(HWND h,const auto& settle) {
         GetFocus()==GetDlgItem(h,ITEMS) && patchView.discardTarget(1,false,true).empty(),__LINE__);
     choose(1);choose(2);
     check(desktop.previewQueued && desktop.cursor==2 && waiting.deadline==deadline &&
-        waiting.frame.get()==frame && text(h,HEADING).find(L"workspace.hpp")!=std::wstring::npos,__LINE__);
+        waiting.frame.get()==frame && text(h,DIFF_COPY).find(L"workspace.hpp")!=std::wstring::npos,__LINE__);
+    checkDiffHeader(h,L"src/workspace.hpp",listTips);
     waiting.tick(h,deadline);
     check(waiting.slow && !waiting.frame && snapshot(h,L"diff-loading"),__LINE__);
     check(settle() && !waiting.deadline && !waiting.frame && !desktop.previewQueued &&

@@ -163,17 +163,17 @@ void groupWindows(HWND h,bool night,auto& settle) {
     check(view.picked()==replacement && snapshot(h,L"groups-split"),__LINE__);
     // A 2 -> 1 replacement occupies two rows on screen, three lines in Git.
     // Drag in both directions, including a blank cell and mixed selection.
-    auto title=text(h,HEADING);
+    auto title=text(h,DIFF_COPY);
     startDrag(-4,5);
     check(view.picked()==replacement && view.previewCount()==1 && view.groups[0].full() &&
-          text(h,HEADING).find(L"预览 1/6 行")!=std::wstring::npos &&
+          text(h,DIFF_COPY).find(L"预览 1/6 行")!=std::wstring::npos &&
           (send(h,PATCH_VIEW,WM_GETDLGCODE,VK_ESCAPE)&DLGC_WANTMESSAGE) &&
           snapshot(h,L"groups-drag-remove"),__LINE__);
     action(LOCAL_HUNK);action(LOCAL_STAGE);
     check(!desktop.task.valid() && view.lineDrag.active(),__LINE__);
     send(h,PATCH_VIEW,WM_KEYDOWN,VK_SPACE);
     send(h,PATCH_VIEW,WM_KEYDOWN,VK_ESCAPE);
-    check(!view.lineDrag.active() && !GetCapture() && view.picked()==replacement && text(h,HEADING)==title,__LINE__);
+    check(!view.lineDrag.active() && !GetCapture() && view.picked()==replacement && text(h,DIFF_COPY)==title,__LINE__);
     check(IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)) && IsWindowEnabled(GetDlgItem(h,LOCAL_HUNK)) &&
           text(h,LOCAL_HUNK)==L"暂存 3 行",__LINE__);
     startDrag(3,-4);

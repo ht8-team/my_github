@@ -270,3 +270,36 @@ void showFileMenu(HWND h,int id,LPARAM point) {
     if(command && opened==generation && !desktop.busy() && row==send(h,id,LB_GETCURSEL) && target==fileTarget(id,row) &&
        !ignore.perform(h,command))target.perform(h,command);
 }
+
+// Header actions never change list selection. The context menu intentionally
+// omits working-tree mutations and uses the file list's existing path checks.
+int headerCommand(HWND h,const DiffHeader& header,const FileTarget& target,bool menu,LPARAM location) {
+    auto button=GetDlgItem(h,DIFF_COPY);
+    if(!IsWindowVisible(button) || !IsWindowEnabled(button) || header.path.empty())return 0;
+    if(!target.valid()) {
+        set(h,GetDlgItem(h,PR_FILE_ACTIONS)?INFO:STATUS,L"无法将该文件名转换为 Windows 路径");return 0;
+    }
+    if(header.path!=wide(target.gitPath()) || header.previous!=wide(target.oldPath))return 0;
+    if(!menu)return FILE_COPY_RELATIVE;
+    POINT at{short(LOWORD(location)),short(HIWORD(location))};
+    if(location==-1) {
+        RECT r{};GetWindowRect(button,&r);
+        at={r.left,r.bottom};
+    }
+    auto popup=target.menu();
+    if(!popup)return 0;
+    int command=TrackPopupMenu(popup,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,at.x,at.y,0,h,nullptr);
+    DestroyMenu(popup);
+    return command;
+}
+void headerAction(HWND h,bool menu,LPARAM location) {
+    int id=localLog || localView.stash?LOG_FILES:ITEMS;
+    if(!fileList(id) || desktop.busy() || (id==ITEMS && changeList.multiple()))return;
+    int row=int(send(h,id,LB_GETCURSEL));
+    auto target=fileTarget(id,row);
+    auto opened=generation;
+    auto command=headerCommand(h,diffHeader,target,menu,location);
+    if(command && opened==generation && !desktop.busy() && IsWindowVisible(GetDlgItem(h,DIFF_COPY)) &&
+       row==send(h,id,LB_GETCURSEL) && target==fileTarget(id,row) && (id!=ITEMS || !changeList.multiple()))
+        target.perform(h,command);
+}

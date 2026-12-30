@@ -529,7 +529,7 @@ void refreshDisplayFormats(HWND h) {
     } else {
         desktop.commitLabels(h);
         changeList.rebuild(h,false);
-        refreshChangeHeading(h);
+        refreshDiffHeader(h);
     }
 }
 int openPreferences(HWND h,int& account,int page) {

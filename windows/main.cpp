@@ -981,7 +981,7 @@ struct LocalView {
     void clearCompare() {
         compare.clear();compareHead.clear();mergeStatus.clear();incoming=false;compareRemote=false;ahead=behind=0;
     }
-    std::wstring meta,syncTitle,tagTitle;
+    std::wstring syncTitle,tagTitle;
     struct CommitSelection {
         std::set<int> rows;
         int anchor=-1;
@@ -1070,6 +1070,7 @@ bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
 void drawBranchBadge(HWND,const DRAWITEMSTRUCT&,bool,bool);
 void paintCommitCaption(HWND,HDC,RECT,COLORREF);
 #include "theme.inc"
+#include "diff_header.inc"
 #include "commit_button.inc"
 #include "module_preview.inc"
 #include "diff_panel.inc"
@@ -1236,6 +1237,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if((id==COMPARE_QUERY || id==PICKER_LIST || id==COMPARE_END) && compareSearch.input(h,item,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==ITEMS && (historyDrag.mode!=HistoryDrag::Idle || (localMode && localLog)) && historyDrag.input(h,item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    if(id==DIFF_COPY && DiffHeader::input(h,item,msg,w,l,listTips))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if((id==ITEMS || id==LOG_FILES) && (localMode || listTips.list==item) && listTips.input(item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
@@ -1642,6 +1645,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(localMode && HWND(w)==GetDlgItem(h,REPOSITORY)){showCurrentRepositoryMenu(h,l);return TRUE;}
         if(localMode && HWND(w)==GetDlgItem(h,BRANCH_PICK)){showCurrentBranchMenu(h,l);return TRUE;}
+        if(HWND(w)==GetDlgItem(h,DIFF_COPY)){headerAction(h,true,l);return TRUE;}
         if(fileList(GetDlgCtrlID(HWND(w)))){showFileMenu(h,GetDlgCtrlID(HWND(w)),l);return TRUE;}
         if(localMode && localLog && HWND(w)==GetDlgItem(h,ITEMS)){showCommitMenu(h,l,false);return TRUE;}
         return FALSE;
@@ -1693,7 +1697,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         break;
     case WM_DRAWITEM: {
-        if(w==EMPTY_PR_CHOICES)cleanPull.draw(h,*(DRAWITEMSTRUCT*)l);
+        if(w==DIFF_COPY)diffHeader.draw(h,*(DRAWITEMSTRUCT*)l);
+        else if(w==EMPTY_PR_CHOICES)cleanPull.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==COMMIT_HELP)commitButton.drawHelp(h,*(DRAWITEMSTRUCT*)l);
         else if(w==HINT_LIST || w==HINT_TITLE)completion.draw(h,*(DRAWITEMSTRUCT*)l);
         else if(w==DROP_BRANCHES)historyDrag.drawPanel(h,*(DRAWITEMSTRUCT*)l);
@@ -1745,6 +1750,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(id==DIFF_COPY) {
+            if(HIWORD(w)==BN_CLICKED)headerAction(h,false,-1);
+            return TRUE;
+        }
         if(id==EMPTY_PR_CHOICES)return TRUE;
         if(id==EMPTY_PR_MORE) {
             if(HIWORD(w)==BN_CLICKED)cleanPull.toggle(h);

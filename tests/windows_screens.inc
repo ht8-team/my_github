@@ -252,6 +252,20 @@ bool snapshot(HWND window,const wchar_t* name) {
             std::cerr<<"Unexpected combo background"<<std::endl;ok=false;
         }
     }
+    if(ok && (screen==L"changes-paths" || screen==L"history-file" || screen==L"preview-pull")) {
+        auto button=GetDlgItem(window,DIFF_COPY);
+        RECT r{};GetClientRect(button,&r);
+        MapWindowPoints(button,window,reinterpret_cast<POINT*>(&r),2);
+        int mid=(r.top+r.bottom)/2;
+        bool green=false,amber=false;
+        for(int x=r.left+px(window,4);x<r.left+px(window,20);++x)
+            for(int y=mid-px(window,8);y<mid+px(window,8);++y) {
+                auto c=GetPixel(target,x,y);
+                if(GetRValue(c)>GetGValue(c)+24 && GetGValue(c)>GetBValue(c)+40)amber=true;
+                if(GetGValue(c)>GetRValue(c)+32 && GetGValue(c)>GetBValue(c)+15)green=true;
+            }
+        if(!green && !(screen==L"preview-pull" && amber)){std::cerr<<"Missing diff file status icon"<<std::endl;ok=false;}
+    }
     if(ok && screen==L"group-long") {
         auto box=GetDlgItem(window,FILTER_GROUP);
         RECT r{};GetClientRect(box,&r);
@@ -449,6 +463,7 @@ bool snapshot(HWND window,const wchar_t* name) {
     return ok;
 }
 
+#include "windows_diff_header.inc"
 #include "windows_file_jump.inc"
 #include "windows_history_range.inc"
 #include "windows_range_details.inc"
@@ -780,7 +795,8 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!paneWindows(h))return 252;
     FileJumpDriver{L"workspace.cpp",L"jump-stash",3,false}.run(h);
     if(!patchView.transition.frame || !patchView.lines.empty())return 68;
-    if(!settle() || patchView.transition.deadline || desktop.fileIndex!=3 || localView.meta.find(L"未跟踪")==std::wstring::npos)return 68;
+    if(!settle() || patchView.transition.deadline || desktop.fileIndex!=3 || text(h,DIFF_COPY).find(L"未跟踪")==std::wstring::npos)return 68;
+    checkDiffHeader(h,wide(localView.files.at(desktop.fileIndex).value("title","")),listTips);
     fileActivationWindows(h,LOG_FILES,false);
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"stash-small"))return 69;
@@ -866,6 +882,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!waitForGit() || desktop.fileIndex!=1 || patchView.lines.empty())return 41;
     fileActivationWindows(h,LOG_FILES,true);
     SetFocus(GetDlgItem(h,LOG_FILES));
+    checkDiffHeader(h,L"src/workspace.hpp",listTips,true);
     if(localView.summary.totals!=Json{{"added",8},{"removed",0}} ||
        localView.summary.file!=Json{{"added",1},{"removed",0}} || !snapshot(h,L"history-file"))return 202;
     send(h,LOG_FILES,WM_KEYDOWN,VK_F1);

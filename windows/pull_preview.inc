@@ -24,7 +24,7 @@ struct PullPreview {
     std::string owner=recentOwner(),reviewedTip;
     int ahead=desktop.origin.value("ahead",0),behind=desktop.origin.value("behind",0);
     explicit PullPreview(bool syncMode=false):syncing(syncMode) {
-        patch.independent=true;patch.sideBySide=localView.splitDiff;
+        patch.independent=true;patch.sideBySide=localView.splitDiff;patch.highlightCode=patchView.highlightCode;
         if(syncing) {
             base=source;upstream=false;ignore=false;incoming=behind>0;
             return;
@@ -103,7 +103,7 @@ struct PullPreview {
         enabled(h,PR_REFRESH,!base.empty() && !verifying);
         enabled(h,LOG_FILES,!verifying);enabled(h,DIFF_OPTIONS,!verifying);
         set(h,DIFF_OPTIONS,ignore?L"差异选项，已隐藏空白变更":L"差异选项");
-        if(options.open())options.sync(patch.split(),ignore);
+        if(options.open())options.sync(patch.split(),ignore,patch.highlightCode);
         set(h,PR_BASE,base.empty()?L"选择目标分支  ▾":wide(base)+L"    ▾");
         patch.extent(h);
         InvalidateRect(h,nullptr,TRUE);
@@ -383,7 +383,11 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             }
             return TRUE;
         case DIFF_OPTIONS:
-            view->options.toggle(h,view->patch.split(),view->ignore,false);return TRUE;
+            view->options.toggle(h,view->patch.split(),view->ignore,view->patch.highlightCode,false);return TRUE;
+        case DIFF_SYNTAX:
+            view->patch.toggleColors(h);
+            view->options.sync(view->patch.split(),view->ignore,view->patch.highlightCode);
+            return TRUE;
         case DIFF_UNIFIED:case DIFF_SPLIT:
             if(view->patch.sideBySide!=(LOWORD(w)==DIFF_SPLIT)) {
                 view->patch.sideBySide=LOWORD(w)==DIFF_SPLIT;

@@ -65,6 +65,10 @@ struct CodeDriver {
         int old=find(L"loadAll",L'-'),added=find(L"loadPinned",L'+'),last=find(L"loadRecent",L'+');
         drag(point(last,14),point(added,4));
         check(view.selectedCode()==L"loadPinned();\r\n    loadRecent",__LINE__);
+        SendMessageW(h,WM_COMMAND,DIFF_SYNTAX,0);
+        check(view.spans.empty() && view.selectedCode()==L"loadPinned();\r\n    loadRecent",__LINE__);
+        SendMessageW(h,WM_COMMAND,DIFF_SYNTAX,0);
+        check(!view.spans.empty() && view.selectedCode()==L"loadPinned();\r\n    loadRecent",__LINE__);
         key(VK_CONTROL,'C');clipboard(view.selectedCode());
         check(snapshot(h,L"code-selection"),__LINE__);
         key(VK_SHIFT,VK_END);

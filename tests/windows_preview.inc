@@ -55,6 +55,12 @@ struct PreviewDriver {
             require(ready && !state->patch.transition.deadline && state->index==0 && state->patch.split()!=localView.splitDiff &&
                     state->ignore!=localView.ignoreWhitespace() && state->summary.at("commits")==2,__LINE__);
             require(state->options.open() && snapshot(h,L"preview-diff-options"),__LINE__);
+            auto panel=state->options.panel;
+            require(IsDlgButtonChecked(panel,DIFF_SYNTAX)==BST_CHECKED && !state->patch.spans.empty(),__LINE__);
+            send(panel,DIFF_SYNTAX,BM_CLICK);
+            require(state->patch.spans.empty() && !state->patch.highlightCode && patchView.highlightCode &&
+                    !state->task.valid() && preferences.highlightCode,__LINE__);
+            send(panel,DIFF_SYNTAX,BM_CLICK);
             send(state->options.panel,DIFF_SPACE,WM_KEYDOWN,VK_ESCAPE);
             require(!state->options.open() && GetFocus()==GetDlgItem(h,DIFF_OPTIONS),__LINE__);
             bool found=false,separate=false;

@@ -521,7 +521,9 @@ MyGitHub 另在历史、搁置、PR 和同步预览中提供[快速定位](../wi
 
 参照 Desktop 的[新旧文件着色](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/syntax-highlighting/index.ts)和[代码配色](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_diff.scss#L667-L715)，[原生绘制](../windows/patch.inc)在变更、历史、搁置和本地拉取请求预览中复用同一套文字颜色。按整行测量字符位置，查找命中的词使用正文颜色，保留搜索底色、行内替换和暂存勾选。
 
-[轻量着色规则](../windows/diff_syntax.inc)只读取已加载的补丁。每个差异块分别跟踪新旧版本的块注释，在空缺处重新开始。统一视图和分栏中的公共行采用新版颜色。单行超过 4096 个 UTF-16 单元或着色片段过多时回退为普通文本。每个预览最多记录 32768 个着色片段。复杂嵌套语法、正则字面量、多行字符串和省略区域中的上下文可能识别不准。
+[共享着色规则](../core/diff_syntax.hpp)读取已加载的补丁和可展开的上下文。只在实际行号不连续时重新开始。左右分栏分别跟踪旧版和新版，统一视图的公共行采用新版颜色。可识别 C++ 和 Rust 原始字符串、Go 反引号、JavaScript 模板文本、Python 三引号以及 Java 和 Kotlin 多行字符串。Rust 与 Kotlin 支持嵌套块注释。正则字面量和字符串插值内部的表达式仍可能识别不准。
+
+单行超过 4096 个 UTF-16 单元或 128 个着色片段时回退为普通文本。补丁和可展开的上下文分别最多记录 32768 和 16384 个片段。展开、收起或切换布局复用原有着色结果。通过「差异选项 → 代码语法着色」切换时只重绘代码，保留文字选择、搜索位置和 Git 行键。
 
 [Windows 实图和测试](https://github.com/ht8-team/my_github/actions/runs/52286558574)还覆盖[深色变更](screenshots/dark-changes.png)、[浅色分栏查找](screenshots/light-split-search.png)、[历史记录](screenshots/light-history.png)、[历史查找](screenshots/dark-history-search.png)和[拉取请求预览](screenshots/dark-preview-pull-split.png)。
 

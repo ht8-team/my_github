@@ -5,8 +5,21 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     auto check=[](bool ok,int line) {
         if(!ok){std::cerr<<"Context failed at line "<<line<<std::endl;std::exit(391);}
     };
-    desktop.open(h,night?"context-dark":"context-light");
     auto& view=patchView;
+    desktop.open(h,night?"syntax-dark":"syntax-light");
+    check(waitForGit() && view.highlightCode && view.language==syntax::Language::Go,__LINE__);
+    auto originalKeys=view.picked();
+    auto unchanged=std::find_if(view.lines.begin(),view.lines.end(),[](const auto& line){
+        return line.kind==L' ' && line.value.find(L"for i :=")!=line.value.npos;
+    });
+    check(unchanged!=view.lines.end() && originalKeys==std::vector<int>{-4,4,-10,10},__LINE__);
+    SendMessageW(h,WM_COMMAND,DIFF_SPLIT,0);
+    auto before=view.colors(*unchanged,false),after=view.colors(*unchanged,true);
+    check(before.size()==1 && before.front().tone==syntax::Tone::Comment &&
+          after.size()==3 && after.front().tone==syntax::Tone::Keyword && snapshot(h,L"syntax-split"),__LINE__);
+    SendMessageW(h,WM_COMMAND,DIFF_UNIFIED,0);
+    check(view.colors(*unchanged,false).size()==3 && originalKeys==view.picked() && !desktop.task.valid(),__LINE__);
+    desktop.open(h,night?"context-dark":"context-light");
     check(waitForGit() && view.gaps.size()==3 && view.headers.size()==2,__LINE__);
     SetFocus(GetDlgItem(h,PATCH_VIEW));
     menuCommand(h,DIFF_SELECT_TEXT);
@@ -20,6 +33,21 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     auto keys=view.picked();
     check(keys==std::vector<int>{-30,30,-90,90} && view.gaps[0].hidden()==26 &&
           view.gaps[1].hidden()==53 && view.gaps[2].hidden()==27,__LINE__);
+    auto syntaxCheck=[&] {
+        for(int n=0;n<2;++n) {
+            auto expected=n?syntax::Tone::Quoted:syntax::Tone::Comment;
+            for(int offset:{1,4,5,6}) {
+                const auto& line=view.lines.at(headers[n]+offset);
+                auto spans=view.colors(line,line.kind!=L'-');
+                check(spans.size()==1 && spans.front().tone==expected && spans.front().start==0 &&
+                      size_t(spans.front().end)==line.value.size(),__LINE__);
+            }
+            const auto& close=view.lines.at(headers[n]+7);
+            auto tokens=view.colors(close,true);
+            check(tokens.size()==2 && tokens.front().tone==expected && tokens.back().tone==syntax::Tone::Call,__LINE__);
+        }
+    };
+    syntaxCheck();
     auto focus=[&](int index) {
         SetFocus(GetDlgItem(h,PATCH_VIEW));
         send(h,PATCH_VIEW,LB_SETCURSEL,view.rowOf.at(index));
@@ -50,6 +78,7 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     action(DIFF_SPLIT);
     click(1,true);
     check(view.gaps[1].up==20 && view.gaps[1].hidden()==13 && snapshot(h,L"context-partial"),__LINE__);
+    syntaxCheck();
     int row=view.rowOf[removed];
     auto left=view.discardTarget(row,false,false),right=view.discardTarget(row,true,false);
     check(left.line==-30 && right.line==30 && right.block==std::vector<int>{-30,30} &&
@@ -72,6 +101,7 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     check(view.selectedCode().find(L"updateRow(060)")!=patch.npos && view.picked()==partial,__LINE__);
     key(VK_SUBTRACT);
     check(!view.hasTextSelection(),__LINE__);
+    syntaxCheck();
     check(view.hits.empty() && view.gaps[1].hidden()==53 && view.picked()==partial,__LINE__);
     set(h,DIFF_QUERY,L"");action(DIFF_CLOSE);action(DIFF_UNIFIED);
     focus(removed);key(VK_SPACE);key(VK_ADD);

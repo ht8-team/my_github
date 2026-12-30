@@ -137,7 +137,7 @@ bool lineInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
 void diffCommand(HWND h,int id,int notification) {
     if(!IsWindowVisible(GetDlgItem(h,PATCH_VIEW)))return;
     if(id==DIFF_OPTIONS) {
-        diffPanel.toggle(h,localView.splitDiff,localView.ignoreWhitespace(),
+        diffPanel.toggle(h,localView.splitDiff,localView.ignoreWhitespace(),patchView.highlightCode,
                          !localLog && !localView.stash && !localView.merging() && !localView.detached);
         return;
     }
@@ -145,7 +145,10 @@ void diffCommand(HWND h,int id,int notification) {
         if(id!=DIFF_QUERY || notification==EN_CHANGE)desktop.controls(h);
         return;
     }
-    if(id==DIFF_SPACE && !desktop.task.valid()) {
+    if(id==DIFF_SYNTAX) {
+        patchView.toggleColors(h);
+        diffPanel.remember(localView.diffPage(),id);
+    } else if(id==DIFF_SPACE && !desktop.task.valid()) {
         auto page=localView.diffPage();
         localView.filters[page]=!localView.filters[page];
         diffPanel.remember(page);
@@ -158,12 +161,12 @@ void diffCommand(HWND h,int id,int notification) {
     } else if(id==DIFF_UNIFIED || id==DIFF_SPLIT) {
         if(localView.splitDiff!=(id==DIFF_SPLIT)) {
             localView.splitDiff=id==DIFF_SPLIT;
-            diffPanel.remember(localView.diffPage(),true);
+            diffPanel.remember(localView.diffPage(),id);
             patchView.arrangeRows(h,true);
             arrange(h);
         }
         if(!diffPanel.open())SetFocus(GetDlgItem(h,PATCH_VIEW));
     }
-    if(diffPanel.open())diffPanel.sync(localView.splitDiff,localView.ignoreWhitespace());
+    if(diffPanel.open())diffPanel.sync(localView.splitDiff,localView.ignoreWhitespace(),patchView.highlightCode);
     desktop.controls(h);
 }

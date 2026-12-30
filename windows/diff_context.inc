@@ -81,7 +81,7 @@ void changeContext(HWND h,Expansion action,int gapId=-1) {
         if(gap.first || (!gap.last && action==Expansion::Up))gap.up+=step;else gap.down+=step;
         send(h,PATCH_VIEW,LB_SETCURSEL,rowOf[gap.marker]);
     }
-    styleLines();arrangeRows(h,true);
+    arrangeRows(h,true);
     if(gapId>=0) {
         auto& gap=gaps[gapId];
         int row=rowOf[gap.marker];

@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.123 Windows 分栏与跨行代码着色 · implemented
+
+- core/diff_syntax.hpp 识别 Go、Rust、跨行注释和多行字符串。windows/patch.inc 分别跟踪新旧文件，在已加载的折叠行间延续状态，展开时复用着色结果。windows/diff_panel.inc 允许主窗记住着色开关，预览窗口可独立切换。
+- tests/diff_syntax.cpp 覆盖分隔符、转义、嵌套和复杂行回退。tests/windows_context.inc、windows_diff_options.inc、windows_preview.inc 覆盖真实分栏、折叠、查找和设置保存。尚未解析字符串插值内部表达式。
+
 ### v0.122 Windows 分支详情与本地比较 · implemented
 
 - windows/branch_details.inc 在悬停或 F1 时读取一行，显示作者、摘要、独有提交数和工作树。windows/branch_actions.inc 支持复制完整提交 ID 和 Ctrl+Shift+B 直接进入比较。
@@ -722,6 +727,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.123.0 Windows 支持 Go 和 Rust 差异着色，修正跨折叠区和分栏的注释与字符串颜色，可在差异选项关闭着色。
 - 2026-12-30 v0.122.0 Windows 分支列表可预览最新提交，直接比较所选分支并保留工作区。
 - 2026-12-30 v0.121.0 Windows 变更筛选支持明暗主题面板，组合条件保留路径框宽度，空结果显示正在使用的条件。
 - 2026-12-30 v0.120.0 Windows 新建和克隆可按账号复用最近位置，目标重名时可选用建议名称。

@@ -32,6 +32,7 @@
 #include "completion.hpp"
 #include "inline_diff.hpp"
 #include "patch_text.hpp"
+#include "diff_syntax.hpp"
 #include "ignore.hpp"
 #include "new_repository.hpp"
 #include "remote.hpp"
@@ -1494,6 +1495,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         workspaceZoom.percent=workspaceZoom.fit(h);
         panes.load();fonts(h);externalTools.scan();
         localView.splitDiff=preferences.split;
+        patchView.highlightCode=preferences.highlightCode;
         localView.filters=preferences.hideSpace;
         if(optionsUnavailable)MessageBoxW(h,L"无法读取本机选项。本次采用默认值，原文件会保留。",L"MyGitHub",MB_ICONWARNING);
         send(h,PIC_RANGE,TBM_SETRANGE,TRUE,MAKELPARAM(0,1000));
@@ -1722,7 +1724,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(localMode && id==DIFF_REVEAL && localView.ignoreWhitespace()){diffCommand(h,DIFF_SPACE,0);return TRUE;}
-        if(localMode && ((id>=DIFF_OPTIONS && id<=DIFF_CLOSE) || id==DIFF_CLEAR)){diffCommand(h,id,HIWORD(w));return TRUE;}
+        if(localMode && ((id>=DIFF_OPTIONS && id<=DIFF_CLOSE) || id==DIFF_CLEAR || id==DIFF_SYNTAX)){diffCommand(h,id,HIWORD(w));return TRUE;}
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==DAV_SYNC || id==ACCOUNT_CENTER))return TRUE;
         if(localView.externalRebase() && (id==BRANCH_PICK || id==RETURN_BRANCH || id==NEW_BRANCH)) {

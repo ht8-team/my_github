@@ -15,6 +15,7 @@ struct PatchView {
         bool included=false;
         int firstHit=0,hitCount=0,firstMark=0,markCount=0;
         int firstSpan=0,spanCount=0,gap=-1;
+        int oldFirst=0,oldCount=-1;
         Ending ending=Ending::Unknown;
         bool endingChanged=false;
     };
@@ -22,25 +23,46 @@ struct PatchView {
     #include "diff_context.inc"
     syntax::Language language=syntax::Language::Plain;
     std::vector<syntax::Span> spans;
+    bool highlightCode=true;
+    std::span<const syntax::Span> colors(const Line& line,bool right) const {
+        auto all=std::span<const syntax::Span>(spans);
+        if(split() && !right && line.oldCount>=0)return all.subspan(line.oldFirst,line.oldCount);
+        return all.subspan(line.firstSpan,line.spanCount);
+    }
     void styleLines() {
         spans.clear();
-        bool oldBlock=false,newBlock=false,exhausted=false;
+        syntax::State oldState,newState;
         std::vector<syntax::Span> run;
+        int oldNumber=0,newNumber=0;
+        // Folded text can establish the lexical state of a later hunk. Keep
+        // its styling budget separate so it cannot crowd out the patch.
+        size_t patchBudget=32768,contextBudget=16384;
         for(auto& line:lines) {
-            line.firstSpan=int(spans.size());line.spanCount=0;
-            if(language==syntax::Language::Plain || exhausted)continue;
-            if(line.kind==L'~'){oldBlock=newBlock=false;continue;}
-            if(line.gap>=0 && !shown(line))continue;
-            if(line.kind==L'@'){oldBlock=newBlock=false;continue;}
-            if(!line.kind)continue;
-            bool shared=line.kind==L' ' && oldBlock==newBlock;
-            if(line.kind==L' ' && !shared)syntax::scan(language,line.value,oldBlock,run);
-            syntax::scan(language,line.value,line.kind==L'-'?oldBlock:newBlock,run);
-            if(shared)oldBlock=newBlock;
-            if(spans.size()+run.size()>32768){exhausted=true;continue;}
-            line.spanCount=int(run.size());
-            spans.insert(spans.end(),run.begin(),run.end());
+            line.firstSpan=line.spanCount=line.oldFirst=0;line.oldCount=-1;
+            if(!highlightCode || language==syntax::Language::Plain)continue;
+            if(line.kind!=L' ' && line.kind!=L'+' && line.kind!=L'-')continue;
+            if(line.oldLine && line.oldLine!=oldNumber+1)oldState={};
+            if(line.newLine && line.newLine!=newNumber+1)newState={};
+            if(line.oldLine)oldNumber=line.oldLine;
+            if(line.newLine)newNumber=line.newLine;
+            auto& budget=line.gap>=0?contextBudget:patchBudget;
+            auto record=[&](syntax::State& state,int& first,int& count) {
+                syntax::scan(language,line.value,state,run);
+                first=int(spans.size());count=0;
+                if(run.size()>budget)return;
+                count=int(run.size());budget-=run.size();
+                spans.insert(spans.end(),run.begin(),run.end());
+            };
+            bool shared=line.kind==L' ' && oldState==newState;
+            if(line.kind==L' ' && !shared)record(oldState,line.oldFirst,line.oldCount);
+            record(line.kind==L'-'?oldState:newState,line.firstSpan,line.spanCount);
+            if(shared)oldState=newState;
         }
+    }
+    void toggleColors(HWND h) {
+        highlightCode=!highlightCode;
+        styleLines();
+        InvalidateRect(GetDlgItem(h,PATCH_VIEW),nullptr,FALSE);
     }
     // Store only lines containing tabs. Formatting must never replace the
     // original patch, change selected Git line keys or clear a partial choice.
@@ -295,7 +317,8 @@ struct PatchView {
         std::vector<int> advances;
         int row=rowOf[&line-lines.data()];
         bool selected=selectedTextRow(row,right);
-        if(selected || line.spanCount || line.markCount || (matchSize && line.hitCount)) {
+        auto tokens=colors(line,right);
+        if(selected || !tokens.empty() || line.markCount || (matchSize && line.hitCount)) {
             advances.resize(line.value.size());
             SIZE sz{};
             if(!GetTextExtentExPointW(dc,line.value.data(),int(line.value.size()),INT_MAX,nullptr,advances.data(),&sz))
@@ -331,8 +354,7 @@ struct PatchView {
         };
         if(!advances.empty()) {
             int hit=line.firstHit,limit=hit+(matchSize?line.hitCount:0);
-            for(int i=0;i<line.spanCount;++i) {
-                auto& span=spans[line.firstSpan+i];
+            for(const auto& span:tokens) {
                 drawRun(span.start,ink);
                 while(hit<limit && hits[hit].offset+matchSize<=span.start)++hit;
                 bool matched=hit<limit && hits[hit].offset<span.end;

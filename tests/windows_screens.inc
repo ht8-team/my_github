@@ -1164,6 +1164,10 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(text(h,DIFF_COUNT)!=L"2 / 3" || !patchView.rightSide || !snapshot(h,L"split-search"))return 153;
     send(h,DIFF_PREV,BM_CLICK);send(h,DIFF_PREV,BM_CLICK);
     if(patchView.currentHit!=2)return 154;
+    diffAction(DIFF_SYNTAX);
+    if(!patchView.spans.empty() || patchView.currentHit!=2 || patchView.hits.size()!=3 || patchView.picked()!=replacement)return 463;
+    diffAction(DIFF_SYNTAX);
+    if(patchView.spans.empty() || patchView.currentHit!=2 || desktop.task.valid())return 464;
     diffAction(DIFF_UNIFIED);
     if(patchView.picked()!=replacement || patchView.currentHit!=2 || patchView.display.size()!=patchView.lines.size())return 155;
     set(h,DIFF_QUERY,L"notPresent");

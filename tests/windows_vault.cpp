@@ -149,7 +149,7 @@ int main(int argc,char** argv) {
     auto settingsDir=dir/"options";
     prefs::Settings first;
     auto prior=first.encode();prior.erase("refreshOnFocus");prior.erase("reopenRepository");prior.erase("zoom");prior.erase("style");prior.erase("editor");prior.erase("commandPrompt");
-    for(auto key:{"repositoryIndicators","underlineLinks","showDiffCheckMarks","hideChanges","hideHistory","hideStash","hidePull","dateFormat","timeFormat","numberFormat"})prior.erase(key);
+    for(auto key:{"highlightCode","repositoryIndicators","underlineLinks","showDiffCheckMarks","hideChanges","hideHistory","hideStash","hidePull","dateFormat","timeFormat","numberFormat"})prior.erase(key);
     save(prior,settingsDir);
     if(prefs::Settings::read(settingsDir)!=first)return 39;
     prior["zoom"]=126;prior["dateFormat"]="unknown";prior["timeFormat"]=false;prior["numberFormat"]=nullptr;
@@ -161,7 +161,7 @@ int main(int argc,char** argv) {
     configured.update("20",{"main","Fixture Beta","b@example.invalid"});
     configured.update("0",{"offline"});
     configured.underlineLinks=false;configured.showDiffCheckMarks=false;
-    configured.repositoryIndicators=false;
+    configured.repositoryIndicators=false;configured.highlightCode=false;
     configured.refreshOnFocus=false;
     configured.reopenRepository=false;
     configured.zoom=150;configured.style=10;configured.theme=prefs::night;configured.split=true;configured.tabs=8;configured.absolute=true;

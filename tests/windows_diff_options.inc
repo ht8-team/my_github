@@ -25,6 +25,20 @@ void diffOptionsWindows(HWND h) {
     send(panel,DIFF_UNIFIED,WM_KEYDOWN,VK_RIGHT);
     check(GetFocus()==GetDlgItem(panel,DIFF_SPLIT) && IsDlgButtonChecked(panel,DIFF_SPLIT)==BST_CHECKED &&
           prefs::Settings::read(fixtureSettings).split && localView.splitDiff,__LINE__);
+    send(panel,DIFF_SPLIT,WM_KEYDOWN,VK_TAB);
+    check(GetFocus()==GetDlgItem(panel,DIFF_SYNTAX) && IsDlgButtonChecked(panel,DIFF_SYNTAX)==BST_CHECKED &&
+          !patchView.spans.empty(),__LINE__);
+    auto before=desktop.version;
+    auto row=send(h,PATCH_VIEW,LB_GETCURSEL);
+    send(panel,DIFF_SYNTAX,WM_KEYDOWN,VK_RETURN);
+    check(diffPanel.open() && IsDlgButtonChecked(panel,DIFF_SYNTAX)==BST_UNCHECKED && patchView.spans.empty() &&
+          !prefs::Settings::read(fixtureSettings).highlightCode && snapshot(h,L"diff-options-plain"),__LINE__);
+    send(panel,DIFF_SYNTAX,BM_CLICK);
+    check(!patchView.spans.empty() && prefs::Settings::read(fixtureSettings).highlightCode && !desktop.task.valid() &&
+          patchView.picked()==selectedLines && patchView.preview==patch && desktop.version==before &&
+          send(h,PATCH_VIEW,LB_GETCURSEL)==row,__LINE__);
+    send(panel,DIFF_SYNTAX,WM_KEYDOWN,VK_TAB);
+    check(GetFocus()==GetDlgItem(panel,DIFF_FIND),__LINE__);
     send(panel,DIFF_FIND,BM_CLICK);
     check(!diffPanel.open() && localView.findDiff && GetFocus()==GetDlgItem(h,DIFF_QUERY),__LINE__);
     send(h,DIFF_QUERY,WM_KEYDOWN,VK_ESCAPE);
@@ -41,6 +55,9 @@ void diffOptionsWindows(HWND h) {
     send(h,DIFF_OPTIONS,BM_CLICK);
     send(panel,DIFF_UNIFIED,BM_CLICK);
     check(diffPanel.temporary && !localView.splitDiff && prefs::Settings::read(fixtureSettings)==changed,__LINE__);
+    send(panel,DIFF_SYNTAX,BM_CLICK);
+    check(diffPanel.temporary && patchView.spans.empty() && prefs::Settings::read(fixtureSettings)==changed,__LINE__);
+    send(panel,DIFF_SYNTAX,BM_CLICK);
     preferences.save(fixtureSettings,changed);
     send(panel,DIFF_SPLIT,BM_CLICK);
     check(!diffPanel.temporary && !desktop.task.valid() && patchView.picked()==selectedLines &&

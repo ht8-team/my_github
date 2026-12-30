@@ -814,12 +814,30 @@ jobs:
               printf '%s\n' 'void refresh() {' '    prepare();' '    updated();' '    layout();' '    extraA();' '    extraB();' '    draw();' '    focus();' '    finish();' '}' > panel.cpp
             )
             (
+              git init -b main "syntax-$theme"
+              cd "syntax-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              printf '%s\n' 'package main' '' 'func main() {' '    /* Local preview' '    name := `Workspace' '    #42`' '    for i := 0; i < 3; i++ {' '        println(name, i)' '    }' '    */' '    println("Ready")' '}' > main.go
+              git add main.go
+              git commit -m "保存预览示例"
+              sed -i '4c\    // Local preview' main.go
+              sed -i '10c\    // Preview complete' main.go
+              git hash-object main.go > .git/worktree-id
+            )
+            (
               git init -b main "context-$theme"
               cd "context-$theme"
               git config user.name "Lin Chen"
               git config user.email "fixture@example.invalid"
               git config core.autocrlf false
               printf '    updateRow(%03d);\n' {1..120} > workspace.cpp
+              # Both openers are folded while their closing delimiters remain visible.
+              sed -i '24c\    /* Example calls' workspace.cpp
+              sed -i '32c\    */ resumeUpdates();' workspace.cpp
+              sed -i '84c\    auto script = R"demo(' workspace.cpp
+              sed -i '92c\    )demo"; run(script);' workspace.cpp
               git add workspace.cpp
               git commit -m "初始化工作区行"
               sed -i '30s/updateRow/refreshRow/;90s/updateRow/refreshRow/' workspace.cpp
@@ -1386,6 +1404,13 @@ jobs:
               printf '%s\n' 'void refresh() {' '    prepare();' '    updated();' '    layout();' '    extraA();' '    extraB();' '    draw();' '    focus();' '    finish();' '}' | cmp - panel.cpp
               test "$(git rev-list --count HEAD)" = 1
               echo "PASS Git verified isolated staging of one of three edit groups ($theme)"
+            )
+            (
+              cd "syntax-$theme"
+              git diff --cached --exit-code
+              test "$(git hash-object main.go)" = "$(cat .git/worktree-id)"
+              test "$(git rev-list --count HEAD)" = 1
+              echo "PASS Git verified highlighting left the index and worktree unchanged ($theme)"
             )
             (
               cd "context-$theme"

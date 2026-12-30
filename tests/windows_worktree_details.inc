@@ -34,6 +34,12 @@ void inspectTreeDetails(HWND h,HWND dlg,Picker& picker,const auto& check) {
     finish();
     check(card.card && IsWindowVisible(card.card) && has(L"1 个文件有改动") && has(sha) &&
         has(L"主工作树") && snapshot(card.card,L"worktree-details-current"),__LINE__);
+    std::wstring rendered;
+    for(const auto& line:card.lines)if(line.field<card.fields.size() && card.fields.at(line.field).icon==LOG_COPY) {
+        check(line.value.size()>=8,__LINE__);
+        rendered+=line.value;
+    }
+    check(rendered==sha,__LINE__);
     send(dlg,QUERY,WM_KEYDOWN,VK_DOWN);
     send(dlg,PICKER_LIST,WM_KEYDOWN,VK_DOWN);
     check(card.keyboard && !card.current && card.index==1 && has(L"分离 HEAD") && has(L"已锁定"),__LINE__);
@@ -49,8 +55,9 @@ void inspectTreeDetails(HWND h,HWND dlg,Picker& picker,const auto& check) {
     set(dlg,QUERY,L"offline-");
     auto serial=repositoryReader.serial;
     SendMessageW(dlg,WM_COMMAND,IDOK,0);
-    check(card.keyboard && has(L"目录不可用") && has(L"archive") && !has(sha) &&
-        !status.ticking && repositoryReader.serial==serial && snapshot(card.card,L"worktree-details-missing"),__LINE__);
+    check(card.keyboard && card.visible,__LINE__);
+    check(has(L"目录不可用") && has(L"archive") && !has(sha),__LINE__);
+    check(!status.ticking && repositoryReader.serial==serial && snapshot(card.card,L"worktree-details-missing"),__LINE__);
     menuState(false,false);
     SendMessageW(dlg,WM_COMMAND,TREE_COPY_HEAD,0);
     check(picker.choice==-1 && IsWindowVisible(dlg),__LINE__);

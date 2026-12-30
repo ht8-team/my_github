@@ -91,6 +91,9 @@ struct RepositoryTip : ListTips {
                 if(!GetTextExtentExPointW(dc,value.data()+start,int(value.size()-start),available,&count,nullptr,&size) || count<=0)break;
                 size_t end=start+count;
                 if(end<value.size()) {
+                    // Keep a long object ID balanced if the monitor cannot fit it on one line.
+                    if(index<fields.size() && fields[index].icon==LOG_COPY && value.size()==40 && !start && end>20)
+                        end=20;
                     if(IS_HIGH_SURROGATE(value[end-1]))--end;
                     if(end==start)break;
                     auto slash=value.find_last_of(L"\\/ ",end-1);
@@ -155,7 +158,16 @@ struct RepositoryTip : ListTips {
         if(!GetMonitorInfoW(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),&monitor))return false;
         auto work=monitor.rcWork;
         int gap=u(8),left=panel.left-work.left-gap,right=work.right-panel.right-gap;
-        int width=std::min(u(394),std::max(left,right));
+        int preferred=u(394);
+        if(headerIcon==WORKTREE_PICK) {
+            auto dc=GetDC(h);
+            if(dc) {
+                for(const auto& field:fields)if(field.icon==LOG_COPY)
+                    preferred=std::max(preferred,labelWidth(dc,field.value,bodyFont)+u(94));
+                ReleaseDC(h,dc);
+            }
+        }
+        int width=std::min(preferred,std::max(left,right));
         if(width<u(272))return false;
         int height=measure(h,width);
         if(!height || height>work.bottom-work.top)return false;

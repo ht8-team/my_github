@@ -549,7 +549,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             state->choice=source;EndDialog(h,id);return TRUE;
         }
         if(id==IDOK && tree.value("unavailable",false)) {
-            state->describeRepository(h,int(send(h,PICKER_LIST,LB_GETCURSEL)));return TRUE;
+            state->describeRepository(h,int(send(h,PICKER_LIST,LB_GETCURSEL)),true);return TRUE;
         }
     }
     if(state->repository()) {

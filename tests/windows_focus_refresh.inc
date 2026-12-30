@@ -112,11 +112,15 @@ void historyPositionWindows(HWND h,const auto& settle) {
     send(h,ITEMS,LB_SETTOPINDEX,102);
     const auto sha=rows.at(105).value("sha","");
     auto verify=[&](int line) {
-        check(localLog && rows.size()==200 && desktop.nextPage.at("offset")==200 &&
-            desktop.cursor==105 && localView.summary.sha==sha && send(h,ITEMS,LB_GETTOPINDEX)==102 &&
-            send(h,ITEMS,LB_GETCURSEL)==105 && localView.expanded && !localView.commits.multiple() &&
-            desktop.fileIndex==1 && send(h,LOG_FILES,LB_GETCURSEL)==1 &&
-            patchView.preview.find("+review")!=std::string::npos,line);
+        check(localLog && rows.size()==200 && desktop.nextPage.at("offset")==200,line);
+        check(desktop.cursor==105 && localView.summary.sha==sha && send(h,ITEMS,LB_GETTOPINDEX)==102 &&
+            send(h,ITEMS,LB_GETCURSEL)==105 && localView.expanded && !localView.commits.multiple(),line);
+        // History diffs are read-only. The staging buffer is intentionally empty.
+        check(desktop.fileIndex==1 && send(h,LOG_FILES,LB_GETCURSEL)==1 &&
+            localView.files.at(1).at("title")=="review.txt" &&
+            std::any_of(patchView.lines.begin(),patchView.lines.end(),[](const auto& row) {
+                return row.kind==L'+' && row.value==L"review";
+            }),line);
     };
     verify(__LINE__);
     auto position=desktop.historyPosition(h);

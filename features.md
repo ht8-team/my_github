@@ -13,6 +13,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.116 Windows 辅助功能和提交引用 · implemented
 
 - windows/preferences.inc 和 windows/accessibility.inc 新增辅助功能页，原生选项预览链接下划线及行号勾选标记。windows/reader.inc、patch.inc、diff_groups.inc 保留正文格式、行键和鼠标键盘操作。
+- windows/reader.inc 处理剪贴板短暂占用，tests/windows_reader.cpp 用另一个原生窗口验证限时重试，tests/windows_file_menu.inc 分别检查菜单、复制结果和原文。
 - core/history.cpp 和 windows/commit_links.inc 为单条提交的 GitHub 议题与 PR 引用提供鼠标和 F8 导航。tests/history.cpp、windows_preferences.inc、windows_commit_links.inc、windows_diff_groups.inc 覆盖输入边界、取消、保存、按键和定位。暂不解析普通网址和用户提及。
 
 ### v0.115 Windows 切换差异文件 · implemented

@@ -23,6 +23,29 @@ int main(int argc,char** argv) {
     if(!LoadLibraryW(L"Msftedit.dll"))return failure(1);
     auto h=CreateDialogW(app,MAKEINTRESOURCEW(MAIN),nullptr,fixtureProc);
     if(!h)return failure(2);
+    // Hold the real clipboard from another window. A short reader should
+    // delay a copy, a persistent reader must not be bypassed or block forever.
+    for(bool persistent:{false,true}) {
+        std::promise<bool> locked;
+        std::promise<void> unlock;
+        auto release=unlock.get_future();
+        auto holder=std::async(std::launch::async,[&] {
+            auto owner=CreateWindowExW(0,L"STATIC",L"",0,0,0,0,0,HWND_MESSAGE,nullptr,app,nullptr);
+            bool acquired=owner && Reader::acquireClipboard(owner);
+            locked.set_value(acquired);
+            if(acquired) {
+                if(persistent)release.wait_for(std::chrono::seconds(2));else Sleep(18);
+                CloseClipboard();
+            }
+            if(owner)DestroyWindow(owner);
+        });
+        bool acquired=locked.get_future().get();
+        auto sequence=GetClipboardSequenceNumber();
+        bool copied=acquired && Reader::copyUnicode(h,L"clipboard contention fixture");
+        unlock.set_value();holder.get();
+        if(!acquired || copied==persistent || (persistent && sequence!=GetClipboardSequenceNumber()))return failure(123);
+    }
+    std::cout<<"PASS native clipboard contention and bounded failure"<<std::endl;
     {
         fixtureSettings=std::filesystem::temp_directory_path()/(L"MyGitHub-password-"+std::to_wstring(GetCurrentProcessId()));
         if(!std::filesystem::create_directory(fixtureSettings))return failure(80);

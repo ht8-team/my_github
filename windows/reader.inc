@@ -123,6 +123,20 @@ struct Reader {
         bool done=copyUnicode(h,wide(original),localOnly);
         set(h,statusId,done?success:L"无法写入剪贴板");
     }
+    // Windows clipboard access is exclusive. Wait briefly for a reader to
+    // finish, but never replace data copied by someone else while we waited.
+    static bool acquireClipboard(HWND h) {
+        DWORD sequence=GetClipboardSequenceNumber();
+        if(OpenClipboard(h))return true;
+        for(DWORD delay:{5u,10u,20u,30u}) {
+            Sleep(delay);
+            if(!OpenClipboard(h))continue;
+            if(sequence==GetClipboardSequenceNumber())return true;
+            CloseClipboard();
+            return false;
+        }
+        return false;
+    }
     static bool copyUnicode(HWND h,const std::wstring& w,bool localOnly=false) {
         auto size=(w.size()+1)*sizeof(wchar_t);
         auto mem=GlobalAlloc(GMEM_MOVEABLE,size);
@@ -131,7 +145,7 @@ struct Reader {
             if(auto ptr=GlobalLock(mem)) {
                 memcpy(ptr,w.c_str(),size);
                 GlobalUnlock(mem);
-                if(OpenClipboard(h)) {
+                if(acquireClipboard(h)) {
                     bool ready=EmptyClipboard()!=FALSE;
                     if(ready && localOnly) {
                         // Ask Windows to exclude per-login links from clipboard

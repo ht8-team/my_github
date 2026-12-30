@@ -980,6 +980,15 @@ jobs:
                 fi
               )
             done
+            git -C "origin-$theme" worktree add -b companion "../companion-$theme"
+            (
+              git init -b main "listed-$theme/notes"
+              cd "listed-$theme/notes"
+              git config user.name "Notes Author"
+              git config user.email notes@example.invalid
+              git commit --allow-empty -m '准备从仓库列表编辑'
+              git remote add origin https://github.com/design/notes.git
+            )
             git init -b main "initial-$theme"
             echo staged > "initial-$theme/notes"
             git -C "initial-$theme" add notes
@@ -1260,6 +1269,16 @@ jobs:
               test -z "$(git status --porcelain)"
               git fsck --no-dangling
             )
+            (
+              cd "listed-$theme/notes"
+              test "$(git config --local user.name)" = 'Updated Author'
+              test "$(git config --local user.email)" = notes@example.invalid
+              test "$(git remote get-url origin)" = https://github.com/design/next.git
+              test "$(cat .gitignore)" = '*.sketch'
+              test "$(git status --porcelain)" = '?? .gitignore'
+            )
+            test "$(git -C "companion-$theme" config --local user.name)" = Original
+            test "$(cat "companion-$theme/.gitignore")" = '*.tmp'
             test "$(git -C "link-$theme" remote get-url origin)" = https://github.com/studio/notes.git
             (
               cd "origin-$theme"

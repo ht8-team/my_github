@@ -598,7 +598,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     if(opened==GIT_ENOTFOUND)return {{"missing",true}};
     check(opened,"无法读取本地仓库，请检查目录和权限");
     if(git_repository_is_bare(repo))throw std::runtime_error("裸仓库没有工作区");
-    if(q.value("op","")=="repositorySummary" || q.contains("restoreCheckout")) {
+    if(q.value("op","")=="repositorySummary" || q.contains("restoreCheckout") || q.contains("settingsCheckout")) {
         auto root=git_repository_workdir(repo);
         std::error_code ec;
         if(!root || !std::filesystem::equivalent(std::filesystem::u8path(folder),std::filesystem::u8path(root),ec))
@@ -1224,6 +1224,22 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
     if(images)*images={};
     try {
 #ifdef _WIN32
+        if(request.value("op","")=="repositorySettingsTarget") {
+            auto target=gitdetail::checkoutReference(folder);
+            if(!target.is_object())throw std::runtime_error("无法核对本机工作树，请先打开目标仓库");
+            auto active=request.value("activePath","");
+            bool shared=false;
+            if(!active.empty()) {
+                auto current=gitdetail::checkoutReference(active);
+                if(!current.is_object() || current.at("directory")==target.at("directory"))
+                    throw std::runtime_error("无法区分两个工作区，请先打开目标仓库");
+                shared=current.value("common",current.at("admin"))==target.value("common",target.at("admin"));
+            }
+            return {{"ok",true},{"checkoutReference",target},{"sharedConfig",shared}};
+        }
+        if(request.contains("settingsCheckout") && (!request.at("settingsCheckout").is_object() ||
+           gitdetail::checkoutReference(folder)!=request.at("settingsCheckout")))
+            throw std::runtime_error("工作树已变化，请重新打开仓库设置");
         if(request.contains("commitCheckout") && (request.value("op","")!="commit" ||
            !request.at("commitCheckout").is_object() || gitdetail::checkoutReference(folder)!=request.at("commitCheckout")))
             throw std::runtime_error("提交前工作树已变化，请重新打开仓库");

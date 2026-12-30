@@ -7,19 +7,28 @@ struct RepositorySettings {
     Page active=Remote;
     static constexpr const wchar_t* names[]={L"远程仓库",L"忽略文件",L"Git 配置",L"Fork 目标"};
     static constexpr int icons[]={OPT_ACCOUNT,LOCAL_CHANGES,BRANCH_PICK,CLONE_FORK};
-    std::string path=desktop.path;
+    const std::string path,workspace=localMode?desktop.path:"";
+    const bool current=localMode && path==workspace;
+    bool sharedConfig=false;
+    explicit RepositorySettings(std::string folder):path(std::move(folder)) {
+        if(current)fork.bind(path,desktop.origin.value("repo",""));
+    }
+    bool stillOpen() const {
+        return profileIdAtOpen==recentOwner() && fork.account==settingsOwner() &&
+            (localMode?desktop.path:"")==workspace && (current || repoLibrary.contains(path));
+    }
     Json review,rules,origin;
     std::wstring originError;
     std::string originalRepo,target,savedRepo;
     bool originDirty=false,originAttempted=false;
     const std::string profileIdAtOpen=recentOwner();
-    const Json checkout=desktop.checkout;
+    Json checkout=current?desktop.checkout:Json(nullptr);
     bool automaticBefore=false,automaticDraft=false,automaticSaved=false;
     bool supportsAutomatic() const {
         return !originalRepo.empty() && checkout.is_object() && checkout.value("path","")==path &&
             profileIdAtOpen==recentOwner() && (selected<0 || !accounts.at(selected).contains("sshRepo")) &&
             repoLibrary.origins.contains(path) && repoLibrary.origins.at(path)==originalRepo &&
-            desktop.origin.value("repo","")==originalRepo;
+            (!current || desktop.origin.value("repo","")==originalRepo);
     }
     bool automaticDirty() const {return !originDirty && automaticDraft!=automaticBefore;}
     CoAuthor draft,defaults,savedIdentity;
@@ -31,9 +40,10 @@ struct RepositorySettings {
     void enable(HWND h,bool ready) {
         enabled(h,OPT_NAV,ready);
         if(!ready)for(int id:{FORK_SELF,FORK_PARENT,FORK_CHECK})enabled(h,id,false);
-        for(int id:{IDENTITY_INHERIT,IDENTITY_LOCAL})enabled(h,id,ready && review.is_object());
-        for(int id:{AUTHOR_NAME,AUTHOR_EMAIL})enabled(h,id,ready && review.is_object() && custom);
+        for(int id:{IDENTITY_INHERIT,IDENTITY_LOCAL})enabled(h,id,ready && review.is_object() && !sharedConfig);
+        for(int id:{AUTHOR_NAME,AUTHOR_EMAIL})enabled(h,id,ready && review.is_object() && custom && !sharedConfig);
         for(int id:{ORIGIN_URL,ORIGIN_CONFIRM,ORIGIN_PUBLISH,ORIGIN_AUTO_FETCH})enabled(h,id,ready && origin.is_object());
+        send(h,ORIGIN_URL,EM_SETREADONLY,sharedConfig);
         enabled(h,RULES_EDITOR,ready && rules.is_object());
         send(h,RULES_EDITOR,EM_SETREADONLY,!canEdit());
         enabled(h,IDCANCEL,!saving);
@@ -57,7 +67,7 @@ struct RepositorySettings {
         bool confirm=originDirty && !target.empty();
         bool schedule=!originDirty && supportsAutomatic();
         ShowWindow(GetDlgItem(h,ORIGIN_AUTO_FETCH),active==Remote && schedule?SW_SHOWNA:SW_HIDE);
-        bool publish=originalRepo.empty() && !originDirty && desktop.syncAction()==PUBLISH_REPO;
+        bool publish=current && originalRepo.empty() && !originDirty && desktop.syncAction()==PUBLISH_REPO;
         ShowWindow(GetDlgItem(h,ORIGIN_CONFIRM),active==Remote && confirm?SW_SHOWNA:SW_HIDE);
         ShowWindow(GetDlgItem(h,ORIGIN_PUBLISH),active==Remote && publish?SW_SHOWNA:SW_HIDE);
         enabled(h,ORIGIN_PUBLISH,publish && !identityDirty && !rulesDirty);
@@ -79,6 +89,7 @@ struct RepositorySettings {
                 set(h,INFO,automaticDraft?L"仅在当前仓库窗口处于前台时抓取。不会自动拉取、合并或推送。":
                     L"仅手动抓取。自动抓取可更新远程跟踪分支，不更改本地文件。");
             }
+            if(sharedConfig)set(h,INFO,L"此工作树与当前仓库共用远程地址。请在当前仓库中修改地址。");
         }
         return !originDirty || (confirm && IsDlgButtonChecked(h,ORIGIN_CONFIRM)==BST_CHECKED);
     }
@@ -99,7 +110,7 @@ struct RepositorySettings {
         rulesDirty=canEdit() && originalRules!=text(h,RULES_EDITOR);
         bool remoteReady=remoteValid(h);
         bool stale=!originDirty && fork.draft.is_object() && fork.draft!=fork.candidate;
-        enabled(h,IDOK,valid && remoteReady && !stale && !fork.lookup.valid() &&
+        enabled(h,IDOK,stillOpen() && !(sharedConfig && (identityDirty || originDirty)) && valid && remoteReady && !stale && !fork.lookup.valid() &&
             (identityDirty || rulesDirty || originDirty || fork.dirty() || automaticDirty()));
         set(h,RULES_PENDING,!valid?L"请核对 Git 配置中的姓名和邮箱":!remoteReady?L"请核对并确认远程仓库":
             stale?L"请重新选择 Fork 目标":automaticDirty()?(identityDirty || rulesDirty || fork.dirty()?L"将保存多页设置":
@@ -119,7 +130,7 @@ struct RepositorySettings {
                 rules.value("staged",false)?L"只改工作区，保留已暂存的版本。":L"仅保存到工作区，不自动暂存。";
             set(h,INFO,format+L"    ·    "+note);
         } else if(!review.is_object())set(h,INFO,identityError);
-        else set(h,INFO,!valid?L"请填写有效的姓名和邮箱。":
+        else set(h,INFO,sharedConfig?L"与当前仓库共用 Git 配置。请在当前仓库中修改提交身份。":!valid?L"请填写有效的姓名和邮箱。":
             profile.custom()?L"当前档案已指定提交身份。仓库设置仍会影响其他 Git 工具和附注标签。":
             custom?L"仅写入此仓库的 Git 配置。所有使用该仓库的账号和工具都能读取。":
             identityDirty?L"保存将移除此仓库的姓名和邮箱，恢复 Git 默认配置。":
@@ -171,10 +182,28 @@ struct RepositorySettings {
                         {"confirmed",true},{"text",std::move(utf8)}};
             }
         }
+        if(save && (!stillOpen() || (sharedConfig && (identityDirty || originDirty)) || fetching.job)) {
+            enabled(h,IDOK,false);set(h,INFO,L"仓库或档案状态已变化，请重新打开设置。");return;
+        }
         bool updateFork=save && !originDirty && fork.dirty();
         bool updateSchedule=save && automaticDirty();
-        task=std::async(std::launch::async,[folder=path,save,updateFork,updateSchedule,reference=checkout,a=std::move(identity),b=std::move(ignore),c=std::move(remote)] {
+        task=std::async(std::launch::async,[folder=path,activePath=workspace,listed=!current,save,updateFork,updateSchedule,
+            reference=checkout,a=std::move(identity),b=std::move(ignore),c=std::move(remote)]() mutable {
             Json result=Json::object();
+            if(listed) {
+                if(!save) {
+                    std::error_code ec;
+                    if(!activePath.empty())activePath=utfPath(std::filesystem::absolute(wide(activePath),ec));
+                    auto target=ec?Json::object():mygh::local(folder,{{"op","repositorySettingsTarget"},{"activePath",activePath}});
+                    if(!target.value("ok",false)) {
+                        result["unavailable"]=target.value("error","无法核对工作树，请先打开目标仓库");
+                        return result;
+                    }
+                    reference=target.at("checkoutReference");
+                    result["target"]=std::move(target);
+                }
+                for(auto request:{&a,&b,&c})if(request->is_object())(*request)["settingsCheckout"]=reference;
+            }
             if(b.is_object()) {
                 result["rules"]=mygh::local(folder,b);
                 if(save && !result.at("rules").value("ok",false))return result;
@@ -185,8 +214,8 @@ struct RepositorySettings {
             }
             if(c.is_object())result["origin"]=mygh::local(folder,c);
             if(updateFork || updateSchedule) {
-                Json query={{"op","changes"}};
-                if(updateSchedule && reference.is_object())query["restoreCheckout"]=reference;
+                Json query={{"op","syncStatus"}};
+                if(reference.is_object())query["restoreCheckout"]=reference;
                 result["verifyLibrary"]=mygh::local(folder,query);
             }
             return result;
@@ -195,11 +224,24 @@ struct RepositorySettings {
         set(h,INFO,save?L"正在保存仓库设置…":L"正在读取仓库设置…");
     }
     void loaded(HWND h,const Json& result) {
+        if(!stillOpen() || result.contains("unavailable")) {
+            set(h,HEADING,L"仓库设置    ·    "+repositoryTitle(path));
+            set(h,INFO,wide(result.value("unavailable","仓库或档案状态已变化，请重新打开设置。")));
+            set(h,IDCANCEL,L"关闭");SetFocus(GetDlgItem(h,IDCANCEL));return;
+        }
+        if(!current) {
+            checkout=result.at("target").at("checkoutReference");
+            sharedConfig=result.at("target").at("sharedConfig").get<bool>();
+        }
         const auto& remote=result.at("origin");
         if(remote.value("ok",false)) {
             origin=remote.at("review");
             auto url=origin.value("url","");
             if(!url.empty())originalRepo=mygh::githubRepository(url);
+            if(!current) {
+                fork.bind(path,originalRepo);
+                if(fork.available())send(h,OPT_NAV,LB_ADDSTRING,0,(LPARAM)names[Fork]);
+            }
             automaticBefore=automaticDraft=supportsAutomatic() && repoLibrary.automatic(path,originalRepo,checkout);
             CheckDlgButton(h,ORIGIN_AUTO_FETCH,automaticDraft?BST_CHECKED:BST_UNCHECKED);
             changing=true;set(h,ORIGIN_URL,wide(url));changing=false;
@@ -210,7 +252,7 @@ struct RepositorySettings {
             changing=true;set(h,RULES_EDITOR,originalRules);changing=false;
             send(h,RULES_EDITOR,EM_SETSEL,0,0);
             if(text(h,RULES_EDITOR)!=originalRules)rulesError=L"无法完整显示忽略规则，请使用外部编辑器。";
-            else if(file.at("version")!=desktop.version)rulesError=L"仓库状态已变化，请关闭设置并按 F5 刷新。";
+            else if(current && file.at("version")!=desktop.version)rulesError=L"仓库状态已变化，请关闭设置并按 F5 刷新。";
             else {rules=file;rules.erase("text");}
         } else rulesError=wide(file.value("error","无法读取 .gitignore"));
         auto& identity=result.at("identity");
@@ -265,7 +307,7 @@ struct RepositorySettings {
             auto actual=verified.value("origin",Json::object()).value("repo","");
             bool schedule=automaticDirty();
             if(!verified.value("ok",false) || actual!=fork.source || settingsOwner()!=fork.account ||
-               profileIdAtOpen!=recentOwner() || path!=desktop.path ||
+               !stillOpen() ||
                (schedule && (!supportsAutomatic() || verified.value("checkoutReference",Json(nullptr))!=checkout)) ||
                !editLibrary(h,[&](auto& list){
                    if(fork.dirty())list.setParent(path,fork.source,fork.saved,fork.draft);
@@ -286,6 +328,12 @@ INT_PTR CALLBACK repositorySettingsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         form=reinterpret_cast<RepositorySettings*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
+        if(!form->current) {
+            SetWindowTextW(h,(L"仓库设置  ·  "+repositoryTitle(form->path)).c_str());
+            set(h,HEADING,L"仓库设置    ·    "+repositoryTitle(form->path));
+            for(int id:{IDENTITY_LOCAL,IDENTITY_INHERIT,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,IDENTITY_PREVIEW})
+                ShowWindow(GetDlgItem(h,id),SW_HIDE);
+        }
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,IDENTITY_PREVIEW,WM_SETFONT,(WPARAM)compactBold,TRUE);
         send(h,RULES_EDITOR,WM_SETFONT,(WPARAM)mono,TRUE);
@@ -350,12 +398,20 @@ INT_PTR CALLBACK repositorySettingsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     } else return FALSE;
     return TRUE;
 }
-void openRepositorySettings(HWND h,RepositorySettings::Page initial=RepositorySettings::Remote) {
+void openRepositorySettings(HWND h,RepositorySettings::Page initial=RepositorySettings::Remote,std::string folder=desktop.path) {
     if(fetching.job){set(h,STATUS,L"请等待抓取结束再更改仓库设置");return;}
-    RepositorySettings form;
+    RepositorySettings form(std::move(folder));
     form.active=initial;
     auto action=DialogBoxParamW(app,MAKEINTRESOURCEW(REPOSITORY_SETTINGS_DIALOG),h,repositorySettingsProc,(LPARAM)&form);
-    if(!localMode || desktop.path!=form.path)return;
+    if(!form.stillOpen())return;
+    if(!form.current) {
+        if(!form.savedRepo.empty() && !editLibrary(h,[&](auto& list){list.updateOrigin(form.path,form.savedRepo);})) {
+            set(h,STATUS,L"远程地址已写入，仓库列表未更新。请重新打开目标仓库。");return;
+        }
+        if(form.identitySaved || form.rulesSaved || form.forkSaved || form.automaticSaved || !form.savedRepo.empty())
+            set(h,STATUS,L"已保存仓库设置    ·    "+repositoryTitle(form.path));
+        return;
+    }
     if(action==ORIGIN_PUBLISH){PostMessageW(h,WM_COMMAND,PUBLISH_REPO,0);return;}
     if(form.identitySaved) {
         desktop.gitAuthor=toUtf8(form.savedIdentity.name);desktop.gitEmail=toUtf8(form.savedIdentity.email);
@@ -389,4 +445,8 @@ void openRepositorySettings(HWND h,RepositorySettings::Page initial=RepositorySe
     if(form.rulesSaved || form.originAttempted) {
         desktop.start(h,{{"op","changes"}});
     }
+}
+void openListedRepositorySettings(HWND h,const std::string& path) {
+    if(!desktop.task.valid() && repoLibrary.contains(path))
+        openRepositorySettings(h,RepositorySettings::Remote,path);
 }

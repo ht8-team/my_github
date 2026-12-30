@@ -529,7 +529,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(!id)return TRUE;
         }
         if(id==CREATE_REPO || id==GIT_CLONE || id==LOCAL_OPEN){EndDialog(h,id);return TRUE;}
-        if(repositoryAction(id)) {
+        if(repositoryAction(id) || id==REPOSITORY_SETTINGS) {
             auto index=state->selectedRow(h);
             if(size_t(index)<state->entries.size()){state->choice=index;EndDialog(h,id);}
             return TRUE;
@@ -652,10 +652,12 @@ void pickLocal(HWND h,int id,std::string ref) {
         return;
     }
     if(picker.repository()) {
+        if(picker.status.owner!=recentOwner())return;
         if(answer==CREATE_REPO || answer==GIT_CLONE || answer==LOCAL_OPEN)SendMessageW(h,WM_COMMAND,answer,0);
         else if(size_t(picker.choice)<picker.entries.size()) {
             auto path=toUtf8(picker.entries[picker.choice]);
             if(answer==IDOK && picker.choice!=picker.current)desktop.open(h,path);
+            else if(answer==REPOSITORY_SETTINGS)openListedRepositorySettings(h,path);
             else if(repositoryAction(int(answer)))repositoryCommand(h,int(answer),path);
         }
         return;

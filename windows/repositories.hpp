@@ -121,6 +121,11 @@ public:
         if(!contains(path))paths.push_back(path);
         std::erase(recent,path);recent.insert(recent.begin(),path);
         if(recent.size()>10)recent.resize(10);
+        updateOrigin(path,repo);
+    }
+    void updateOrigin(const std::string& path,const std::string& repo) {
+        if(!contains(path) || (!repo.empty() && mygh::githubRepository(repo)!=repo))
+            throw std::runtime_error("请先核对仓库记录和远程地址");
         if(!origins.contains(path) || origins.at(path)!=repo) {
             parents.erase(path);fetchCheckouts.erase(path);pushCheckouts.erase(path);
         }

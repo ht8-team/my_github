@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.137 Windows 仓库列表与工具栏右键菜单 · implemented
+
+- windows/repository_actions.inc 和 windows/picker.inc 让仓库按钮与列表共用原生菜单。可以直接修改另一仓库的设置，保留当前工作区、草稿和最近顺序。账号切换和工作树命令仅放在当前仓库按钮上。
+- windows/repository_settings.inc 按档案和路径读取目标，core/local.cpp 核对目录身份。关联工作树与当前仓库共用的 Git 配置只读。tests/windows_listed_settings.inc 和 Native CI 用实际 Git 仓库覆盖取消、档案变化、保存、远程地址变化、目录失效和共享配置。
+
 ### v0.136 Windows 拉取请求编号与工作区建议 · implemented
 
 - windows/branch_badge.inc 使用可聚焦的 Win32 按钮展示当前分支关联，支持方向键、F1、复制单个链接及打开检查。长分支名独占第二行，悬停或按 F1 查看完整跟踪信息。windows/branch_pulls.inc 与 windows/clean_pull.inc 联动隐藏重复创建建议，刷新失败保留有效关联。
@@ -802,6 +807,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.137.0 Windows 可从列表直接编辑其他仓库的设置，工具栏仓库按钮增加上下文菜单。
 - 2026-12-31 v0.136.0 Windows 支持聚焦工具栏 PR 编号、查看状态及复制链接，避免为已知开放请求重复推荐创建。
 - 2026-12-30 v0.135.0 Windows 新增拉取请求建议下拉菜单，改善窄窗口和大字号排版，区分本机代理无监听与无法核对地址。
 - 2026-12-30 v0.134.0 Windows 可从本地只读 API 一键分配代理，支持保留节点、分散出口和复用端口。

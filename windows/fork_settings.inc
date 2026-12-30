@@ -1,14 +1,19 @@
 // An explicit lookup is the only settings action that contacts GitHub.
 // The repository config and the per-profile contribution target are separate.
 struct ForkSettings {
-    std::string source=desktop.origin.value("repo",""),account=settingsOwner();
-    Json saved=desktop.forkParent(),draft=saved,candidate=saved;
+    std::string path,source,account=settingsOwner();
+    Json saved,draft,candidate;
+    void bind(const std::string& folder,const std::string& repo) {
+        path=folder;source=repo;
+        saved=draft=candidate=repoLibrary.parent(path,source);
+    }
     std::future<Json> lookup;
 #ifdef MYGH_SCREEN_FIXTURE
     std::promise<Json> simulated;
 #endif
     std::wstring message;
-    bool available() const {return !source.empty() && repoLibrary.contains(desktop.path);}
+    bool available() const {return account==settingsOwner() && !source.empty() && repoLibrary.contains(path) &&
+        repoLibrary.origins.contains(path) && repoLibrary.origins.at(path)==source;}
     bool dirty() const {return saved!=draft;}
     void check(HWND h) {
         if(lookup.valid() || !available() || !IsWindowEnabled(GetDlgItem(h,FORK_CHECK)))return;

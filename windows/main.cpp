@@ -39,6 +39,7 @@
 #include <objidl.h>
 #include <wincodec.h>
 #include <wrl/client.h>
+#include "spelling.hpp"
 using std::min;
 using std::max;
 #include <gdiplus.h>
@@ -1045,12 +1046,14 @@ bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
 #include "whitespace_hint.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "shortcuts.inc"
+void toggleCommitSpelling(HWND h);
 #include "desktop.inc"
 #include "sync_panel.inc"
 #include "fetch_notice.inc"
 #include "fetch_progress_view.inc"
 #include "compare_search.inc"
 #include "completion.inc"
+#include "commit_spelling.inc"
 #include "credit_picker.inc"
 #include "change_input.inc"
 #include "history_input.inc"
@@ -1185,7 +1188,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             return 0;
         }
     }
-    if(completion.input(h,id,msg,w,l))
+    if(completion.input(h,id,msg,w,l) || spelling.input(h,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if((id==COMPARE_QUERY || id==PICKER_LIST || id==COMPARE_END) && compareSearch.input(h,item,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
@@ -1401,6 +1404,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(command){PostMessageW(h,WM_COMMAND,command,0);return 0;}
     }
     auto result=DefSubclassProc(item,msg,w,l);
+    if(id==LOCAL_SUMMARY || id==LOCAL_BODY)spelling.after(h,item,id,msg,w);
     if((id==LOCAL_SUMMARY || id==LOCAL_BODY) && ((msg==WM_CHAR && (w>=32 || w==VK_BACK)) ||
        msg==WM_PASTE || msg==WM_IME_ENDCOMPOSITION || (msg==WM_KEYDOWN && w==VK_DELETE)))
         completion.update(h,id);
@@ -1650,6 +1654,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         branchPulls.expire(h);
         compareSearch.poll(h);
         completion.poll(h);
+        spelling.poll(h);
         focusRefresh.poll(h);
         automaticFetch.poll(h);
         if(transfer.task.valid() && transfer.task.wait_for(0s)==std::future_status::ready) {
@@ -1683,6 +1688,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(fetching.visible())fetching.stop(h);else syncPanel.toggle(h);
             return TRUE;
         }
+        if((id==LOCAL_BODY || id==LOCAL_SUMMARY) && HIWORD(w)==EN_CHANGE)spelling.changed(h);
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
         if(localMode && (id==CREDIT_EDIT || id==COMMIT_OPTIONS || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}
@@ -2070,6 +2076,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     if(desktop.older.valid())desktop.older.wait();
     if(focusRefresh.worker.valid())focusRefresh.worker.wait();
     if(compareSearch.worker.valid())compareSearch.worker.wait();
+    if(spelling.worker.valid())spelling.worker.wait();
     if(SUCCEEDED(com))CoUninitialize();
     Gdiplus::GdiplusShutdown(graphics);
     workspaceFonts.release();dialogFonts.release();

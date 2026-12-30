@@ -85,6 +85,8 @@ HMENU commitOptionsMenu(bool available=false,bool checked=false) {
     AppendMenuW(menu,MF_STRING|(localView.signOff?MF_CHECKED:0),COMMIT_SIGN_OFF,L"追加 Signed-off-by 署名(&S)");
     AppendMenuW(menu,MF_STRING|(localView.allowEmpty?MF_CHECKED:0)|
         (localView.amendSha.empty()?0:MF_GRAYED),COMMIT_ALLOW_EMPTY,L"允许空提交（仅本次）(&E)");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(menu,MF_STRING|(preferences.commitSpelling?MF_CHECKED:0),COMMIT_SPELLING,L"检查英文拼写(&K)");
     return menu;
 }
 

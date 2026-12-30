@@ -168,12 +168,14 @@ struct CreditDriver {
         check(seen,__LINE__);
     }
 };
+#include "windows_spelling.inc"
 template<class Settle>
 void commitWindows(HWND h,bool night,Settle settle) {
     auto check=CreditDriver::check;
     desktop.open(h,night?"composer-dark":"composer-light");
     check(settle() && rows.size()==1 && desktop.summary(h)==L"创建 说明.md" &&
         desktop.draft(h).empty() && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    spellingWindows(h);
     set(h,LOCAL_SUMMARY,L"    ");
     check(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
     set(h,LOCAL_SUMMARY,std::wstring(49,L'字')+L"😀");

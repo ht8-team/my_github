@@ -184,6 +184,9 @@ jobs:
       - name: Windows core tests
         if: runner.os == 'Windows'
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Check Windows spelling provider availability
+        if: runner.os == 'Windows'
+        run: build/Release/windows_reader_tests.exe --spelling
       - name: Export a synthetic Windows DPAPI vault as an encrypted ZIP
         if: runner.os == 'Windows'
         run: build/Release/windows_vault_tests.exe --migration-sample

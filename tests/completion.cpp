@@ -1,7 +1,24 @@
 #include "completion.hpp"
+#include "commit_spelling.hpp"
 #include <iostream>
 using namespace mygh;
 int main() {
+    std::wstring draft=L"修复😀Mispell，word.\r\nDon't touch file.cpp fooBar UI HTTP v2026 foo_bar "
+        L"@octo-lab #123 :rocket: https://example.com/?search=privacy a@b.org /path/docs "
+        L"[more](hidden) `inline code` ```cpp\r\nignored\r\n``` Done";
+    auto words=spelling::words(draft);
+    std::vector<std::wstring> seen;
+    for(auto& word:words) {
+        if(!word.matches(draft) || word.start!=draft.find(word.value))return 18;
+        seen.push_back(word.value);
+    }
+    if(seen!=std::vector<std::wstring>{L"Mispell",L"word",L"Don't",L"touch",L"more",L"Done"})return 19;
+    if(spelling::Word{size_t(-1),L"word"}.matches(draft) || !spelling::suggestion(L"misspell") ||
+        spelling::suggestion(L"new\r\nline") || spelling::suggestion(L"tab\tkey") ||
+        spelling::suggestion(std::wstring(65,L'a')))return 20;
+    std::wstring large;
+    for(int i=0;i<300;++i)large+=L"word ";
+    if(spelling::words(large).size()!=256 || !spelling::words(std::wstring(2000,L'a')).empty())return 21;
     auto token=[](std::wstring_view s){return commitToken(s,s.size());};
     if(token(L"修复 #导航").query!=L"导航" || token(L"fix\n@octo-lab").trigger!=L'@' ||
        token(L"（:rocket").query!=L"rocket" || token(L"#").trigger!=L'#')return 1;

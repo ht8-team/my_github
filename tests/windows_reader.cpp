@@ -7,6 +7,15 @@
 INT_PTR CALLBACK fixtureProc(HWND,UINT,WPARAM,LPARAM){return FALSE;}
 
 int main(int argc,char** argv) {
+    if(argc==2 && std::string(argv[1])=="--spelling") {
+        winspelling::Input input={{LOCAL_SUMMARY,mygh::spelling::words(L"fix speling")}};
+        auto response=std::async(std::launch::async,winspelling::inspect,std::move(input)).get();
+        std::cout<<"Windows spelling provider: "<<(response.language.empty()?"unavailable":toUtf8(response.language))
+                 <<", marks="<<response.marks.size()<<std::endl;
+        for(auto& mark:response.marks)
+            if(mark.field!=LOCAL_SUMMARY || !mark.word.matches(L"fix speling") || mark.choices.size()>5)return 1;
+        return 0;
+    }
     if(argc==2 && std::string(argv[1])=="--public-clone")return publicClone();
     if(argc==2) {
         std::string mode=argv[1];

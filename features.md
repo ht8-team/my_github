@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.129 Windows 提交拼写检查 · implemented
+
+- core/commit_spelling.hpp 提取英文词并保留原文位置。windows/spelling.hpp 在后台调用 Windows 拼写 API。windows/commit_spelling.inc 支持波浪线、右键建议、忽略、撤销和 F7 定位。开关保存在本机偏好中。
+- tests/completion.cpp、windows_spelling.inc 和 windows_vault.cpp 覆盖中英混排、代码片段、输入法、过期结果、原生编辑与设置回读。Windows Actions 单独报告系统词典可用性，窗口测试使用可重复的候选词。
+
 ### v0.128 Windows 提交邮箱提醒 · implemented
 
 - core/completion.cpp 按 GitHub 隐私邮箱类型比较账号，Windows 提交头像、身份卡和提交确认窗口显示不匹配提示。windows/preferences.inc 支持按档案保存建议邮箱，确认窗口可只改本次。普通邮箱不做归属判断。
@@ -751,6 +756,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-30 v0.129.0 Windows 提交摘要和说明支持英文拼写建议、键盘定位和本机开关。
 
 - 2026-12-30 v0.128.0 Windows 增加提交邮箱与当前账号不匹配提醒，支持单次填入隐私邮箱及按账号保存。
 - 2026-12-30 v0.127.0 Windows 完善 PR 和同步文件操作、独立栏宽、多选菜单及系统默认应用入口。

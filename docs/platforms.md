@@ -11,6 +11,8 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+Windows 提交拼写检查通过系统 [ISpellChecker](https://learn.microsoft.com/en-us/windows/win32/api/spellcheck/nn-spellcheck-ispellchecker) 查询英文词典。首选用户的英语区域，其次为 en-US 和 en-GB。只向提供程序逐个传入筛选出的单词，应用不发起网络请求。无词典或检查失败时保留普通编辑。检查延迟 400 毫秒，单个后台任务按账号、工作树、分支和编辑版本丢弃过期结果。只持久化全局开关，不保存候选词或写入自定义词典。没有新增打包依赖。
+
 Windows 提交邮箱提示复用 core/completion.cpp 的隐私邮箱格式校验。比较仅使用当前 GitHub 档案的数字 ID 和登录名，跳过没有有效身份的档案。未读取私有邮箱列表，未增加 OAuth 权限或依赖。数字 ID 优先于可能变化的用户名，旧式地址按用户名忽略大小写比较。普通邮箱及非标准地址不推断归属。提交窗口只更改本次提交者，Git 选项沿用按账号保存的 DPAPI 设置。没有提示不代表 GitHub 已验证或会关联该邮箱。
 
 Windows 文件菜单使用 Win32 原生菜单及 ShellExecuteExW 的 open 动作。仅为本地盘符下、扩展名在文档或媒体列表中的普通文件提供系统默认应用入口，逐段检查 Windows 保留名和重解析点，并在调用前复查。编辑器仍使用独立的进程启动逻辑。PR 与同步文件栏宽度分别保存在当前用户的 Layout 注册表项中。GitHub 文件链接复用共享核心的路径编码，仅指向预览中的已发布提交。无新增依赖。

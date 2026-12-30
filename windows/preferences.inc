@@ -6,14 +6,8 @@ void updateTheme(HWND owner,HWND dialog,prefs::Theme theme,int style) {
     if(next==dark && style==appliedStyle)return;
     dark=next;applyPalette(style);
     send(owner,DETAIL,EM_SETBKGNDCOLOR,0,surface);
-    if(IsWindowVisible(GetDlgItem(owner,DETAIL))) {
-        CHARRANGE range{};POINT scroll{};
-        send(owner,DETAIL,EM_EXGETSEL,0,(LPARAM)&range);
-        send(owner,DETAIL,EM_GETSCROLLPOS,0,(LPARAM)&scroll);
-        reader.paint(owner);
-        send(owner,DETAIL,EM_EXSETSEL,0,(LPARAM)&range);
-        send(owner,DETAIL,EM_SETSCROLLPOS,0,(LPARAM)&scroll);
-    }
+    reader.repaint(owner);
+    commitLinks.format(owner);
     BOOL useDark=dark;
     for(HWND window:{owner,dialog})if(window) {
         DwmSetWindowAttribute(window,20,&useDark,sizeof useDark);
@@ -84,6 +78,7 @@ void drawSettingsTab(HWND h,const DRAWITEMSTRUCT& item,const wchar_t* const (&na
     label(dc,r,names[item.itemID],bodyFont,on?accent:ink);
 }
 
+#include "accessibility.inc"
 struct OptionsForm {
     prefs::Settings draft=preferences;
     static HMENU accountMenu(int index) {
@@ -121,9 +116,12 @@ struct OptionsForm {
     int choice=selected<0 && !accounts.empty()?0:selected;
     int page=0;
     std::future<Json> task;
-    static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络",L"集成"};
+    static constexpr const wchar_t* names[]={L"账号",L"Git",L"外观",L"网络",L"集成",L"辅助功能"};
     static constexpr int count=int(mygh::appearance::styles.size());
     void draw(HWND h,const DRAWITEMSTRUCT& item) {
+        if(item.CtlID==OPT_LINK_SAMPLE || item.CtlID==OPT_MARKS_SAMPLE) {
+            drawAccessibilitySample(h,item,draft);return;
+        }
         int style=int(item.CtlID)-STYLE_FIRST;
         if(style>=0 && style<count) {
             auto dc=item.hDC;auto r=item.rcItem;
@@ -171,7 +169,7 @@ struct OptionsForm {
             if(item.itemID+1<accounts.size())fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
             return;
         }
-        constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT,TOOL_EDITOR};
+        constexpr int icons[]={ACCOUNTS,BRANCH_PICK,OPT_LIGHT,OPT_ACCOUNT,TOOL_EDITOR,OPT_UNDERLINE};
         drawSettingsTab(h,item,names,icons);
     }
     void detach(HWND h) {
@@ -204,6 +202,7 @@ struct OptionsForm {
         group(2,{OPT_WORKTREES,OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE,
                  OPT_DATE_LABEL,OPT_DATE,OPT_TIME_LABEL,OPT_TIME,OPT_NUMBER_LABEL,OPT_NUMBER});
         group(4,{TOOL_LABEL,TOOL_CHOICE,TOOL_PATH,TOOL_BROWSE,OPT_EDITOR_NOTE,OPT_SHELL_LABEL,OPT_SHELL,OPT_SHELL_NOTE,OPT_FOCUS_REFRESH});
+        group(5,{OPT_UNDERLINE,OPT_UNDERLINE_HINT,OPT_LINK_SAMPLE,OPT_MARKS,OPT_MARKS_HINT,OPT_MARKS_SAMPLE});
         if(page==4) {
             externalTools.scan();
             externalTools.render(h,draft.editor,false);
@@ -216,7 +215,8 @@ struct OptionsForm {
         set(h,HEADING,names[page]);
         const std::wstring help[]={L"下次打开时自动恢复上次使用的账号。",
             L"提交身份   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected)))),
-            L"选择配色即时预览，取消后恢复。   Ctrl+Shift+Y",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。"};
+            L"选择配色即时预览，取消后恢复。   Ctrl+Shift+Y",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。",
+            L"预览链接和行号的显示方式，保存后应用到本机所有账号。"};
         set(h,OPT_ABOUT,help[page]);
         InvalidateRect(h,nullptr,TRUE);
     }
@@ -261,6 +261,8 @@ struct OptionsForm {
     bool validate(HWND h) {
         bool custom=IsDlgButtonChecked(h,OPT_CUSTOM)==BST_CHECKED;
         enabled(h,AUTHOR_NAME,custom);enabled(h,AUTHOR_EMAIL,custom);
+        draft.underlineLinks=IsDlgButtonChecked(h,OPT_UNDERLINE)==BST_CHECKED;
+        draft.showDiffCheckMarks=IsDlgButtonChecked(h,OPT_MARKS)==BST_CHECKED;
         draft.refreshOnFocus=IsDlgButtonChecked(h,OPT_FOCUS_REFRESH)==BST_CHECKED;
         draft.reopenRepository=IsDlgButtonChecked(h,OPT_REOPEN)==BST_CHECKED;
         draft.autoLfs=IsDlgButtonChecked(h,OPT_AUTO_LFS)==BST_CHECKED;
@@ -297,7 +299,7 @@ struct OptionsForm {
         }
         styleDialog(h);
         for(int id:{HEADING,OPT_SECTION,TOOL_LABEL,OPT_SHELL_LABEL})send(h,id,WM_SETFONT,(WPARAM)heading);
-        for(int id:{TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_REOPEN_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
+        for(int id:{OPT_UNDERLINE_HINT,OPT_MARKS_HINT,TOOL_PATH,OPT_EDITOR_NOTE,OPT_SHELL_NOTE,OPT_ACCOUNT_HINT,OPT_REOPEN_HINT,OPT_ABOUT,OPT_GIT_HINT,OPT_NETWORK_HINT,NETWORK_HINT,INFO})send(h,id,WM_SETFONT,(WPARAM)smallFont);
         send(h,OPT_NAV,LB_SETITEMHEIGHT,0,px(h,36));
         for(auto name:names)send(h,OPT_NAV,LB_ADDSTRING,0,(LPARAM)name);
         send(h,OPT_NAV,LB_SETCURSEL,page);
@@ -317,6 +319,8 @@ struct OptionsForm {
         send(h,AUTHOR_NAME,EM_SETCUEBANNER,TRUE,(LPARAM)L"默认使用 Git 的 user.name");
         send(h,AUTHOR_EMAIL,EM_SETCUEBANNER,TRUE,(LPARAM)L"默认使用 Git 的 user.email");
         CheckDlgButton(h,OPT_CUSTOM,git.custom()?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,OPT_UNDERLINE,draft.underlineLinks?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,OPT_MARKS,draft.showDiffCheckMarks?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_FOCUS_REFRESH,draft.refreshOnFocus?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_REOPEN,draft.reopenRepository?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_AUTO_LFS,draft.autoLfs?BST_CHECKED:BST_UNCHECKED);
@@ -412,6 +416,10 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             form->validate(h);
         }
     }
+    else if(id==OPT_UNDERLINE || id==OPT_MARKS) {
+        form->validate(h);
+        InvalidateRect(GetDlgItem(h,id==OPT_UNDERLINE?OPT_LINK_SAMPLE:OPT_MARKS_SAMPLE),nullptr,FALSE);
+    }
     else if(id==OPT_CUSTOM || id==OPT_FOCUS_REFRESH || id==OPT_REOPEN || id==OPT_AUTO_LFS || id==OPT_WORKTREES || id==OPT_SPLIT || id==OPT_ABSOLUTE ||
             ((id==AUTHOR_NAME || id==AUTHOR_EMAIL || id==NEW_BRANCH) && HIWORD(w)==EN_CHANGE))form->validate(h);
     else if(id==IDOK) {
@@ -462,6 +470,7 @@ int openPreferences(HWND h,int& account,int page) {
     bool reopen=preferences.reopenRepository;
     auto originalFormats=preferences.formats;
     bool absolute=preferences.absolute;
+    bool underline=preferences.underlineLinks,marks=preferences.showDiffCheckMarks;
     int width=preferences.tabs;
     bool split=localView.splitDiff;
     int action=int(DialogBoxParamW(app,MAKEINTRESOURCEW(OPTIONS_DIALOG),h,optionsProc,(LPARAM)&form));
@@ -471,6 +480,15 @@ int openPreferences(HWND h,int& account,int page) {
 #ifndef MYGH_SCREEN_FIXTURE
         if(reopen!=preferences.reopenRepository)rememberAccount(h,selected,localMode?desktop.checkout:Json(nullptr));
 #endif
+        if(underline!=preferences.underlineLinks) {
+            reader.repaint(h);
+            commitLinks.format(h);
+        }
+        if(marks!=preferences.showDiffCheckMarks) {
+            patchView.transition.frame.reset();
+            patchView.hotGroup=-1;
+            patchView.extent(h);
+        }
         desktop.applyIdentity();
         if(localMode && (originalFormats!=preferences.formats || absolute!=preferences.absolute))refreshDisplayFormats(h);
         else if(localMode)desktop.suggest(h);

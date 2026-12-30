@@ -1,6 +1,7 @@
 #pragma once
 #include "github.hpp"
 #include <vector>
+#include <string_view>
 
 namespace mygh {
 // UTF-8 worktree paths. No network, Git executable or account credentials.
@@ -26,6 +27,11 @@ using DiffContext=std::vector<DiffGap>;
 Json local(const std::string& folder,const Json& request,ImageDiff* images=nullptr,DiffContext* context=nullptr,
            const CommitSigner* signer=nullptr);
 std::string historyUrl(const std::string& repository,const Json& row,const std::string& gitPath={});
+struct IssueReference {
+    size_t start,end;
+    std::string url;
+};
+std::vector<IssueReference> issueReferences(std::wstring_view text,const std::string& repository);
 bool validTagName(const std::string& name);
 bool validBranchName(const std::string& name);
 }

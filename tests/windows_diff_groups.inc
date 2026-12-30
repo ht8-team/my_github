@@ -71,7 +71,21 @@ void groupWindows(HWND h,bool night,auto& settle) {
         send(h,PATCH_VIEW,WM_LBUTTONUP,0,pt);
         check(!desktop.task.valid() && view.dragStart<0 && desktop.version==version && patch==view.preview,__LINE__);
     };
+    auto wideGutter=view.gutter(h);
+    AccessDriver{OPT_MARKS}.run(h);
+    check(!preferences.showDiffCheckMarks,__LINE__);
+    check(view.gutter(h)<wideGutter && view.groupWidth(h,false)==px(h,14),__LINE__);
     click(-4,false);
+    check(view.groups[0].selected==2 && snapshot(h,L"groups-no-marks"),__LINE__);
+    action(DIFF_SPLIT);
+    click(5);
+    check(view.checked==3 && !view.groups[1].selected && snapshot(h,L"groups-no-marks-split"),__LINE__);
+    send(h,PATCH_VIEW,WM_KEYDOWN,VK_RETURN);
+    check(view.groups[1].full() && view.checked==5,__LINE__);
+    action(DIFF_UNIFIED);
+    AccessDriver{OPT_MARKS}.run(h);
+    check(preferences.showDiffCheckMarks,__LINE__);
+    check(view.gutter(h)==wideGutter && view.preview==patch && desktop.version==version,__LINE__);
     check(view.groups[0].selected==2 && view.groups[1].full() && view.groups[2].full() &&
           snapshot(h,L"groups-mixed"),__LINE__);
     click(3);

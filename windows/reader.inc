@@ -43,7 +43,7 @@ struct Reader {
             CHARFORMAT2W fmt{};
             fmt.cbSize=sizeof fmt;
             fmt.dwMask=CFM_BOLD|CFM_ITALIC|CFM_STRIKEOUT|CFM_UNDERLINE|CFM_FACE|CFM_SIZE|CFM_COLOR;
-            fmt.dwEffects=((mask&1)?CFE_BOLD:0)|((mask&2)?CFE_ITALIC:0)|((mask&8)?CFE_STRIKEOUT:0)|((mask&32)?CFE_UNDERLINE:0);
+            fmt.dwEffects=((mask&1)?CFE_BOLD:0)|((mask&2)?CFE_ITALIC:0)|((mask&8)?CFE_STRIKEOUT:0)|((mask&32) && preferences.underlineLinks?CFE_UNDERLINE:0);
             fmt.crTextColor=(mask&32)?accent:(mask&64)?muted:ink;
             fmt.yHeight=compact?((mask&16)?230:190):((mask&16)?300:215);
             wcscpy_s(fmt.szFaceName,(mask&4)?L"Consolas":L"Microsoft YaHei UI");
@@ -65,6 +65,15 @@ struct Reader {
         SendMessageW(edit,WM_SETREDRAW,TRUE,0);
         InvalidateRect(edit,nullptr,TRUE);
         if(auto gutter=GetDlgItem(h,GUTTER))InvalidateRect(gutter,nullptr,TRUE);
+    }
+    void repaint(HWND h) {
+        if(!IsWindowVisible(GetDlgItem(h,DETAIL)))return;
+        CHARRANGE range{};POINT scroll{};
+        send(h,DETAIL,EM_EXGETSEL,0,(LPARAM)&range);
+        send(h,DETAIL,EM_GETSCROLLPOS,0,(LPARAM)&scroll);
+        paint(h);
+        send(h,DETAIL,EM_EXSETSEL,0,(LPARAM)&range);
+        send(h,DETAIL,EM_SETSCROLLPOS,0,(LPARAM)&scroll);
     }
     void display(HWND h,bool raw) {
         jump=false;

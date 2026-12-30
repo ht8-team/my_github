@@ -67,8 +67,23 @@ struct OptionsDriver {
         };
         require(IsWindowVisible(GetDlgItem(h,OPT_REOPEN)) && form->draft.reopenRepository==(self->pass!=2) &&
             IsDlgButtonChecked(h,OPT_REOPEN)==(self->pass==2?BST_UNCHECKED:BST_CHECKED),__LINE__);
+        select(OPT_NAV,5);
+        require(text(h,HEADING)==L"辅助功能" && IsWindowVisible(GetDlgItem(h,OPT_LINK_SAMPLE)) &&
+            IsWindowVisible(GetDlgItem(h,OPT_MARKS_SAMPLE)) && !IsWindowVisible(GetDlgItem(h,OPT_REOPEN)) &&
+            IsDlgButtonChecked(h,OPT_UNDERLINE)==(self->pass==2?BST_UNCHECKED:BST_CHECKED) &&
+            IsDlgButtonChecked(h,OPT_MARKS)==(self->pass==2?BST_UNCHECKED:BST_CHECKED),__LINE__);
+        if(self->pass!=2) {
+            if(!self->pass)require(snapshot(h,L"options-accessibility"),__LINE__);
+            SetFocus(GetDlgItem(h,OPT_UNDERLINE));
+            send(h,OPT_UNDERLINE,WM_KEYDOWN,VK_SPACE);send(h,OPT_UNDERLINE,WM_KEYUP,VK_SPACE);
+            require(!form->draft.underlineLinks && form->draft.showDiffCheckMarks && preferences.underlineLinks,__LINE__);
+            send(h,OPT_MARKS,BM_CLICK);
+            require(!form->draft.showDiffCheckMarks && preferences.showDiffCheckMarks &&
+                snapshot(h,L"options-accessibility-compact"),__LINE__);
+        }
         if(self->pass==2) {
             select(OPT_NAV,4);
+            require(!IsWindowVisible(GetDlgItem(h,OPT_MARKS)) && !IsWindowVisible(GetDlgItem(h,OPT_LINK_SAMPLE)),__LINE__);
             require(IsDlgButtonChecked(h,OPT_FOCUS_REFRESH)==BST_UNCHECKED && !form->draft.refreshOnFocus,__LINE__);
             select(OPT_NAV,2);
             require(text(h,OPT_DATE)==L"October 19th, 2017" && text(h,OPT_TIME)==L"2:30:45 pm" &&
@@ -190,6 +205,7 @@ void preferencesWindows(HWND h) {
         if(!driver.pass)require(preferences==prefs::Settings{} && std::filesystem::is_empty(fixtureSettings),__LINE__);
         if(driver.pass==1) {
             require(preferences==prefs::Settings::read(fixtureSettings) && preferences.tabs==8 &&
+                !preferences.underlineLinks && !preferences.showDiffCheckMarks &&
                 preferences.commandPrompt && preferences.editor==utfPath(externalTools.editors.at(1).program) &&
                 !preferences.refreshOnFocus && !preferences.reopenRepository && !preferences.autoLfs && preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
                 gitSettings().branch=="team/develop" && desktop.author=="Lin Chen" &&

@@ -366,14 +366,14 @@ struct PatchView {
         if(plus || minus) {
             auto shade=plus?(dark?RGB(26,71,47):RGB(186,242,201)):(dark?RGB(93,37,46):RGB(255,213,209));
             fill(dc,{r.left,r.top,edge,r.bottom},included?blue:shade);
-            if(included) {
+            if(included && preferences.showDiffCheckMarks) {
                 int mid=(r.top+r.bottom)/2;
                 Gdiplus::Graphics g(dc);
                 g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
                 Gdiplus::Pen mark(rgb(white),1.7f);
                 g.DrawLine(&mark,x(6),mid,x(10),mid+px(h,4));
                 g.DrawLine(&mark,x(10),mid+px(h,4),x(17),mid-px(h,4));
-            } else if(line.key)fill(dc,{x(9),r.top+px(h,7),x(14),r.top+px(h,12)},muted);
+            } else if(line.key && preferences.showDiffCheckMarks)fill(dc,{x(9),r.top+px(h,7),x(14),r.top+px(h,12)},muted);
             label(dc,{edge+1,r.top,edge+codePadding(h),r.bottom},plus?L"+":L"−",uiFonts(h).mono,ink,DT_CENTER);
         }
         if(hunk && total)label(dc,{r.left+px(h,2),r.top,edge,r.bottom},compactColumns(h)?L"整块":L"选择整块",uiFonts(h).compactFont,accent,DT_CENTER);

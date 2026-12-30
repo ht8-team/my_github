@@ -1135,7 +1135,7 @@ struct Desktop {
                 summary.author=creditCaption(q);
                 set(h,LOG_PEOPLE,L"查看提交署名    "+summary.author);
                 InvalidateRect(GetDlgItem(h,LOG_PEOPLE),nullptr,FALSE);
-                set(h,LOG_MESSAGE,L"");
+                commitLinks.display(h,L"");
                 set(h,LOG_COPY,L"复制提交 ID "+wide(summary.sha.substr(0,8)));
             }
             if(localView.commits.multiple()) {
@@ -1226,7 +1226,7 @@ struct Desktop {
         } else if(savedHistory && !savedHistory->matches(path,result.at("version"),localView.historyRequest())) {
             savedHistory.reset();
         }
-        set(h,LOG_MESSAGE,L"");
+        commitLinks.display(h,L"");
         reset(h);
         if(!retainedCommit)fileIndex=0;
         localView.files=Json::array();localView.meta.clear();localView.summary={};
@@ -1365,17 +1365,15 @@ struct Desktop {
             if(localLog) {
                 auto message=commitText(result.value("message",""));
                 if(result.value("truncatedMessage",false))message+=L"\r\n… 提交说明已截断";
-                if(size_t(cursor)<rows.size()) {
-                    const auto& row=rows.at(cursor);
-                    message=creditDetails(row,result.value("email",""))+L"\r\n\r\n"+message;
-                }
+                std::wstring credits;
+                if(size_t(cursor)<rows.size())credits=creditDetails(rows.at(cursor),result.value("email",""))+L"\r\n\r\n";
                 if(localView.commits.multiple()) {
                     if(result.contains("rangeInfo")) {
                         localView.summary.rangeInfo=std::move(result.at("rangeInfo"));
                         rangeSummary(h);arrange(h);
                         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
                     }
-                } else if(text(h,LOG_MESSAGE)!=message)set(h,LOG_MESSAGE,message);
+                } else commitLinks.display(h,std::move(credits),std::move(message),origin.value("repo",""));
                 auto files=result.value("files",Json::array());
                 if(files!=localView.files) {
                     send(h,LOG_FILES,LB_RESETCONTENT);localView.files=std::move(files);

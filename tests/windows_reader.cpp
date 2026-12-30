@@ -139,6 +139,15 @@ int main(int argc,char** argv) {
     splitPercent=60;arrange(h);
     std::cerr<<"Split: "<<before<<" -> "<<divider.left<<", overview "<<overviewIndex()<<"\n";
     if(divider.left<=before || overviewIndex()!=0)return failure(4);
+    for(bool underline:{false,true}) {
+        preferences.underlineLinks=underline;
+        std::string link="[项目主页](https://github.com/ht8-team/my_github)";
+        reader.open(h,{{"text",link},{"runs",mygh::markdown(link)}});
+        send(h,DETAIL,EM_SETSEL,0,4);
+        CHARFORMAT2W style{};style.cbSize=sizeof style;
+        send(h,DETAIL,EM_GETCHARFORMAT,SCF_SELECTION,LPARAM(&style));
+        if(bool(style.dwEffects&CFE_UNDERLINE)!=underline || style.crTextColor!=accent)return failure(122);
+    }
     std::string md="# Hello\r\n\r\n👋 sample\nsample";
     reader.open(h,{{"text",md},{"runs",mygh::markdown(md)}});
     arrange(h);

@@ -1033,6 +1033,7 @@ bool canDiscardLines();
 void togglePatchGroup(HWND,int);
 void discardPatchLines(HWND,const std::vector<int>&);
 bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
+#include "commit_links.inc"
 #include "theme.inc"
 #include "module_preview.inc"
 #include "diff_panel.inc"
@@ -1072,6 +1073,8 @@ void updateBodyScroll(HWND h,int id) {
 LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
     auto h=GetParent(item);
     int id=GetDlgCtrlID(item);
+    if(id==LOG_MESSAGE && commitLinks.input(h,item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):msg==WM_SETCURSOR?TRUE:0;
     if(id==PATCH_VIEW && patchView.transition.handle(item,msg,w))return TRUE;
     if((id==FULLSCREEN_HINT || id==ZOOM_HINT) && msg==WM_NCHITTEST)return HTTRANSPARENT;
     if(msg==WM_GETDLGCODE || msg==WM_KEYDOWN) {
@@ -1375,7 +1378,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         completion.update(h,id);
     if(localMode && (id==ITEMS || id==LOG_FILES) &&
        (msg==WM_SETFOCUS || msg==WM_KILLFOCUS))InvalidateRect(item,nullptr,FALSE);
-    if((id==LOCAL_BODY || id==LOG_MESSAGE) && (msg==WM_SIZE || msg==WM_SETTEXT || msg==WM_SETFONT))
+    if(id==LOCAL_BODY && (msg==WM_SIZE || msg==WM_SETTEXT || msg==WM_SETFONT))
         updateBodyScroll(h,id);
     if(id==PATCH_VIEW && msg==WM_SIZE && !patchView.lines.empty())patchView.extent(h);
     if(id==PATCH_VIEW && (msg==WM_HSCROLL || msg==WM_MOUSEHWHEEL))InvalidateRect(item,nullptr,FALSE);
@@ -1477,6 +1480,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,LOCAL_BODY,EM_SETLIMITTEXT,65535);
         set(h,LOCAL_BODY,L"");
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索 GitHub 仓库");
+        send(h,LOG_MESSAGE,EM_EXLIMITTEXT,0,1024*1024);
         send(h,DETAIL,EM_EXLIMITTEXT,0,16*1024*1024);
         send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
         send(h,CF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"筛选文件路径");

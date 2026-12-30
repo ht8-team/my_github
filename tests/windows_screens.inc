@@ -466,6 +466,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_shortcuts.inc"
 #include "windows_diff_options.inc"
 #include "windows_diff_transition.inc"
+#include "windows_commit_links.inc"
 #include "windows_context.inc"
 #include "windows_diff_groups.inc"
 #include "windows_default_update.inc"
@@ -1019,7 +1020,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     // WM_SETTEXT skips EN_CHANGE for multiline edits. Exercise the same edit
     // notifications as typing or pasting in the production control.
     send(h,LOCAL_BODY,EM_SETSEL,0,-1);
-    send(h,LOCAL_BODY,EM_REPLACESEL,TRUE,(LPARAM)L"保留置顶仓库的原有顺序。\r\n按最近更新时间排列其余仓库。");
+    send(h,LOCAL_BODY,EM_REPLACESEL,TRUE,(LPARAM)L"保留置顶仓库的原有顺序。📌 参见 #128 和 octo-lab/tools#9。\r\n按最近更新时间排列其余仓库。");
     if(!snapshot(h,L"amend") || !desktop.messageChanged(h))return 112;
     if(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)))return 113;
     if(!runHistory(LOG_AMEND,true) || desktop.version!=beforeEdit || localView.amendSha.empty())return 109;
@@ -1033,6 +1034,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)) || body.find(L"按最近更新时间排列其余仓库。")==std::wstring::npos ||
        body.find(wide(desktop.version.value("head","")))==std::wstring::npos ||
        !snapshot(h,L"commit-detail"))return 114;
+    commitLinksWindows(h);
     send(h,LOG_EXPAND,BM_CLICK);
     if(IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)))return 115;
     auto sourceHead=desktop.version.at("head");

@@ -31,6 +31,7 @@ void fonts(HWND h,bool systemChanged=true) {
         send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
     }
     send(h,LOG_MESSAGE,WM_SETFONT,(WPARAM)f.compactFont,TRUE);
+    commitLinks.format(h);
     send(h,DETAIL,EM_SETZOOM,workspaceZoom.percent,100);
     send(h,PATCH_VIEW,LB_SETITEMHEIGHT,0,px(h,19));
     send(h,LOG_FILES,LB_SETITEMHEIGHT,0,px(h,29));
@@ -72,6 +73,10 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     } else if(id==CLONE_FORK) {
         g.DrawEllipse(&p,2,2,6,6);g.DrawEllipse(&p,16,2,6,6);g.DrawEllipse(&p,9,16,6,6);
         line(5,8,5,11);line(19,8,19,11);line(5,11,19,11);line(12,11,12,16);
+    } else if(id==OPT_UNDERLINE) {
+        g.DrawEllipse(&p,10,2,4,4);
+        line(3,8,12,10);line(12,10,21,8);line(12,10,12,14);
+        line(12,14,7,22);line(12,14,17,22);
     } else if(id==OPT_LIGHT) {
         g.DrawEllipse(&p,7,7,10,10);line(12,1,12,4);line(12,20,12,23);line(1,12,4,12);line(20,12,23,12);
         line(4,4,6,6);line(18,18,20,20);line(4,20,6,18);line(18,6,20,4);

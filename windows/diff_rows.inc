@@ -60,11 +60,11 @@ void alignRows() {
 }
 bool compactColumns(HWND h) const {return split() && width(h)<px(h,480);}
 int groupWidth(HWND h,bool right) const {
-    return total && (!split() || right)?px(h,22):0;
+    return total && (!split() || right)?px(h,preferences.showDiffCheckMarks?22:14):0;
 }
 int gutter(HWND h,bool right=false) const {
     int base=!split()?91:compactColumns(h) && maxNumber<=9999?37:47;
-    return px(h,base+(total?20:0))+groupWidth(h,right);
+    return px(h,base+(total && preferences.showDiffCheckMarks?20:0))+groupWidth(h,right);
 }
 int codePadding(HWND h) const {return px(h,compactColumns(h)?17:25);}
 int width(HWND h) const {

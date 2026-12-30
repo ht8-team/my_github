@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.116 Windows 辅助功能和提交引用 · implemented
+
+- windows/preferences.inc 和 windows/accessibility.inc 新增辅助功能页，原生选项预览链接下划线及行号勾选标记。windows/reader.inc、patch.inc、diff_groups.inc 保留正文格式、行键和鼠标键盘操作。
+- core/history.cpp 和 windows/commit_links.inc 为单条提交的 GitHub 议题与 PR 引用提供鼠标和 F8 导航。tests/history.cpp、windows_preferences.inc、windows_commit_links.inc、windows_diff_groups.inc 覆盖输入边界、取消、保存、按键和定位。暂不解析普通网址和用户提及。
+
 ### v0.115 Windows 切换差异文件 · implemented
 
 - windows/diff_transition.inc 和 windows/patch.inc 短暂重绘同一视图内的可见代码，约 150 毫秒后改用居中提示。windows/desktop.inc 和 windows/pull_preview.inc 立即更新选中文件，清除旧的行键、选区和查找结果。
@@ -683,6 +688,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.116.0 Windows 增加辅助功能页，可切换下划线和勾选标记，在展开的提交说明里打开议题引用。
 - 2026-12-30 v0.115.0 Windows 切换文件时短暂保留只读画面，慢速预览显示加载提示。
 - 2026-12-30 v0.114.0 Windows 可按账号和工作树开启提交后推送，确认时可仅提交到本地。
 - 2026-12-30 v0.113.0 Windows 可从提交框选择追加 Signed-off-by 和一次性允许空提交。

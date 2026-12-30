@@ -38,6 +38,13 @@ void drawGroup(HWND h,HDC dc,const DRAWITEMSTRUCT& item,int left) const {
     fill(dc,{left,top,left+1,bottom},border());
     fill(dc,{right-1,top,right,bottom},border());
     int cx=(left+right)/2,cy=(top+bottom)/2;
+    if(!preferences.showDiffCheckMarks) {
+        auto color=hot?accent:group.selected?blue:muted;
+        int half=group.full() || hot?u(3):std::max(1,u(1));
+        fill(dc,{cx-half,top+(first?u(3):0),cx+half,bottom-(last?u(3):0)},color);
+        if(group.selected && !group.full() && first)fill(dc,{cx-u(4),cy-u(1),cx+u(4),cy+u(1)},color);
+        return;
+    }
     if(!last || !first)fill(dc,{cx-u(1),first?cy:top,cx+u(1),last?cy:bottom},
                             hot?accent:group.selected?blue:border());
     if(!first)return;

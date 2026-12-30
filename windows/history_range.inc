@@ -68,6 +68,6 @@ void rangeSummary(HWND h) const {
         if(excluded.contains(id))detail+=L"[不在范围内]  ";
         detail+=wide(id.substr(0,8))+L"    "+creditCaption(row)+L"    "+wide(row.value("title",""))+L"\r\n";
     }
-    set(h,LOG_MESSAGE,detail);
+    commitLinks.display(h,std::move(detail));
     InvalidateRect(GetDlgItem(h,LOG_COPY),nullptr,FALSE);
 }

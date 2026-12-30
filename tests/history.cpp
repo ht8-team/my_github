@@ -9,6 +9,21 @@ using namespace mygh;
 using namespace mygh::gitdetail;
 namespace fs=std::filesystem;
 int main() {
+    {
+        std::wstring body=L"修复 📌 #123，另见 (team-A/demo.app#9)。\r\n#42";
+        auto refs=issueReferences(body,"octo-lab/desktop");
+        if(refs.size()!=3 || refs[0].url!="https://github.com/octo-lab/desktop/issues/123" ||
+           refs[1].url!="https://github.com/team-A/demo.app/issues/9" ||
+           body.substr(refs[1].start,refs[1].end-refs[1].start)!=L"team-A/demo.app#9" ||
+           refs[2].end!=body.size())return 81;
+        if(!issueReferences(L"#0 #001 ##3 https://github.com/team/repo#4 bad#5 x/y/z#6 #12abc #123456789012345678901 ../a#2 a/..#3","x/y").empty() ||
+           !issueReferences(L"#42","https://github.com/user/repo").empty() ||
+           !issueReferences(L"#33 \u202e","x/y").empty() ||
+           issueReferences(L"#52 user/elsewhere#17","").size()!=1)return 82;
+        std::wstring many;
+        for(int i=0;i<300;++i)many+=L"#9 ";
+        if(issueReferences(many,"x/y").size()!=128)return 83;
+    }
     auto folder=fs::temp_directory_path()/("mygh-history-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(folder);
     struct Cleanup {

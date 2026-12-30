@@ -45,7 +45,11 @@ int workspaceDpi(HWND h) {
 int px(HWND h,int n){return MulDiv(n,workspaceDpi(h),9600);}
 int unpx(HWND h,int n){return MulDiv(n,9600,workspaceDpi(h));}
 
+struct FontMetrics {
+    int compact=0,body=0,code=0;
+};
 struct FontSet {
+    FontMetrics metrics;
     HFONT heading{},mono{},emojiFont{},cleanFont{},bodyFont{},smallFont{},brandFont{},cloneFont{},aliasFont{},compactFont{},compactBold{};
     void release() {
         for(auto f:{heading,mono,emojiFont,cleanFont,bodyFont,smallFont,brandFont,cloneFont,aliasFont,compactFont,compactBold})
@@ -54,4 +58,4 @@ struct FontSet {
     }
 } dialogFonts,workspaceFonts;
 const FontSet& uiFonts(HWND h){return workspaceZoom.applies(h)?workspaceFonts:dialogFonts;}
-auto& [heading,mono,emojiFont,cleanFont,bodyFont,smallFont,brandFont,cloneFont,aliasFont,compactFont,compactBold]=dialogFonts;
+auto& [dialogMetrics,heading,mono,emojiFont,cleanFont,bodyFont,smallFont,brandFont,cloneFont,aliasFont,compactFont,compactBold]=dialogFonts;

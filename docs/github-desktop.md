@@ -208,6 +208,8 @@
 
 ## 工作区缩放
 
+上游[基础字号](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/_variables.scss#L89-L92)为 12 像素。原生窗口默认采用 13 个逻辑像素，在「辅助功能」可切换为 12 或 14。界面文字优先使用系统中文无衬线字体，代码使用 Consolas。根据字体实际行高调节编辑框内边距和代码行高，独立对话框保留系统缩放。
+
 参考 Desktop 的[缩放档位和视图菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L667)和[百分比提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/window/zoom-info.tsx)。[Win32 实现](../windows/workspace_zoom.inc)支持 67%、75%、80%、90%、100%、110%、125%、150%、175%、200%。快捷键为 Ctrl+=、Ctrl+-、Ctrl+0，也支持数字键盘。中央提示显示约 750 毫秒，点击可穿透。
 
 为了保留文件列表和差异栏的可用空间，超过 100% 的档位要求客户区能容纳至少 800 × 500 个逻辑像素。不足时临时使用较低档位，提示和菜单同时标出当前比例与目标比例。[原生窗口回归](../tests/windows_zoom.inc)覆盖缩放上限、窗口大小变化、独立对话框、草稿、文本选择和偏好冲突。

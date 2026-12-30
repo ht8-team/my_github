@@ -48,12 +48,36 @@ void zoomWindows(HWND h) {
                side==panes.side && picked==patchView.picked() && send(h,ITEMS,LB_GETCURSEL)==1 && !desktop.task.valid();
     };
     check(zoom.percent==100 && !WorkspaceZoom::shortcut(VK_OEM_PLUS),__LINE__);
+    auto fitText=[&](int size) {
+        auto& f=workspaceFonts;
+        RECT box{};GetClientRect(GetDlgItem(h,LOCAL_SUMMARY),&box);
+        check(height(HFONT(send(h,LOCAL_SUMMARY,WM_GETFONT)))==px(h,size) &&
+              height(f.mono)==px(h,size+1) && box.bottom>=f.metrics.compact &&
+              send(h,PATCH_VIEW,LB_GETITEMHEIGHT)>=std::max(f.metrics.code,f.metrics.compact)+px(h,2) &&
+              f.metrics.code>0 && f.metrics.compact>0 && base==compactFont,__LINE__);
+    };
+    fitText(13);
+    size(840,560);
+    OptionDriver{OPT_SIZE_LARGE}.run(h,5);
+    fitText(14);
+    check(intact() && zoom.percent==100 && preferences.textSize==14 && snapshot(h,L"text-large-small-window"),__LINE__);
+    SendMessageW(h,WM_COMMAND,DIFF_FIND,0);
+    RECT query{};GetClientRect(GetDlgItem(h,DIFF_QUERY),&query);
+    check(query.bottom>=workspaceFonts.metrics.body && snapshot(h,L"text-large-find"),__LINE__);
+    SendMessageW(h,WM_COMMAND,DIFF_CLOSE,0);
     size(1160,768);
+    OptionDriver{OPT_SIZE_COMPACT}.run(h,5);
+    fitText(12);
+    check(intact() && preferences.textSize==12 && snapshot(h,L"text-compact"),__LINE__);
+    OptionDriver{OPT_SIZE_STANDARD}.run(h,5);
+    fitText(13);
+    check(intact() && preferences==start,__LINE__);
+    SetFocus(GetDlgItem(h,LOCAL_SUMMARY));
     key(LOCAL_SUMMARY,VK_OEM_PLUS,VIEW_ZOOM_IN,true);
     key(LOCAL_SUMMARY,VK_ADD,VIEW_ZOOM_IN);
     check(zoom.percent==125 && prefs::Settings::read(fixtureSettings).zoom==125 && intact(),__LINE__);
-    check(height(HFONT(send(h,LOCAL_SUMMARY,WM_GETFONT)))==px(h,12) && base==compactFont &&
-          height(base)<height(workspaceFonts.compactFont) && send(h,PATCH_VIEW,LB_GETITEMHEIGHT)==px(h,19) &&
+    fitText(13);
+    check(height(base)<height(workspaceFonts.compactFont) && send(h,PATCH_VIEW,LB_GETITEMHEIGHT)>=px(h,19) &&
           send(h,ITEMS,LB_GETITEMHEIGHT)==px(h,29) && unpx(h,px(h,240))==240,__LINE__);
     check(IsWindowVisible(GetDlgItem(h,ZOOM_HINT)) && send(h,ZOOM_HINT,WM_NCHITTEST)==HTTRANSPARENT &&
           snapshot(h,L"zoom-in"),__LINE__);
@@ -94,6 +118,7 @@ void zoomWindows(HWND h) {
         key(LOCAL_SUMMARY,VK_OEM_PLUS,VIEW_ZOOM_IN);
         check(zoom.percent==expected && intact(),__LINE__);
     }
+    fitText(13);
     check(snapshot(h,L"zoom-maximum"),__LINE__);
     size(840,560);
     check(zoom.requested==200 && zoom.percent==100 && prefs::Settings::read(fixtureSettings).zoom==200,__LINE__);

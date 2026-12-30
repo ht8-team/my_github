@@ -1,6 +1,6 @@
 // Examples are static controls. A draft must not reflow the working diff,
 // change its selection, contact GitHub or open the browser.
-void drawAccessibilitySample(HWND h,const DRAWITEMSTRUCT& item,const prefs::Settings& settings) {
+void drawAccessibilitySample(HWND h,const DRAWITEMSTRUCT& item,const prefs::Settings& settings,const FontSet& sample) {
     auto dc=item.hDC;
     auto r=item.rcItem;
     auto u=[&](int n){return px(h,n);};
@@ -10,8 +10,8 @@ void drawAccessibilitySample(HWND h,const DRAWITEMSTRUCT& item,const prefs::Sett
     if(item.CtlID==OPT_LINK_SAMPLE) {
         int x=r.left+u(12);
         auto part=[&](const wchar_t* value,bool link=false) {
-            auto end=x+labelWidth(dc,value,bodyFont);
-            label(dc,{x,r.top,end+1,r.bottom},value,bodyFont,link?accent:ink);
+            auto end=x+labelWidth(dc,value,sample.compactFont);
+            label(dc,{x,r.top,end+1,r.bottom},value,sample.compactFont,link?accent:ink);
             if(link && settings.underlineLinks) {
                 int y=(r.top+r.bottom)/2+u(9);
                 fill(dc,{x,y,end,y+1},accent);
@@ -36,9 +36,9 @@ void drawAccessibilitySample(HWND h,const DRAWITEMSTRUCT& item,const prefs::Sett
         fill(dc,{edge,y,edge+1,end},border());
         if(i==1 && marks)glyph(dc,PICKER_LIST,group+u(4),(y+end-u(15))/2,u(15),white);
         if(i==2 && marks)fill(dc,{group+u(9),(y+end)/2-u(2),group+u(14),(y+end)/2+u(3)},muted);
-        label(dc,{group,y,edge-u(6),end},std::to_wstring(40+i),mono,i==1?white:muted,DT_RIGHT);
+        label(dc,{group,y,edge-u(6),end},std::to_wstring(40+i),sample.mono,i==1?white:muted,DT_RIGHT);
         label(dc,{edge+u(7),y,r.right-u(5),end},
-              !i?L"  loadRecent();":i==1?L"+ loadPinned();":L"+ updateView();",mono,ink);
+              !i?L"  loadRecent();":i==1?L"+ loadPinned();":L"+ updateView();",sample.mono,ink);
     }
     int x=(r.left+group)/2,mid=top+rowHeight+rowHeight/2;
     auto bar=dark && !marks?accent:blue;

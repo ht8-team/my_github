@@ -2,17 +2,57 @@ constexpr COLORREF white=RGB(255,255,255);
 
 HWND hovered=nullptr;
 COLORREF border(){return dark?RGB(52,61,72):RGB(213,220,228);}
-FontSet createFonts(int dpi) {
+// Choose an installed UI face with native Chinese glyphs. A missing
+// family passed to CreateFont can silently map to a serif bitmap face.
+const wchar_t* chineseUiFace() {
+    static const auto face=[]() -> const wchar_t* {
+        auto dc=GetDC(nullptr);
+        const wchar_t* result=L"Segoe UI";
+        for(auto name:{L"Microsoft YaHei UI",L"Microsoft YaHei",L"DengXian",L"Noto Sans CJK SC",L"Microsoft JhengHei UI"}) {
+            LOGFONTW request{};
+            request.lfCharSet=DEFAULT_CHARSET;
+            wcscpy_s(request.lfFaceName,name);
+            request.lfHeight=-16;
+            auto font=CreateFontIndirectW(&request);
+            if(!font)continue;
+            auto old=SelectObject(dc,font);
+            WORD glyphs[2]{};
+            wchar_t actual[LF_FACESIZE]{};
+            bool found=GetTextFaceW(dc,LF_FACESIZE,actual)>0 && !_wcsicmp(actual,name) &&
+                GetGlyphIndicesW(dc,L"仓库",2,glyphs,GGI_MARK_NONEXISTING_GLYPHS)==2 &&
+                glyphs[0]!=0xffff && glyphs[1]!=0xffff;
+            SelectObject(dc,old);DeleteObject(font);
+            if(found){result=name;break;}
+        }
+        ReleaseDC(nullptr,dc);
+        return result;
+    }();
+    return face;
+}
+FontSet createFonts(int dpi,int size=0) {
+    bool dialog=!size;
+    if(dialog)size=12;
     FontSet f;
-    auto font=[&](HFONT& dest,int n,int weight,const wchar_t* face=L"Microsoft YaHei UI",bool italic=false) {
-        dest=CreateFontW(-MulDiv(n,dpi,9600),0,0,0,weight,italic,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,face);
+    auto font=[&](HFONT& dest,int n,int weight,const wchar_t* face=nullptr,bool italic=false) {
+        dest=CreateFontW(-MulDiv(n,dpi,9600),0,0,0,weight,italic,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,face?face:chineseUiFace());
     };
-    font(f.compactFont,12,FW_NORMAL,L"Segoe UI");font(f.compactBold,13,FW_SEMIBOLD,L"Segoe UI");
-    font(f.aliasFont,12,FW_NORMAL,L"Segoe UI",true);
+    font(f.compactFont,size,FW_NORMAL);font(f.compactBold,std::max(13,size),FW_SEMIBOLD);
+    font(f.aliasFont,size,FW_NORMAL,L"Segoe UI",true);
     font(f.cleanFont,24,FW_LIGHT);font(f.emojiFont,17,FW_NORMAL,L"Segoe UI Emoji");
-    font(f.heading,16,FW_BOLD);font(f.brandFont,28,FW_BOLD);
-    font(f.cloneFont,32,FW_LIGHT,L"Microsoft YaHei UI");
-    font(f.bodyFont,14,FW_NORMAL);font(f.smallFont,12,FW_NORMAL);font(f.mono,14,FW_NORMAL,L"Consolas");
+    int extra=std::max(0,size-13);
+    font(f.heading,16+extra,FW_SEMIBOLD);font(f.brandFont,28,FW_BOLD);
+    font(f.cloneFont,32,FW_LIGHT);
+    font(f.bodyFont,14+extra,FW_NORMAL);font(f.smallFont,12+extra,FW_NORMAL);
+    font(f.mono,dialog?14:size+1,FW_NORMAL,L"Consolas");
+    auto dc=GetDC(nullptr);
+    auto measure=[&](HFONT font) {
+        auto old=SelectObject(dc,font);
+        TEXTMETRICW tm{};GetTextMetricsW(dc,&tm);
+        SelectObject(dc,old);
+        return int(tm.tmHeight);
+    };
+    f.metrics={measure(f.compactFont),measure(f.bodyFont),measure(f.mono)};
+    ReleaseDC(nullptr,dc);
     return f;
 }
 void fonts(HWND h,bool systemChanged=true) {
@@ -20,7 +60,7 @@ void fonts(HWND h,bool systemChanged=true) {
         dialogFonts.release();
         dialogFonts=createFonts(GetDpiForWindow(h)*100);
     }
-    auto old=std::exchange(workspaceFonts,createFonts(workspaceDpi(h)));
+    auto old=std::exchange(workspaceFonts,createFonts(workspaceDpi(h),preferences.textSize));
     auto& f=workspaceFonts;
     for(int id:{QUERY,FIND_TERM,DIFF_QUERY,DIFF_COUNT,HEADING,STATUS}) {
         auto face=id==HEADING?(localMode?f.compactBold:f.heading):(id==STATUS || id==DIFF_COUNT)?f.smallFont:f.bodyFont;
@@ -33,7 +73,8 @@ void fonts(HWND h,bool systemChanged=true) {
     send(h,LOG_MESSAGE,WM_SETFONT,(WPARAM)f.compactFont,TRUE);
     commitLinks.format(h);
     send(h,DETAIL,EM_SETZOOM,workspaceZoom.percent,100);
-    send(h,PATCH_VIEW,LB_SETITEMHEIGHT,0,px(h,19));
+    send(h,PATCH_VIEW,LB_SETITEMHEIGHT,0,std::max(px(h,19+2*(preferences.textSize-13)),
+        std::max(f.metrics.code,f.metrics.compact)+px(h,2)));
     send(h,LOG_FILES,LB_SETITEMHEIGHT,0,px(h,29));
     if(!localMode)send(h,ITEMS,LB_SETITEMHEIGHT,0,px(h,56));
     old.release();

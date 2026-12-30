@@ -148,6 +148,7 @@ void enabled(HWND h,int id,bool on){ EnableWindow(GetDlgItem(h,id),on); }
 LRESULT send(HWND h,int id,UINT msg,WPARAM w=0,LPARAM l=0){return SendDlgItemMessageW(h,id,msg,w,l);}
 #include "image_decode.inc"
 #include "dialogs.inc"
+const wchar_t* chineseUiFace();
 #include "reader.inc"
 #include "workbench.inc"
 void arrange(HWND h);

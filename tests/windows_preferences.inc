@@ -107,7 +107,14 @@ struct OptionsDriver {
             IsDlgButtonChecked(h,OPT_UNDERLINE)==(self->pass==2?BST_UNCHECKED:BST_CHECKED) &&
             IsDlgButtonChecked(h,OPT_MARKS)==(self->pass==2?BST_UNCHECKED:BST_CHECKED),__LINE__);
         if(self->pass!=2) {
-            if(!self->pass)require(snapshot(h,L"options-accessibility"),__LINE__);
+            require(IsDlgButtonChecked(h,OPT_SIZE_STANDARD)==BST_CHECKED && preferences.textSize==13,__LINE__);
+            if(!self->pass) {
+                require(snapshot(h,L"options-accessibility"),__LINE__);
+                send(h,OPT_SIZE_LARGE,BM_CLICK);
+                require(form->draft.textSize==14 && preferences.textSize==13 &&
+                        IsDlgButtonChecked(h,OPT_SIZE_LARGE)==BST_CHECKED &&
+                        snapshot(h,L"options-accessibility-large"),__LINE__);
+            }
             SetFocus(GetDlgItem(h,OPT_UNDERLINE));
             send(h,OPT_UNDERLINE,WM_KEYDOWN,VK_SPACE);send(h,OPT_UNDERLINE,WM_KEYUP,VK_SPACE);
             require(!form->draft.underlineLinks && form->draft.showDiffCheckMarks && preferences.underlineLinks,__LINE__);
@@ -117,7 +124,8 @@ struct OptionsDriver {
         }
         if(self->pass==2) {
             select(OPT_NAV,6);
-            require(!IsWindowVisible(GetDlgItem(h,OPT_MARKS)) && !IsWindowVisible(GetDlgItem(h,OPT_LINK_SAMPLE)),__LINE__);
+            require(!IsWindowVisible(GetDlgItem(h,OPT_MARKS)) && !IsWindowVisible(GetDlgItem(h,OPT_LINK_SAMPLE)) &&
+                    !IsWindowVisible(GetDlgItem(h,OPT_SIZE_LARGE)),__LINE__);
             require(IsDlgButtonChecked(h,OPT_FOCUS_REFRESH)==BST_UNCHECKED && !form->draft.refreshOnFocus,__LINE__);
             select(OPT_NAV,2);
             require(text(h,OPT_DATE)==L"October 19th, 2017" && text(h,OPT_TIME)==L"2:30:45 pm" &&

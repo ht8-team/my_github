@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.133 Windows 主窗口字号适配 · implemented
+
+- 在「选项 → 辅助功能」预览和保存紧凑、标准、较大三档字号。windows/theme.inc 选择本机中文字体并测量实际行高，windows/layout.inc 调整输入框边距。文字大小独立于整体缩放和侧栏宽度。
+- tests/windows_zoom.inc、windows_preferences.inc 和 windows_vault.cpp 覆盖小窗口、查找、草稿和勾选保留、缩放、取消与旧设置兼容。独立对话框沿用系统 DPI。
+
 ### v0.133 Windows 逐处审阅与键盘导航 · implemented
 
 - core/patch_text.hpp 的 EditIndex 按补丁顺序查找当前、上一处及下一处连续修改。windows/diff_review.inc 在主窗口和独立预览中显示序号、新旧行号和范围边框。F7 循环查看，Tab 依序访问可操作组和折叠行。切换补丁关闭审阅栏。

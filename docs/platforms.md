@@ -11,6 +11,8 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+Windows 主窗口字号保存在本机选项中。Win32 通过 GDI 检查字体名称和中文字形，优先使用 Microsoft YaHei UI，其次尝试系统中已安装的其他中文字体。找不到匹配字体时使用 Segoe UI 和系统字形回退。程序不下载或分发字体。字号与主窗口缩放独立，固定布局的对话框仍按系统 DPI 显示。
+
 Windows 提交按钮和提示使用原生 owner-draw 控件与 GDI/GDI+。禁用按钮的鼠标悬停由父窗口识别，提示不获取焦点。进度来自本地 Git 异步任务，只在写入期间刷新按钮。提示不读取网络、不修改索引或草稿，不新增依赖。
 
 Windows 提交拼写检查通过系统 [ISpellChecker](https://learn.microsoft.com/en-us/windows/win32/api/spellcheck/nn-spellcheck-ispellchecker) 查询英文词典。首选用户的英语区域，其次为 en-US 和 en-GB。只向提供程序逐个传入筛选出的单词，应用不发起网络请求。无词典或检查失败时保留普通编辑。检查延迟 400 毫秒，单个后台任务按账号、工作树、分支和编辑版本丢弃过期结果。只持久化全局开关，不保存候选词或写入自定义词典。没有新增打包依赖。

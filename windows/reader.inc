@@ -46,7 +46,8 @@ struct Reader {
             fmt.dwEffects=((mask&1)?CFE_BOLD:0)|((mask&2)?CFE_ITALIC:0)|((mask&8)?CFE_STRIKEOUT:0)|((mask&32) && preferences.underlineLinks?CFE_UNDERLINE:0);
             fmt.crTextColor=(mask&32)?accent:(mask&64)?muted:ink;
             fmt.yHeight=compact?((mask&16)?230:190):((mask&16)?300:215);
-            wcscpy_s(fmt.szFaceName,(mask&4)?L"Consolas":L"Microsoft YaHei UI");
+            if(workspaceZoom.applies(h))fmt.yHeight+=15*(preferences.textSize-13);
+            wcscpy_s(fmt.szFaceName,(mask&4)?L"Consolas":chineseUiFace());
             SendMessageW(edit,EM_SETCHARFORMAT,SCF_SELECTION,(LPARAM)&fmt);
         };
         format(0,-1,source?4:0);

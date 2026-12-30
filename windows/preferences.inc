@@ -81,6 +81,15 @@ void drawSettingsTab(HWND h,const DRAWITEMSTRUCT& item,const wchar_t* const (&na
 #include "accessibility.inc"
 struct OptionsForm {
     prefs::Settings draft=preferences;
+    FontSet sample;
+    ~OptionsForm(){sample.release();}
+    void sampleSize(HWND h,int size) {
+        draft.textSize=size;
+        CheckRadioButton(h,OPT_SIZE_COMPACT,OPT_SIZE_LARGE,OPT_SIZE_COMPACT+size-12);
+        sample.release();
+        sample=createFonts(GetDpiForWindow(h)*100,size);
+        for(int id:{OPT_LINK_SAMPLE,OPT_MARKS_SAMPLE})InvalidateRect(GetDlgItem(h,id),nullptr,FALSE);
+    }
     static HMENU accountMenu(int index) {
         auto menu=CreatePopupMenu();
         AppendMenuW(menu,MF_STRING|(index==selected?MF_GRAYED:0),OPT_SWITCH,L"切换到此账号");
@@ -138,7 +147,7 @@ struct OptionsForm {
             return;
         }
         if(item.CtlID==OPT_LINK_SAMPLE || item.CtlID==OPT_MARKS_SAMPLE) {
-            drawAccessibilitySample(h,item,draft);return;
+            drawAccessibilitySample(h,item,draft,sample);return;
         }
         int style=int(item.CtlID)-STYLE_FIRST;
         if(style>=0 && style<count) {
@@ -221,7 +230,7 @@ struct OptionsForm {
         group(2,{OPT_WORKTREES,OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE,
                  OPT_DATE_LABEL,OPT_DATE,OPT_TIME_LABEL,OPT_TIME,OPT_NUMBER_LABEL,OPT_NUMBER});
         group(4,{TOOL_LABEL,TOOL_CHOICE,TOOL_PATH,TOOL_BROWSE,OPT_EDITOR_NOTE,OPT_SHELL_LABEL,OPT_SHELL,OPT_SHELL_NOTE});
-        group(5,{OPT_UNDERLINE,OPT_UNDERLINE_HINT,OPT_LINK_SAMPLE,OPT_MARKS,OPT_MARKS_HINT,OPT_MARKS_SAMPLE});
+        group(5,{OPT_SIZE_LABEL,OPT_SIZE_COMPACT,OPT_SIZE_STANDARD,OPT_SIZE_LARGE,OPT_UNDERLINE,OPT_UNDERLINE_HINT,OPT_LINK_SAMPLE,OPT_MARKS,OPT_MARKS_HINT,OPT_MARKS_SAMPLE});
         group(6,{OPT_REOPEN,OPT_REOPEN_HINT,OPT_FOCUS_REFRESH,OPT_REFRESH_HINT,OPT_INDICATORS,OPT_INDICATORS_HINT,
                  OPT_INDICATORS_SAMPLE,OPT_INDICATORS_KEY});
         group(7,{OPT_SWITCH_SECTION,OPT_SWITCH_ASK,OPT_SWITCH_BRING,OPT_SWITCH_LEAVE,OPT_SWITCH_HINT,
@@ -239,7 +248,7 @@ struct OptionsForm {
         const std::wstring help[]={L"下次打开时自动恢复上次使用的账号。",
             L"提交身份   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected)))),
             L"选择配色即时预览，取消后恢复。   Ctrl+Shift+Y",L"每个账号可独立使用直连、HTTP 或 SOCKS5。",L"本机所有账号共用。选择工具后，点「保存」生效。",
-            L"预览链接和行号的显示方式，保存后应用到本机所有账号。",
+            L"预览主窗口文字和代码，保存后应用到本机所有账号。",
             L"这些本地检查不会联网，也不会更改定时抓取设置。",
             L"仅用于本机当前账号   ·   "+(selected<0?std::wstring(L"本地档案"):wide(display(accounts.at(selected))))};
         set(h,OPT_ABOUT,help[page]);
@@ -364,6 +373,7 @@ struct OptionsForm {
             OPT_SWITCH_BRING:git.switchPolicy==prefs::SwitchPolicy::leave?OPT_SWITCH_LEAVE:OPT_SWITCH_ASK);
         CheckDlgButton(h,OPT_SUMMARY_WARN,git.warnLongSummary?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_CUSTOM,git.custom()?BST_CHECKED:BST_UNCHECKED);
+        sampleSize(h,draft.textSize);
         CheckDlgButton(h,OPT_UNDERLINE,draft.underlineLinks?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_MARKS,draft.showDiffCheckMarks?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(h,OPT_INDICATORS,draft.repositoryIndicators?BST_CHECKED:BST_UNCHECKED);
@@ -471,6 +481,8 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     else if(id==OPT_INDICATORS) {
         form->validate(h);form->indicatorExample(h);
     }
+    else if(id>=OPT_SIZE_COMPACT && id<=OPT_SIZE_LARGE && HIWORD(w)==BN_CLICKED)
+        form->sampleSize(h,12+id-OPT_SIZE_COMPACT);
     else if(id==OPT_UNDERLINE || id==OPT_MARKS) {
         form->validate(h);
         InvalidateRect(GetDlgItem(h,id==OPT_UNDERLINE?OPT_LINK_SAMPLE:OPT_MARKS_SAMPLE),nullptr,FALSE);
@@ -527,7 +539,7 @@ int openPreferences(HWND h,int& account,int page) {
     auto originalFormats=preferences.formats;
     bool absolute=preferences.absolute;
     bool underline=preferences.underlineLinks,marks=preferences.showDiffCheckMarks;
-    int width=preferences.tabs;
+    int width=preferences.tabs,oldSize=preferences.textSize;
     bool split=localView.splitDiff;
     int action=int(DialogBoxParamW(app,MAKEINTRESOURCEW(OPTIONS_DIALOG),h,optionsProc,(LPARAM)&form));
     updateTheme(h,nullptr,preferences.theme,preferences.style);
@@ -536,7 +548,15 @@ int openPreferences(HWND h,int& account,int page) {
 #ifndef MYGH_SCREEN_FIXTURE
         if(reopen!=preferences.reopenRepository)rememberAccount(h,selected,localMode?desktop.checkout:Json(nullptr));
 #endif
-        if(underline!=preferences.underlineLinks) {
+        if(oldSize!=preferences.textSize) {
+            listTips.clear();
+            patchView.transition.frame.reset();
+            fonts(h,false);
+            patchView.measure(h);
+            patchView.extent(h);
+            compareSearch.resizeRows(h);
+        }
+        if(oldSize!=preferences.textSize || underline!=preferences.underlineLinks) {
             reader.repaint(h);
             commitLinks.format(h);
         }

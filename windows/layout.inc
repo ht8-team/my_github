@@ -42,10 +42,17 @@ int composerHeight(HWND h) {
 bool workspaceInput(int id) {
     return id==LOCAL_SUMMARY || id==LOCAL_BODY || id==CF_QUERY || id==DIFF_QUERY;
 }
+// Use the same inset for the edit window and its owner-drawn border.
+int inputInset(HWND h,int id) {
+    if(id==LOCAL_BODY)return px(h,4);
+    auto& metrics=uiFonts(h).metrics;
+    int line=id==DIFF_QUERY?metrics.body:metrics.compact;
+    return std::clamp((px(h,id==COMPARE_QUERY?26:25)-line)/2,1,px(h,4));
+}
 RECT inputBounds(HWND h,HWND field) {
     RECT rect{};GetWindowRect(field,&rect);
     MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&rect),2);
-    InflateRect(&rect,px(h,6),px(h,4));
+    InflateRect(&rect,px(h,6),inputInset(h,GetDlgCtrlID(field)));
     if(GetDlgCtrlID(field)==DIFF_QUERY){rect.left-=px(h,20);rect.right+=px(h,34);}
     if(GetDlgCtrlID(field)==LOCAL_BODY)rect.bottom+=px(h,28);
     if(GetDlgCtrlID(field)==LOCAL_SUMMARY && localView.showSummaryHint())rect.right+=px(h,22);
@@ -77,7 +84,8 @@ int placeDiffSearch(HWND h,int left,int top,int right,bool context) {
     int countWidth=u(context && right-left<u(490)?64:94);
     int count=right-u(91)-countWidth;
     int x=std::max(left+u(6),right-u(context?570:470)),end=count-u(context?96:2),y=top+u(4);
-    place(DIFF_QUERY,x+u(26),y+u(4),end-x-u(66),u(17));
+    int inset=inputInset(h,DIFF_QUERY);
+    place(DIFF_QUERY,x+u(26),y+inset,end-x-u(66),u(25)-2*inset);
     place(DIFF_CLEAR,end-u(37),y+u(3),u(34),u(19));
     if(context)place(DIFF_CONTEXT,end+u(5),y,u(88),u(25));
     else ShowWindow(GetDlgItem(h,DIFF_CONTEXT),SW_HIDE);
@@ -116,7 +124,10 @@ void arrange(HWND h) {
     int width=r.right,bottom=footerTop(h),bar=toolbarHeight(h),top=contentTop(h);
     auto place=[&](int id,int x,int y,int w,int height) {
         auto item=GetDlgItem(h,id);
-        if(workspaceInput(id)){x+=u(6);y+=u(4);w-=2*u(6);height-=2*u(4);}
+        if(workspaceInput(id)) {
+            int inset=inputInset(h,id);
+            x+=u(6);y+=inset;w-=2*u(6);height-=2*inset;
+        }
         MoveWindow(item,x,y,std::max(w,1),std::max(height,1),TRUE);
         ShowWindow(item,SW_SHOWNA);
     };
@@ -303,7 +314,8 @@ void arrange(HWND h) {
             hide(PICK_ALL);
             int edge=u(8),right=split-edge;
             auto field=compareBounds(h,split);
-            place(COMPARE_QUERY,field.left+u(28),field.top+u(4),right-edge-u(comparing || choosing?56:36),u(18));
+            int inset=inputInset(h,COMPARE_QUERY);
+            place(COMPARE_QUERY,field.left+u(28),field.top+inset,right-edge-u(comparing || choosing?56:36),u(26)-2*inset);
             if(comparing || choosing)place(COMPARE_END,right-u(25),field.top+u(2),u(22),u(22));
             sideTop=top+u(comparing?73:39);
             if(choosing) {

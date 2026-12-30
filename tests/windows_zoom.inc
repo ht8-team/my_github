@@ -1,3 +1,11 @@
+// The hosted desktop caps normal windows at about 1024x768. Allow a larger
+// real client rectangle just for the high zoom cases, without changing the
+// product's window tracking limits or its fit calculation.
+LRESULT CALLBACK largeZoomWindow(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
+    auto result=DefSubclassProc(h,msg,w,l);
+    if(msg==WM_GETMINMAXINFO)reinterpret_cast<MINMAXINFO*>(l)->ptMaxTrackSize={2048,1440};
+    return result;
+}
 void zoomWindows(HWND h) {
     auto& zoom=workspaceZoom;
     auto check=[&](bool ok,int line) {
@@ -78,16 +86,21 @@ void zoomWindows(HWND h) {
     key(LOCAL_SUMMARY,VK_NUMPAD0,VIEW_ZOOM_RESET);
     check(!selectedCode.empty() && patchView.selectedCode()==selectedCode,__LINE__);
     patchView.resetText(patch);
+    check(SetWindowSubclass(h,largeZoomWindow,1,0)!=FALSE,__LINE__);
     size(1700,1100);
+    RECT large{};GetClientRect(h,&large);
+    check(large.right>=1600 && large.bottom>=1000,__LINE__);
     for(int expected:{110,125,150,175,200,200}) {
         key(LOCAL_SUMMARY,VK_OEM_PLUS,VIEW_ZOOM_IN);
         check(zoom.percent==expected && intact(),__LINE__);
     }
+    check(snapshot(h,L"zoom-maximum"),__LINE__);
     size(840,560);
     check(zoom.requested==200 && zoom.percent==100 && prefs::Settings::read(fixtureSettings).zoom==200,__LINE__);
     size(1700,1100);
     check(zoom.percent==200 && intact(),__LINE__);
     key(LOCAL_SUMMARY,'0',VIEW_ZOOM_RESET);
+    check(RemoveWindowSubclass(h,largeZoomWindow,1)!=FALSE,__LINE__);
     size(original.right-original.left,original.bottom-original.top);
     auto other=start;other.tabs=8;
     other.save(fixtureSettings,start);

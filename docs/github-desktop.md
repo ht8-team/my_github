@@ -498,7 +498,7 @@ MyGitHub 另在历史、搁置、PR 和同步预览中提供[快速定位](../wi
 
 ### 行尾和双向控制字符
 
-参照 Desktop 的[末行提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff-row.tsx#L456)和[内容警告](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-contents-warning.tsx)，[补丁解析](../core/patch_text.hpp)将无换行标记附在旧行、新行或共同上下文。统一视图和分栏共用[行尾标记与提示条](../windows/diff_notice.inc)，查找、复制、字内高亮和按行选择都跳过标记。加载的正文或折叠上下文含双向控制字符时提示核对，普通中文、阿拉伯文和希伯来文本身不触发提示。
+参照 Desktop 的[末行提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/side-by-side-diff-row.tsx#L456)和[内容警告](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-contents-warning.tsx)，[补丁解析](../core/patch_text.hpp)将无换行标记附在旧行、新行或共同上下文。统一视图和分栏共用[行尾标记与提示条](../windows/diff_notice.inc)，查找、复制、字内高亮和按行选择都跳过标记。上游提示含有双向控制字符。MyGitHub 在[差异正文](../windows/diff_directions.inc)直接标出控制字符，按提示条可逐处查看编号、方向和行号。若目标在折叠区，只展开距离更近的一端。普通中文、阿拉伯文和希伯来文本身不触发提示。
 
 [上游](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/diff.ts#L762-L777)从 Git 警告中读取换行转换方向。这里由[共享核心](../core/checkout_endings.cpp)模拟整文件暂存后再检出，比对磁盘、清理后和检出后的字节。工作区的[换行转换详情](../windows/checkout_notice.inc)保留各阶段 LF 和 CRLF 计数，还显示路径属性和 `core.autocrlf`、`core.eol`、`core.safecrlf`。即使 Git 配置不输出警告，模拟结果发生转换时也会提示。预测使用当前规则，切换分支后规则可能改变。已暂存、历史、搁置和远程比较不做这项预测。
 

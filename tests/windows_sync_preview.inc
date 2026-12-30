@@ -67,6 +67,9 @@ struct SyncPreviewDriver {
             view->syncCommand()==(incoming?GIT_PULL:GIT_PUSH),__LINE__);
         require(view->patch.bidi && IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) &&
             view->patch.lines.back().ending==PatchView::Ending::Missing,__LINE__);
+        send(h,DIFF_NOTICE,BM_CLICK);
+        require(view->patch.currentDirection==0 && view->syncCommand()==(incoming?GIT_PULL:GIT_PUSH) &&
+                !view->task.valid() && !view->verifying,__LINE__);
         ++step;send(h,IDOK,BM_CLICK);
     }
 };

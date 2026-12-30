@@ -78,6 +78,7 @@ void patchTextWindows(HWND h,bool night,const auto& settle) {
             text(h,DIFF_CHECKOUT).find(L"CRLF → LF")!=std::wstring::npos && snapshot(h,L"checkout-lf"),__LINE__);
     open("added.txt");
     require(!forecast() && view.checkout.is_null() && text(h,DIFF_CHECKOUT).empty(),__LINE__);
+    require(!IsWindowEnabled(GetDlgItem(h,DIFF_NOTICE)),__LINE__);
     require(notice() && view.changedEndings==1 && view.lines.at(driver.find(L"end",L'-')).ending==Ending::Missing &&
         view.lines.at(driver.find(L"end",L'+')).ending==Ending::LF && view.total==2,__LINE__);
     open("removed.txt");
@@ -87,10 +88,48 @@ void patchTextWindows(HWND h,bool night,const auto& settle) {
     require(notice() && view.bidi && view.changedEndings==1 &&
         text(h,DIFF_NOTICE).find(L"双向控制字符")!=std::wstring::npos,__LINE__);
     action(DIFF_FIND);set(h,DIFF_QUERY,L"ABC");
-    require(view.hits.size()==1 && snapshot(h,L"eol-controls"),__LINE__);
+    require(view.hits.size()==1 && view.hits.front().offset==7 && view.bidi==3 &&
+        view.currentDirection==-1 && view.gaps.size()==1 && snapshot(h,L"eol-controls"),__LINE__);
+    auto source=view.preview;
+    auto keys=view.picked();
+    auto code=driver.find(L"ABC",L'+');
+    auto& line=view.lines.at(code);
+    require(view.visibleText(line)==L"label [LRI]ABC[PDI]" && view.visibleColumn(line,7)==11 &&
+        view.visibleColumn(line,10)==14 && !keys.empty(),__LINE__);
+    driver.drag(driver.point(code,7),driver.point(code,10));
+    driver.key(VK_CONTROL,'C');driver.clipboard(L"ABC");
+    driver.drag(driver.point(code,6),driver.point(code,11));
+    driver.key(VK_CONTROL,'C');driver.clipboard(L"\u2066ABC\u2069");
+    set(h,DIFF_QUERY,L"[LRI]");
+    require(view.hits.empty(),__LINE__);
+    set(h,DIFF_QUERY,L"ABC");
+    action(DIFF_SPLIT);
+    auto jump=[&]{send(h,DIFF_NOTICE,BM_CLICK);};
+    jump();
+    require(view.currentDirection==0 && view.rightSide && text(h,DIFF_NOTICE).find(L"U+2066")!=std::wstring::npos &&
+        send(h,PATCH_VIEW,LB_GETCURSEL)==view.rowOf[code] && snapshot(h,L"bidi-split"),__LINE__);
+    SetFocus(GetDlgItem(h,DIFF_NOTICE));
+    require((send(h,DIFF_NOTICE,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE)!=0,__LINE__);
+    send(h,DIFF_NOTICE,WM_KEYDOWN,VK_RETURN);
+    require(view.currentDirection==1 && text(h,DIFF_NOTICE).find(L"U+2069")!=std::wstring::npos,__LINE__);
+    auto folded=driver.find(L"note",L' ');
+    require(!view.shown(view.lines.at(folded)),__LINE__);
+    jump();
+    require(view.currentDirection==2 && view.shown(view.lines.at(folded)) && view.gaps.front().hidden()>0 &&
+        text(h,DIFF_NOTICE).find(L"U+200F")!=std::wstring::npos && view.lines[folded].newLine==23 &&
+        send(h,PATCH_VIEW,LB_GETCURSEL)==view.rowOf[folded] && snapshot(h,L"bidi-context"),__LINE__);
+    jump();
+    require(view.currentDirection==0 && view.hits.size()==1 && view.currentHit==0 &&
+        text(h,DIFF_QUERY)==L"ABC" && !desktop.task.valid() && view.picked()==keys && view.preview==source,__LINE__);
+    BYTE saved[256]{},shift[256]{};shift[VK_SHIFT]=0x80;
+    require(GetKeyboardState(saved) && SetKeyboardState(shift),__LINE__);
+    jump();
+    require(SetKeyboardState(saved) && view.currentDirection==2,__LINE__);
+    action(DIFF_UNIFIED);
+    std::cout<<"PASS direction markers, original clipboard, search offsets and folded navigation"<<std::endl;
     set(h,DIFF_QUERY,L"");action(DIFF_CLOSE);
     open("说明.txt");
-    require(!notice() && !view.bidi && text(h,DIFF_NOTICE).empty() && view.total==2 &&
+    require(!notice() && !view.bidi && view.directions.empty() && view.currentDirection==-1 && text(h,DIFF_NOTICE).empty() && view.total==2 &&
         view.lines.at(driver.find(L"最后一行",L' ')).ending==Ending::Missing,__LINE__);
     action(DIFF_FIND);set(h,DIFF_QUERY,L"No newline");
     require(view.hits.size()==1 && view.lines.at(view.hits.front().line).value==L"\\ No newline at end of file",__LINE__);

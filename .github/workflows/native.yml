@@ -399,6 +399,9 @@ jobs:
               printf 'keep\nend\r\n' > removed.txt
               printf 'previous\n\\ No newline at end of file\n最后一行' > 说明.txt
               printf 'item\nlabel\n' > controls.txt
+              printf 'context %02d\n' {1..20} > .git/control-context
+              printf '\t\342\200\217note\n' >> .git/control-context
+              cat .git/control-context >> controls.txt
               git add .
               git commit -m '保留原始行尾'
               printf 'echo first\necho second\r\necho third\nexit' > build.cmd
@@ -408,6 +411,7 @@ jobs:
               printf 'keep\nend' > removed.txt
               printf 'updated\n\\ No newline at end of file\n最后一行' > 说明.txt
               printf 'item\r\nlabel \342\201\246ABC\342\201\251\n' > controls.txt
+              cat .git/control-context >> controls.txt
             )
             (
               mkdir "pr-tree-$theme"
@@ -1245,6 +1249,8 @@ jobs:
             (
               cd "endings-$theme"
               test "$(git diff --cached --name-only)" = settings.ini
+              { printf 'item\r\nlabel \342\201\246ABC\342\201\251\n'; cat .git/control-context; } | cmp - controls.txt
+              { printf 'item\nlabel\n'; cat .git/control-context; } | cmp - <(git show :controls.txt)
               git show HEAD:settings.ini | cmp - <(printf 'theme = dark\neditor = code\nlayout = narrow')
               git show :settings.ini | cmp - <(printf 'theme = dark\neditor = code\nlayout = expanded')
               printf 'theme = dark\r\neditor = code\nlayout = expanded' | cmp - settings.ini

@@ -32,5 +32,16 @@ int main() {
     if(groups[0].full())return 10;
     ++groups[0].selected;
     if(!groups[0].full())return 11;
+    std::wstring_view controls=L"\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069";
+    DirectionText all(controls);
+    if(all.visible!=L"[ALM][LRM][RLM][LRE][RLE][PDF][LRO][RLO][LRI][RLI][FSI][PDI]" ||
+       all.markers.size()!=12 || hasBidiControl(all.visible))return 12;
+    DirectionText text(L"\u2066ABC\u2069\t文😀\u200f");
+    if(text.visible!=L"[LRI]ABC[PDI]\t文😀[RLM]" || text.columns.at(4)!=8 ||
+       text.original(2)!=0 || text.original(3)!=1 || text.original(10)!=4 ||
+       text.original(11)!=5 || text.original(200)!=int(text.columns.size())-1)return 13;
+    for(int i=0;i<int(text.columns.size());++i)if(text.original(text.columns[i])!=i)return 14;
+    DirectionText ordinary(L"שלום العربية [RLO] \u200d");
+    if(!ordinary.markers.empty() || ordinary.visible!=L"שלום العربية [RLO] \u200d")return 15;
     return 0;
 }

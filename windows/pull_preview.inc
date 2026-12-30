@@ -262,6 +262,8 @@ LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD
             SetFocus(GetDlgItem(h,target));send(h,target,BM_CLICK);return 0;
         }
     }
+    if(id==DIFF_NOTICE && PatchView::noticeKey(item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==PATCH_VIEW) {
         auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));
         if(view && view->patch.transition.handle(item,msg,w))return TRUE;
@@ -362,6 +364,9 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) &&
        view->patch.searchCommand(h,LOWORD(w),HIWORD(w),[&]{view->layout(h);}))return TRUE;
     switch(LOWORD(w)) {
+        case DIFF_NOTICE:
+            if(HIWORD(w)==BN_CLICKED)view->patch.nextDirection(h,GetKeyState(VK_SHIFT)<0);
+            return TRUE;
         case MODULE_BEFORE:case MODULE_AFTER:case MODULE_WEB:
             view->pictures.module.command(h,LOWORD(w),INFO);return TRUE;
         case FILE_JUMP:

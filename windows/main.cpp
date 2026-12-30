@@ -1079,6 +1079,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     int id=GetDlgCtrlID(item);
     if(id==LOG_MESSAGE && commitLinks.input(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):msg==WM_SETCURSOR?TRUE:0;
+    if(id==DIFF_NOTICE && PatchView::noticeKey(item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==PATCH_VIEW && patchView.transition.handle(item,msg,w))return TRUE;
     if((id==FULLSCREEN_HINT || id==ZOOM_HINT) && msg==WM_NCHITTEST)return HTTRANSPARENT;
     if(msg==WM_GETDLGCODE || msg==WM_KEYDOWN) {
@@ -1903,6 +1905,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(id==LOCAL_OPEN){if(!desktop.task.valid())desktop.open(h);return TRUE;}
         if(localMode && id>=MENU_FILE && id<=MENU_HELP){mainMenu(h,id,l?0:HIWORD(w)?-1:1);return TRUE;}
         if(localMode && id==LOG_COMPARE){focusCompareSearch(h);return TRUE;}
+        if(localMode && id==DIFF_NOTICE && HIWORD(w)==BN_CLICKED) {
+            patchView.nextDirection(h,GetKeyState(VK_SHIFT)<0);return TRUE;
+        }
         if(localMode && id==DIFF_CHECKOUT) {
             if(!desktop.task.valid() && hasCheckoutNotice() && IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT))) {
                 auto detail=patchView.checkout;

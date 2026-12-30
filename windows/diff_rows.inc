@@ -79,35 +79,39 @@ void extent(HWND h) const {
 struct Hit {int line,offset;};
 std::vector<Hit> hits;
 int currentHit=-1,matchSize=0;
+void revealOffset(HWND h,Hit hit,int length) {
+    int row=rowOf[hit.line];
+    side(split() && display[row].left!=hit.line);
+    auto list=GetDlgItem(h,PATCH_VIEW);
+    send(h,PATCH_VIEW,LB_SETCURSEL,row);
+    RECT area{};GetClientRect(list,&area);
+    int count=std::max(1,int(area.bottom)/std::max(1,int(send(h,PATCH_VIEW,LB_GETITEMHEIGHT))));
+    int top=int(send(h,PATCH_VIEW,LB_GETTOPINDEX));
+    if(row<=top || row>=top+count-1)send(h,PATCH_VIEW,LB_SETTOPINDEX,std::max(0,row-count/3));
+    HDC dc=GetDC(list);
+    auto old=SelectObject(dc,uiFonts(h).mono);
+    SIZE left{},end{};
+    const auto& line=lines[hit.line];
+    auto value=visibleText(line).data();
+    GetTextExtentPoint32W(dc,value,visibleColumn(line,hit.offset),&left);
+    GetTextExtentPoint32W(dc,value,visibleColumn(line,hit.offset+length),&end);
+    SelectObject(dc,old);ReleaseDC(list,dc);
+    int visible=std::max(1,width(h)/(split()?2:1)-gutter(h,rightSide)-codePadding(h)-px(h,2));
+    int scroll=GetScrollPos(list,SB_HORZ);
+    if(left.cx<scroll || end.cx>scroll+visible) {
+        // Leave a margin only if it will not push the match off the right edge.
+        int spare=std::max(0,visible-int(end.cx-left.cx));
+        int dest=std::clamp(int(left.cx)-std::min(visible/4,spare/2),0,65535);
+        send(h,PATCH_VIEW,WM_HSCROLL,MAKEWPARAM(SB_THUMBPOSITION,dest));
+    }
+}
 void locate(HWND h,int step=0) {
     if(!hits.empty()) {
         resetText(GetDlgItem(h,PATCH_VIEW));
         int n=int(hits.size());
         currentHit=(currentHit+step+n)%n;
         auto hit=hits[currentHit];
-        int row=rowOf[hit.line];
-        side(split() && display[row].left!=hit.line);
-        auto list=GetDlgItem(h,PATCH_VIEW);
-        send(h,PATCH_VIEW,LB_SETCURSEL,row);
-        RECT area{};GetClientRect(list,&area);
-        int count=std::max(1,int(area.bottom)/std::max(1,int(send(h,PATCH_VIEW,LB_GETITEMHEIGHT))));
-        int top=int(send(h,PATCH_VIEW,LB_GETTOPINDEX));
-        if(row<=top || row>=top+count-1)send(h,PATCH_VIEW,LB_SETTOPINDEX,std::max(0,row-count/3));
-        HDC dc=GetDC(list);
-        auto old=SelectObject(dc,uiFonts(h).mono);
-        SIZE left{},end{};
-        auto value=lines[hit.line].value.c_str();
-        GetTextExtentPoint32W(dc,value,hit.offset,&left);
-        GetTextExtentPoint32W(dc,value,hit.offset+matchSize,&end);
-        SelectObject(dc,old);ReleaseDC(list,dc);
-        int visible=std::max(1,width(h)/(split()?2:1)-gutter(h,rightSide)-codePadding(h)-px(h,2));
-        int scroll=GetScrollPos(list,SB_HORZ);
-        if(left.cx<scroll || end.cx>scroll+visible) {
-            // Leave a margin only if it will not push the match off the right edge.
-            int spare=std::max(0,visible-int(end.cx-left.cx));
-            int dest=std::clamp(int(left.cx)-std::min(visible/4,spare/2),0,65535);
-            send(h,PATCH_VIEW,WM_HSCROLL,MAKEWPARAM(SB_THUMBPOSITION,dest));
-        }
+        revealOffset(h,hit,matchSize);
     }
     set(h,DIFF_COUNT,!matchSize || transition.deadline?L"":hits.empty()?L"无匹配":std::to_wstring(currentHit+1)+L" / "+std::to_wstring(hits.size()));
     enabled(h,DIFF_CLEAR,matchSize!=0);

@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -49,9 +51,54 @@ inline Record take(std::wstring_view& patch,bool inHunk) {
 inline bool changed(Ending before,Ending after) {
     return before!=Ending::Unknown && after!=Ending::Unknown && before!=after;
 }
+// The Unicode Bidi_Control property includes direction marks as well as
+// embeddings, overrides and isolates. Ordinary RTL letters remain untouched.
+inline constexpr std::wstring_view directionName(wchar_t c) {
+    switch(c) {
+        case 0x061c:return L"ALM";
+        case 0x200e:return L"LRM";
+        case 0x200f:return L"RLM";
+        case 0x202a:return L"LRE";
+        case 0x202b:return L"RLE";
+        case 0x202c:return L"PDF";
+        case 0x202d:return L"LRO";
+        case 0x202e:return L"RLO";
+        case 0x2066:return L"LRI";
+        case 0x2067:return L"RLI";
+        case 0x2068:return L"FSI";
+        case 0x2069:return L"PDI";
+        default:return {};
+    }
+}
 inline bool hasBidiControl(std::wstring_view text) {
-    for(auto c:text)
-        if((c>=0x202a && c<=0x202e) || (c>=0x2066 && c<=0x2069))return true;
+    for(auto c:text)if(!directionName(c).empty())return true;
     return false;
 }
+
+// Build only for affected lines. Keep source offsets for search, syntax,
+// changed ranges and copy. A displayed marker has just two caret stops.
+struct DirectionText {
+    std::wstring visible;
+    std::vector<int> columns,markers;
+    explicit DirectionText(std::wstring_view source) {
+        columns.reserve(source.size()+1);
+        visible.reserve(source.size());
+        columns.push_back(0);
+        for(auto c:source) {
+            auto name=directionName(c);
+            if(name.empty())visible+=c;
+            else {
+                markers.push_back(int(columns.size())-1);
+                visible+=L'[';visible+=name;visible+=L']';
+            }
+            columns.push_back(int(visible.size()));
+        }
+    }
+    int original(int display) const {
+        auto next=std::lower_bound(columns.begin(),columns.end(),display);
+        if(next==columns.end())return int(columns.size())-1;
+        if(next!=columns.begin() && *next-display>display-*(next-1))--next;
+        return int(next-columns.begin());
+    }
+};
 }

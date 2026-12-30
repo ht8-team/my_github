@@ -126,6 +126,9 @@ struct PreviewDriver {
                     text(h,DIFF_COUNT).empty() && !IsWindowEnabled(GetDlgItem(h,DIFF_CLEAR)),__LINE__);
             set(h,DIFF_QUERY,L"pinned");
             require(state->patch.hits.size()==1 && snapshot(h,L"preview-search-small"),__LINE__);
+            send(h,DIFF_NOTICE,BM_CLICK);
+            require(state->patch.currentDirection==0 && text(h,DIFF_NOTICE).find(L"U+2066")!=std::wstring::npos &&
+                state->patch.hits.size()==1 && state->canCreate() && !state->verifying && snapshot(h,L"preview-bidi"),__LINE__);
             send(h,DIFF_CLOSE,BM_CLICK);
             require(!state->patch.finding() && snapshot(h,L"preview-pull-small"),__LINE__);
             ++step;send(h,PR_BASE,BM_CLICK);

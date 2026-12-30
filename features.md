@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.125 Windows 隐藏方向字符审阅 · implemented
+
+- core/patch_text.hpp 识别 12 个双向控制字符，维护原文位置和显示列的对应关系。windows/diff_directions.inc 和 diff_notice.inc 绘制标记，支持按编号、含义和行号逐处核对，并按需展开折叠区。
+- tests/patch_text.cpp、windows_patch_text.inc、windows_preview.inc 和 windows_sync_preview.inc 覆盖原文复制、搜索、键盘与反向定位、PR 和同步预览。只检查已加载的文本。
+
 ### v0.124 Windows 分支切换与摘要提示 · implemented
 
 - windows/preferences.hpp 和 preferences.inc 按当前账号保存普通分支切换策略和提交摘要提醒，默认每次询问并提示超长摘要。windows/desktop.inc 仅在分支列表发起切换且工作区与账号一致时应用自动选择。
@@ -731,6 +736,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-30 v0.125.0 Windows 直接标出差异中的隐藏方向字符，点击提示条逐处核对，保留原文和 Git 行选择。
 
 - 2026-12-30 v0.124.0 Windows 新增「选项 → 提示」，支持按账号设置分支切换方式和摘要长度提醒。
 

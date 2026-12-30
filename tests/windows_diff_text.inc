@@ -16,7 +16,8 @@ struct CodeDriver {
         check(send(h,PATCH_VIEW,LB_GETITEMRECT,view.rowOf[i],LPARAM(&r))!=LB_ERR,__LINE__);
         auto dc=GetDC(h);auto old=SelectObject(dc,mono);
         SIZE size{};
-        if(offset)check(GetTextExtentPoint32W(dc,view.lines[i].value.data(),offset,&size)!=FALSE,__LINE__);
+        const auto& line=view.lines[i];
+        if(offset)check(GetTextExtentPoint32W(dc,view.visibleText(line).data(),view.visibleColumn(line,offset),&size)!=FALSE,__LINE__);
         SelectObject(dc,old);ReleaseDC(h,dc);
         return MAKELPARAM((right?view.width(h)/2:0)+view.gutter(h,right)+view.codePadding(h)+size.cx,
             (r.top+r.bottom)/2);

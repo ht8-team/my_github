@@ -9,7 +9,7 @@ struct PatchView {
     using Ending=mygh::patch_text::Ending;
     Json checkout=nullptr;
     int changedEndings=0;
-    bool bidi=false;
+    int bidi=0,currentDirection=-1;
     struct Line {int oldLine,newLine;wchar_t kind;std::wstring value;
         int key=0,group=-1;
         bool included=false;
@@ -18,8 +18,10 @@ struct PatchView {
         int oldFirst=0,oldCount=-1;
         Ending ending=Ending::Unknown;
         bool endingChanged=false;
+        int direction=-1;
     };
     std::vector<Line> lines;
+    #include "diff_directions.inc"
     #include "diff_context.inc"
     syntax::Language language=syntax::Language::Plain;
     std::vector<syntax::Span> spans;
@@ -78,7 +80,9 @@ struct PatchView {
     }
     void retab(HWND h) {
         for(auto& [i,raw]:tabbed)lines.at(i).value=expandTabs(raw);
+        indexDirections();
         styleLines();arrangeRows(h,true);
+        updateNotice(h);
     }
     std::string preview;
     std::vector<int> headers;
@@ -261,10 +265,7 @@ struct PatchView {
             lines.back().ending=ending;
         }
         appendGap(context,headers.size(),true);
-        bidi=std::any_of(lines.begin(),lines.end(),[plain](const Line& line) {
-            return (plain || line.kind==L' ' || line.kind==L'+' || line.kind==L'-') &&
-                   mygh::patch_text::hasBidiControl(line.value);
-        });
+        indexDirections();
         if(!keys.empty()) {
             std::vector<int> observed;
             for(auto& line:lines) {
@@ -282,7 +283,7 @@ struct PatchView {
         else headers.clear();
         language=syntax::language(path);
         styleLines();arrangeRows(h,false);
-        set(h,DIFF_NOTICE,noticeText());
+        updateNotice(h);
         if(!independent)set(h,DIFF_CHECKOUT,checkout.is_object()?checkoutSummary()+L"    查看详情":L"");
     }
     #include "diff_notice.inc"
@@ -301,7 +302,8 @@ struct PatchView {
         for(const auto& line:lines) {
             if(line.gap>=0 && !shown(line))continue;
             SIZE sz{};
-            GetTextExtentPoint32W(dc,line.value.c_str(),int(line.value.size()),&sz);
+            const auto& value=visibleText(line);
+            GetTextExtentPoint32W(dc,value.data(),int(value.size()),&sz);
             if(line.ending==Ending::Missing)sz.cx+=missingWidth;
             else if(line.endingChanged)sz.cx+=line.ending==Ending::CRLF?crlfWidth:lfWidth;
             longest=std::max(longest,int(sz.cx));
@@ -318,11 +320,19 @@ struct PatchView {
         int row=rowOf[&line-lines.data()];
         bool selected=selectedTextRow(row,right);
         auto tokens=colors(line,right);
-        if(selected || !tokens.empty() || line.markCount || (matchSize && line.hitCount)) {
-            advances.resize(line.value.size());
+        const auto& value=visibleText(line);
+        if(selected || line.direction>=0 || !tokens.empty() || line.markCount || (matchSize && line.hitCount)) {
+            advances.resize(value.size());
             SIZE sz{};
-            if(!GetTextExtentExPointW(dc,line.value.data(),int(line.value.size()),INT_MAX,nullptr,advances.data(),&sz))
+            if(!GetTextExtentExPointW(dc,value.data(),int(value.size()),INT_MAX,nullptr,advances.data(),&sz))
                 advances.clear();
+            else if(line.direction>=0) {
+                const auto& columns=directions[line.direction].text.columns;
+                // Each projection is at least as long as its source, so the
+                // forward pass never overwrites a future measurement.
+                for(size_t i=1;i<columns.size();++i)advances[i-1]=advances[columns[i]-1];
+                advances.resize(line.value.size());
+            }
         }
         if(!advances.empty()) {
             for(int i=line.firstMark;i<line.firstMark+line.markCount;++i) {
@@ -348,7 +358,8 @@ struct PatchView {
             area.left=x+(pos?advances[pos-1]:0);
             if(area.left<area.right) {
                 SetTextColor(dc,tone);
-                DrawTextW(dc,line.value.data()+pos,end-pos,&area,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
+                int begin=visibleColumn(line,pos);
+                DrawTextW(dc,value.data()+begin,visibleColumn(line,end)-begin,&area,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
             }
             pos=end;
         };
@@ -362,6 +373,7 @@ struct PatchView {
             }
         }
         drawRun(int(line.value.size()),line.kind==L'@'?accent:ink);
+        if(line.direction>=0 && !advances.empty())drawDirections(h,dc,line,x,area,advances);
         if(selected && (!advances.empty() || line.value.empty())) {
             auto [from,to]=textRange(row,int(line.value.size()));
             int left=x+(from?advances[from-1]:0),end=x+(to?advances[to-1]:0);
@@ -370,7 +382,7 @@ struct PatchView {
                 fill(dc,{left,area.top,end,area.bottom},RGB(9,105,218));
                 IntersectClipRect(dc,left,area.top,end,area.bottom);
                 SetTextColor(dc,white);area.left=x;
-                DrawTextW(dc,line.value.data(),int(line.value.size()),&area,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
+                DrawTextW(dc,value.data(),int(value.size()),&area,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
             }
         }
         RestoreDC(dc,saved);
@@ -405,7 +417,7 @@ struct PatchView {
         if(split())number(right?line.newLine:line.oldLine,5);
         else {number(line.oldLine,51);number(line.newLine,6);}
         fill(dc,{edge,r.top,edge+1,r.bottom},border());
-        code(h,dc,line,{edge+(hunk?px(h,9):codePadding(h)),r.top,r.right,r.bottom},hunk || !line.kind?0:scroll,right);
+        code(h,dc,line,{edge+(hunk?px(h,9):codePadding(h)),r.top,r.right,r.bottom},((hunk || !line.kind) && line.direction<0)?0:scroll,right);
     }
     void draw(HWND h,const DRAWITEMSTRUCT& item) const {
         if(item.itemID>=display.size())return;

@@ -90,7 +90,8 @@ static int boundary(const std::wstring& value,int pos,int direction) {
     return pos;
 }
 int textOffset(HWND item,int index,int x) const {
-    const auto& value=lines[index].value;
+    const auto& line=lines[index];
+    const auto& value=visibleText(line);
     if(x<=0 || value.empty())return 0;
     auto dc=GetDC(item);auto old=SelectObject(dc,uiFonts(item).mono);
     SIZE size{};int count=0;
@@ -103,12 +104,12 @@ int textOffset(HWND item,int index,int x) const {
         if(x-a.cx>=b.cx-x)count=next;
     }
     SelectObject(dc,old);ReleaseDC(item,dc);
-    return count;
+    return line.direction<0?count:directions[line.direction].text.original(count);
 }
 void selectWord(const std::wstring& value) {
     if(value.empty())return;
     int at=boundary(value,std::min(textStart.column,int(value.size())-1),-1);
-    auto category=[](wchar_t c){return std::iswspace(c)?0:std::iswalnum(c) || c==L'_' || c>=128?1:2;};
+    auto category=[](wchar_t c){return !mygh::patch_text::directionName(c).empty()?2:std::iswspace(c)?0:std::iswalnum(c) || c==L'_' || c>=128?1:2;};
     int type=category(value[at]),end=at+1;
     if(type!=2) {
         while(at && category(value[at-1])==type)--at;
@@ -139,7 +140,8 @@ void extendCode(HWND h,HWND item,WPARAM key) {
     int visible=std::max(1,width(h)/(split()?2:1)-gutter(h,textRight)-codePadding(h)-px(h,4));
     auto dc=GetDC(item);auto old=SelectObject(dc,uiFonts(item).mono);
     SIZE extent{};
-    if(p.column)GetTextExtentPoint32W(dc,lines[codeLine(p.row,textRight)].value.data(),p.column,&extent);
+    const auto& line=lines[codeLine(p.row,textRight)];
+    if(p.column)GetTextExtentPoint32W(dc,visibleText(line).data(),visibleColumn(line,p.column),&extent);
     SelectObject(dc,old);ReleaseDC(item,dc);
     int x=GetScrollPos(item,SB_HORZ);
     if(extent.cx<x || extent.cx>x+visible) {

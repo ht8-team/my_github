@@ -204,6 +204,55 @@ struct PublicCloneDriver {
         }
     }
 };
+// Use the real worker, encrypted record, checkout identity and HTTPS transport.
+// Advance only the scheduler clock and age the fixture's FETCH_HEAD.
+bool publicScheduledFetch(HWND h,const std::filesystem::path& target) {
+    auto verify=[](bool ok,int line) {
+        if(!ok){std::cerr<<"Public scheduled fetch check failed at "<<line<<std::endl;std::exit(67);}
+    };
+    fixtureSettings=std::filesystem::temp_directory_path()/("mygh-fetch-"+std::to_string(GetCurrentProcessId()));
+    verify(std::filesystem::create_directory(fixtureSettings),__LINE__);
+    auto original=desktop.version;
+    auto file=target/L".git"/L"FETCH_HEAD";
+    auto prior=std::filesystem::last_write_time(file)-std::chrono::hours(2);
+    std::filesystem::last_write_time(file,prior);
+    auto identity=desktop.checkout;
+    auto repo=desktop.origin.value("repo","");
+    auto store=[&](bool on) {
+        return repositories::Library::update(recentFolder(),"0",[&](auto& list) {
+            list.remember(desktop.path,desktop.origin);
+            list.setAutomatic(desktop.path,repo,identity,on);
+        });
+    };
+    verify(identity.is_object() && selected<0 && repo=="octocat/Hello-World",__LINE__);
+    repoLibrary=store(true);
+    localView.lastFetched=std::time(nullptr)-7200;
+    AutomaticFetch timer;
+    auto now=GetTickCount64()+FetchProgress::interval;
+    timer.check(h,now,std::time(nullptr),true);
+    auto run=[&] {
+        now+=FetchProgress::interval;
+        timer.check(h,now,std::time(nullptr),true);
+        verify(fetching.automatic() && fetching.current() && fetching.job->account.empty(),__LINE__);
+        auto end=GetTickCount64()+90000;
+        while((fetching.job || desktop.task.valid()) && GetTickCount64()<end) {
+            pumpFixturePaint();SendMessageW(h,WM_TIMER,1,0);Sleep(20);
+        }
+        verify(!fetching.job && !desktop.task.valid() && desktop.version==original &&
+            text(h,LOCAL_SUMMARY)==L"抓取中保留的草稿",__LINE__);
+    };
+    store(false); // Another window opted out after this window opened.
+    run();
+    verify(text(h,STATUS).starts_with(L"自动抓取设置已变化") && std::filesystem::last_write_time(file)==prior,__LINE__);
+    repoLibrary=store(true);
+    run();
+    bool done=text(h,STATUS).starts_with(L"自动抓取完成") && std::filesystem::last_write_time(file)>prior &&
+        localView.lastFetched>std::time(nullptr)-3600 && rows.empty();
+    if(!done)std::cerr<<"Automatic fetch: "<<toUtf8(text(h,STATUS))<<std::endl;
+    std::filesystem::remove_all(fixtureSettings);
+    if(done)std::cout<<"PASS public automatic fetch: verified opt-out in a second window, fetched origin and kept the draft"<<std::endl;
+    return done;
+}
 int publicClone() {
     app=GetModuleHandleW(nullptr);
     InitCommonControls();
@@ -241,6 +290,7 @@ int publicClone() {
             rows.empty() && localView.lastFetched>0 && text(h,STATUS).starts_with(L"抓取完成") &&
             text(h,LOCAL_SUMMARY)==L"抓取中保留的草稿";
         if(!fetched)std::cerr<<"Fetch failed: "<<toUtf8(text(h,STATUS))<<std::endl;
+        if(fetched)fetched=publicScheduledFetch(h,driver.target);
         fetching.shutdown();
     }
     if(cloning.job){cloning.job->progress.cancel=true;cloning.job.reset();}

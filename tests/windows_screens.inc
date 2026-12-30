@@ -442,6 +442,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_sync_panel.inc"
 #include "windows_sync_preview.inc"
 #include "windows_fetch_progress.inc"
+#include "windows_automatic_fetch.inc"
 #include "windows_clone.inc"
 #include "windows_signin.inc"
 #include "windows_preferences.inc"
@@ -1326,6 +1327,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     trackingSyncWindows(h,night,settle);
     syncPanelWindows(h,settle);
     syncPreviewWindows(h,true,true,settle);
+    automaticFetchWindows(h);
     fetchProgressWindows(h,settle);
     std::filesystem::remove_all(fixtureSettings);
     DestroyWindow(h);

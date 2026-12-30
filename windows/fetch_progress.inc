@@ -5,6 +5,10 @@ struct FetchProgress {
     std::unique_ptr<GitJob> job;
     std::string owner,previousTarget,previousTip;
     bool retired=false;
+    using Target=std::tuple<std::string,std::string,std::string>;
+    std::map<Target,ULONGLONG> nextAttempt;
+    static constexpr ULONGLONG interval=60*60*1000;
+    bool automatic() const {return job && job->query.contains("scheduledCheckout");}
     int percent=-1;
     std::wstring title,detail;
     bool visible() const {return job && !retired;}

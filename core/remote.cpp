@@ -5,6 +5,7 @@
 #include "large_files.hpp"
 #include "tags.hpp"
 #include "new_repository.hpp"
+#include "worktrees.hpp"
 #include <filesystem>
 #include <string_view>
 
@@ -253,6 +254,17 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
         http.check(0,"");
         Handle<git_repository,git_repository_free> repo;
         std::string localRef;
+        auto checkScheduled=[&](git_repository* current) {
+#ifdef _WIN32
+            if(!q.contains("scheduledCheckout"))return;
+            auto& expected=q.at("scheduledCheckout");
+            if(op!="fetch" || !expected.is_object() || checkoutReference(folder)!=expected ||
+               git_repository_state(current)!=GIT_REPOSITORY_STATE_NONE || git_repository_head_detached(current)!=0)
+                throw std::runtime_error("自动抓取已停止，请重新核对工作树和仓库状态");
+#else
+            (void)current;
+#endif
+        };
         if(!clone) {
             check(git_repository_open_ext(repo.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
             if(publish && !noOrigin(repo))throw std::runtime_error("已有 origin 配置或跟踪引用，无法发布新仓库");
@@ -260,6 +272,7 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
             if(!publish && originName(repo,push)!=name)throw std::runtime_error("origin 已变化，请刷新并核对仓库");
             if(op=="fetch")fetchIssue="workspace";
             auto& version=q.at("version");
+            checkScheduled(repo);
             verify(folder,version,pull);
             fetchIssue=nullptr;
 #ifdef _WIN32
@@ -428,12 +441,13 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                 fetchIssue=http.issue;
                 http.check(rc,"无法完成抓取，请检查远程仓库");
                 fetchIssue="configuration";
-                // A manual fetch leaves the workspace interactive. Re-open
+                // A fetch leaves the workspace interactive. Re-open
                 // config after the network wait, before changing local refs.
                 Handle<git_repository,git_repository_free> fresh;
                 check(git_repository_open_ext(fresh.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
                 if(std::string_view(git_repository_path(repo))!=git_repository_path(fresh) || originName(fresh,false)!=name)
                     throw std::runtime_error("抓取期间 origin 或工作树已变化，未更新跟踪分支");
+                checkScheduled(fresh);
                 fetchIssue="references";
                 auto phase=Transfer::FetchPhase::Download;
                 if(progress.cancel || !progress.fetchPhase.compare_exchange_strong(phase,Transfer::FetchPhase::Updating))

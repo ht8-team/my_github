@@ -97,6 +97,19 @@ int main(int argc,char** argv) {
     if(forked.parent(legacy,"octo/legacy")!=parent || forked.parents.contains(source))return 72;
     forked.remember(legacy,{{"repo","other/repo"}});
     if(!forked.parents.empty())return 73;
+    Json reference={{"path",source},{"directory",{1,2,3}},{"admin",{1,2,4}}};
+    auto timed=Library::update(storage,"10",[&](Library& list){list.setAutomatic(source,"octo/legacy",reference,true);});
+    if(!Library::read(storage,"10").automatic(source,"octo/legacy",reference) ||
+       Library::read(storage,"20").automatic(source,"octo/legacy",reference) ||
+       timed.automatic(source,"other/repo",reference))return 101;
+    auto replacement=reference;replacement["admin"]={1,2,5};
+    if(timed.automatic(source,"octo/legacy",replacement))return 102;
+    auto renamed=timed;renamed.renameCheckout(source,legacy);
+    if(!renamed.fetchCheckouts.empty())return 103;
+    timed.remember(source,{{"repo","other/repo"}});
+    if(!timed.fetchCheckouts.empty())return 104;
+    auto off=Library::update(storage,"10",[&](Library& list){list.setAutomatic(source,"octo/legacy",reference,false);});
+    if(!off.fetchCheckouts.empty() || Library::read(storage,"10")!=off)return 105;
     auto clean=Library::update(storage,"10",[](Library& list){list.forget("D:\\Code\\new");});
     if(!clean.parents.empty() || clean.paths.size()!=15 || !clean.aliases.empty() || clean.owners.size()!=15 || clean.origins.size()!=15)return 36;
     std::ofstream(storage/"10.dpapi",std::ios::trunc)<<"damaged";

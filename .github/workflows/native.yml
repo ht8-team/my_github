@@ -181,7 +181,7 @@ jobs:
           name: windows-migration-sample
           path: windows-sample.zip
           if-no-files-found: error
-      - name: Clone and fetch a public repository through the native Windows toolbar
+      - name: Clone and fetch a public repository manually and on schedule through Win32
         if: runner.os == 'Windows' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: build/Release/windows_reader_tests.exe --public-clone
       - name: Apply the executable size threshold

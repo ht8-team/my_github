@@ -1,6 +1,8 @@
 bool FetchProgress::current() const {
     return visible() && localMode && desktop.path==job->path && recentOwner()==owner &&
-        desktop.origin.value("repo","")==job->query.at("repo").get_ref<const std::string&>();
+        desktop.origin.value("repo","")==job->query.at("repo").get_ref<const std::string&>() &&
+        (!automatic() || (desktop.checkout==job->query.at("scheduledCheckout") &&
+            repoLibrary.automatic(job->path,job->query.value("repo",""),desktop.checkout)));
 }
 void FetchProgress::controls(HWND h) const {
     enabled(h,RELOAD,false);
@@ -16,12 +18,29 @@ void FetchProgress::begin(HWND h,const GitJob& source) {
     previousTip=desktop.trackingTips.value("origin/"+previousTarget,"");
     job=std::make_unique<GitJob>();
     job->path=source.path;job->account=source.account;job->query=source.query;
+    const auto now=GetTickCount64();
+    std::erase_if(nextAttempt,[&](const auto& item){return item.second<=now;});
+    nextAttempt[{owner,job->path,job->query.value("repo","")}]=now+interval;
     try {
 #ifdef MYGH_SCREEN_FIXTURE
         if(simulate){response=std::promise<Json>{};job->task=response.get_future();}
         else
 #endif
-        job->task=std::async(std::launch::async,[work=job.get()] {
+        job->task=std::async(std::launch::async,[work=job.get(),storage=recentFolder(),profile=owner] {
+            if(work->query.contains("scheduledCheckout")) {
+                // A second window may have revoked this checkout after it was
+                // opened. Read the encrypted library away from the UI thread.
+                auto list=repositories::Library::read(storage,profile);
+                if(!list.automatic(work->path,work->query.value("repo",""),work->query.at("scheduledCheckout")))
+                    return Json{{"skipped",true},{"message","自动抓取设置已变化，请重新打开仓库"}};
+                auto state=mygh::local(work->path,{{"op","syncStatus"},{"restoreCheckout",work->query.at("scheduledCheckout")}});
+                if(!state.value("ok",false) || state.at("version")!=work->query.at("version") ||
+                   state.at("origin").value("repo","")!=work->query.value("repo",""))
+                    return Json{{"skipped",true},{"message","工作树或远程仓库已变化，按 F5 刷新后核对"}};
+                auto fetched=state.value("lastFetched",0LL);
+                if(fetched>0 && std::time(nullptr)-fetched<3600)
+                    return Json{{"skipped",true},{"message","最近一小时内已抓取，已跳过自动抓取"}};
+            }
             auto result=mygh::remote(work->path,work->account,work->query,work->progress);
             if(result.value("ok",false))result["status"]=mygh::local(work->path,{{"op","syncStatus"}});
             return result;
@@ -30,7 +49,7 @@ void FetchProgress::begin(HWND h,const GitJob& source) {
         job.reset();set(h,STATUS,L"无法启动抓取，请稍后重试");return;
     }
     set(h,SYNC_MORE,L"取消抓取");
-    set(h,STATUS,L"正在抓取 "+wide(job->query.value("repo",""))+L"    ·    "+job->route());
+    set(h,STATUS,(automatic()?L"正在自动抓取 ":L"正在抓取 ")+wide(job->query.value("repo",""))+L"    ·    "+job->route());
     if(GetFocus()==GetDlgItem(h,RELOAD))SetFocus(GetDlgItem(h,SYNC_MORE));
     bool layout=!localView.syncMenu;
     update(h);
@@ -54,7 +73,7 @@ void FetchProgress::update(HWND h) {
     auto total=p.objects.load(),received=p.received.load(),indexed=p.indexed.load();
     auto bytes=p.bytes.load();
     percent=-1;
-    title=L"正在抓取 origin";
+    title=automatic()?L"自动抓取 origin":L"正在抓取 origin";
     if(phase==Phase::Stopping){title=L"正在取消抓取";detail=L"等待传输停止…";}
     else if(phase==Phase::Updating)detail=L"正在更新跟踪分支…";
     else if(total && (received<total || indexed<total)) {
@@ -101,13 +120,18 @@ void FetchProgress::poll(HWND h) {
     Json result;
     try {result=job->task.get();}
     catch(const std::exception&){result={{"ok",false},{"error","无法读取抓取结果，请刷新后核对"}};}
+    bool scheduled=automatic();
     bool stopped=job->progress.fetchPhase==Phase::Stopping;
     bool updating=job->progress.fetchPhase==Phase::Updating;
     job.reset();
     if(retired)return;
     set(h,SYNC_MORE,L"更多同步操作");
+    if(result.value("skipped",false) && !stopped) {
+        desktop.syncLabel(h);desktop.controls(h);arrange(h);
+        set(h,STATUS,wide(result.value("message","")));return;
+    }
     auto message=stopped?std::wstring(L"已取消抓取"):result.value("ok",false)?
-        L"抓取完成    ·    "+wide(desktop.origin.value("repo","")):wide(result.value("error","抓取失败"));
+        (scheduled?L"自动抓取完成    ·    ":L"抓取完成    ·    ")+wide(desktop.origin.value("repo","")):wide(result.value("error","抓取失败"));
     const auto& status=result["status"];
     bool refresh=updating && !result.value("ok",false);
     if(result.value("ok",false)) {
@@ -124,6 +148,12 @@ void FetchProgress::poll(HWND h) {
     } else if(!stopped)fetchNotice.show(h,result,false);
     desktop.syncLabel(h);desktop.controls(h);arrange(h);
     if(fetchNotice.visible())NotifyWinEvent(EVENT_OBJECT_NAMECHANGE,GetDlgItem(h,FETCH_NOTICE),OBJID_CLIENT,CHILDID_SELF);
+    if(refresh && scheduled && (!localLog || localView.commits.multiple() || desktop.older.valid() ||
+       rows.size()>mygh::historyRestoreLimit || historyDrag.mode!=HistoryDrag::Idle || localView.choosing ||
+       !status.contains("version") || status.at("version")!=desktop.version ||
+       status.at("origin").value("repo","")!=desktop.origin.value("repo",""))) {
+        set(h,STATUS,message+L"    ·    已保留当前视图，请按 F5 刷新");return;
+    }
     if(refresh) {
         desktop.notice=message;
         desktop.start(h,localLog?localView.historyRequest():Json{{"op","changes"}},localLog);

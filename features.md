@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.112 Windows 按档案定时抓取 origin · implemented
+
+- windows/repository_settings.inc 在远程仓库页显示当前档案、代理和开关。windows/repositories.hpp 绑定本机工作树与来源，默认关闭，切换账号不继承。windows/automatic_fetch.inc 只调度当前窗口，复用已有抓取进度、取消和提交比较。
+- core/remote.cpp 在传输前和更新引用前核对工作树。tests/windows_automatic_fetch.inc、windows_vault.cpp、windows_clone.inc 覆盖时序、隔离、关闭、草稿、真实公开仓库与 DPAPI 回读。固定一小时，暂不按服务端提示调整周期。
+
 ### v0.111 Windows 返回历史记录时恢复位置 · implemented
 
 - windows/history_position.inc 按账号、工作树、分支和比较方向核对视图，按提交 ID 找回单选及列表顶部。切换标签、刷新和抓取后保留文件与说明展开状态。重开仓库清空记录，多选不恢复。
@@ -663,6 +668,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.112.0 Windows 仓库设置可按账号和工作树开启定时抓取，默认关闭。
 - 2026-12-30 v0.111.0 Windows 返回历史记录、刷新或抓取后保留分页内的选中提交、文件和滚动位置。
 - 2026-12-30 v0.110.0 Windows 从其他应用返回时自动刷新变更和历史，按路径、暂存状态和提交 ID 恢复选择。
 - 2026-12-30 v0.109.0 Windows 可在重启时恢复上次打开的本地仓库或工作树，支持关闭和失效回退。

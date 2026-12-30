@@ -16,6 +16,7 @@
 #include <optional>
 #include <memory>
 #include <utility>
+#include <tuple>
 #include <map>
 #include <set>
 #include <dwmapi.h>
@@ -1054,6 +1055,7 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "workspace_zoom_view.inc"
 #include "shortcut_view.inc"
 #include "focus_refresh.inc"
+#include "automatic_fetch.inc"
 
 void updateBodyScroll(HWND h,int id) {
     auto body=GetDlgItem(h,id);
@@ -1605,6 +1607,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         compareSearch.poll(h);
         completion.poll(h);
         focusRefresh.poll(h);
+        automaticFetch.poll(h);
         if(transfer.task.valid() && transfer.task.wait_for(0s)==std::future_status::ready) {
             auto result=transfer.task.get();
             if(selected>=0 && transfer.id==accounts.at(selected).value("id",""))

@@ -1180,7 +1180,7 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
         bool restoring=request.contains("restoreCheckout");
         bool opening=request.value("rememberCheckout",false) || restoring;
         Json checkout=opening?gitdetail::checkoutReference(folder):Json(nullptr);
-        if(restoring && ((request.value("op","")!="changes" && request.value("op","")!="history") ||
+        if(restoring && ((request.value("op","")!="changes" && request.value("op","")!="history" && request.value("op","")!="syncStatus") ||
                          !checkout.is_object() || checkout!=request.at("restoreCheckout")))
             throw std::runtime_error("上次打开的工作区已变化");
 #endif

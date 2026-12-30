@@ -5,7 +5,7 @@
 | 官方模块 | MyGitHub 的对应实现 | 当前差异 |
 | --- | --- | --- |
 | [历史列表位置](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx#L442-L450) | [位置记录](../windows/history_position.inc)、[历史读取](../core/local.cpp) | 按 SHA 恢复选中项和顶部行，保留单个提交内的文件和说明。仅在当前工作区有效，最多重读最近 2,000 条。 |
-| [切回窗口时刷新](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/index.tsx#L367-L379) | [后台读取](../windows/focus_refresh.inc)、[原生窗口回归](../tests/windows_focus_refresh.inc) | 从其他应用返回时合并短时间内的重复通知，只读本地数据。保留文件、草稿和分页内的历史提交，跳过搁置预览。暂不自动抓取远程。 |
+| [切回窗口时刷新](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/index.tsx#L367-L379) | [后台读取](../windows/focus_refresh.inc)、[原生窗口回归](../tests/windows_focus_refresh.inc) | 从其他应用返回时合并短时间内的重复通知，只读本地数据。保留文件、草稿和分页内的历史提交，跳过搁置预览。定时抓取独立调度。 |
 | [启动时选择仓库](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L3232) | [会话记录](../windows/vault.hpp)、[目录身份](../core/worktrees.cpp)、[重启测试](../tests/windows-startup.ps1) | 恢复上次明确选择的本地仓库或关联工作树，重新读取「变更」。可在账号选项中关闭。账号或目录失效时保留首页，不自动挑选其他仓库。 |
 | [工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx) | [布局](../windows/layout.inc)、[绘制](../windows/theme.inc)、[菜单](../windows/desktop.inc) | 仓库、分支、抓取、拉取、推送与账号。同步按钮有独立下拉菜单，可查看两个方向的提交和工作树抓取记录。 |
 | Git 同步 | [原生对话框](../windows/sync.inc)、[Git 操作](../core/remote.cpp)、[HTTPS 传输](../core/git_http.cpp) | 支持 GitHub HTTPS、origin 同名和异名跟踪分支、快进拉取和非强制推送。暂不支持自定义远程、SSH 传输和自动合并。 |
@@ -39,13 +39,15 @@
 
 ## 同步按钮与提交比较
 
+参照 Desktop 的[后台抓取周期](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/helpers/background-fetcher.ts#L9-L26)和[最近抓取时间判断](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L2630-L2663)。[Windows 调度器](../windows/automatic_fetch.inc)为多账号场景提供独立开关，只在前台启动抓取，使用固定一小时间隔，暂不查询服务端建议周期。首次进入等待 30 秒，保留手动抓取和取消入口。[原生窗口测试](../tests/windows_automatic_fetch.inc)核对档案、代理与时序，[公开仓库测试](../tests/windows_clone.inc)核对持久化开关和真实抓取。
+
 参考 Desktop 的[同步方向和计数](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/push-pull-button.tsx#L608)与[多提交文件差异](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/selected-commits.tsx#L138)，MyGitHub 将两者整合进[原生预览窗口](../windows/pull_preview.inc)。按方向查看从共同祖先开始的净变化，复用代码搜索、分栏、图片和子模块视图。分叉时仅跳到提交比较。单向更新仍需单独核对同步目标。[窗口测试](../tests/windows_sync_preview.inc)检查键盘操作、两种主题、异名跟踪和取消，[传输测试](../tests/remote.cpp)检查预览后目标改变的处理。
 
 参考 Desktop [抓取重试信息](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/git-store.ts#L1188)、[重试分发](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/dispatcher/dispatcher.ts#L2508)和[可关闭提示条](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/banners/banner.tsx)。[Win32 抓取提示](../windows/fetch_notice.inc)结合多档案场景提供重试、账号与远程设置入口。错误提示不会抢走编辑框焦点。仅当跟踪目标有新变化且当前分支有待拉取提交时显示比较入口，沿用远程跟踪名称与历史页的只读比较。
 
 对照 [Desktop 的工具栏进度](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/push-pull-button.tsx#L510)，[Windows 手动抓取](../windows/fetch_progress_view.inc)在后台执行，工具栏显示当前阶段和对象计数。右侧按钮改为取消，进入更新引用阶段后禁用。切换档案或工作树后丢弃旧任务的界面结果。[窗口回归](../tests/windows_fetch_progress.inc)覆盖重复操作、历史切换、草稿、失败与取消，主分支另用公开仓库验证真实克隆和抓取。
 
-参照 [Desktop 同步按钮](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/push-pull-button.tsx#L590)、[键盘交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/push-pull-button-dropdown.tsx)和[抓取时间来源](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/git-store.ts#L1612)。[原生面板](../windows/sync_panel.inc)采用独立的 39 逻辑像素箭头按钮，主按钮首行显示操作和提交数，第二行显示抓取时间，异名分支优先显示实际目标。面板提供单独抓取、本地刷新和有差异方向的提交列表，复用历史比较与合并预览。保持手动联网，不提供强制推送。没有 GitHub HTTPS origin 时沿用发布或本地刷新入口。
+参照 [Desktop 同步按钮](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/push-pull-button.tsx#L590)、[键盘交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/push-pull-button-dropdown.tsx)和[抓取时间来源](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/git-store.ts#L1612)。[原生面板](../windows/sync_panel.inc)采用独立的 39 逻辑像素箭头按钮，主按钮首行显示操作和提交数，第二行显示抓取时间，异名分支优先显示实际目标。面板提供单独抓取、本地刷新和有差异方向的提交列表，复用历史比较与合并预览。默认仅手动联网，不提供强制推送。没有 GitHub HTTPS origin 时沿用发布或本地刷新入口。
 
 ## 工作树列表与切换
 

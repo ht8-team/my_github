@@ -558,7 +558,8 @@ git_oid comparisonTip(git_repository* repo,const Json& q,const Json& version) {
     auto other=git_reference_target(target);
     if(!other)throw std::runtime_error("无法读取比较分支");
     if(q.at("op")=="branchDetails" || q.contains("expectedCompareHead")) {
-        if(version.at("head")=="" || q.value("head","")!=version.at("head") || q.value("branch","")!=version.at("branch") ||
+        if(version.at("head")=="" || q.value("head","")!=version.value("head","") ||
+           q.value("branch","")!=version.value("branch","") ||
            q.value("expectedCompareHead","")!=oid(other))
             throw std::runtime_error("分支已变化，请刷新仓库");
     }

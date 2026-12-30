@@ -211,6 +211,22 @@ bool trackButtonHover(HWND item,UINT msg) {
 }
 bool diffSearchButton(HWND h,const DRAWITEMSTRUCT& d) {
     int id=d.CtlID;
+    if(id==DIFF_CONTEXT) {
+        auto dc=d.hDC;auto r=d.rcItem;
+        bool hot=hovered==d.hwndItem || (d.itemState&ODS_SELECTED);
+        auto caption=text(h,id);
+        bool extra=caption.starts_with(L"展开 ");
+        fill(dc,r,surface);
+        auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+        auto pen=SelectObject(dc,GetStockObject(DC_PEN));
+        SetDCBrushColor(dc,hot || extra?highlight:canvas);
+        SetDCPenColor(dc,hot?accent:border());
+        RoundRect(dc,0,0,r.right,r.bottom,px(h,9),px(h,9));
+        SelectObject(dc,pen);SelectObject(dc,brush);
+        label(dc,r,caption,uiFonts(h).compactFont,extra || hot?accent:ink,DT_CENTER);
+        if(d.itemState&ODS_FOCUS){InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);}
+        return true;
+    }
     if(id!=DIFF_CLEAR && id!=DIFF_PREV && id!=DIFF_NEXT && id!=DIFF_CLOSE)return false;
     bool hot=hovered==d.hwndItem || (d.itemState&ODS_SELECTED);
     auto r=d.rcItem;

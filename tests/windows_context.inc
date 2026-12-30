@@ -91,7 +91,31 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     LineDiscardDriver{true,false,true,L"discard-added-line"}.run(h);
     check(view.picked()==partial && !desktop.task.valid() && view.preview==patch,__LINE__);
     action(DIFF_FIND);set(h,DIFF_QUERY,L"updateRow(060)");
-    check(view.hits.empty(),__LINE__);
+    check(view.hits.empty() && view.hiddenHits==1 && text(h,DIFF_COUNT)==L"可见 0" &&
+          IsWindowVisible(GetDlgItem(h,DIFF_CONTEXT)) && text(h,DIFF_CONTEXT)==L"展开 1 处" &&
+          !IsWindowEnabled(GetDlgItem(h,DIFF_NEXT)) && snapshot(h,L"context-hidden-search"),__LINE__);
+    auto priorTop=send(h,PATCH_VIEW,LB_GETTOPINDEX),priorCaret=send(h,PATCH_VIEW,LB_GETCURSEL);
+    bool priorSide=view.rightSide;
+    send(h,DIFF_CONTEXT,BM_CLICK);
+    check(view.beforeFull && view.hits.size()==1 && !view.hiddenHits && view.display.size()==122 &&
+          view.lines.at(view.hits.front().line).newLine==60 && view.picked()==partial && !desktop.task.valid() &&
+          GetFocus()==GetDlgItem(h,DIFF_QUERY) && text(h,DIFF_CONTEXT)==L"恢复视图" &&
+          snapshot(h,L"context-search-full"),__LINE__);
+    action(DIFF_UNIFIED);action(DIFF_SPLIT);key(VK_ADD);
+    send(h,DIFF_CONTEXT,BM_CLICK);
+    check(!view.beforeFull && view.gaps[0].up==20 && view.gaps[2].down==20 &&
+          view.gaps[1].up==20 && view.gaps[1].down==20 && view.gaps[1].hidden()==13 &&
+          view.hits.empty() && view.hiddenHits==1 && view.picked()==partial &&
+          send(h,PATCH_VIEW,LB_GETTOPINDEX)==priorTop && send(h,PATCH_VIEW,LB_GETCURSEL)==priorCaret &&
+          view.rightSide==priorSide,__LINE__);
+    set(h,DIFF_QUERY,L"updateRow");send(h,DIFF_NEXT,BM_CLICK);
+    check(view.currentHit==1 && view.hiddenHits==26 && text(h,DIFF_CONTEXT)==L"展开 26 处",__LINE__);
+    auto priorHit=view.hits.at(1);
+    send(h,DIFF_CONTEXT,BM_CLICK);
+    check(view.currentHit==0 && view.lines.at(view.hits.front().line).newLine==1 && !view.hiddenHits,__LINE__);
+    send(h,DIFF_CONTEXT,BM_CLICK);
+    check(view.currentHit==1 && view.hits.at(1).line==priorHit.line && view.hiddenHits==26,__LINE__);
+    set(h,DIFF_QUERY,L"updateRow(060)");
     focus(view.gaps[1].marker);key(VK_RETURN);
     check(!view.gaps[1].hidden() && view.hits.size()==1 && view.lines.at(view.hits.front().line).newLine==60,__LINE__);
     key(VK_ADD);
@@ -100,7 +124,9 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     menuCommand(h,DIFF_SELECT_TEXT);
     check(view.selectedCode().find(L"updateRow(060)")!=patch.npos && view.picked()==partial,__LINE__);
     key(VK_SUBTRACT);
-    check(!view.hasTextSelection(),__LINE__);
+    check(!view.hasTextSelection() && !view.beforeFull && view.hits.size()==1 &&
+          view.gaps[0].hidden()==6 && !view.gaps[1].hidden() && view.gaps[2].hidden()==7,__LINE__);
+    key(VK_SUBTRACT);
     syntaxCheck();
     check(view.hits.empty() && view.gaps[1].hidden()==53 && view.picked()==partial,__LINE__);
     set(h,DIFF_QUERY,L"");action(DIFF_CLOSE);action(DIFF_UNIFIED);
@@ -126,5 +152,5 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     int staged=rows[0].at("staged")==true?0:1;
     send(h,ITEMS,LB_SETCURSEL,staged);
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
-    check(waitForGit() && desktop.cursor==staged && !canDiscardLines(),__LINE__);
+    check(waitForGit() && desktop.cursor==staged && !view.beforeFull && !canDiscardLines(),__LINE__);
 }

@@ -49,7 +49,7 @@ HMENU patchMenu(const DiscardTarget& target,int code=-1,int group=-1,bool handle
         bool more=false,expanded=false;
         for(const auto& gap:gaps){more|=gap.hidden()>0;expanded|=gap.hidden()!=gap.count;}
         AppendMenuW(menu,MF_STRING|(more?0:MF_GRAYED),OpenAll,L"展开整个文件\tNum +");
-        AppendMenuW(menu,MF_STRING|(expanded?0:MF_GRAYED),CloseAll,L"收起已展开的行\tNum −");
+        AppendMenuW(menu,MF_STRING|(expanded?0:MF_GRAYED),CloseAll,beforeFull?L"恢复展开前的视图\tNum −":L"收起已展开的行\tNum −");
         if(!target.empty())AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     }
     if(target.line)AppendMenuW(menu,MF_STRING,DiscardOne,

@@ -9,6 +9,20 @@ struct Gap {
     bool both() const {return !first && !last && hidden()>20;}
 };
 std::vector<Gap> gaps;
+// Remember only fold extents and logical positions. The patch, line choices,
+// syntax and clipboard selection do not belong to the temporary full view.
+struct Hit {int line,offset;};
+struct FoldView {
+    std::vector<Gap> original;
+    int top=-1,caret=-1,scroll=0;
+    bool right=false;
+    Hit hit{-1,-1};
+    std::wstring query;
+};
+std::optional<FoldView> beforeFull;
+bool folded() const {
+    return std::any_of(gaps.begin(),gaps.end(),[](const Gap& gap){return gap.hidden()>0;});
+}
 unsigned long long revision=0;
 void appendGap(const mygh::DiffContext& context,size_t ordinal,bool tail) {
     size_t id=gaps.size();
@@ -68,21 +82,48 @@ void drawGap(HWND h,const DRAWITEMSTRUCT& item,RECT r,const Gap& gap) const {
     if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
 }
 enum class Expansion {Down,Up,All,Collapse};
-void changeContext(HWND h,Expansion action,int gapId=-1) {
-    if(gaps.empty() || dragStart>=0)return;
+void changeContext(HWND h,Expansion action,int gapId=-1,bool fromSearch=false) {
+    if(gaps.empty() || dragStart>=0 || textDrag || transition.deadline)return;
     auto item=GetDlgItem(h,PATCH_VIEW);
     int previousTop=int(send(h,PATCH_VIEW,LB_GETTOPINDEX));
-    if(gapId<0) {
-        for(auto& gap:gaps){gap.down=action==Expansion::All?gap.count:0;gap.up=0;}
+    std::optional<FoldView> restore;
+    std::optional<Hit> target;
+    if(action==Expansion::All) {
+        if(!folded())return;
+        beforeFull=FoldView{gaps,logical(previousTop,false,true),
+            logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true),GetScrollPos(item,SB_HORZ),rightSide};
+        if(currentHit>=0) {
+            beforeFull->hit=hits[currentHit];
+            beforeFull->query=text(h,DIFF_QUERY);
+        }
+        if(fromSearch && firstHidden.line>=0)target=firstHidden;
+        for(auto& gap:gaps){gap.down=gap.count;gap.up=0;}
+    } else if(action==Expansion::Collapse) {
+        if(beforeFull) {
+            restore=std::exchange(beforeFull,std::nullopt);
+            gaps=std::move(restore->original);
+            if(restore->hit.line>=0 && finding() && text(h,DIFF_QUERY)==restore->query)target=restore->hit;
+        } else for(auto& gap:gaps)gap.down=gap.up=0;
     } else {
+        if(size_t(gapId)>=gaps.size())return;
         auto& gap=gaps[gapId];
         if(!gap.hidden())return;
         int step=std::min(gap.hidden(),20);
         if(gap.first || (!gap.last && action==Expansion::Up))gap.up+=step;else gap.down+=step;
         send(h,PATCH_VIEW,LB_SETCURSEL,rowOf[gap.marker]);
     }
-    arrangeRows(h,true);
-    if(gapId>=0) {
+    arrangeRows(h,true,target);
+    if(restore) {
+        // Re-map after any intervening change between unified and split.
+        if(restore->caret>=0) {
+            int row=rowOf.at(restore->caret);
+            side(split() && (display[row].left!=restore->caret ||
+                 (restore->right && display[row].right==restore->caret)));
+            send(h,PATCH_VIEW,LB_SETCURSEL,row);
+        } else send(h,PATCH_VIEW,LB_SETCURSEL,-1);
+        if(restore->top>=0)send(h,PATCH_VIEW,LB_SETTOPINDEX,rowOf.at(restore->top));
+        send(h,PATCH_VIEW,WM_HSCROLL,MAKEWPARAM(SB_THUMBPOSITION,std::clamp(restore->scroll,0,65535)));
+    } else if(gapId>=0) {
         auto& gap=gaps[gapId];
         int row=rowOf[gap.marker];
         RECT area{};GetClientRect(item,&area);

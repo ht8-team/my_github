@@ -52,20 +52,25 @@ RECT inputBounds(HWND h,HWND field) {
     return rect;
 }
 void hideDiffSearch(HWND h) {
-    for(int id:{DIFF_QUERY,DIFF_CLEAR,DIFF_COUNT,DIFF_PREV,DIFF_NEXT,DIFF_CLOSE})ShowWindow(GetDlgItem(h,id),SW_HIDE);
+    for(int id:{DIFF_QUERY,DIFF_CLEAR,DIFF_CONTEXT,DIFF_COUNT,DIFF_PREV,DIFF_NEXT,DIFF_CLOSE})ShowWindow(GetDlgItem(h,id),SW_HIDE);
 }
 // Reserve a row above the patch, so the finder never covers the current match.
-int placeDiffSearch(HWND h,int left,int top,int right) {
+bool mainHasDiffContext();
+int placeDiffSearch(HWND h,int left,int top,int right,bool context) {
     auto u=[&](int n){return px(h,n);};
     auto place=[&](int id,int x,int y,int w,int height) {
         auto field=GetDlgItem(h,id);
         MoveWindow(field,x,y,std::max(1,w),height,TRUE);
         ShowWindow(field,SW_SHOWNA);
     };
-    int x=std::max(left+u(6),right-u(470)),end=right-u(187),y=top+u(4);
+    int countWidth=u(context && right-left<u(490)?64:94);
+    int count=right-u(91)-countWidth;
+    int x=std::max(left+u(6),right-u(context?570:470)),end=count-u(context?96:2),y=top+u(4);
     place(DIFF_QUERY,x+u(26),y+u(4),end-x-u(66),u(17));
     place(DIFF_CLEAR,end-u(37),y+u(3),u(34),u(19));
-    place(DIFF_COUNT,end+u(2),y,u(94),u(25));
+    if(context)place(DIFF_CONTEXT,end+u(5),y,u(88),u(25));
+    else ShowWindow(GetDlgItem(h,DIFF_CONTEXT),SW_HIDE);
+    place(DIFF_COUNT,count,y,countWidth,u(25));
     place(DIFF_PREV,right-u(90),y,u(27),u(25));
     place(DIFF_NEXT,right-u(62),y,u(27),u(25));
     place(DIFF_CLOSE,right-u(33),y,u(27),u(25));
@@ -478,7 +483,7 @@ void arrange(HWND h) {
             set(h,DIFF_OPTIONS,localView.ignoreWhitespace()?L"差异选项，已隐藏空白变更":L"差异选项");
             int gear=u(diffButtonWidth(localView.ignoreWhitespace()));
             place(DIFF_OPTIONS,width-u(8)-gear,patchTop-u(27),gear,u(25));
-            if(localView.findDiff)patchTop=placeDiffSearch(h,patchLeft,patchTop,width);
+            if(localView.findDiff)patchTop=placeDiffSearch(h,patchLeft,patchTop,width,mainHasDiffContext());
             if(notice) {
                 place(DIFF_NOTICE,patchLeft,patchTop,width-patchLeft,notice);
                 patchTop+=notice;

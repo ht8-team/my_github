@@ -76,6 +76,8 @@ struct ShortcutGuide {
         {Diff,0,L"复制选中的代码",L"Ctrl+C"},
         {Diff,0,L"全选代码或勾选所有变更行",L"Ctrl+A"},
         {Diff,0,L"清空变更行的勾选",L"Ctrl+Shift+Space"},
+        {Diff,0,L"在差异区展开整个文件",L"Num +"},
+        {Diff,0,L"恢复原视图或收起已展开的行",L"Num −"},
         {Diff,0,L"向下展开折叠的上下文",L"Enter"},
         {Diff,0,L"向上展开折叠的上下文",L"Shift+Enter"},
         {Diff,0,L"核对丢弃一行或整块变更",L"Delete"},

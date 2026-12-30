@@ -75,7 +75,7 @@ struct PullPreview {
         int gear=u(diffButtonWidth(ignore));
         place(DIFF_OPTIONS,width-u(18)-gear,u(93),gear,u(24),code);
         int codeTop=top;
-        if(code && patch.finding())codeTop=placeDiffSearch(h,middle+1,top,width-u(12));
+        if(code && patch.finding())codeTop=placeDiffSearch(h,middle+1,top,width-u(12),!patch.gaps.empty());
         else hideDiffSearch(h);
         int notice=code?patch.warningHeight(h):0;
         place(DIFF_NOTICE,middle+1,codeTop,width-middle-u(13),notice,notice!=0);
@@ -277,7 +277,7 @@ LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD
             SetFocus(GetDlgItem(h,target));send(h,target,BM_CLICK);return 0;
         }
     }
-    if(id==DIFF_NOTICE && PatchView::noticeKey(item,msg,w,l))
+    if((id==DIFF_NOTICE || id==DIFF_CONTEXT) && PatchView::noticeKey(item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==PATCH_VIEW) {
         auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));

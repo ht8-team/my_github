@@ -210,7 +210,7 @@ struct PatchView {
         checkout=conversion;
         if(dragStart>=0 && GetCapture()==GetDlgItem(h,PATCH_VIEW))ReleaseCapture();
         total=checked=0;anchor=dragStart=dragEnd=-1;
-        ++revision;preview.clear();headers.clear();gaps.clear();
+        ++revision;preview.clear();headers.clear();gaps.clear();beforeFull.reset();
         groups.clear();hotGroup=-1;
         lines.clear();tabbed.clear();display.clear();rowOf.clear();hits.clear();currentHit=-1;
         int before=0,after=0;maxNumber=0;
@@ -448,5 +448,6 @@ struct PatchView {
         if(item.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
     }
 } patchView;
+bool mainHasDiffContext(){return !patchView.gaps.empty();}
 int mainDiffNoticeHeight(HWND h){return patchView.warningHeight(h);}
 bool hasCheckoutNotice(){return patchView.checkout.is_object();}

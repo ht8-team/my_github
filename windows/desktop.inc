@@ -1478,7 +1478,7 @@ struct Desktop {
             }
             whitespaceHint.restore(h);
             showLineCount(h);
-            if(patchView.warningHeight(h) || IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) ||
+            if(localView.findDiff || patchView.warningHeight(h) || IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) ||
                hasCheckoutNotice() || IsWindowVisible(GetDlgItem(h,DIFF_CHECKOUT)) ||
                imageReview.ready() || IsWindowVisible(GetDlgItem(h,MOVE_VIEW)) ||
                (localLog && unchangedMove(h,localView.files)))arrange(h);

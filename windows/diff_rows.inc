@@ -76,8 +76,15 @@ void extent(HWND h) const {
     int extra=split()?width(h)/2:0;
     send(h,PATCH_VIEW,LB_SETHORIZONTALEXTENT,lines.empty()?0:extra+gutter(h,true)+codePadding(h)+px(h,4)+longest);
 }
-struct Hit {int line,offset;};
 std::vector<Hit> hits;
+Hit firstHidden{-1,-1};
+int hiddenHits=0;
+std::wstring foldCaption() const {
+    if(beforeFull)return L"恢复视图";
+    if(!folded())return L"收起全部";
+    if(!hiddenHits)return L"展开全文";
+    return L"展开 "+(hiddenHits>=1000?std::wstring(L"999+"):std::to_wstring(hiddenHits))+L" 处";
+}
 int currentHit=-1,matchSize=0;
 void revealOffset(HWND h,Hit hit,int length) {
     int row=rowOf[hit.line];
@@ -113,17 +120,17 @@ void locate(HWND h,int step=0) {
         auto hit=hits[currentHit];
         revealOffset(h,hit,matchSize);
     }
-    set(h,DIFF_COUNT,!matchSize || transition.deadline?L"":hits.empty()?L"无匹配":std::to_wstring(currentHit+1)+L" / "+std::to_wstring(hits.size()));
+    set(h,DIFF_COUNT,!matchSize || transition.deadline?L"":hits.empty()?(hiddenHits?L"可见 0":L"无匹配"):std::to_wstring(currentHit+1)+L" / "+std::to_wstring(hits.size()));
     enabled(h,DIFF_CLEAR,matchSize!=0);
     enabled(h,DIFF_PREV,!hits.empty());enabled(h,DIFF_NEXT,!hits.empty());
     InvalidateRect(GetDlgItem(h,PATCH_VIEW),nullptr,FALSE);
 }
 void search(HWND h,int keep=-1,int offset=-1) {
-    hits.clear();currentHit=-1;
+    hits.clear();currentHit=-1;hiddenHits=0;firstHidden={-1,-1};
     auto term=finding()?text(h,DIFF_QUERY):std::wstring();
     matchSize=int(term.size());
-    if(matchSize)for(auto row:display) {
-        auto visit=[&](int index) {
+    if(matchSize) {
+        auto visit=[&](int index,bool hidden=false) {
             if(index<0 || lines[index].kind==L'@' || lines[index].kind==L'~' || !lines[index].kind)return;
             auto& line=lines[index];
             const auto& value=line.value;
@@ -133,13 +140,31 @@ void search(HWND h,int keep=-1,int offset=-1) {
                     term.c_str(),matchSize,TRUE);
                 if(pos<0)break;
                 start+=pos;
-                if(index==keep && start==offset)currentHit=int(hits.size());
-                hits.push_back({index,start});++line.hitCount;
+                if(hidden) {
+                    if(!hiddenHits)firstHidden={index,start};
+                    if(++hiddenHits>=1000)return;
+                } else {
+                    if(index==keep && start==offset)currentHit=int(hits.size());
+                    hits.push_back({index,start});++line.hitCount;
+                }
                 start+=matchSize;
             }
         };
-        visit(row.left);
-        if(row.right!=row.left)visit(row.right);
+        for(auto row:display) {
+            visit(row.left);
+            if(row.right!=row.left)visit(row.right);
+        }
+        // Count each folded source line once. Hidden matches never become
+        // selectable or enter the navigation list until the user expands it.
+        for(auto& gap:gaps) {
+            if(hiddenHits>=1000)break;
+            for(int n=gap.down+1;n<=gap.count-gap.up && hiddenHits<1000;++n)visit(gap.marker+n,true);
+        }
+    }
+    if(gaps.empty())ShowWindow(GetDlgItem(h,DIFF_CONTEXT),SW_HIDE);
+    else if(finding()) {
+        set(h,DIFF_CONTEXT,foldCaption());
+        InvalidateRect(GetDlgItem(h,DIFF_CONTEXT),nullptr,FALSE);
     }
     if(!hits.empty() && currentHit<0)currentHit=0;
     locate(h);
@@ -157,6 +182,11 @@ bool searchCommand(HWND h,int id,int notification,Layout layout) {
         if(opening)send(h,DIFF_QUERY,EM_SETSEL,0,-1);
     } else if(id==DIFF_QUERY) {
         if(notification==EN_CHANGE && finding())search(h);
+    } else if(id==DIFF_CONTEXT && finding()) {
+        if(notification==BN_CLICKED && !gaps.empty() && IsWindowVisible(GetDlgItem(h,id))) {
+            changeContext(h,folded()?Expansion::All:Expansion::Collapse,-1,true);
+            SetFocus(GetDlgItem(h,DIFF_QUERY));
+        }
     } else if(id==DIFF_CLEAR && finding()) {
         SetFocus(GetDlgItem(h,DIFF_QUERY));
         set(h,DIFF_QUERY,L"");
@@ -165,11 +195,11 @@ bool searchCommand(HWND h,int id,int notification,Layout layout) {
     } else return false;
     return true;
 }
-void arrangeRows(HWND h,bool preserve) {
+void arrangeRows(HWND h,bool preserve,std::optional<Hit> target=std::nullopt) {
     resetText(GetDlgItem(h,PATCH_VIEW));
     auto caret=preserve?logical(int(send(h,PATCH_VIEW,LB_GETCURSEL)),rightSide,true):-1;
     auto top=preserve?logical(int(send(h,PATCH_VIEW,LB_GETTOPINDEX)),false,true):-1;
-    auto hit=preserve && currentHit>=0?hits[currentHit]:Hit{-1,-1};
+    auto hit=target.value_or(preserve && currentHit>=0?hits[currentHit]:Hit{-1,-1});
     hotGroup=-1;alignRows();measure(h);
     rightSide=caret>=0 && display[rowOf[caret]].left!=caret;
     anchor=dragStart=dragEnd=-1;

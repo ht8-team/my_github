@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.131 Windows 折叠区查找与视图恢复 · implemented
+
+- windows/diff_rows.inc 单独统计已加载的折叠区匹配，点击提示可展开全文并定位首处隐藏结果。windows/diff_context.inc 在当前补丁中记住逐段展开范围、滚动位置、光标所在栏和查询未变时的当前结果。
+- tests/windows_context.inc、windows_move_preview.inc 和 windows_preview.inc 覆盖混合匹配、分栏切换、重复展开、切换补丁、预览键盘焦点和原始 Git 行选择。超出上下文读取上限时仍只查找已显示的正文。
+
 ### v0.130 Windows 提交按钮与操作提示 · implemented
 
 - windows/desktop.inc 统一判断可提交状态和原因。windows/commit_button.inc 绘制分支名、后台写入进度和不抢焦点的提示，兼容父窗口接收禁用控件的鼠标消息。支持悬停、F1、Ctrl+Enter 和 Esc。
@@ -762,6 +767,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.131.0 Windows 查找可提示折叠区中的匹配，展开全文后支持恢复先前的展开范围和阅读位置。
 - 2026-12-30 v0.130.0 Windows 提交按钮展示不可用原因、当前操作和长分支名提示。
 
 - 2026-12-30 v0.129.0 Windows 提交摘要和说明支持英文拼写建议、键盘定位和本机开关。

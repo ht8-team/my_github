@@ -266,6 +266,9 @@ jobs:
             git config user.email "fixture@example.invalid"
             git remote set-url origin https://github.com/octo-lab/desktop.git
             git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+            printf '// preview context %03d\n' {1..40} >> src/workspace.cpp
+            git commit -am "补充预览上下文"
+            git update-ref refs/remotes/origin/main HEAD
             git switch -c feature/navigation
             # Two edits on one source line with an unchanged method between them.
             sed -i 's/Workspace::refresh()/Panel::refresh(int id)/' src/workspace.cpp

@@ -82,6 +82,14 @@ struct PreviewDriver {
             send(state->options.panel,DIFF_FIND,BM_CLICK);
             auto query=GetDlgItem(h,DIFF_QUERY);
             require(!state->options.open() && state->patch.finding() && GetFocus()==query,__LINE__);
+            set(h,DIFF_QUERY,L"preview context 035");
+            require(IsWindowVisible(GetDlgItem(h,DIFF_CONTEXT)) && state->patch.hiddenHits==1 &&
+                    state->patch.hits.empty() && (send(h,DIFF_CONTEXT,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE),__LINE__);
+            SetFocus(GetDlgItem(h,DIFF_CONTEXT));send(h,DIFF_CONTEXT,WM_KEYDOWN,VK_RETURN);
+            require(state->patch.beforeFull && state->patch.hits.size()==1 && !state->patch.hiddenHits &&
+                    !state->task.valid() && !state->verifying && GetFocus()==query && state->canCreate(),__LINE__);
+            send(h,DIFF_CONTEXT,BM_CLICK);
+            require(!state->patch.beforeFull && state->patch.hiddenHits==1 && state->patch.hits.empty(),__LINE__);
             set(h,DIFF_QUERY,L"LOAD");
             require(text(h,DIFF_COUNT)==L"1 / 2" && state->patch.rightSide &&
                     (send(h,DIFF_QUERY,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE),__LINE__);
@@ -120,7 +128,7 @@ struct PreviewDriver {
                     footnote.find(wide(state->summary.value("baseTip","").substr(0,8)))!=footnote.npos,__LINE__);
             require(state->patch.bidi && IsWindowVisible(GetDlgItem(h,DIFF_NOTICE)) &&
                 state->patch.lines.back().ending==PatchView::Ending::Missing,__LINE__);
-            require(state->patch.finding() && text(h,DIFF_COUNT)==L"无匹配" &&
+            require(state->patch.finding() && !IsWindowVisible(GetDlgItem(h,DIFF_CONTEXT)) && text(h,DIFF_COUNT)==L"无匹配" &&
                     !IsWindowEnabled(GetDlgItem(h,DIFF_NEXT)) && snapshot(h,L"preview-search-empty"),__LINE__);
             send(h,DIFF_CLEAR,BM_CLICK);
             require(GetFocus()==GetDlgItem(h,DIFF_QUERY) && text(h,DIFF_QUERY).empty() &&

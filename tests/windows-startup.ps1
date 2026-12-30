@@ -61,6 +61,13 @@ try {
     git -C $repository branch -m renamed
     Start-StartupWindow
     Assert-StartupBranch 'renamed'
+    # Drive the same activation messages as an Alt+Tab round trip while a
+    # separate Git process changes the current branch outside the client.
+    if (![MyGitHubWindow]::PostMessageW($main,0x1C,0,0)) { throw 'Window deactivation failed' }
+    git -C $repository branch -m external
+    if (![MyGitHubWindow]::PostMessageW($main,0x1C,1,0)) { throw 'Window activation failed' }
+    Assert-StartupBranch 'external'
+    Write-Output 'PASS focus refresh picked up an external Git branch rename in the packaged application'
     if ((Get-StartupState) -ne $before -or (Get-FileHash $session).Hash -ne $saved -or
         (Get-FileHash $library).Hash -ne $recent) { throw 'Restart changed repository or saved selection' }
     Close-StartupWindow

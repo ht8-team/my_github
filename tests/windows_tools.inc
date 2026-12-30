@@ -1,3 +1,4 @@
+#include "windows_focus_refresh.inc"
 struct ToolsDriver {
     int step=0;
     ULONGLONG deadline=GetTickCount64()+12000;
@@ -14,6 +15,8 @@ struct ToolsDriver {
             auto state=reinterpret_cast<OptionsForm*>(GetWindowLongPtrW(h,DWLP_USER));
             require(state && state->page==4 && send(h,OPT_NAV,LB_GETCURSEL)==4 &&
                 text(h,OPT_SHELL)==L"Windows PowerShell" && snapshot(h,L"options-tools"),__LINE__);
+            send(h,OPT_FOCUS_REFRESH,BM_CLICK);
+            require(!state->draft.refreshOnFocus && preferences.refreshOnFocus,__LINE__);
             state->draft.commandPrompt=true;
             state->draft.editor="C:\\does-not-exist\\gone.exe";
             require(!state->validate(h) && !IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
@@ -65,13 +68,20 @@ void toolsWindows(HWND h,Settle settle) {
     key('A',true,false,TOOL_EDITOR);
     require(externalTools.captured.program==externalTools.editors.front().program &&
         externalTools.captured.command.ends_with(integrations::quotedPath(root)),__LINE__);
+    auto tick=[&] {
+        SendMessageW(h,WM_TIMER,1,0);
+        for(int i=0;i<500 && (focusRefresh.pending || focusRefresh.worker.valid() || desktop.task.valid());++i) {
+            Sleep(10);SendMessageW(h,WM_TIMER,1,0);
+        }
+        require(!focusRefresh.pending && !focusRefresh.worker.valid() && !desktop.task.valid(),__LINE__);
+    };
+    require(desktop.checkout.is_object() && preferences.refreshOnFocus,__LINE__);
     auto marker=root/L"from external editor.txt";
     require(!std::filesystem::exists(marker),__LINE__);
     SendMessageW(h,WM_ACTIVATEAPP,FALSE,0);
     std::ofstream(marker)<<"editor fixture";
-    SendMessageW(h,WM_ACTIVATEAPP,TRUE,0);SendMessageW(h,WM_TIMER,1,0);
-    require(settle() && rows.size()==1 && rows.front().at("path")=="from external editor.txt" &&
-        !externalTools.returning && !externalTools.launched,__LINE__);
+    SendMessageW(h,WM_ACTIVATEAPP,TRUE,0);tick();
+    require(rows.size()==1 && rows.front().at("path")=="from external editor.txt",__LINE__);
     auto target=fileTarget(ITEMS,0);
     require(target.valid() && target.available(),__LINE__);
     fileActivationWindows(h,ITEMS,true);
@@ -82,6 +92,5 @@ void toolsWindows(HWND h,Settle settle) {
     require(externalTools.captured.program.empty(),__LINE__);
     desktop.command(h,RELOAD,0);
     require(settle() && rows.empty(),__LINE__);
-    SendMessageW(h,WM_ACTIVATEAPP,FALSE,0);SendMessageW(h,WM_ACTIVATEAPP,TRUE,0);SendMessageW(h,WM_TIMER,1,0);
-    require(!desktop.task.valid() && !externalTools.launched,__LINE__);
+    focusRefreshWindows(h,root,tick,settle);
 }

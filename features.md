@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.110 Windows 切回窗口时自动刷新 · implemented
+
+- windows/focus_refresh.inc 合并焦点事件，在后台读取变更和历史。核对目录和档案，保留文件、提交和草稿，避免无变化时重绘。选项的集成页可关闭此行为。
+- core/large_files.cpp 读取普通文件的写入时间及大小。tests/windows_focus_refresh.inc 和 tests/windows-startup.ps1 覆盖外部分支更名、同长度保存、草稿、按行选择、标签和延迟结果。仅检查本机可核验的工作区。
+
 ### v0.109 Windows 启动时恢复本地仓库 · implemented
 
 - windows/vault.hpp 按档案保存本机工作区引用。core/worktrees.cpp 核对固定磁盘、目录身份和关联工作树登记，windows/desktop.inc 异步读取并丢弃过期结果。账号选项支持关闭。
@@ -653,6 +658,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.110.0 Windows 从其他应用返回时自动刷新变更和历史，按路径、暂存状态和提交 ID 恢复选择。
 - 2026-12-30 v0.109.0 Windows 可在重启时恢复上次打开的本地仓库或工作树，支持关闭和失效回退。
 - 2026-12-30 v0.108.0 Windows 加入离线快捷键帮助、分支网页比较、丢弃全部的快捷键和视图菜单入口。
 - 2026-12-30 v0.107.0 Windows 支持工作区缩放、恢复比例和分栏同步调整。

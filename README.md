@@ -66,7 +66,7 @@ CLI 在没有记住备份密码时先输入备份密码，再输入 WebDAV 应�
 [欢迎页](docs/screenshots/light-welcome.png) · [克隆仓库](docs/screenshots/light-clone-github.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png) · [内嵌分支搜索](docs/screenshots/light-compare-search.png) · [比较分支](docs/screenshots/dark-compare-behind.png) · [干净工作区](docs/screenshots/light-clean.png) · [分支列表](docs/screenshots/light-branches.png) · [紧凑历史页](docs/screenshots/dark-history-small.png)
 
 1. 按 `Ctrl+O` [选择或粘贴仓库根目录](docs/screenshots/light-repository-add.png)，也可以直接拖入文件夹。选中普通文件夹后，点「初始化…」并核对初始分支才会创建仓库。
-2. 在「变更」中单击文件查看差异，点击复选框或按空格切换是否包含在本次提交中。顶部复选框只切换可见且允许勾选的文件。没有已暂存文件时默认选中可提交项，已有暂存时默认只勾选暂存版本。外部修改后按 `F5` 刷新。
+2. 在「变更」中单击文件查看差异，点击复选框或按空格切换是否包含在本次提交中。顶部复选框只切换可见且允许勾选的文件。没有已暂存文件时默认选中可提交项，已有暂存时默认只勾选暂存版本。从其他应用切回时自动刷新，也可以按 `F5` 手动刷新。
 3. **只有勾选的文件会进入本次提交。** 勾选本身不会改动 Git 索引。「暂存文件」和「取消暂存」则立即更新索引。同一路径存在两种版本时，只能直接勾选暂存版本，若需提交工作区完整内容请先显式暂存。未暂存文件会读取提交时的磁盘内容。
 4. 只勾选一个文件时可直接使用建议摘要。也可以手写摘要和说明，按 `Ctrl+Enter` 核对文件、分支和本次提交身份。未勾选的暂存文件仍留在索引中。不会自动推送、修改全局 Git 身份或执行钩子。需要 GPG 签名、外部钩子或自定义 LFS 服务时请用支持这些功能的 Git 工具。
 5. 在「历史记录」中选择一条提交，再选中间栏的文件查看补丁。滚动到列表底部附近会自动加载更早的记录，每次 100 条。双击提交或点「展开说明」查看作者、完整 ID 和多行正文。拖动文件与差异之间的分隔线可调整栏宽。可复制完整提交 ID，或选择另一条本地分支，查看领先、落后数量和当前分支独有的提交。新建分支会保留本地更改。
@@ -179,7 +179,11 @@ Git、外观和集成选项点「保存」后生效，保存在这台电脑的 W
 - 按 `Ctrl+Shift+A` 打开整个仓库。要临时换一个编辑器，按 `Ctrl+Alt+Shift+A`，在[打开方式](docs/screenshots/dark-open-with.png)中选择程序。要更改默认值，点编辑器旁的「选项」。
 - 自动检测常见安装位置中的 Visual Studio Code、VS Code Insiders、Cursor、Sublime Text、Zed 和 Notepad++。如果[未找到编辑器](docs/screenshots/light-open-with-missing.png)，可浏览选择可信的本机 `.exe`。打开整个仓库需要编辑器支持文件夹参数。
 - 双击变更、历史或搁置列表中的文件名，用外部编辑器打开。也可以右击文件选择「打开方式…」。双击冲突文件仍进入冲突处理。**打开的是工作区磁盘上的当前文件**，历史版本和搁置内容仍在应用中预览。已删除或路径不可用的文件无法打开。
-- 按 Ctrl + 反引号，在仓库根目录启动 Windows PowerShell 或命令提示符。从变更页打开编辑器或终端后，切回原工作区会自动刷新一次。也可以按 `F5` 手动刷新。
+- 按 Ctrl + 反引号，在仓库根目录启动 Windows PowerShell 或命令提示符。编辑器或终端也可以单独启动。
+
+**切回窗口时刷新**　从其他应用切回 MyGitHub，Windows 版会在后台重新读取本地变更和历史，不会自动抓取、拉取或推送。没有变化时，保留当前差异、选区和滚动位置。变更列表按路径和暂存状态找回正在查看的文件，历史页优先保留当前提交和文件。编辑中的草稿仍按账号、目录和分支隔离。
+
+有草稿、筛选条件或已排除的文件时，自动刷新发现的新文件默认不勾选。文件被外部改写后，请重新核对按行选择。多选、拖动或修改最近提交时会暂缓刷新。可在「选项 → 集成」取消「切回窗口时自动刷新本地变更和历史记录」。自动检查仅使用可核验的本机固定磁盘目录，其他位置请按 `F5`。
 
 从旧版本升级时请留意，`Ctrl+Shift+F` 现在打开资源管理器，抓取改用 `Ctrl+Shift+T`。差异页改用 `Ctrl+Shift+Space` 清空行选择。
 

@@ -1053,6 +1053,7 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "fullscreen_view.inc"
 #include "workspace_zoom_view.inc"
 #include "shortcut_view.inc"
+#include "focus_refresh.inc"
 
 void updateBodyScroll(HWND h,int id) {
     auto body=GetDlgItem(h,id);
@@ -1508,7 +1509,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     }
     case WM_ACTIVATEAPP:
-        externalTools.activate(w!=0);return FALSE;
+        focusRefresh.activate(w!=0);return FALSE;
     case WM_ACTIVATE:
         if(LOWORD(w)==WA_INACTIVE){listTips.clear();historyDrag.cancel(h);}
         return FALSE;
@@ -1603,11 +1604,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         branchPulls.expire(h);
         compareSearch.poll(h);
         completion.poll(h);
-        if(externalTools.returning && IsWindowEnabled(h) && !desktop.task.valid()) {
-            externalTools.returning=false;
-            if(std::exchange(externalTools.launched,0u)==generation && localMode && !localLog && !localView.stash)
-                desktop.command(h,RELOAD,0);
-        }
+        focusRefresh.poll(h);
         if(transfer.task.valid() && transfer.task.wait_for(0s)==std::future_status::ready) {
             auto result=transfer.task.get();
             if(selected>=0 && transfer.id==accounts.at(selected).value("id",""))
@@ -2007,6 +2004,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
     if(repositoryReader.task.valid())repositoryReader.task.wait();
     if(desktop.task.valid())desktop.task.wait();
     if(desktop.older.valid())desktop.older.wait();
+    if(focusRefresh.worker.valid())focusRefresh.worker.wait();
     if(compareSearch.worker.valid())compareSearch.worker.wait();
     if(SUCCEEDED(com))CoUninitialize();
     Gdiplus::GdiplusShutdown(graphics);

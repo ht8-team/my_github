@@ -833,9 +833,11 @@ int captureWindows(bool night,int rebasePhase=0) {
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
     if(auto error=pickerWindows(h))return error;
     if(auto error=localFolderWindows(h))return error;
-    desktop.open(h,"clean-desktop");
+    desktop.open(h,utfPath(std::filesystem::absolute("clean-desktop")));
     if(!settle() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
-       !text(h,LOCAL_SUMMARY).empty() || !snapshot(h,L"clean"))return 48;
+       text(h,LOCAL_SUMMARY)!=L"保留当前工作区草稿")return 48;
+    desktop.restoreDraft(h,{});
+    if(!snapshot(h,L"clean"))return 48;
     toolsWindows(h,settle);
     desktop.open(h,"sample-desktop");
     if(!waitForGit() || text(h,LOCAL_SUMMARY)!=L"调整仓库列表的显示顺序" || repoLibrary.recent.size()!=2)return 49;

@@ -157,6 +157,19 @@ struct Desktop {
     std::string path,pendingPath,relocating,operation,author,email,gitAuthor,gitEmail;
     Json signingPolicy=Json::object();
     bool openingNewTree=false;
+    // Only used to avoid repainting an unchanged snapshot. Repository and
+    // operation identity checks are independent of this rendering shortcut.
+    size_t viewKey=0;
+    unsigned revision=0;
+    static size_t snapshotKey(const Json& data) {
+        size_t key=0;
+        for(const auto& [name,value]:data.items()) {
+            if(name=="checkoutReference")continue;
+            key=key*31+std::hash<std::string>{}(name);
+            key=key*31+std::hash<Json>{}(value);
+        }
+        return key;
+    }
     Json checkout=nullptr;
     struct Restore {unsigned version; vault::Session session;};
     std::optional<Restore> restoring;
@@ -975,7 +988,7 @@ struct Desktop {
         if(localView.externalRebase() && localView.canContinue() &&
            (operation=="mergeFilePreview" || operation=="resolveMergeFile" || (operation=="diff" && request.value("conflict",false))))
             request["rebaseState"]=localView.mergeState.at("rebaseState");
-        if(operation!="diff"){historyDrag.cancel(h);queuedDrop=nullptr;}
+        if(operation!="diff"){++revision;historyDrag.cancel(h);queuedDrop=nullptr;}
         if(operation!="diff")dismissCompareSearch(h);
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
         if(operation=="history")request["attribution"]=true;
@@ -1091,7 +1104,9 @@ struct Desktop {
             branches.size()>(branchTips.contains(version.value("branch",""))?1u:0u));
         send(h,COMPARE_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)(localView.canCompare?L"选择要比较的分支…":L"没有可比较的分支"));
     }
-    void render(HWND h,const Json& result,bool log) {
+    void render(HWND h,const Json& result,bool log,bool retainedCommit=false,bool preserveChoices=false) {
+        viewKey=snapshotKey(result);
+        bool expanded=retainedCommit && localView.expanded;
         if(!localMode)remember(h);
         if(!log && version.is_object() && version.value("branch","")!=result.at("version").value("branch",""))
             changeList.clear(h);
@@ -1107,7 +1122,7 @@ struct Desktop {
         changeList.resetMarks();
         nextPage=result.value("page",Json(nullptr));
         localView.more=nextPage.is_object();
-        localView.expanded=false;
+        localView.expanded=expanded;
         localView.tagTitle.clear();localView.byCommit.clear();localView.tagNames.clear();
         if(log) {
             // Only change the selected direction after the worker returned its matching rows.
@@ -1124,14 +1139,15 @@ struct Desktop {
         }
         set(h,LOG_MESSAGE,L"");
         reset(h);
-        fileIndex=0;
+        if(!retainedCommit)fileIndex=0;
         localView.files=Json::array();localView.meta.clear();localView.summary={};
         send(h,LOG_FILES,LB_RESETCONTENT);
         if(version!=result.at("version")) {
             localView.toStage.clear();
             if(version.is_object() && version.at("head")==result.at("version").at("head") &&
-               version.at("branch")==result.at("version").at("branch"))localView.choices.clear();
-            else localView.clearChoices();
+               version.at("branch")==result.at("version").at("branch")) {
+                if(!preserveChoices)localView.choices.clear();
+            } else localView.clearChoices();
         }
         version=result.at("version");
         if(rewriteReceipt.is_object() && (rewriteReceipt.at("path")!=path || rewriteReceipt.at("branch")!=version.at("branch") ||

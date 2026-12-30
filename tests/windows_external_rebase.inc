@@ -152,7 +152,6 @@ bool externalRebaseWindows(HWND h,bool night,const auto& settle) {
        externalTools.captured.directory!=std::filesystem::absolute(folder) ||
        externalTools.captured.command.find(L"rebase")!=std::wstring::npos ||
        desktop.version.at("head")!=original.at("head"))return fail(__LINE__);
-    externalTools.launched=0;
     std::cout<<"PASS Git rebase conflict staging and sequencer handoff"<<std::endl;
     return true;
 }

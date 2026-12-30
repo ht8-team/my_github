@@ -87,7 +87,7 @@ void fileActivationWindows(HWND h,int id,bool available) {
     if(available)require(externalTools.captured.command.ends_with(integrations::quotedPath(target.root/target.relative)),__LINE__);
     else require(externalTools.captured.program.empty(),__LINE__);
     require(send(h,id,LB_GETCURSEL)==selectedRow,__LINE__);
-    externalTools.captured={};externalTools.launched=0;
+    externalTools.captured={};
     std::cout<<"PASS file double click: "<<id<<" available="<<available<<std::endl;
 }
 void largeFileJumpWindows(HWND h,const auto& settle) {

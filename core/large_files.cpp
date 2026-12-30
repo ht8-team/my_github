@@ -113,7 +113,21 @@ void inspectSize(Json& row,git_repository* repo,const git_diff_delta* delta,bool
         if(kind!=GIT_OBJECT_BLOB)return;
         size=bytes;
     } else {
-        size=fs::file_size(fs::u8path(git_repository_workdir(repo))/fs::u8path(file.path));
+        auto path=fs::u8path(git_repository_workdir(repo))/fs::u8path(file.path);
+#ifdef _WIN32
+        // Query both values in one operation. A second save can change a
+        // displayed patch without changing the path, Git status or byte count.
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        if(GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&data) &&
+           !(data.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))) {
+            size=(uint64_t(data.nFileSizeHigh)<<32)|data.nFileSizeLow;
+            if(row.contains("path")) {
+                row["worktreeBytes"]=size;
+                row["worktreeTime"]=(uint64_t(data.ftLastWriteTime.dwHighDateTime)<<32)|data.ftLastWriteTime.dwLowDateTime;
+            }
+        } else
+#endif
+        size=fs::file_size(path);
     }
     if(lfsFilter(repo,file.path,staged)) {
         row["lfs"]=true;

@@ -68,6 +68,8 @@ struct OptionsDriver {
         require(IsWindowVisible(GetDlgItem(h,OPT_REOPEN)) && form->draft.reopenRepository==(self->pass!=2) &&
             IsDlgButtonChecked(h,OPT_REOPEN)==(self->pass==2?BST_UNCHECKED:BST_CHECKED),__LINE__);
         if(self->pass==2) {
+            select(OPT_NAV,4);
+            require(IsDlgButtonChecked(h,OPT_FOCUS_REFRESH)==BST_UNCHECKED && !form->draft.refreshOnFocus,__LINE__);
             select(OPT_NAV,2);
             require(text(h,OPT_DATE)==L"October 19th, 2017" && text(h,OPT_TIME)==L"2:30:45 pm" &&
                     text(h,OPT_NUMBER)==L"1.234.567,89",__LINE__);
@@ -132,6 +134,9 @@ struct OptionsDriver {
             send(h,IDCANCEL,BM_CLICK);return;
         }
         select(OPT_NAV,4);
+        require(IsDlgButtonChecked(h,OPT_FOCUS_REFRESH)==BST_CHECKED,__LINE__);
+        send(h,OPT_FOCUS_REFRESH,BM_CLICK);
+        require(preferences.refreshOnFocus && !form->draft.refreshOnFocus,__LINE__);
         form->draft.editor=utfPath(externalTools.editors.at(1).program);form->draft.commandPrompt=true;
         select(OPT_NAV,1);
         send(h,OPT_CUSTOM,BM_CLICK);set(h,AUTHOR_NAME,L"Lin Chen");set(h,AUTHOR_EMAIL,L"invalid");
@@ -186,7 +191,7 @@ void preferencesWindows(HWND h) {
         if(driver.pass==1) {
             require(preferences==prefs::Settings::read(fixtureSettings) && preferences.tabs==8 &&
                 preferences.commandPrompt && preferences.editor==utfPath(externalTools.editors.at(1).program) &&
-                !preferences.reopenRepository && !preferences.autoLfs && preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
+                !preferences.refreshOnFocus && !preferences.reopenRepository && !preferences.autoLfs && preferences.alwaysTrees && preferences.absolute && localView.splitDiff && preferences.theme==(dark?prefs::night:prefs::light) &&
                 gitSettings().branch=="team/develop" && desktop.author=="Lin Chen" &&
                 preferences.formats==fmt::Formats{"MMMM do, yyyy","h:mm:ss aaa","#.##0,0"} &&
                 relativeTime(record)==commitTime(record) && displayCount(12345)==L"12.345" &&

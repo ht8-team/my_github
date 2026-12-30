@@ -8,6 +8,7 @@ void FetchProgress::controls(HWND h) const {
 }
 void FetchProgress::begin(HWND h,const GitJob& source) {
     if(job)return;
+    ++desktop.revision;
     syncPanel.close(false);
     fetchNotice.dismiss(h);
     owner=recentOwner();retired=false;

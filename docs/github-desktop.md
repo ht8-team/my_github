@@ -4,6 +4,7 @@
 
 | 官方模块 | MyGitHub 的对应实现 | 当前差异 |
 | --- | --- | --- |
+| [切回窗口时刷新](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/index.tsx#L367-L379) | [后台读取](../windows/focus_refresh.inc)、[原生窗口回归](../tests/windows_focus_refresh.inc) | 从其他应用返回时合并短时间内的重复通知，只读本地数据。保留文件、草稿和首批可见的历史提交，跳过搁置预览。暂不自动抓取远程。 |
 | [启动时选择仓库](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L3232) | [会话记录](../windows/vault.hpp)、[目录身份](../core/worktrees.cpp)、[重启测试](../tests/windows-startup.ps1) | 恢复上次明确选择的本地仓库或关联工作树，重新读取「变更」。可在账号选项中关闭。账号或目录失效时保留首页，不自动挑选其他仓库。 |
 | [工具栏](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx) | [布局](../windows/layout.inc)、[绘制](../windows/theme.inc)、[菜单](../windows/desktop.inc) | 仓库、分支、抓取、拉取、推送与账号。同步按钮有独立下拉菜单，可查看两个方向的提交和工作树抓取记录。 |
 | Git 同步 | [原生对话框](../windows/sync.inc)、[Git 操作](../core/remote.cpp)、[HTTPS 传输](../core/git_http.cpp) | 支持 GitHub HTTPS、origin 同名和异名跟踪分支、快进拉取和非强制推送。暂不支持自定义远程、SSH 传输和自动合并。 |

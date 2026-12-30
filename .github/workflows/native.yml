@@ -1203,6 +1203,10 @@ jobs:
               test "$(git diff --name-only HEAD^1^ HEAD)" = $'pins.txt\nrecent.txt'
               echo "PASS Git verified merge range and unchanged index ($theme)"
             )
+            test -z "$(git --no-optional-locks -C clean-desktop status --porcelain)"
+            test "$(git -C clean-desktop rev-parse HEAD)" = "$(git -C clean-desktop rev-parse origin/main)"
+            test -z "$(git -C clean-desktop tag -l focus-test)"
+            echo "PASS Git verified clean checkout after focus refresh ($theme)"
             test -z "$(git -C jump-desktop status --porcelain)"
             test "$(git -C jump-desktop rev-parse HEAD)" = "$(cat jump-desktop/.git/prior-head)"
             test ! -e jump-desktop/.git/FETCH_HEAD

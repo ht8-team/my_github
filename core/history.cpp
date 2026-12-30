@@ -281,7 +281,13 @@ void commitWithLock(git_oid& updated,git_repository* repo,git_commit* tip,git_tr
         check(git_reference_create(previous.out(),repo,"ORIG_HEAD",git_commit_id(tip),1,"MyGitHub: before amend"),
             "无法保留原提交位置");
     }
-    check(git_transaction_set_target(tx,ref.c_str(),&updated,committer,amend?"MyGitHub: amend last commit":"MyGitHub: signed commit"));
+    if(!signer && !amend) {
+        const git_commit* parent=tip;
+        check(git_commit_create(&updated,repo,nullptr,committer,committer,nullptr,message.c_str(),
+            tree,tip?1:0,tip?&parent:nullptr),"无法创建空提交");
+    }
+    check(git_transaction_set_target(tx,ref.c_str(),&updated,committer,
+        amend?"MyGitHub: amend last commit":signer?"MyGitHub: signed commit":"MyGitHub: empty commit"));
     check(git_transaction_commit(tx),"无法更新当前分支，请刷新后检查仓库");
 }
 Json undoCommit(git_repository* repo,git_commit* tip,git_index* index,const Json& version,const Json& q) {

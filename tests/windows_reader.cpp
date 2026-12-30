@@ -119,6 +119,12 @@ int main(int argc,char** argv) {
            CoAuthor{L"Test\nFake",L"a@b"}.valid() || CoAuthor{L"Test",L"bad@@example.invalid"}.valid() ||
            CoAuthor{L"Test",L"bad name@example.invalid"}.valid())return failure(62);
         std::string expected="Co-authored-by: 李琳 <lin@example.invalid>\nCo-authored-by: Sam Lee <sam@example.invalid>";
+        CoAuthor signer{L"Alex",L"alex@example.invalid"};
+        std::string trailer="Signed-off-by: Alex <alex@example.invalid>";
+        if(appendCredits("Title",credits,&signer)!="Title\n\n"+expected+"\n"+trailer ||
+           appendCredits("Title\n\n"+trailer+"\n"+expected,{},&signer)!="Title\n\n"+trailer+"\n"+expected ||
+           appendCredits("Title\n\n"+trailer+"\n\nDetails",{},&signer)!="Title\n\n"+trailer+"\n\nDetails\n\n"+trailer)
+            return failure(119);
         if(appendCredits("Title",credits)!="Title\n\n"+expected ||
            appendCredits("Title\n\nBody\r\nnext\r\n",credits)!="Title\n\nBody\nnext\n\n"+expected ||
            appendCredits("Title\n\nSigned-off-by: A <a@b>",credits)!="Title\n\nSigned-off-by: A <a@b>\n"+expected ||

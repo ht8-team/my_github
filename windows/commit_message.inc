@@ -53,23 +53,37 @@ bool credited(const std::wstring& body,const CoAuthor& person) {
     }
     return false;
 }
-std::string appendCredits(std::string message,const CoAuthors& people) {
-    if(people.empty())return message;
+std::string appendCredits(std::string message,const CoAuthors& people,const CoAuthor* signOff=nullptr) {
+    if(people.empty() && !signOff)return message;
     message.erase(std::remove(message.begin(),message.end(),'\r'),message.end());
     while(message.ends_with('\n'))message.pop_back();
     // Keep an existing trailer paragraph contiguous (including sign-offs).
     auto split=message.rfind("\n\n");
-    bool trailers=split!=message.npos;
+    bool trailers=split!=message.npos,alreadySigned=false;
+    auto identity=signOff?toUtf8(signOff->identity()):std::string{};
     for(size_t pos=split+2;trailers && pos<message.size();) {
         auto colon=message.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-",pos);
         if(colon==message.npos || colon==pos || message[colon]!=':'){trailers=false;break;}
         auto newline=message.find('\n',colon);
+        if(signOff && colon-pos==13 && !_strnicmp(message.data()+pos,"Signed-off-by",13)) {
+            auto value=message.substr(colon+1,newline==message.npos?message.npos:newline-colon-1);
+            if(trimCommitField(wide(value))==signOff->identity())alreadySigned=true;
+        }
         if(newline==message.npos)break;
         pos=newline+1;
     }
     if(!trailers)message+='\n';
     for(auto& person:people)message+="\nCo-authored-by: "+toUtf8(person.identity());
+    if(signOff && !(trailers && alreadySigned))message+="\nSigned-off-by: "+identity;
     return message;
+}
+
+HMENU commitOptionsMenu() {
+    auto menu=CreatePopupMenu();
+    AppendMenuW(menu,MF_STRING|(localView.signOff?MF_CHECKED:0),COMMIT_SIGN_OFF,L"追加 Signed-off-by 署名(&S)");
+    AppendMenuW(menu,MF_STRING|(localView.allowEmpty?MF_CHECKED:0)|
+        (localView.amendSha.empty()?0:MF_GRAYED),COMMIT_ALLOW_EMPTY,L"允许空提交（仅本次）(&E)");
+    return menu;
 }
 
 struct CreditForm {

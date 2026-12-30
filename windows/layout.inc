@@ -394,7 +394,7 @@ void arrange(HWND h) {
     if(!stash && (!localMode || !localLog))hide(LOG_FILES);
     if(localView.merging()) {
         if(localView.canContinue())place(MERGE_OVERVIEW,split-u(85),composeTop+u(6),u(78),u(24));
-        for(int id:{COMMIT_IDENTITY,LOCAL_SUMMARY,SUMMARY_HINT,LOCAL_BODY,CREDIT_EDIT})hide(id);
+        for(int id:{COMMIT_IDENTITY,LOCAL_SUMMARY,SUMMARY_HINT,LOCAL_BODY,CREDIT_EDIT,COMMIT_OPTIONS})hide(id);
         place(LOCAL_COMMIT,u(10),composeBottom-u(37),split-u(20),u(28));
     } else if(changes) {
         place(COMMIT_IDENTITY,u(7),composeTop+u(9),u(25),u(25));
@@ -402,9 +402,10 @@ void arrange(HWND h) {
         if(localView.longSummary)place(SUMMARY_HINT,split-u(31),composeTop+u(11),u(20),u(21));
         else hide(SUMMARY_HINT);
         place(LOCAL_BODY,u(8),composeTop+u(42),split-u(16),composeBottom-composeTop-u(112));
-        place(CREDIT_EDIT,u(12),composeBottom-u(69),split-u(24),u(24));
+        place(CREDIT_EDIT,u(12),composeBottom-u(69),split-u(52),u(24));
+        place(COMMIT_OPTIONS,split-u(36),composeBottom-u(69),u(24),u(24));
         place(LOCAL_COMMIT,u(8),composeBottom-u(34),split-u(16),u(26));
-    } else for(int id:{LOCAL_STAGE,COMMIT_IDENTITY,LOCAL_SUMMARY,SUMMARY_HINT,LOCAL_BODY,CREDIT_EDIT,LOCAL_COMMIT})hide(id);
+    } else for(int id:{LOCAL_STAGE,COMMIT_IDENTITY,LOCAL_SUMMARY,SUMMARY_HINT,LOCAL_BODY,CREDIT_EDIT,COMMIT_OPTIONS,LOCAL_COMMIT})hide(id);
     divider={};
     if(!diff)hide(PATCH_VIEW);
     int notice=diff && !visual?mainDiffNoticeHeight(h):0;

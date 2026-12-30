@@ -1,4 +1,4 @@
-// Only the temporary composer-light / composer-dark working directories are
+// Only the temporary composer and signoff working directories are
 // written here. The workflow reads back the resulting commit with Git.
 struct CreditDriver {
     int pass=0;
@@ -16,7 +16,20 @@ struct CreditDriver {
         if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
         self->seen=true;
         auto active=[&](int id){return IsWindowEnabled(GetDlgItem(dlg,id))!=FALSE;};
-        if(self->pass==8) {
+        if(self->pass==9 || self->pass==10) {
+            check(text(dlg,IDOK)==L"创建空提交" && IsDlgButtonChecked(dlg,COMMIT_SIGN_OFF)==BST_CHECKED &&
+                text(dlg,BODY_INPUT).find(L"Signed-off-by: Lin Chen <fixture@example.invalid>")!=std::wstring::npos,__LINE__);
+            send(dlg,COMMIT_SIGN_OFF,BM_CLICK);
+            check(text(dlg,BODY_INPUT).find(L"Signed-off-by")==std::wstring::npos,__LINE__);
+            send(dlg,COMMIT_SIGN_OFF,BM_CLICK);
+            set(dlg,AUTHOR_NAME,L"Mina Park");set(dlg,AUTHOR_EMAIL,L"mina@example.invalid");
+            auto note=text(dlg,BODY_INPUT);
+            check(note.starts_with(L"标记测试基线\r\n\r\nSigned-off-by: Mina Park <mina@example.invalid>\r\n\r\n") &&
+                note.find(L"README.md")==note.npos && note.find(L"Lin Chen")==note.npos &&
+                note.find(L"不包含文件更改")!=note.npos && active(IDOK),__LINE__);
+            if(self->pass==10)check(snapshot(dlg,L"empty-confirm"),__LINE__);
+            send(dlg,self->pass==9?IDCANCEL:IDOK,BM_CLICK);
+        } else if(self->pass==8) {
             check(GetDlgItem(dlg,PEOPLE_IDENTITY) && send(dlg,ITEMS,LB_GETCOUNT)==3 &&
                 text(dlg,PEOPLE_IDENTITY)==L"Lin Chen <fixture@example.invalid>" && snapshot(dlg,L"history-people"),__LINE__);
             send(dlg,ITEMS,LB_SETCURSEL,1);
@@ -256,4 +269,47 @@ void commitWindows(HWND h,bool night,Settle settle) {
     send(h,LOCAL_CHANGES,BM_CLICK);
     check(settle() && !IsWindowVisible(GetDlgItem(h,LOG_PEOPLE)),__LINE__);
     std::cout<<"PASS history attribution, coauthors, distinct committer, filtering, clipboard and range"<<std::endl;
+
+    desktop.open(h,night?"signoff-dark":"signoff-light");
+    check(settle() && rows.size()==3 && localView.selection==1 && !localView.allowEmpty &&
+        !localView.signOff && IsWindowVisible(GetDlgItem(h,COMMIT_OPTIONS)),__LINE__);
+    send(h,PICK_ALL,BM_CLICK);
+    if(localView.selection)send(h,PICK_ALL,BM_CLICK);
+    check(settle() && !localView.selection,__LINE__);
+    set(h,LOCAL_SUMMARY,L"标记测试基线");
+    check(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    desktop.toggleCommitOption(h,COMMIT_SIGN_OFF);
+    check(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    send(h,LOG_AMEND,BM_CLICK);
+    menu=commitOptionsMenu();
+    check(!localView.amendSha.empty() && (GetMenuState(menu,COMMIT_ALLOW_EMPTY,MF_BYCOMMAND)&MF_GRAYED) &&
+        IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    DestroyMenu(menu);
+    desktop.toggleCommitOption(h,COMMIT_ALLOW_EMPTY);
+    check(!localView.allowEmpty,__LINE__);
+    send(h,LOG_AMEND,BM_CLICK);
+    desktop.toggleCommitOption(h,COMMIT_ALLOW_EMPTY);
+    menu=commitOptionsMenu();
+    check((GetMenuState(menu,COMMIT_ALLOW_EMPTY,MF_BYCOMMAND)&MF_CHECKED) &&
+        (GetMenuState(menu,COMMIT_SIGN_OFF,MF_BYCOMMAND)&MF_CHECKED),__LINE__);
+    DestroyMenu(menu);
+    set(h,LOCAL_SUMMARY,L" ");
+    check(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    set(h,LOCAL_SUMMARY,L"标记测试基线");
+    auto original=desktop.version;
+    check(IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) && text(h,LOCAL_COMMIT)==L"创建空提交…" &&
+        snapshot(h,L"empty-commit"),__LINE__);
+    driver.run(h,9);
+    check(desktop.version==original && localView.allowEmpty && text(h,LOCAL_SUMMARY)==L"标记测试基线",__LINE__);
+    driver.run(h,10);
+    check(settle() && desktop.version.at("head")!=original.at("head") &&
+        desktop.version.at("index")==original.at("index") && desktop.staged==1 && rows.size()==3 &&
+        !localView.selection && !localView.allowEmpty && localView.signOff && desktop.draft(h).empty(),__LINE__);
+    set(h,LOCAL_SUMMARY,L"还有改动");
+    check(!IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)),__LINE__);
+    desktop.changeDraft(h,{{"branch","other"}});
+    check(!localView.signOff && !localView.allowEmpty,__LINE__);
+    desktop.changeDraft(h,desktop.version);
+    set(h,LOCAL_SUMMARY,L"");
+    std::cout<<"PASS commit options, sign-off identity, cancellation, empty commit and excluded changes"<<std::endl;
 }

@@ -753,6 +753,10 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     }
     if(op=="commit" || op=="amend") {
         bool amend=op=="amend";
+        bool empty=q.value("emptyCommit",false);
+        if(empty && (amend || !q.value("confirmed",false) || !q.contains("count") || q.at("count")!=0 ||
+                     !q.contains("files") || !q.at("files").is_array() || !q.at("files").empty()))
+            throw std::runtime_error("请单独确认空提交，不要选择任何文件");
         if(amend && (unborn || !q.contains("files") || !q.at("files").is_array()))
             throw std::runtime_error("请确认要修改的提交和文件范围");
         auto message=q.at("message").get<std::string>();
@@ -761,7 +765,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         Handle<git_signature,git_signature_free> author;
         if(q.contains("author")) {
             auto name=q.at("author").get<std::string>(),email=q.at("email").get<std::string>();
-            if(name.find_first_not_of(" \t")==std::string::npos || email.find('@')==std::string::npos ||
+            if(name.find('\0')!=name.npos || email.find('\0')!=email.npos ||
+                name.find_first_not_of(" \t")==std::string::npos || email.find('@')==std::string::npos ||
                 email.find_first_of(" \t\r\n<>")!=std::string::npos || name.find_first_of("\r\n<>")!=std::string::npos)
                 throw std::runtime_error("请填写有效的提交姓名和邮箱");
             check(git_signature_now(author.out(),name.c_str(),email.c_str()),"提交身份无效");
@@ -769,19 +774,25 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         checkSigning(repo,q,signer);
         git_oid id{},newId{};
         bool update=false;
-        if(amend && q.at("files").empty())id=*git_tree_id(base);
+        // An explicit empty commit never consumes the index, even before the first commit.
+        if(empty && unborn) {
+            Handle<git_treebuilder,git_treebuilder_free> builder;
+            check(git_treebuilder_new(builder.out(),repo,nullptr));
+            check(git_treebuilder_write(&id,builder));
+        } else if(empty || (amend && q.at("files").empty()))id=*git_tree_id(base);
         else if(q.contains("files"))update=selectionTree(id,repo,base,index,q.at("files"));
         else check(git_index_write_tree(&id,index));
         Tree next;
         check(git_tree_lookup(next.out(),repo,&id));
-        if(!amend && (unborn?git_tree_entrycount(next)==0:git_oid_equal(&id,git_tree_id(base))))
+        if(!empty && !amend && (unborn?git_tree_entrycount(next)==0:git_oid_equal(&id,git_tree_id(base))))
             throw std::runtime_error("暂存区没有变更");
         const git_commit* parent=tip;
         auto ref="refs/heads/"+branch;
-        if(amend || signer)commitWithLock(newId,repo,tip,next,author,version,q,signer);
+        if(empty || amend || signer)commitWithLock(newId,repo,tip,next,author,version,q,signer);
         else check(git_commit_create(&newId,repo,ref.c_str(),author,author,nullptr,message.c_str(),next,
             unborn?0:1,unborn?nullptr:&parent),"提交失败，请核对分支和写权限");
         Json result={{"commit",oid(&newId)}};
+        if(empty)result["emptyCommit"]=true;
         if(signer)result["signed"]=true;
         if(update && git_index_write(index)<0)
             result["warning"]="提交已创建，但索引写入失败，请检查工作区后再继续";

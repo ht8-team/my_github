@@ -24,12 +24,14 @@ with tempfile.TemporaryDirectory() as tmp:
              "-c", "gpg.ssh.program=ssh-keygen", *args],
             cwd=repo, env=env, text=True, encoding="utf-8").strip()
 
-    for ref in ["HEAD", "HEAD^", "HEAD~2"]:
+    for ref in ["HEAD", "HEAD^", "HEAD~2", "HEAD~3"]:
         git("verify-commit", ref)
-    assert git("rev-list", "--count", "HEAD") == "3"
-    assert git("log", "-1", "--format=%an|%ae|%ce") == "Original Author|original@example.invalid|fixture@example.invalid"
+    assert git("rev-list", "--count", "HEAD") == "4"
+    assert git("rev-parse", "HEAD^{tree}") == git("rev-parse", "HEAD~1^{tree}")
+    assert git("log", "-1", "--format=%B") == "Marker\n\nSigned-off-by: Fixture <fixture@example.invalid>"
+    assert git("log", "-1", "--format=%an|%ae|%ce", "HEAD^") == "Original Author|original@example.invalid|fixture@example.invalid"
     assert git("log", "-1", "--format=%s", "ORIG_HEAD") == "before amend"
-    assert git("rev-parse", "ORIG_HEAD^") == git("rev-parse", "HEAD^")
+    assert git("rev-parse", "ORIG_HEAD^") == git("rev-parse", "HEAD~2")
     assert git("diff", "--cached", "--name-only") == "pending.txt"
     assert git("ls-tree", "--name-only", "HEAD").splitlines() == ["root.txt", "second.txt", "third.txt"]
     for name, expected in {"root.txt": b"one\n", "second.txt": b"selected\n",
@@ -39,4 +41,4 @@ with tempfile.TemporaryDirectory() as tmp:
         assert indexed == expected, (name, indexed)
     changes = git("diff", "--name-only")
     assert changes == "", (changes, git("diff", "--summary"))
-    print("PASS Git verify-commit and OpenSSH fingerprint on all three commits")
+    print("PASS Git verify-commit and OpenSSH fingerprint on all four commits")

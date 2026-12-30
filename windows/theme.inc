@@ -341,6 +341,10 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     } else if(id==COMMIT_IDENTITY) {
         fill(dc,r,hot || hit?highlight:canvas);
         avatar(h,dc,u(1),u(1),u(23),localView.author);
+    } else if(id==COMMIT_OPTIONS) {
+        bool active=localView.signOff || localView.allowEmpty;
+        fill(dc,r,hot || hit || active?highlight:surface);
+        glyph(dc,DIFF_OPTIONS,(r.right-u(16))/2,mid-u(8),u(16),disabled?muted:active || hot || hit?accent:muted);
     } else if(id==CREDIT_EDIT || id==SUMMARY_HINT) {
         bool hint=id==SUMMARY_HINT;
         auto fg=disabled?muted:hot || hit?accent:hint?(dark?RGB(227,179,65):RGB(154,103,0)):muted;

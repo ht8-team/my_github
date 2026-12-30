@@ -223,5 +223,37 @@ int main() {
     auto limited=totals(large.at("commit"),0);
     if(!limited.at("totals").is_null() || limited.at("added")!=1 ||
        limited.value("text","").find("+still readable")==std::string::npos)return 83;
+    // The first empty commit must leave a staged file out of the root tree.
+    auto fresh=folder/"empty-root";
+    fs::create_directory(fresh);
+    auto runRoot=[&](Json q){return local(fresh.string(),q);};
+    if(!runRoot({{"op","init"}}).value("ok",false))return 102;
+    std::ofstream(fresh/"pending.txt")<<"staged";
+    auto rootState=[&]{return runRoot({{"op","changes"}});};
+    if(!runRoot({{"op","stage"},{"path","pending.txt"},{"version",rootState().at("version")}}).value("ok",false))return 103;
+    auto previousVersion=rootState().at("version");
+    Json rootRequest={{"op","commit"},{"version",previousVersion},{"files",Json::array()},{"count",0},
+        {"author","Fixture"},{"email","fixture@example.invalid"},{"message","Start here"}};
+    auto rejected=[&](Json request) {
+        return !runRoot(request).value("ok",false) && rootState().at("version")==previousVersion;
+    };
+    if(!rejected(rootRequest))return 104;
+    rootRequest["emptyCommit"]=true;
+    if(!rejected(rootRequest))return 105;
+    rootRequest["confirmed"]=true;
+    for(auto key:{"files","count"}) {
+        auto invalid=rootRequest;invalid.erase(key);
+        if(!rejected(invalid))return 106;
+    }
+    for(auto invalid: {Json{{"count",1}},Json{{"files",Json::array({select("pending.txt",true)})}},
+                       Json{{"op","amend"}},Json{{"message","  "}},Json{{"author",std::string("A\0B",3)}}}) {
+        auto request=rootRequest;request.update(invalid);
+        if(!rejected(request))return 107;
+    }
+    auto created=runRoot(rootRequest);
+    auto afterRoot=rootState();
+    if(!created.value("emptyCommit",false) || afterRoot.at("version").at("head")!=created.at("commit") ||
+       afterRoot.at("version").at("index")!=previousVersion.at("index") || afterRoot.at("staged")!=1 ||
+       afterRoot.at("rows").size()!=1 || runRoot(rootRequest).value("ok",false))return 108;
     std::cout<<"Local workflow passed\n";
 }

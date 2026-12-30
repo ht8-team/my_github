@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.113 Windows 提交选项 · implemented
+
+- windows/commit_message.inc 和 windows/desktop.inc 增加齿轮菜单、提交者署名预览和仅本次允许空提交。切换分支、工作树或账号重置开关，提交确认可单独选择 SSH 签名。
+- core/local.cpp 和 core/history.cpp 核对空提交请求并在更新引用前复查版本。tests/local.cpp、tests/windows_commit.inc 和 tests/signing.py 覆盖空根树、暂存与磁盘内容、取消、署名去重和 Git 验签。暂不支持自动推送或运行 Git 钩子。
+
 ### v0.112 Windows 按档案定时抓取 origin · implemented
 
 - windows/repository_settings.inc 在远程仓库页显示当前档案、代理和开关。windows/repositories.hpp 绑定本机工作树与来源，默认关闭，切换账号不继承。windows/automatic_fetch.inc 只调度当前窗口，复用已有抓取进度、取消和提交比较。
@@ -668,6 +673,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.113.0 Windows 可从提交框选择追加 Signed-off-by 和一次性允许空提交。
 - 2026-12-30 v0.112.0 Windows 仓库设置可按账号和工作树开启定时抓取，默认关闭。
 - 2026-12-30 v0.111.0 Windows 返回历史记录、刷新或抓取后保留分页内的选中提交、文件和滚动位置。
 - 2026-12-30 v0.110.0 Windows 从其他应用返回时自动刷新变更和历史，按路径、暂存状态和提交 ID 恢复选择。

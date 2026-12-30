@@ -80,5 +80,11 @@ int main() {
     expect(amended.value("signed",false) && state().at("staged")==1,__LINE__);
     q["version"]=state().at("version");q["sha"]=amended.at("commit");q["message"]="do not rewrite";
     reject(&signer,__LINE__);
-    std::cout<<"PASS SSH signing, policy, selection, amend and profile isolation\n";
+    q={{"op","commit"},{"message","Marker\n\nSigned-off-by: Fixture <fixture@example.invalid>"},
+       {"version",state().at("version")},{"files",Json::array()},{"count",0},{"emptyCommit",true},
+       {"signingKey",first.publicKey},{"confirmed",true}};
+    reject(&wrong,__LINE__);
+    auto marker=call(q,&signer);
+    expect(marker.value("signed",false) && marker.value("emptyCommit",false) && state().at("staged")==1,__LINE__);
+    std::cout<<"PASS SSH signing, policy, selection, amend, empty commit and profile isolation\n";
 }

@@ -1007,7 +1007,7 @@ struct LocalView {
     // Only parts may be used to construct a commit. A second, unstaged
     // version of the same path has independent staging-only checkmarks.
     std::map<std::string,LineChoice> parts,toStage;
-    bool mixed=false,longSummary=false;
+    bool mixed=false,longSummary=false,signOff=false,allowEmpty=false;
     void clearChoices(){choices.clear();parts.clear();toStage.clear();mixed=false;}
     bool selectable(const Json& row) const {
         return !merging() && !row.value("lfsRaw",false) && !row.value("moduleOnly",false) && (!row.value("partial",false) || row.value("staged",false)) && row.value("kind","")!="冲突";
@@ -1103,6 +1103,13 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
        msg==WM_NCHITTEST && TitleBar::topGrip(h,TitleBar::point(h,l)))return HTTRANSPARENT;
     if(msg==WM_NCHITTEST && localMode && (id==BRANCH_PICK || id==RELOAD || id==SYNC_MORE || id==WORKTREE_PICK) &&
        panes.toolbarGrip(TitleBar::point(h,l)))return HTTRANSPARENT;
+    if(localMode && id==COMMIT_OPTIONS && (w==VK_RETURN || w==VK_DOWN || w==VK_UP)) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
+            if(!(l&(1L<<30)))send(h,id,BM_CLICK);
+            return 0;
+        }
+    }
     if(localMode && localView.syncMenu && (id==RELOAD || id==SYNC_MORE) &&
        (w==VK_DOWN || w==VK_UP || (id==SYNC_MORE && w==VK_RETURN))) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
@@ -1640,7 +1647,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         }
         if(id==LOCAL_BODY && HIWORD(w)==EN_CHANGE)updateBodyScroll(h);
-        if(localMode && (id==CREDIT_EDIT || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
+        if(localMode && (id==CREDIT_EDIT || id==COMMIT_OPTIONS || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}
         if(id==FILE_JUMP) {
             if(fileList(LOG_FILES) && !desktop.busy())jumpToFile(h,localView.files);

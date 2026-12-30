@@ -45,49 +45,69 @@ std::string signingIssue(const Json& policy,const prefs::GitSettings& profile) {
         return "Git 指定了不同的签名密钥，请核对档案和配置。";
     return {};
 }
+CoAuthor confirmedIdentity(HWND h) {
+    return {trimCommitField(text(h,AUTHOR_NAME)),trimCommitField(text(h,AUTHOR_EMAIL))};
+}
+std::string confirmedMessage(HWND h,const Json& q) {
+    auto primary=confirmedIdentity(h);
+    auto message=q.value("message","");
+    if(IsDlgButtonChecked(h,COMMIT_SIGN_OFF)!=BST_CHECKED || !primary.valid())return message;
+    return appendCredits(std::move(message),{},&primary);
+}
+void previewCommit(HWND h,const Json& q) {
+    auto note=commitText(confirmedMessage(h,q))+L"\r\n\r\n";
+    if(q.value("op","")=="amend") {
+        note+=L"原作者    "+wide(q.value("originalAuthor",""))+L"\r\n";
+        note+=q.value("count",0)?L"加入以下更改\r\n":L"只修改提交说明，文件内容不变。\r\n";
+    }
+    if(q.value("emptyCommit",false))note+=L"不包含文件更改。保留暂存区和工作区的全部内容。";
+    if(localView.ignoreWhitespace() && q.value("count",0))
+        note+=L"当前预览隐藏了空白变更。整文件提交包含空白，部分提交沿用原先选中的行。\r\n\r\n";
+    if(changeList.hidden) {
+        note=L"本次提交包含 "+displayCount(changeList.hidden)+L" 项筛选外的文件，已在下方标明。\r\n\r\n"+note;
+    }
+    for(size_t i=0;i<rows.size();++i) {
+        const auto& row=rows.at(i);
+        if(!localView.chosen(row))continue;
+        if(changeList.hidden && !changeList.visible(i))note+=L"[筛选外]  ";
+        note+=wide(row.value("path",""))+(row.value("staged",false)?L"  ·  暂存版本":L"  ·  工作区版本");
+        if(row.contains("largeBytes"))note+=L"  ·  "+LargeReview::sizeText(row);
+        if(row.value("lfs",false))note+=L"  ·  Git LFS";
+        if(row.contains("pickedLines"))note+=L"  ·  仅选 "+displayCount(row.value("pickedLines",0))+
+            L" / "+displayCount(row.value("lineTotal",0))+L" 行";
+        note+=L"\r\n";
+    }
+    if(note.ends_with(L"\r\n"))note.resize(note.size()-2);
+    if(text(h,BODY_INPUT)!=note) {
+        set(h,BODY_INPUT,note);
+        updateBodyScroll(h,BODY_INPUT);
+        send(h,BODY_INPUT,EM_SETSEL,0,0);
+        send(h,BODY_INPUT,EM_SCROLLCARET);
+    }
+    if(text(h,BODY_INPUT)!=note) {
+        set(h,INFO,L"提交内容无法完整显示，请取消并检查说明与所选文件。");
+        enabled(h,IDOK,false);
+    }
+}
+
 INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_INITDIALOG) {
         styleDialog(h);
-        SetWindowLongPtrW(h,DWLP_USER,l);
         const auto& q=*reinterpret_cast<Json*>(l);
         set(h,HEADING,wide(q.at("version").value("branch",""))+L"    ·    "+displayCount(q.value("count",0))+L" 项待提交");
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,INFO,WM_SETFONT,(WPARAM)smallFont,TRUE);
         send(h,BODY_INPUT,WM_SETFONT,(WPARAM)bodyFont,TRUE);
-        auto note=commitText(q.value("message",""))+L"\r\n\r\n";
         if(q.value("op","")=="amend") {
             SetWindowTextW(h,L"确认修改最近提交");set(h,IDOK,L"确认修改");
             set(h,HEADING,L"修改 "+wide(q.value("sha","").substr(0,8))+L"    ·    "+wide(q.at("version").value("branch","")));
             set(h,INFO,L"这会替换最近一次本地提交并生成新 ID。保留原作者，下面填写本次提交者。不会推送。");
-            note+=L"原作者    "+wide(q.value("originalAuthor",""))+L"\r\n";
-            note+=q.value("count",0)?L"加入以下更改\r\n":L"只修改提交说明，文件内容不变。\r\n";
+        } else if(q.value("emptyCommit",false)) {
+            SetWindowTextW(h,L"确认空提交");
+            set(h,HEADING,L"空提交    ·    "+wide(q.at("version").value("branch","")));
+            set(h,IDOK,L"创建空提交");
         }
-        if(localView.ignoreWhitespace() && q.value("count",0))
-            note+=L"当前预览隐藏了空白变更。整文件提交包含空白，部分提交沿用原先选中的行。\r\n\r\n";
-        if(changeList.hidden) {
-            ShowWindow(GetDlgItem(h,CF_REVIEW),SW_SHOWNA);
-            note=L"本次提交包含 "+displayCount(changeList.hidden)+L" 项筛选外的文件，已在下方标明。\r\n\r\n"+note;
-        }
-        for(size_t i=0;i<rows.size();++i) {
-            const auto& row=rows.at(i);
-            if(!localView.chosen(row))continue;
-            if(changeList.hidden && !changeList.visible(i))note+=L"[筛选外]  ";
-            note+=wide(row.value("path",""))+(row.value("staged",false)?L"  ·  暂存版本":L"  ·  工作区版本");
-            if(row.contains("largeBytes"))note+=L"  ·  "+LargeReview::sizeText(row);
-            if(row.value("lfs",false))note+=L"  ·  Git LFS";
-            if(row.contains("pickedLines"))note+=L"  ·  仅选 "+displayCount(row.value("pickedLines",0))+
-                L" / "+displayCount(row.value("lineTotal",0))+L" 行";
-            note+=L"\r\n";
-        }
-        if(note.ends_with(L"\r\n"))note.resize(note.size()-2);
-        set(h,BODY_INPUT,note);
-        updateBodyScroll(h,BODY_INPUT);
-        send(h,BODY_INPUT,EM_SETSEL,0,0);
-        send(h,BODY_INPUT,EM_SCROLLCARET);
-        if(text(h,BODY_INPUT)!=note) {
-            set(h,INFO,L"提交内容无法完整显示，请取消并检查说明与所选文件。");
-            enabled(h,IDOK,false);
-        }
+        if(changeList.hidden)ShowWindow(GetDlgItem(h,CF_REVIEW),SW_SHOWNA);
         auto policy=q.value("signingPolicy",Json::object());
         auto profile=gitSettings();
         bool required=policy.value("required",false);
@@ -100,21 +120,32 @@ INT_PTR CALLBACK confirmCommit(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(!error.empty()){set(h,INFO,wide(error));enabled(h,IDOK,false);}
         set(h,AUTHOR_NAME,wide(q.value("author","")));
         set(h,AUTHOR_EMAIL,wide(q.value("email","")));
+        CheckDlgButton(h,COMMIT_SIGN_OFF,q.value("signOff",false)?BST_CHECKED:BST_UNCHECKED);
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        previewCommit(h,q);
         if(changeList.hidden)SetFocus(GetDlgItem(h,CF_REVIEW));
         else {SetFocus(GetDlgItem(h,AUTHOR_NAME));send(h,AUTHOR_NAME,EM_SETSEL,-1,0);}
         return FALSE;
     }
     if(msg==WM_DRAWITEM)return repositoryDivider(w,l);
+    if(msg==WM_COMMAND && ((LOWORD(w)==COMMIT_SIGN_OFF && HIWORD(w)==BN_CLICKED) ||
+       ((LOWORD(w)==AUTHOR_NAME || LOWORD(w)==AUTHOR_EMAIL) && HIWORD(w)==EN_CHANGE &&
+        IsDlgButtonChecked(h,COMMIT_SIGN_OFF)==BST_CHECKED))) {
+        auto q=reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
+        if(q)previewCommit(h,*q);
+        return TRUE;
+    }
     if(msg==WM_COMMAND && LOWORD(w)==CF_REVIEW){EndDialog(h,CF_REVIEW);return TRUE;}
     if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
         if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
         auto& q=*reinterpret_cast<Json*>(GetWindowLongPtrW(h,DWLP_USER));
-        CoAuthor primary{trimCommitField(text(h,AUTHOR_NAME)),trimCommitField(text(h,AUTHOR_EMAIL))};
+        auto primary=confirmedIdentity(h);
         if(!primary.valid()) {set(h,INFO,L"请核对提交姓名和邮箱。");return TRUE;}
         if(q.contains("creditEmails"))for(auto& email:q.at("creditEmails"))if(primary.sameEmail(wide(email.get<std::string>()))) {
             set(h,INFO,L"提交邮箱与共同作者重复，请核对署名。");return TRUE;
         }
         if(IsDlgButtonChecked(h,SIGN_ENABLED)==BST_CHECKED)q["signingKey"]=gitSettings().key.publicKey;
+        q["message"]=confirmedMessage(h,q);
         q["author"]=toUtf8(primary.name);q["email"]=toUtf8(primary.email);
         EndDialog(h,IDOK);return TRUE;
     }
@@ -203,6 +234,7 @@ struct Desktop {
     std::map<std::pair<std::string,std::string>,CommitDraft> messages;
     std::pair<std::string,std::string> draftKey;
     CommitDraft beforeAmend,originalAmend;
+    std::string emptyCommitHead;
     CoAuthors people;
     std::wstring suggestion;
     static constexpr auto duplicateNotice=L"说明中已包含同一共同作者，请移除重复署名。";
@@ -234,7 +266,15 @@ struct Desktop {
         if(typed.empty() && localView.amendSha.empty() && localView.selection==1)return suggestion;
         return typed;
     }
+    bool emptyCommit() const {
+        return !localView.selection && localView.allowEmpty && localView.amendSha.empty();
+    }
     void commitLabels(HWND h) {
+        std::wstring options=L"提交选项";
+        if(localView.signOff)options+=L"，追加 Signed-off-by";
+        if(localView.allowEmpty)options+=L"，允许空提交";
+        set(h,COMMIT_OPTIONS,options);
+        InvalidateRect(GetDlgItem(h,COMMIT_OPTIONS),nullptr,FALSE);
         if(localView.merging()) {
             auto n=localView.remaining();
             set(h,MERGE_OVERVIEW,localView.externalRebase()?L"变基详情":L"合并详情");
@@ -247,7 +287,7 @@ struct Desktop {
         auto count=localView.selection?L" "+displayCount(localView.selection)+L" 个文件":L"";
         auto branch=wide(version.value("branch",""));
         set(h,LOCAL_COMMIT,localView.detached?L"从此提交新建分支…":amend?L"修改提交 "+wide(localView.amendSha.substr(0,8)):
-            L"提交"+count+(branch.empty()?L"":L"到 "+branch));
+            emptyCommit()?L"创建空提交…":L"提交"+count+(branch.empty()?L"":L"到 "+branch));
         auto cue=localView.detached?L"新建分支后可提交":!amend && !suggestion.empty()?suggestion:L"提交摘要（必填）";
         send(h,LOCAL_SUMMARY,EM_SETCUEBANNER,TRUE,(LPARAM)cue.c_str());
         InvalidateRect(GetDlgItem(h,LOCAL_SUMMARY),nullptr,TRUE);
@@ -255,6 +295,8 @@ struct Desktop {
     void changeDraft(HWND h,const Json& next) {
         auto key=std::make_pair(recentOwner()+"|"+path,next.value("branch",""));
         if(key==draftKey)return;
+        localView.signOff=false;
+        localView.allowEmpty=false;
         stopAmend(h);
         if(!draftKey.first.empty())messages[draftKey]=draft(h);
         draftKey=std::move(key);
@@ -587,6 +629,7 @@ struct Desktop {
             else {
                 if(!localView.undo.contains("message") || (localLog && (size_t(cursor)>=rows.size() ||
                    rows.at(cursor).at("sha")!=localView.undo.at("sha"))))return;
+                localView.allowEmpty=false;
                 beforeAmend=draft(h);
                 localView.amendSha=localView.undo.value("sha","");
                 auto message=localView.undo.value("message","");
@@ -981,9 +1024,10 @@ struct Desktop {
         enabled(h,PICKER_LIST,ready);
         for(int id:{COMPARE_END,COMPARE_BEHIND,COMPARE_AHEAD,COMPARE_MERGE,COMPARE_OPTIONS})enabled(h,id,ready);
         enabled(h,COMMIT_IDENTITY,ready && !localLog);
-        enabled(h,CREDIT_EDIT,!localView.detached && ready && !localLog && !localView.stash);
+        for(int id:{CREDIT_EDIT,COMMIT_OPTIONS})
+            enabled(h,id,!localView.detached && ready && !localLog && !localView.stash && !localView.merging());
         enabled(h,LOCAL_COMMIT,ready && !localLog && !localView.stash && !task.valid() &&
-            (localView.merging()?localView.canContinue():localView.detached || ((localView.selection || (!localView.amendSha.empty() && messageChanged(h))) &&
+            (localView.merging()?localView.canContinue():localView.detached || ((localView.selection || emptyCommit() || (!localView.amendSha.empty() && (messageChanged(h) || localView.signOff))) &&
             !trimCommitField(summary(h)).empty())));
     }
     void start(HWND h,Json request,bool resumeHistory=false) {
@@ -1169,12 +1213,18 @@ struct Desktop {
         if(!retainedCommit)fileIndex=0;
         localView.files=Json::array();localView.meta.clear();localView.summary={};
         send(h,LOG_FILES,LB_RESETCONTENT);
+        auto expectedEmpty=std::exchange(emptyCommitHead,{});
         if(version!=result.at("version")) {
             localView.toStage.clear();
             if(version.is_object() && version.at("head")==result.at("version").at("head") &&
                version.at("branch")==result.at("version").at("branch")) {
                 if(!preserveChoices)localView.choices.clear();
-            } else localView.clearChoices();
+            } else if(expectedEmpty.empty() || result.at("version").at("head")!=expectedEmpty ||
+                      version.at("branch")!=result.at("version").at("branch") ||
+                      version.at("index")!=result.at("version").at("index")) {
+                localView.clearChoices();
+                localView.allowEmpty=false;
+            }
         }
         version=result.at("version");
         if(rewriteReceipt.is_object() && (rewriteReceipt.at("path")!=path || rewriteReceipt.at("branch")!=version.at("branch") ||
@@ -1731,6 +1781,11 @@ struct Desktop {
                 if(operation=="applyLines")notice=rows.at(cursor).value("staged",false)?L"已取消暂存所选行":L"已暂存所选行";
             }
             if(operation=="commit") {
+                localView.allowEmpty=false;
+                if(result.value("emptyCommit",false)) {
+                    emptyCommitHead=result.value("commit","");
+                    notice=L"已创建空提交    ·    "+wide(emptyCommitHead.substr(0,8));
+                }
                 messages.erase(draftKey);
                 restoreDraft(h,{});
                 if(result.contains("warning"))MessageBoxW(h,wide(result.value("warning","")).c_str(),L"提交已完成",MB_ICONWARNING);
@@ -1822,7 +1877,26 @@ struct Desktop {
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(REPLAY_DIALOG),h,replayProc,(LPARAM)&q)==IDOK)start(h,std::move(q));
         }
     }
+    void toggleCommitOption(HWND h,int choice) {
+        if(!localMode || localLog || localView.stash || localView.detached || localView.merging() || busy())return;
+        if(choice==COMMIT_SIGN_OFF)localView.signOff=!localView.signOff;
+        else if(choice==COMMIT_ALLOW_EMPTY && localView.amendSha.empty())localView.allowEmpty=!localView.allowEmpty;
+        else return;
+        commitLabels(h);controls(h);
+    }
     bool command(HWND h,int id,int notification) {
+        if(id==COMMIT_OPTIONS) {
+            if(!IsWindowEnabled(GetDlgItem(h,id)) || !IsWindowVisible(GetDlgItem(h,id)))return true;
+            auto key=draftKey;
+            auto before=version;
+            auto menu=commitOptionsMenu();
+            RECT anchor{};GetWindowRect(GetDlgItem(h,id),&anchor);
+            int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTALIGN|TPM_BOTTOMALIGN,
+                anchor.right,anchor.top,0,h,nullptr);
+            DestroyMenu(menu);
+            if(key==draftKey && before==version)toggleCommitOption(h,choice);
+            return true;
+        }
         if(localView.merging()) {
             if(id==LOCAL_COMMIT || id==LOCAL_STAGE || (id==ITEMS && notification==LBN_DBLCLK)) {
                 resumeMerge(h,id!=LOCAL_COMMIT);return true;
@@ -1959,6 +2033,8 @@ struct Desktop {
                 q["files"].push_back(std::move(item));
             }
             q["signingPolicy"]=signingPolicy;
+            q["signOff"]=localView.signOff;
+            if(emptyCommit())q["emptyCommit"]=true;
             auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_DIALOG),h,confirmCommit,(LPARAM)&q);
             if(answer==CF_REVIEW)filterCommand(h,CF_REVIEW);
             if(answer==IDOK) {
@@ -2301,7 +2377,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
                 add(DISCARD_ALL,L"丢弃全部变更…",!rows.empty());
                 add(DISCARD_RESTORE,L"恢复上次丢弃…");
             }
-            add(LOCAL_COMMIT,localView.merging()?text(h,LOCAL_COMMIT).c_str():localView.detached?L"从此提交新建分支…":localView.amendSha.empty()?L"提交勾选的文件…\tCtrl+Enter":L"修改最近提交…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
+            add(LOCAL_COMMIT,localView.merging()?text(h,LOCAL_COMMIT).c_str():localView.detached?L"从此提交新建分支…":desktop.emptyCommit()?L"创建空提交…\tCtrl+Enter":localView.amendSha.empty()?L"提交勾选的文件…\tCtrl+Enter":L"修改最近提交…\tCtrl+Enter",!localLog && IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)));break;
         case MENU_BRANCH:
             if(localView.merging()) {
                 add(MERGE_OVERVIEW,localView.externalRebase()?L"变基详情…":L"合并详情…",localView.canContinue());

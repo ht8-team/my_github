@@ -707,6 +707,21 @@ jobs:
               git commit -am current
             )
             (
+              git init -b main "signoff-$theme"
+              cd "signoff-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              echo initial > README.md
+              git add README.md
+              git commit -m "初始化"
+              echo staged > README.md
+              git add README.md
+              git write-tree > .git/expected-index
+              echo edited > README.md
+              echo pending > draft.md
+            )
+            (
               git init -b main "composer-$theme"
               cd "composer-$theme"
               git remote add origin https://github.com/octo-lab/composer.git
@@ -1355,6 +1370,18 @@ jobs:
             git -C "review-$theme" show :workspace.cpp > reviewed.cpp
             sed -e '/loadRecent/d' -e 's/^  restoreFocus/    restoreFocus/' "review-$theme/workspace.cpp" > wanted.cpp
             cmp reviewed.cpp wanted.cpp
+            (
+              cd "signoff-$theme"
+              test "$(git rev-list --count HEAD)" = 2
+              test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'HEAD~1^{tree}')"
+              test "$(git write-tree)" = "$(cat .git/expected-index)"
+              test "$(git show HEAD:README.md)" = initial
+              test "$(git show :README.md)" = staged
+              test "$(cat README.md)" = edited
+              test "$(cat draft.md)" = pending
+              test "$(git log -1 --format='%cn <%ce> %s')" = 'Mina Park <mina@example.invalid> 标记测试基线'
+              test "$(git log -1 --format=%B | git interpret-trailers --parse)" = 'Signed-off-by: Mina Park <mina@example.invalid>'
+            )
             (
               cd "composer-$theme"
               test "$(git rev-list --count HEAD)" = 2

@@ -437,6 +437,7 @@
 - 对照 [Desktop 的作者头像](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message-avatar.tsx)，点击摘要旁的头像可查看[当前 Git 身份](screenshots/light-commit-identity.png)和[配置来源](screenshots/dark-commit-identity.png)，或直接进入 Git 选项。修改最近提交时保留原作者，弹窗显示本次提交者。头像在本机绘制，不向外部服务发送邮箱。
 - [工作区](../windows/desktop.inc)按完整勾选集合决定文件数和默认摘要。新增、删除和其他改动分别使用「创建」「删除」「更新」加文件名。建议通过原生提示文字显示，只有在新建提交、摘要留空且恰好选中一个文件时才采用。仅输入空格不能提交。
 - [原生布局](../windows/layout.inc)将共同作者操作放进说明框底部。较矮的窗口缩短说明框，给文件列表留出空间。摘要超过 50 个 Unicode 码点时显示长度建议，未设置 50 字的硬限制。
+- 对照 [Desktop 提交选项](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx#L1457-L1555)，说明框右下角使用原生齿轮按钮和带勾选状态的菜单。可追加提交者的 `Signed-off-by`，也可仅为下一次提交允许零文件。确认窗口会重新显示最终署名，避免和共同作者、SSH 签名混淆。没有自动推送或执行 Git 钩子的选项。
 - [共同作者](../windows/credit_picker.inc)支持手动输入和按用户名、姓名筛选，参考 [Desktop 的共同作者候选](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/autocompletion/user-autocompletion-provider.tsx)。以独立的原生窗口预览 ID 格式的隐私邮箱，不查询公开或私人邮箱。最终确认时可查看 Git 署名。对话框检查邮箱与添加过的署名是否重复，保留手写说明。主作者和共同作者不会相互替代。暂未实现无匹配用户名的全站查找、Copilot 和远程仓库规则提示。保留了写入前的确认步骤。
 - [窗口用例](../tests/windows_commit.inc)在临时仓库中操作原生控件，覆盖取消、重复邮箱、账号与分支切换、修改提交、紧凑布局和最终写入。[测试流程](../.github/workflows/native.yml)通过 Git 读取实际提交作者、摘要、两条署名和中文文件名。所有测试身份均为虚构数据。
 

@@ -80,6 +80,59 @@ int filterWindows(HWND h,bool night) {
     };
     if(!visible(CF_QUERY) || list.counts[CF_MODIFIED-CF_INCLUDED]!=3 || list.counts[CF_NEW-CF_INCLUDED]!=2 ||
        list.counts[CF_STAGED-CF_INCLUDED]!=1 || list.counts[CF_DELETED-CF_INCLUDED]!=1)return fail(__LINE__);
+    // Use real child controls, not direct filter commands. The popup must
+    // never change the index or discard a selection outside the projection.
+    RECT originalField{};GetWindowRect(GetDlgItem(h,CF_QUERY),&originalField);
+    SetFocus(GetDlgItem(h,CF_QUERY));
+    BYTE alt[256]{};alt[VK_MENU]=0x80;
+    if(!SetKeyboardState(alt))return fail(__LINE__);
+    send(h,CF_QUERY,WM_SYSKEYDOWN,VK_DOWN);
+    if(!SetKeyboardState(originalKeys))return fail(__LINE__);
+    auto panel=filterPanel.panel;
+    if(!filterPanel.open() || GetFocus()!=GetDlgItem(panel,CF_INCLUDED) ||
+       IsWindowEnabled(GetDlgItem(panel,CF_CLEAR)) || text(panel,CF_MODIFIED)!=L"修改文件 (3)" ||
+       text(panel,CF_STAGED)!=L"已暂存版本 (1)" || !snapshot(h,L"filter-options"))return fail(__LINE__);
+    send(panel,CF_INCLUDED,WM_KEYDOWN,VK_END);
+    if(GetFocus()!=GetDlgItem(panel,IDCANCEL))return fail(__LINE__);
+    send(panel,IDCANCEL,WM_KEYDOWN,VK_UP);
+    if(GetFocus()!=GetDlgItem(panel,CF_WORKTREE))return fail(__LINE__);
+    send(panel,CF_WORKTREE,WM_KEYDOWN,VK_ESCAPE);
+    if(filterPanel.open() || GetFocus()!=GetDlgItem(h,CF_QUERY) || list.active())return fail(__LINE__);
+    query(L"src/");
+    if(!settle())return fail(__LINE__);
+    send(h,CF_OPTIONS,BM_CLICK);
+    if(!filterPanel.open() || text(panel,CF_NEW)!=L"新增文件 (1)" ||
+       text(panel,CF_STAGED)!=L"已暂存版本 (0)")return fail(__LINE__);
+    send(panel,CF_INCLUDED,WM_KEYDOWN,VK_DOWN);
+    send(panel,CF_EXCLUDED,WM_KEYDOWN,VK_RETURN);
+    if(!settle() || filterPanel.open() || list.inclusion!=CF_EXCLUDED || list.indices.size()!=3 ||
+       GetFocus()!=GetDlgItem(h,CF_QUERY))return fail(__LINE__);
+    send(h,CF_OPTIONS,WM_KEYDOWN,VK_DOWN);
+    if(!filterPanel.open() || GetFocus()!=GetDlgItem(panel,CF_EXCLUDED))return fail(__LINE__);
+    send(panel,CF_NEW,BM_CLICK);
+    if(!settle() || !current("src/palette.hpp"))return fail(__LINE__);
+    send(h,CF_OPTIONS,BM_CLICK);
+    send(panel,CF_WORKTREE,BM_CLICK);
+    RECT combinedField{};GetWindowRect(GetDlgItem(h,CF_QUERY),&combinedField);
+    if(!settle() || !EqualRect(&originalField,&combinedField) || list.groups()!=3 || list.hidden!=1 ||
+       !current("src/palette.hpp") || !snapshot(h,L"filter-three"))return fail(__LINE__);
+    send(h,CF_OPTIONS,BM_CLICK);
+    if(!filterPanel.open() || IsDlgButtonChecked(panel,CF_NEW)!=BST_CHECKED ||
+       IsDlgButtonChecked(panel,CF_WORKTREE)!=BST_CHECKED || IsDlgButtonChecked(panel,CF_EXCLUDED)!=BST_CHECKED ||
+       text(panel,CF_MODIFIED)!=L"修改文件 (1)" || !snapshot(h,L"filter-options-combined"))return fail(__LINE__);
+    send(panel,CF_STAGED,BM_CLICK);
+    if(!settle() || list.layer!=CF_STAGED || !list.emptyResult() || !snapshot(h,L"filter-options-empty"))return fail(__LINE__);
+    send(h,CF_OPTIONS,BM_CLICK);
+    send(panel,CF_CLEAR,BM_CLICK);
+    if(!settle() || filterPanel.open() || list.active() || !list.open || list.indices.size()!=6 ||
+       localView.selection!=1 || desktop.version!=original || !text(h,CF_QUERY).empty())return fail(__LINE__);
+    send(h,CF_OPTIONS,BM_CLICK);
+    SendMessageW(h,WM_CANCELMODE,0,0);
+    if(filterPanel.open())return fail(__LINE__);
+    send(h,CF_OPTIONS,BM_CLICK);
+    SetFocus(GetDlgItem(h,ITEMS));
+    if(filterPanel.open() || GetFocus()!=GetDlgItem(h,ITEMS))return fail(__LINE__);
+    SetFocus(GetDlgItem(h,CF_QUERY));
     query(L"p");
     if(!settle() || list.indices.size()!=3 || fileTarget(ITEMS,0).relative.filename()!=L"palette.hpp")return fail(__LINE__);
     query(L"CcH");
@@ -179,8 +232,10 @@ int filterWindows(HWND h,bool night) {
        desktop.version!=original || !snapshot(h,L"filter-combined"))return fail(__LINE__);
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"filter-compact"))return fail(__LINE__);
+    send(h,CF_OPTIONS,BM_CLICK);
+    if(!filterPanel.open() || !snapshot(h,L"filter-options-compact"))return fail(__LINE__);
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);
-    if(!submit(true) || desktop.version!=original || list.inclusion!=CF_INCLUDED || list.hidden ||
+    if(filterPanel.open() || !submit(true) || desktop.version!=original || list.inclusion!=CF_INCLUDED || list.hidden ||
        list.indices.size()!=3 || !list.partial || !text(h,CF_QUERY).empty() ||
        !snapshot(h,L"filter-included"))return fail(__LINE__);
     send(h,LOCAL_HISTORY,BM_CLICK);

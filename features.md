@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.121 Windows 变更筛选面板 · implemented
+
+- windows/filter_panel.inc 通过原生复选框显示八个选项、分组计数和清除入口。Alt+↓ 在路径框中展开面板，支持键盘导航、取消和焦点恢复，空间不足时保留系统菜单。
+- windows/change_filter.inc、layout.inc、theme.inc 和 local_draw.inc 固定路径框宽度，多组筛选显示数字，空结果显示当前条件。tests/windows_filter.inc 驱动真实面板检查组合、空结果、紧凑布局、筛选外勾选与提交。
+
 ### v0.120 Windows 新建与克隆位置 · implemented
 
 - windows/repository_locations.inc 和 repositories.hpp 复用按档案加密的本机仓库清单，提供最近五个父目录与文档入口。跟随打开仓库的账号，保留用户手填的父目录。
@@ -712,6 +717,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-30 v0.121.0 Windows 变更筛选支持明暗主题面板，组合条件保留路径框宽度，空结果显示正在使用的条件。
 - 2026-12-30 v0.120.0 Windows 新建和克隆可按账号复用最近位置，目标重名时可选用建议名称。
 - 2026-12-30 v0.119.0 Windows 仓库详情分项显示别名、路径和跟踪状态，按 F1 后可用方向键连续查看。
 - 2026-12-30 v0.118.0 Windows 高级页可关闭仓库列表自动检查，按 F5 单独检查选中仓库。

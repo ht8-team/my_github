@@ -25,7 +25,7 @@ struct FocusRefresh {
     static bool available(HWND h) {
         return IsWindowEnabled(h) && !IsIconic(h) && !GetCapture() && !desktop.task.valid() &&
             !desktop.older.valid() && !fetching.job && !cloning.job && !titleBar.openMenu &&
-            !localView.choosing && !syncPanel.open() && !diffPanel.open() && !whitespaceHint.open() &&
+            !localView.choosing && !syncPanel.open() && !filterPanel.open() && !diffPanel.open() && !whitespaceHint.open() &&
             !completion.field && !completion.composing && historyDrag.mode==HistoryDrag::Idle &&
             !localView.commits.multiple() && !changeList.multiple() && localView.amendSha.empty();
     }

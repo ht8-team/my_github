@@ -810,6 +810,7 @@ struct Desktop {
             }
             if(!initial)arrange(h);
         } else if(oldHidden!=list.hidden)arrange(h);
+        else if(list.emptyResult())InvalidateRect(h,nullptr,TRUE);
         if(wasMultiple)updateMarkedHint(h);
         controls(h);
     }
@@ -821,6 +822,7 @@ struct Desktop {
             list.query=ChangeList::fold(text(h,CF_QUERY));
         } else {
             if(id==CF_OPTIONS) {
+                if(filterPanel.toggle(h))return;
                 id=popup(h,id,list.menu());
                 if(!id || !localMode || localLog || busy() || localView.stash)return;
             }
@@ -1189,7 +1191,7 @@ struct Desktop {
             changeList.clear(h);
         imageReview.replace(h);
         patchView.load(h,"");
-        diffPanel.close(false);
+        filterPanel.close(false);diffPanel.close(false);
         localMode=true;localLog=log;localView.stash=false;localView.commits={};
         auto pending=result.value("mergeState",Json(nullptr));
         if(localView.mergeState!=pending) {

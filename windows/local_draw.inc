@@ -343,8 +343,14 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         } else if(changeList.emptyResult()) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);
             int x=(split+r.right)/2,y=(bar+ft)/2;
-            glyph(dc,CF_TOGGLE_BAR,x-u(16),y-u(72),u(32),muted);
-            label(dc,{split,y-u(32),r.right,y-u(6)},L"没有匹配的文件",uiFonts(h).heading,ink,DT_CENTER);
+            glyph(dc,CF_TOGGLE_BAR,x-u(16),y-u(92),u(32),muted);
+            label(dc,{split,y-u(52),r.right,y-u(26)},L"没有匹配的文件",uiFonts(h).heading,ink,DT_CENTER);
+            auto filters=changeList.caption();
+            if(!changeList.query.empty()) {
+                if(!filters.empty())filters+=L"   ·   ";
+                filters+=L"路径 “"+text(h,CF_QUERY)+L"”";
+            }
+            label(dc,{split+u(16),y-u(25),r.right-u(16),y-u(3)},filters,uiFonts(h).compactFont,ink,DT_CENTER);
             label(dc,{split,y-u(3),r.right,y+u(20)},L"请调整路径或筛选条件。已勾选的文件会保留。",uiFonts(h).compactFont,muted,DT_CENTER);
         } else if(rows.empty()) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);

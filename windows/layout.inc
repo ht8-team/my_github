@@ -369,8 +369,7 @@ void arrange(HWND h) {
         } else {
             int head=top;
             if(!stash && changeList.open) {
-                int groups=!!changeList.inclusion+!!changeList.kind+!!changeList.layer;
-                int options=std::min(split-u(110),u(groups>2?138:groups>1?101:64));
+                int options=u(76);
                 place(CF_OPTIONS,u(6),top+u(5),options,u(25));
                 place(CF_QUERY,options+u(10),top+u(5),split-options-u(42),u(25));
                 place(CF_CLEAR,split-u(29),top+u(5),u(24),u(25));

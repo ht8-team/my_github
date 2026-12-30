@@ -55,6 +55,7 @@ struct ShortcutGuide {
         {Branches,BRANCH_REBASE,L"变基当前分支",L"Ctrl+Shift+E"},
         {Branches,0,L"分支面板中切换至拉取请求或返回",L"Ctrl+Tab"},
         {Changes,CF_TOGGLE_BAR,L"显示或隐藏变更筛选栏",L"Ctrl+L"},
+        {Changes,0,L"在路径筛选框中打开筛选条件",L"Alt+↓"},
         {Changes,LOCAL_SUMMARY,L"聚焦提交摘要",L"Ctrl+G"},
         {Changes,0,L"核对并提交勾选的变更",L"Ctrl+Enter"},
         {Changes,FILE_SELECT_ALL,L"选中全部可见文件行",L"Ctrl+A"},

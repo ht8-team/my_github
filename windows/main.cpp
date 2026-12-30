@@ -1038,6 +1038,7 @@ bool paintBranchBadge(HWND,HDC,RECT&,int,bool);
 #include "theme.inc"
 #include "module_preview.inc"
 #include "diff_panel.inc"
+#include "filter_panel.inc"
 #include "whitespace_hint.inc"
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "shortcuts.inc"
@@ -1108,6 +1109,15 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
        msg==WM_NCHITTEST && TitleBar::topGrip(h,TitleBar::point(h,l)))return HTTRANSPARENT;
     if(msg==WM_NCHITTEST && localMode && (id==BRANCH_PICK || id==RELOAD || id==SYNC_MORE || id==WORKTREE_PICK) &&
        panes.toolbarGrip(TitleBar::point(h,l)))return HTTRANSPARENT;
+    if(localMode && !localLog && !localView.stash && changeList.open &&
+       ((id==CF_OPTIONS && (w==VK_RETURN || w==VK_DOWN || w==VK_UP)) ||
+        (id==CF_QUERY && w==VK_DOWN && GetKeyState(VK_MENU)<0))) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
+            if(!(l&(1L<<30)))SendMessageW(h,WM_COMMAND,CF_OPTIONS,0);
+            return 0;
+        }
+    }
     if(localMode && id==COMMIT_OPTIONS && (w==VK_RETURN || w==VK_DOWN || w==VK_UP)) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
@@ -1423,6 +1433,7 @@ bool overDivider(HWND h,const RECT& area=divider) {
 }
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    filterPanel.outside(h,msg,w,l);
     diffPanel.outside(h,msg,w,l);
     if(whitespaceHint.open() && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE ||
        msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE) ||

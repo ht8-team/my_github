@@ -86,6 +86,21 @@ struct ChangeList {
             default:return L"筛选";
         }
     }
+    static const wchar_t* optionName(int id) {
+        switch(id) {
+            case CF_INCLUDED:return L"已勾选的变更";
+            case CF_EXCLUDED:return L"未勾选的变更";
+            case CF_NEW:return L"新增文件";
+            case CF_MODIFIED:return L"修改文件";
+            case CF_DELETED:return L"删除文件";
+            case CF_CONFLICT:return L"冲突文件";
+            case CF_STAGED:return L"已暂存版本";
+            case CF_WORKTREE:return L"工作区版本";
+            default:return title(id);
+        }
+    }
+    int groups() const {return int(inclusion!=0)+int(kind!=0)+int(layer!=0);}
+    bool selectedOption(int id) const {return id==inclusion || id==kind || id==layer;}
     std::wstring caption() const {
         std::wstring result;
         for(int id:{inclusion,kind,layer})if(id) {
@@ -99,7 +114,7 @@ struct ChangeList {
         for(int id=CF_INCLUDED;id<=CF_WORKTREE;++id) {
             if(id==CF_NEW || id==CF_STAGED)AppendMenuW(result,MF_SEPARATOR,0,nullptr);
             auto label=std::wstring(title(id))+L"\t"+displayCount(counts[id-CF_INCLUDED]);
-            bool on=id==inclusion || id==kind || id==layer;
+            bool on=selectedOption(id);
             AppendMenuW(result,MF_STRING|(on?MF_CHECKED:0),id,label.c_str());
         }
         AppendMenuW(result,MF_SEPARATOR,0,nullptr);
@@ -162,7 +177,8 @@ struct ChangeList {
         else count+=L" 项变更";
         set(h,PICK_ALL,localView.merging()?count+L"   ·   "+displayCount(localView.remaining())+L" 个冲突":count+L"   ·   已勾选 "+displayCount(localView.selection));
         auto categories=caption();
-        set(h,CF_OPTIONS,(categories.empty()?std::wstring(L"筛选"):categories)+L" ▾");
+        set(h,CF_OPTIONS,categories.empty()?L"筛选条件":L"筛选条件  "+categories);
+        InvalidateRect(GetDlgItem(h,CF_OPTIONS),nullptr,FALSE);
         set(h,CF_REVIEW,L"另有 "+displayCount(hidden)+L" 项将提交    查看已勾选 ›");
         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);
         InvalidateRect(GetDlgItem(h,PICK_ALL),nullptr,FALSE);

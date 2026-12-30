@@ -403,6 +403,22 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         glyph(dc,REPOSITORY,u(10),mid-u(8),u(16),fg);
         label(dc,{u(34),0,r.right-u(22),r.bottom},text(h,id),uiFonts(h).compactBold,fg);
         label(dc,{r.right-u(21),0,r.right,r.bottom},localView.stash?L"‹":L"›",uiFonts(h).bodyFont,fg,DT_CENTER);
+    } else if(id==CF_OPTIONS) {
+        bool open=GetPropW(d.hwndItem,L"MyGitHub.FilterPanel")!=nullptr;
+        int groups=changeList.groups();
+        auto fg=disabled?muted:groups || open?accent:ink;
+        fill(dc,r,surface);
+        auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+        auto pen=SelectObject(dc,GetStockObject(DC_PEN));
+        SetDCBrushColor(dc,open || hit || hot?highlight:surface);
+        SetDCPenColor(dc,open || groups?accent:border());
+        RoundRect(dc,0,0,r.right,r.bottom,u(9),u(9));
+        SelectObject(dc,pen);SelectObject(dc,brush);
+        RECT name{u(3),0,r.right-u(16),r.bottom};
+        if(groups>1)countTab(h,dc,name,L"筛选",displayCount(groups),uiFonts(h).compactFont,fg);
+        else label(dc,name,groups?changeList.caption():L"筛选",uiFonts(h).compactFont,fg,DT_CENTER);
+        glyph(dc,open?DIFF_PREV:DIFF_NEXT,r.right-u(18),mid-u(7),u(14),fg);
+        if((d.itemState&ODS_FOCUS) && !(d.itemState&ODS_NOFOCUSRECT)){InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);}
     } else if(id==CF_TOGGLE_BAR || id==CF_CLEAR) {
         bool toggle=id==CF_TOGGLE_BAR;
         fill(dc,r,hot || hit?highlight:toggle?canvas:surface);

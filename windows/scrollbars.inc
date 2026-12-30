@@ -1,5 +1,6 @@
 // Repaint only the native non-client tracks. USER32 retains the scroll range,
 // hit targets, arrow repeat, capture, keyboard navigation and accessibility.
+COLORREF border();
 namespace scrollbars {
 bool highContrast() {
     HIGHCONTRASTW settings{sizeof settings};
@@ -42,13 +43,34 @@ void paintTrack(HWND item,HDC dc,const Track& track,bool vertical,bool hover) {
     bool hot=hover || track.pressed;
     SetDCBrushColor(dc,surface);
     FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
+    if(vertical && (GetDlgCtrlID(item)==HINT_LIST || GetDlgCtrlID(item)==MENU_PANE)) {
+        // These lists draw their border in the client area. Continue the
+        // bottom and right edges around the non-client part of the popup.
+        SetDCBrushColor(dc,border());
+        RECT edge{r.right-1,r.top,r.right,r.bottom},base{r.left,r.bottom-1,r.right,r.bottom};
+        FillRect(dc,&edge,(HBRUSH)GetStockObject(DC_BRUSH));
+        FillRect(dc,&base,(HBRUSH)GetStockObject(DC_BRUSH));
+    }
     int size=std::min<int>(width-2,px(item,hot?8:4));
     if(size>0 && track.first>=0 && track.last>track.first && track.last<=length) {
-        auto a=point(center-size/2,track.first);
-        auto b=point(center-size/2+size,track.last);
-        SelectObject(dc,GetStockObject(NULL_PEN));
+        // RoundRect with a null pen shrinks even the middle of a short
+        // thumb. Fill the body and sample the caps at pixel centers instead.
         SetDCBrushColor(dc,shade(hot?50:20));
-        RoundRect(dc,a.x,a.y,b.x,b.y,size,size);
+        auto strip=[&](int begin,int end,int inset) {
+            auto a=point(center-size/2+inset,begin);
+            auto b=point(center-size/2+size-inset,end);
+            RECT box{a.x,a.y,b.x,b.y};
+            FillRect(dc,&box,(HBRUSH)GetStockObject(DC_BRUSH));
+        };
+        int radius=std::min(size,track.last-track.first)/2;
+        strip(track.first+radius,track.last-radius,0);
+        for(int i=0;i<radius;++i) {
+            int y=2*(radius-i)-1,x=2*radius-1;
+            while(x*x+y*y>4*radius*radius)x-=2;
+            int inset=radius-(x+1)/2;
+            strip(track.first+i,track.first+i+1,inset);
+            strip(track.last-i-1,track.last-i,inset);
+        }
     }
     // The line buttons remain functional at both ends. Reveal their glyphs
     // when the pointer enters the track without changing the thumb's range.
@@ -78,7 +100,6 @@ void paint(HWND item,HDC output,DWORD_PTR hot) {
     auto dc=output?output:GetWindowDC(item);
     if(!dc)return;
     if(int saved=SaveDC(dc)) {
-        SelectObject(dc,GetStockObject(DC_BRUSH));
         if(vertical)paintTrack(item,dc,v,true,hot==HTVSCROLL);
         if(horizontal)paintTrack(item,dc,h,false,hot==HTHSCROLL);
         if(vertical && horizontal) {

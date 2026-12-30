@@ -19,7 +19,7 @@ bool checkScrollImage(HWND owner,HDC dc,int id,bool vertical,bool hot=false) {
     int colored=0;
     for(int i=0;i<thickness;++i)if(pixel(i,mid)==expected)++colored;
     int width=px(item,hot?8:4);
-    if(pixel(0,mid)!=surface || pixel(thickness/2,mid)!=expected || std::abs(colored-width)>1) {
+    if(pixel(0,mid)!=surface || pixel(thickness/2,mid)!=expected || colored!=width) {
         std::cerr<<"Scrollbar "<<id<<" vertical="<<vertical<<" hover="<<hot<<" at "<<r.left<<","<<r.top
                  <<" size "<<thickness<<" thumb "<<bar.xyThumbTop<<".."<<bar.xyThumbBottom
                  <<" background "<<pixel(0,mid)<<"/"<<surface<<" middle "<<pixel(thickness/2,mid)
@@ -45,11 +45,22 @@ bool exerciseBranchScroll(HWND h) {
     send(h,HINT_LIST,WM_NCMOUSEMOVE,HTVSCROLL,at);
     if(!snapshot(h,L"worktree-branches-hover"))return false;
     send(h,HINT_LIST,WM_NCMOUSELEAVE);
-    send(h,HINT_LIST,WM_VSCROLL,SB_BOTTOM);
+    auto page=[&](int direction) {
+        for(int i=0;i<send(h,HINT_LIST,LB_GETCOUNT);++i) {
+            auto prior=send(h,HINT_LIST,LB_GETTOPINDEX);
+            send(h,HINT_LIST,WM_VSCROLL,direction);
+            if(send(h,HINT_LIST,LB_GETTOPINDEX)==prior)break;
+        }
+    };
+    page(SB_PAGEDOWN);
     auto after=read();
     if(send(h,HINT_LIST,LB_GETTOPINDEX)<50 || after.xyThumbTop<=before.xyThumbTop ||
-       !snapshot(h,L"worktree-branches-end"))return false;
-    send(h,HINT_LIST,WM_VSCROLL,SB_TOP);
+       !snapshot(h,L"worktree-branches-end")) {
+        std::cerr<<"Scroll end top="<<send(h,HINT_LIST,LB_GETTOPINDEX)<<" thumb="
+                 <<after.xyThumbTop<<"/"<<before.xyThumbTop<<std::endl;
+        return false;
+    }
+    page(SB_PAGEUP);
     if(send(h,HINT_LIST,LB_GETTOPINDEX)!=0 || GetFocus()!=focus ||
        send(h,HINT_LIST,LB_GETCURSEL)!=selection || read().xyThumbTop!=before.xyThumbTop)return false;
     std::cout<<"PASS native scrollbar hover, hit test, scroll range, selection and edit focus"<<std::endl;

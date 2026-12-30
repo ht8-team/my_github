@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.136 Windows 拉取请求编号与工作区建议 · implemented
 
-- windows/branch_badge.inc 使用可聚焦的 Win32 按钮展示当前分支关联，支持方向键、F1、复制单个链接及打开检查。windows/branch_pulls.inc 与 windows/clean_pull.inc 联动隐藏重复创建建议，刷新失败保留有效关联。
+- windows/branch_badge.inc 使用可聚焦的 Win32 按钮展示当前分支关联，支持方向键、F1、复制单个链接及打开检查。长分支名独占第二行，悬停或按 F1 查看完整跟踪信息。windows/branch_pulls.inc 与 windows/clean_pull.inc 联动隐藏重复创建建议，刷新失败保留有效关联。
 - tests/windows_branch_badge.inc、tests/windows_branch_pulls.inc 和 tests/windows_check_popover.inc 使用跟踪分支、原生剪贴板和模拟 GitHub 响应覆盖鼠标、键盘、多条关联、失效与重试。
 
 ### v0.135 Windows 干净工作区 · implemented

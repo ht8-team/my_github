@@ -15,7 +15,12 @@ RECT bounds(HWND h,HDC dc,int width,int mid,const Badge& b) {
     auto u=[&](int n){return px(h,n);};
     int right=width-u(26),half=std::max(u(12),(uiFonts(h).metrics.compact+u(4))/2);
     int left=right-labelWidth(dc,b.caption(),uiFonts(h).compactBold)-u(hasStatus(b)?38:20);
-    if(left<u(92))return {};
+    int gap=u(8),start=u(36);
+    if(left<start+gap+labelWidth(dc,L"当前分支",uiFonts(h).smallFont))return {};
+    // Prefer the centered badge. Move it beside the smaller label only
+    // when that frees room for a branch name that would otherwise elide.
+    if(labelWidth(dc,text(h,BRANCH_PICK),uiFonts(h).compactBold)>left-gap-start)
+        return {left,u(2),right,mid-u(2)};
     return {left,mid-half,right,mid+half};
 }
 void pill(HWND h,HDC dc,RECT box,const Badge& b,bool open,bool hot,bool down,bool focus) {
@@ -87,7 +92,7 @@ bool paintBranchBadge(HWND h,HDC dc,RECT& caption,int mid,bool open) {
         if(open || GetPropW(GetDlgItem(h,REPOSITORY),L"MyGitHub.Foldout") ||
            GetPropW(GetDlgItem(h,WORKTREE_PICK),L"MyGitHub.Foldout"))
             pullBadge::pill(h,dc,box,*b,open,false,false,false);
-        caption.right=box.left-px(h,8);
+        if(box.bottom>caption.top)caption.right=box.left-px(h,8);
     }
     return true;
 }
@@ -107,15 +112,36 @@ bool branchBadgeInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     bool badge=GetDlgCtrlID(item)==BRANCH_BADGE;
     if(!badge && (msg==WM_MOUSELEAVE || (msg==WM_MOUSEMOVE && hovered!=item)))
         InvalidateRect(GetDlgItem(h,BRANCH_BADGE),nullptr,FALSE);
-    if(badge) {
-        if(msg==WM_MOUSELEAVE || msg==WM_KILLFOCUS || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN ||
-           msg==WM_SIZE || msg==WM_SHOWWINDOW || msg==WM_ENABLE || msg==WM_DESTROY)pullBadge::clearTip(item);
-        if(msg==WM_MOUSEMOVE && hovered!=item) {
-            TRACKMOUSEEVENT track{sizeof track,TME_HOVER|TME_LEAVE,item,500};
-            TrackMouseEvent(&track);
-        }
-        if(msg==WM_MOUSEHOVER && branchBadgeReady(h))pullBadge::describe(h,item);
+    if(msg==WM_MOUSELEAVE || msg==WM_KILLFOCUS || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN ||
+       msg==WM_SIZE || msg==WM_SHOWWINDOW || msg==WM_ENABLE || msg==WM_DESTROY || msg==WM_SETTEXT)
+        pullBadge::clearTip(item);
+    if(msg==WM_MOUSEMOVE && hovered!=item) {
+        TRACKMOUSEEVENT track{sizeof track,TME_HOVER|TME_LEAVE,item,500};
+        TrackMouseEvent(&track);
     }
+    if(!badge) {
+        bool help=(msg==WM_GETDLGCODE || msg==WM_KEYDOWN) && w==VK_F1 && GetKeyState(VK_CONTROL)>=0 && GetKeyState(VK_MENU)>=0;
+        bool dismiss=w==VK_ESCAPE && listTips.visible && listTips.list==item;
+        if(msg==WM_GETDLGCODE && (help || dismiss))return true;
+        if(msg==WM_KEYDOWN && dismiss){listTips.clear();return true;}
+        if(msg==WM_MOUSEHOVER || (msg==WM_KEYDOWN && help)) {
+            auto branch=text(h,BRANCH_PICK);
+            RECT box{};GetClientRect(item,&box);
+            auto dc=GetDC(item);
+            bool clipped=labelWidth(dc,branch,uiFonts(h).compactBold)>box.right-px(h,36)-px(h,24);
+            ReleaseDC(item,dc);
+            if(!branch.empty() && (clipped || msg==WM_KEYDOWN)) {
+                if(!localView.detached && !localView.externalRebase() && desktop.version.is_object()) {
+                    auto ref=BranchTarget{desktop.version.value("branch","")}.upstream();
+                    if(!ref.empty())branch+=L"\r\n跟踪  origin/"+wide(ref);
+                }
+                listTips.clear();listTips.list=item;
+                listTips.show(item,-1,{px(h,16),box.bottom},std::move(branch));
+            }
+            return msg==WM_KEYDOWN;
+        }
+    }
+    if(badge && msg==WM_MOUSEHOVER && branchBadgeReady(h))pullBadge::describe(h,item);
     if(msg!=WM_GETDLGCODE && msg!=WM_KEYDOWN)return false;
     bool plain=GetKeyState(VK_CONTROL)>=0 && GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0;
     bool copy=badge && w=='C' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0;

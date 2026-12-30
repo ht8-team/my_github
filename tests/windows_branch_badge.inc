@@ -54,7 +54,21 @@ void cleanBranchBadgeWindows(HWND h) {
     check(badge.left>button.left && badge.right<button.right && badge.top>button.top && badge.bottom<button.bottom &&
           ChildWindowFromPointEx(h,center,CWP_SKIPINVISIBLE|CWP_SKIPDISABLED)==control &&
           (GetWindowLongPtrW(control,GWL_STYLE)&WS_TABSTOP),__LINE__);
-    SetFocus(parent);key(BRANCH_PICK,VK_RIGHT);
+    auto dc=GetDC(h);
+    auto full=labelWidth(dc,text(h,BRANCH_PICK),uiFonts(h).compactBold);
+    ReleaseDC(h,dc);
+    check(badge.bottom<=button.top+(button.bottom-button.top)/2-px(h,2) &&
+          full<=button.right-button.left-px(h,36)-px(h,24),__LINE__);
+    SetFocus(parent);key(BRANCH_PICK,VK_F1);
+    check(listTips.visible && listTips.list==parent && listTips.content.starts_with(L"feature/navigation") &&
+          listTips.content.find(L"origin/feature/navigation")!=std::wstring::npos,__LINE__);
+    key(BRANCH_PICK,VK_ESCAPE);check(!listTips.visible,__LINE__);
+    auto savedTitle=text(h,BRANCH_PICK);
+    set(h,BRANCH_PICK,L"feature/navigation/layout/long-local-name");
+    send(h,BRANCH_PICK,WM_MOUSEHOVER);
+    check(listTips.visible && listTips.content.starts_with(L"feature/navigation/layout/long-local-name"),__LINE__);
+    set(h,BRANCH_PICK,savedTitle);check(!listTips.visible,__LINE__);
+    key(BRANCH_PICK,VK_RIGHT);
     check(GetFocus()==control && snapshot(h,L"clean-pr-existing"),__LINE__);
     key(BRANCH_BADGE,VK_F1);
     check(listTips.visible && listTips.list==control && listTips.content.find(L"origin/feature/navigation")!=std::wstring::npos,__LINE__);

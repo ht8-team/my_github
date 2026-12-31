@@ -1004,7 +1004,6 @@ struct LocalView {
         Json totals,file,people;
         bool calculated=false;
     } summary;
-    int tagWidth=0,peopleWidth=0;
     std::map<std::string,Json> byCommit;
     std::set<std::string> tagNames;
     Json pendingTags=Json::object();
@@ -1248,6 +1247,9 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if((id==COMPARE_QUERY || id==PICKER_LIST || id==COMPARE_END) && compareSearch.input(h,item,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==ITEMS && (historyDrag.mode!=HistoryDrag::Idle || (localMode && localLog)) && historyDrag.input(h,item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    if((id==LOG_ACTIONS || id==LOG_EXPAND || id==LOG_COPY || id==LOG_TAGS || id==LOG_PEOPLE) &&
+       historyMetaInput(h,item,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==DIFF_COPY && DiffHeader::input(h,item,msg,w,l,listTips))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;

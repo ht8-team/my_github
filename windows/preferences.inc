@@ -525,6 +525,7 @@ void refreshDisplayFormats(HWND h) {
             localView.summary.when=historyTime(row);
             localView.summary.author=creditCaption(row);
             set(h,LOG_PEOPLE,L"查看提交署名    "+localView.summary.author);
+            arrange(h);
         }
     } else {
         desktop.commitLabels(h);

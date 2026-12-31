@@ -17,6 +17,7 @@ WelcomeLayout welcomeLayout(HWND h,RECT r) {
 }
 int labelWidth(HDC dc,const std::wstring& text,HFONT font);
 #include "recent_commit.inc"
+#include "history_meta.inc"
 void refreshDiffHeader(HWND h);
 struct SuggestionLayout {
     int left,right,top,first,height,gap,button;
@@ -363,13 +364,18 @@ void arrange(HWND h) {
             localView.subjectExtra=0;
             if(!rows.empty() && !localView.commits.multiple() && !localView.summary.sha.empty())
                 set(h,HEADING,expandedCommit?L"提交详情":localView.summary.title);
-            int titleX=split+u(12),titleY=bar+u(6),titleRoom=std::max(1,width-split-u(208));
+            bool many=localView.commits.multiple();
+            int titleX=split+u(12),titleY=bar+u(6),titleRoom=std::max(1,width-split-u(many?208:124));
+            // Give Rich Edit the real wrapping width before streaming the first
+            // subject. Otherwise an invisible zero-width edit can retain a line
+            // per character until the user resizes the window.
+            auto titleItem=GetDlgItem(h,LOG_SUBJECT);
+            RECT priorTitle{};GetWindowRect(titleItem,&priorTitle);
+            if(!many && priorTitle.right-priorTitle.left!=titleRoom)
+                MoveWindow(titleItem,titleX,bar+u(4),titleRoom,u(96),FALSE);
             if(!rows.empty() && !localView.commits.multiple() && !expandedCommit &&
                commitLinks.single && !commitLinks.subject.content.empty()) {
-                auto item=GetDlgItem(h,LOG_SUBJECT);
-                RECT prior{};GetWindowRect(item,&prior);
                 int y=bar+u(4);
-                if(prior.right-prior.left!=titleRoom)MoveWindow(item,titleX,y,titleRoom,u(96),FALSE);
                 auto lines=send(h,LOG_SUBJECT,EM_GETLINECOUNT);
                 int height=commitLinks.subject.previewHeight(h);
                 place(LOG_SUBJECT,titleX,y,titleRoom,height);
@@ -389,11 +395,12 @@ void arrange(HWND h) {
                 set(h,LOG_EXPAND,localView.commits.multiple()?(localView.expanded?L"收起列表":L"提交列表"):
                     localView.expanded?L"收起说明":L"展开说明");
                 set(h,LOG_ACTIONS,localView.commits.multiple()?L"选择操作  ▾":L"提交操作  ▾");
-                place(LOG_EXPAND,width-u(184),bar+u(5),u(75),u(25));
-                place(LOG_ACTIONS,width-u(103),bar+u(5),u(92),u(25));
+                place(LOG_EXPAND,width-u(many?184:104),bar+u(5),u(many?75:60),u(25));
+                place(LOG_ACTIONS,width-u(many?103:40),bar+u(5),u(many?92:30),u(25));
+                historyMeta.measure(h,split,width);
                 if(localView.expanded || (commitLinks.single && !commitLinks.content.empty())) {
                     int x=split+u(18),y=bar+u(40)+localView.subjectExtra,room=width-split-u(36);
-                    if(expandedCommit)patchTop=bottom;
+                    if(expandedCommit)patchTop=bottom-historyMeta.extra;
                     else if(localView.expanded)patchTop=bar+u(169); // Multi-selection list above the range diff.
                     else {
                         // Measure native wrapping at the actual pane width. Keep
@@ -405,39 +412,21 @@ void arrange(HWND h) {
                     }
                     place(LOG_MESSAGE,x,y,room,patchTop-y-u(38));
                 } else hide(LOG_MESSAGE);
-                place(LOG_COPY,split+u(9),patchTop-u(30),u(99),u(22));
+                if(many) {
+                    hide(LOG_PEOPLE);hide(LOG_TAGS);
+                    place(LOG_COPY,split+u(9),patchTop-u(30),u(99),u(22));
+                    if(rangeLinks) {
+                        int left=split+u(115),available=width-left-u(20);
+                        int part=std::min(u(100),available/2);
+                        place(LOG_INCLUDED,left,patchTop-u(30),part,u(22));
+                        place(LOG_EXCLUDED,left+part,patchTop-u(30),part,u(22));
+                    }
+                } else {
+                    patchTop+=historyMeta.extra;
+                    historyMeta.layout(h,patchTop,place,hide);
+                }
             } else hide(LOG_COPY);
             localView.historyBottom=patchTop;
-            localView.tagWidth=0;
-            if(!rows.empty() && !localView.tagTitle.empty()) {
-                auto dc=GetDC(h);
-                localView.tagWidth=std::min(u(151),tagWidth(h,dc,localView.tagTitle));
-                ReleaseDC(h,dc);
-                place(LOG_TAGS,width-u(12)-localView.tagWidth,patchTop-u(30),localView.tagWidth,u(22));
-            }
-            if(rangeLinks) {
-                int left=split+u(115),available=width-left-localView.tagWidth-u(20);
-                int part=std::min(u(100),available/2);
-                place(LOG_INCLUDED,left,patchTop-u(30),part,u(22));
-                place(LOG_EXCLUDED,left+part,patchTop-u(30),part,u(22));
-            }
-            localView.peopleWidth=0;
-            if(!rows.empty() && !localView.commits.multiple()) {
-                int left=split+u(115),room=width-left-u(15)-localView.tagWidth-(localView.tagWidth?u(5):0);
-                auto dc=GetDC(h);
-                auto& meta=localView.summary;
-                int stack=u(31+18*std::max(0,std::min(3,int(meta.people.size()))-1));
-                int wanted=stack+labelWidth(dc,meta.author,uiFonts(h).compactFont)+u(10)+labelWidth(dc,meta.when,uiFonts(h).smallFont);
-                int counts=u(24);
-                if(meta.totals.is_object()) {
-                    counts+=labelWidth(dc,L"+"+displayCount(meta.totals.value("added",0ULL)),uiFonts(h).compactBold);
-                    counts+=labelWidth(dc,L"−"+displayCount(meta.totals.value("removed",0ULL)),uiFonts(h).compactBold);
-                }
-                ReleaseDC(h,dc);
-                localView.peopleWidth=std::min(wanted,room>=counts+u(78)?room-counts:room);
-                if(localView.peopleWidth>=u(20))place(LOG_PEOPLE,left,patchTop-u(30),localView.peopleWidth,u(22));
-                else hide(LOG_PEOPLE);
-            } else hide(LOG_PEOPLE);
             if(expandedCommit)hide(LOG_FILES);
             else if(emptyComparison){hide(LOG_FILES);hide(HEADING);}
             else if(disjoint) {

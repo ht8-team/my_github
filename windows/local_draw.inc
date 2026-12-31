@@ -74,7 +74,19 @@ void tagBadge(HWND h,HDC dc,RECT r,const std::wstring& value,bool selected,bool 
     SelectObject(dc,old);SelectObject(dc,pen);DeleteObject(brush);
     auto fg=selected?white:hot?accent:ink;
     glyph(dc,LOG_TAGS,r.left+u(5),(r.top+r.bottom-u(13))/2,u(13),fg);
-    label(dc,{r.left+u(22),r.top,r.right-u(5),r.bottom},value,uiFonts(h).compactFont,fg);
+    // A space cannot occur in a Git ref. Reserve the generated +N even
+    // when the first tag consumes more than the available badge width.
+    int right=r.right-u(5);
+    auto suffix=value.rfind(L"  +");
+    if(suffix!=value.npos) {
+        auto count=value.substr(suffix);
+        int start=right-labelWidth(dc,count,uiFonts(h).compactFont);
+        if(start>r.left+u(22)) {
+            label(dc,{start,r.top,right,r.bottom},count,uiFonts(h).compactFont,fg);
+            right=start;
+        }
+    }
+    label(dc,{r.left+u(22),r.top,right,r.bottom},value.substr(0,suffix),uiFonts(h).compactFont,fg);
 }
 int labelWidth(HDC dc,const std::wstring& text,HFONT font) {
     auto previous=SelectObject(dc,font);
@@ -265,19 +277,17 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         }
         auto& summary=localView.summary;
         if(IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)))
-            fill(dc,{split+u(11),bar+u(35)+localView.subjectExtra,r.right-u(11),bottom-u(33)},canvas);
+            fill(dc,{split+u(11),bar+u(35)+localView.subjectExtra,r.right-u(11),bottom-u(33)-historyMeta.extra},canvas);
         if(!summary.sha.empty() && !localView.commits.multiple()) {
-            int right=r.right-u(15)-localView.tagWidth-(localView.tagWidth?u(5):0);
-            lineCounts(h,dc,{split+u(115)+localView.peopleWidth+u(6),bottom-u(30),right,bottom-u(8)},summary.totals);
+            if(historyMeta.counts)lineCounts(h,dc,historyMeta.stats,summary.totals);
         } else if(summary.rangeInfo.is_object()) {
-            lineCounts(h,dc,{split+u(323),bottom-u(30),r.right-u(20)-localView.tagWidth,bottom-u(8)},summary.totals);
+            lineCounts(h,dc,{split+u(323),bottom-u(30),r.right-u(20),bottom-u(8)},summary.totals);
         } else if(!summary.sha.empty()) {
             int left=split+u(119),mid=bottom-u(19);
             glyph(dc,LOCAL_HISTORY,left,mid-u(8),u(16),muted);
             left+=u(21);
-            int right=r.right-u(15)-localView.tagWidth;
+            int right=r.right-u(15);
             int top=bottom-u(30),end=bottom-u(8);
-            if(localView.tagWidth)right-=u(5);
             int next=lineCounts(h,dc,{left+u(74),top,right,end},summary.totals);
             int who=left+labelWidth(dc,summary.author,uiFonts(h).compactFont);
             int dateWidth=labelWidth(dc,summary.when,uiFonts(h).smallFont);

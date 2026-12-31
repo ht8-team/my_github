@@ -50,8 +50,9 @@ void drawPeopleLink(HWND h,HDC dc,RECT r,bool hot,bool hit,bool disabled) {
     int left=drawPeople(h,dc,u(4),(r.bottom-u(16))/2,r.right,summary.people,summary.author,bg,hot);
     int right=r.right-u(3);
     auto& title=summary.author;
-    int date=std::min(left+labelWidth(dc,title,uiFonts(h).compactFont)+u(10),right-labelWidth(dc,summary.when,uiFonts(h).smallFont));
-    bool showDate=date>=left+std::min(u(50),labelWidth(dc,title,uiFonts(h).compactFont)+u(9));
+    int nameWidth=labelWidth(dc,title,uiFonts(h).compactFont);
+    int date=std::min(left+nameWidth+u(10),right-labelWidth(dc,summary.when,uiFonts(h).smallFont));
+    bool showDate=date>=left+std::min(u(50),nameWidth+u(8));
     if(right>left)label(dc,{left,0,showDate?date-u(8):right,r.bottom},title,uiFonts(h).compactFont,disabled?muted:hot?accent:ink);
     if(showDate)label(dc,{date,0,right,r.bottom},summary.when,uiFonts(h).smallFont,muted);
 }

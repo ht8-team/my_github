@@ -1524,6 +1524,11 @@ struct Desktop {
             if(pictures.ready())imageReview.replace(h,std::move(pictures));
             imageReview.metadata(result);
             if(localLog) {
+                auto& summary=localView.summary;
+                if(result.contains("totals")) {
+                    summary.totals=result.at("totals");
+                    summary.calculated=true;
+                }
                 if(localView.commits.multiple()) {
                     if(result.contains("rangeInfo")) {
                         localView.summary.rangeInfo=std::move(result.at("rangeInfo"));
@@ -1541,11 +1546,6 @@ struct Desktop {
                     for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)previewName(file).c_str());
                 }
                 send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
-                auto& summary=localView.summary;
-                if(result.contains("totals")) {
-                    summary.totals=result.at("totals");
-                    summary.calculated=true;
-                }
                 if(!localView.commits.multiple())arrange(h);
                 if(result.contains("added") && result.contains("removed"))
                     summary.file={{"added",result.at("added")},{"removed",result.at("removed")}};
@@ -1721,6 +1721,8 @@ struct Desktop {
             }
             localView.undo=result.at("undo");
             if(!localView.undo.contains("message"))stopAmend(h);
+            if(localLog && !localView.commits.multiple() && size_t(cursor)<rows.size())
+                commitLinks.refreshCredits(h,rows.at(cursor));
             updateTagTitle(h);controls(h);
             InvalidateRect(GetDlgItem(h,ITEMS),nullptr,FALSE);return;
         }

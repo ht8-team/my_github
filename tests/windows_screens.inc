@@ -897,6 +897,12 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!snapshot(h,L"history") || localView.summary.totals!=Json{{"added",8},{"removed",0}} ||
        localView.summary.file!=Json{{"added",7},{"removed",0}} ||
        localView.summary.sha!=desktop.version.value("head",""))return 30;
+    if(localView.subjectExtra || send(h,LOG_SUBJECT,EM_GETLINECOUNT)!=1 ||
+       !IsWindowVisible(GetDlgItem(h,LOG_SUBJECT)) || IsWindowVisible(GetDlgItem(h,LOG_MESSAGE))) {
+        std::cerr<<"First history subject has extra space: "<<localView.subjectExtra
+                 <<" lines="<<send(h,LOG_SUBJECT,EM_GETLINECOUNT)<<std::endl;
+        return 473;
+    }
     send(h,ITEMS,WM_KEYDOWN,VK_F1);
     if(!listTips.visible || !IsWindowVisible(listTips.window) ||
        listTips.content.find(L"Lin Chen")==std::wstring::npos ||

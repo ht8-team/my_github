@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.152 Windows 提交摘要栏 · implemented
+
+- windows/history_meta.inc 按实际字体和日期格式排列作者、提交 ID、增删行数和标签，栏宽不足时将统计与标签换到第二行。windows/history_input.inc 支持按钮提示、F1、Enter 和复制完整 ID。
+- windows/attribution.inc 在展开说明中追加可复制的整次提交统计及本地标签。短标题首次加载前预设原生控件宽度，长标签保留数量标记。
+- tests/windows_history_subject.inc 和 tests/windows_screens.inc 覆盖首屏高度、两种日期格式、宽窄布局、剪贴板、悬停、键盘与标签切换。
+
 ### v0.151 Windows 历史标题 · implemented
 
 - windows/commit_links.inc 与 windows/layout.inc 让收起状态的标题支持换行、选字、复制和打开 GitHub 引用。标题和正文各自响应 F8、Shift+F8、Enter 和编辑菜单。
@@ -878,6 +884,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.152.0 Windows 历史摘要支持自适应分行、按钮提示及展开后复制统计和标签。
 - 2026-12-31 v0.151.0 Windows 支持直接复制历史标题、打开引用和核对作者日期。
 - 2026-12-31 v0.150.0 Windows 增加待发布标签标记、逐个发布入口和抓取后的状态核对。
 - 2026-12-31 v0.149.0 Windows 支持在当前历史和分支比较中查找并定位提交。

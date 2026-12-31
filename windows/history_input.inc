@@ -59,3 +59,47 @@ bool historyInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     desktop.selectCommits(h,next,std::move(indices),anchor);
     return true;
 }
+
+// The accessible button names remain available even in the compact header.
+// Look up the full value only on demand, never from an abbreviated caption.
+bool historyMetaInput(HWND h,HWND item,int id,UINT msg,WPARAM w,LPARAM l) {
+    bool showing=listTips.visible && listTips.list==item;
+    if(showing && (msg==WM_MOUSELEAVE || msg==WM_KILLFOCUS || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN ||
+       msg==WM_SIZE || msg==WM_ENABLE || msg==WM_SHOWWINDOW || msg==WM_DESTROY || msg==WM_SETTEXT))
+        listTips.clear();
+    if(!localMode || !localLog || !IsWindowVisible(item) || !IsWindowEnabled(item))return false;
+    if(msg==WM_MOUSEMOVE && hovered!=item) {
+        TRACKMOUSEEVENT track{sizeof track,TME_HOVER|TME_LEAVE,item,450};
+        TrackMouseEvent(&track);
+    }
+    bool key=msg==WM_GETDLGCODE || msg==WM_KEYDOWN;
+    if(msg==WM_CHAR && (w==VK_RETURN || (id==LOG_COPY && w==3)))return true;
+    if(msg!=WM_MOUSEHOVER) {
+        if(!key || GetKeyState(VK_MENU)<0 || GetKeyState(VK_SHIFT)<0)return false;
+        bool copy=id==LOG_COPY && w=='C' && GetKeyState(VK_CONTROL)<0;
+        if(!copy && (GetKeyState(VK_CONTROL)<0 ||
+           (w!=VK_F1 && w!=VK_RETURN && !(showing && w==VK_ESCAPE))))return false;
+        if(msg==WM_GETDLGCODE)return true;
+        listTips.clear();
+        if(w==VK_ESCAPE || (l&(1L<<30)))return true;
+        if(w==VK_RETURN || copy){send(h,id,BM_CLICK);return true;}
+    }
+    std::wstring note=text(h,id);
+    if(!localView.commits.multiple() && size_t(desktop.cursor)<rows.size()) {
+        const auto& row=rows.at(desktop.cursor);
+        if(localView.summary.sha!=row.value("sha",""))return false;
+        if(id==LOG_COPY)note=L"复制完整提交 ID    Ctrl+C\r\n"+wide(localView.summary.sha);
+        if(id==LOG_PEOPLE)note=creditTip(row)+L"\r\n提交时间    "+commitTime(row)+L"\r\n点击查看完整署名";
+        if(id==LOG_TAGS)note=L"查看标签详情\r\n"+localView.tagTitle;
+        if(id==LOG_ACTIONS)note=L"提交操作    Shift+F10 可在历史列表中打开";
+        if(id==LOG_EXPAND)note=localView.expanded?L"收起提交说明    Esc":L"展开提交说明    在历史列表按 Enter";
+    }
+    if(note.size()>2048) {
+        note.resize(IS_HIGH_SURROGATE(note[2047])?2047:2048);
+        note+=L"…";
+    }
+    RECT box{};GetClientRect(item,&box);
+    listTips.clear();listTips.list=item;
+    listTips.show(item,-1,{px(h,4),box.bottom},std::move(note));
+    return true;
+}

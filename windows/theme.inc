@@ -161,6 +161,13 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         g.DrawEllipse(&p,3,3,13,13);line(14,14,21,21);
     } else if(id==CF_TOGGLE_BAR) {
         line(2,5,22,5);line(6,12,18,12);line(10,19,14,19);
+    } else if(id==LOG_EXPAND) {
+        // Paired chevrons show whether the next action opens or folds the note.
+        int tip=localView.expanded?9:2,edge=localView.expanded?3:8;
+        line(5,edge,12,tip);line(12,tip,19,edge);
+        line(5,24-edge,12,24-tip);line(12,24-tip,19,24-edge);
+    } else if(id==LOG_SUBJECT) {
+        line(1,12,6,12);g.DrawEllipse(&p,6,6,12,12);line(18,12,23,12);
     } else if(id==LOG_COPY) {
         g.DrawRectangle(&p,8,8,13,13);
         line(15,5,15,3);line(15,3,3,3);line(3,3,3,15);line(3,15,5,15);
@@ -498,13 +505,30 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         fill(dc,r,hit?highlight:hot?canvas:surface);
         label(dc,r,text(h,id),uiFonts(h).compactBold,disabled?muted:accent,DT_CENTER);
         if(hot || hit)fill(dc,{u(8),r.bottom-u(2),r.right-u(8),r.bottom},accent);
+    } else if((id==LOG_EXPAND || id==LOG_ACTIONS) && !localView.commits.multiple()) {
+        auto fg=disabled?muted:hot || hit?accent:ink;
+        fill(dc,r,surface);
+        if(hot || hit) {
+            auto brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+            auto pen=SelectObject(dc,GetStockObject(NULL_PEN));
+            auto prior=SetDCBrushColor(dc,hit?highlight:canvas);
+            RoundRect(dc,0,0,r.right,r.bottom,u(8),u(8));
+            SetDCBrushColor(dc,prior);SelectObject(dc,pen);SelectObject(dc,brush);
+        }
+        if(id==LOG_EXPAND) {
+            glyph(dc,id,u(5),mid-u(8),u(16),fg);
+            label(dc,{u(24),0,r.right-u(2),r.bottom},localView.expanded?L"收起":L"展开",uiFonts(h).compactFont,fg);
+        } else glyph(dc,PR_FILE_ACTIONS,(r.right-u(16))/2,mid-u(8),u(16),fg);
     } else if(id==LOG_PEOPLE) {
         drawPeopleLink(h,dc,r,hot,hit,disabled);
     } else if(id==LOG_COPY) {
         auto fg=disabled?muted:hot?accent:ink;
         fill(dc,r,hit?highlight:hot?canvas:surface);
         if(localView.commits.multiple())label(dc,{u(4),0,r.right-u(22),r.bottom},L"复制全部 ID",uiFonts(h).compactFont,fg);
-        else label(dc,{u(4),0,r.right-u(22),r.bottom},wide(localView.summary.sha.substr(0,8)),uiFonts(h).mono,fg);
+        else {
+            glyph(dc,LOG_SUBJECT,u(2),mid-u(8),u(16),hot?accent:muted);
+            label(dc,{u(22),0,r.right-u(22),r.bottom},wide(localView.summary.sha.substr(0,8)),uiFonts(h).mono,fg);
+        }
         glyph(dc,id,r.right-u(19),mid-u(8),u(16),fg);
     } else if(id==LOG_TAGS) {
         fill(dc,r,surface);

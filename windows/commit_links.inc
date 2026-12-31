@@ -225,8 +225,9 @@ struct CommitLinks : CommitText {
         if(!single)return;
         auto info=creditDetails(row,email);
         if(details==info)return;
+        bool changedDirection=mygh::patch_text::hasBidiControl(details)!=mygh::patch_text::hasBidiControl(info);
         details=std::move(info);
-        if(full)render(h);
+        if(full || changedDirection)render(h);
     }
     void syncMode(HWND h) {
         if(single && full!=localView.readingCommit())render(h);

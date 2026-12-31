@@ -54,5 +54,20 @@ std::wstring creditDetails(const Json& row,const std::string& email) {
     if(row.contains("authoredAt") && row.at("authoredAt")!=row.at("time"))
         text+=L"\r创作时间    "+commitTime(Json{{"time",row.at("authoredAt")}});
     text+=L"\r提交时间    "+commitTime(row)+L"\r提交 ID    "+wide(row.value("sha",""));
+    const auto& meta=localView.summary;
+    if(meta.sha==row.value("sha","") && meta.totals.is_object()) {
+        auto added=meta.totals.value("added",0ULL),removed=meta.totals.value("removed",0ULL);
+        if(added || removed)text+=L"\r变更    新增 "+displayCount(added)+L" 行    删除 "+displayCount(removed)+L" 行";
+    }
+    if(auto tags=localView.commitTags(row)) {
+        size_t length=0,shown=0;
+        for(const auto& tag:*tags) {
+            auto name=wide(tag.value("name",""));
+            if(shown>=24 || length+name.size()>2048)break;
+            text+=L"\r标签    "+name;
+            ++shown;length+=name.size();
+        }
+        if(shown<tags->size())text+=L"\r另有 "+displayCount(tags->size()-shown)+L" 个标签，点击标签查看";
+    }
     return text;
 }

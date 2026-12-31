@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.163 Windows 文件和提交的编辑菜单 · implemented
+
+- windows/edit_selection.inc 和 windows/menu_pane.inc 根据焦点提供复制路径、复制提交 ID 和全选已加载提交。执行前复核选择。文件列表及差异标题支持 Ctrl+Alt+C 复制完整路径，编辑菜单也可查找所选代码。
+- tests/windows_paths.inc、tests/windows_history_range.inc、tests/windows_move_preview.inc 和 tests/windows_preview_files.inc 覆盖多选去重、原路径、旧菜单失效和预览窗口剪贴板。
+
 ### v0.162 Windows 提交文字撤销与重做 · implemented
 
 - core/edit_history.hpp 和 windows/draft_edits.inc 按输入框记录文字与选区，支持连续输入分组、重做和草稿切换时清空。windows/desktop.inc 按当前焦点分发编辑命令，防止剪切和粘贴影响上一次编辑的草稿。
@@ -949,6 +954,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-31 v0.163.0 Windows 编辑菜单补齐文件路径、提交选择和差异查找，增加 Ctrl+Alt+C 复制完整路径。
 
 - 2026-12-31 v0.162.0 Windows 提交摘要和说明支持多步撤销与重做，编辑菜单按焦点和选区启用命令。
 

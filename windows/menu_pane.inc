@@ -3,6 +3,7 @@
 struct MenuPane {
     HWND list=nullptr;
     std::vector<MenuEntry> entries;
+    EditSelection selection;
     int pressed=-1,wheel=0;
     bool scrolling=false;
     POINT pointer{};
@@ -26,6 +27,7 @@ struct MenuPane {
     }
     void close(HWND h,bool restore=true) {
         int id=std::exchange(titleBar.openMenu,0);
+        selection={};
         if(!id)return;
         if(GetCapture()==list)ReleaseCapture();
         if(restore)titleBar.exitMenu(h);
@@ -37,8 +39,9 @@ struct MenuPane {
     void invoke(HWND h,int n) {
         if(!selectable(n))return;
         int command=entries[n].command;
+        auto opened=std::move(selection);
         close(h);
-        if(localMode && !desktop.task.valid() && !cloning.job)menuCommand(h,command);
+        if(localMode && !desktop.task.valid() && !cloning.job)menuCommand(h,command,&opened);
     }
     void draw(HWND h,const DRAWITEMSTRUCT& d) const {
         if(d.itemID>=entries.size())return;
@@ -95,7 +98,8 @@ struct MenuPane {
         pressed=-1;wheel=0;
         GetCursorPos(&pointer);
         SendMessageW(list,LB_RESETCONTENT,0,0);
-        entries=menuEntries(h,id);
+        selection={};
+        entries=menuEntries(h,id,&selection);
         auto dc=GetDC(list);
         int names=0,keys=0,height=0;
         for(int n=0;n<int(entries.size());++n) {
@@ -232,12 +236,13 @@ void mainMenu(HWND h,int id,int direction) {
         if(titleBar.openMenu)return;
     }
     auto menu=CreatePopupMenu();
-    for(const auto& entry:menuEntries(h,id)) {
+    EditSelection opened;
+    for(const auto& entry:menuEntries(h,id,&opened)) {
         if(!entry.command){AppendMenuW(menu,MF_SEPARATOR,0,nullptr);continue;}
         auto name=menuText(entry.title)+(entry.shortcut.empty()?L"":L"\t"+entry.shortcut);
         AppendMenuW(menu,MF_STRING|(entry.enabled?MF_ENABLED:MF_GRAYED),entry.command,name.c_str());
     }
     int choice=popup(h,id,menu);
     titleBar.exitMenu(h);
-    if(choice)menuCommand(h,choice);
+    if(choice)menuCommand(h,choice,&opened);
 }

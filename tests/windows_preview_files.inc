@@ -45,7 +45,9 @@ void previewFileWindows(HWND h,PullPreview& view,bool published) {
     };
     checkDiffHeader(h,L"src/workspace.cpp",view.headerTip,true);
     auto sequence=GetClipboardSequenceNumber();
-    view.verifying=true;send(h,DIFF_COPY,BM_CLICK);view.verifying=false;
+    view.verifying=true;send(h,DIFF_COPY,BM_CLICK);
+    require(pathShortcut(h,DIFF_COPY) && pathShortcut(h,LOG_FILES),__LINE__);
+    view.verifying=false;
     require(sequence==GetClipboardSequenceNumber(),__LINE__);
     auto oldUrl=std::exchange(fixtureBrowserUrl,{});
     target.perform(h,LOG_WEB);
@@ -87,6 +89,7 @@ void previewFileWindows(HWND h,PullPreview& view,bool published) {
     };
     shortcut('C');
     require(clipboard(L"src\\workspace.cpp"),__LINE__);
+    require(pathShortcut(h,LOG_FILES) && copiedText(h,(target.root/target.relative).native()),__LINE__);
     set(h,INFO,status);
     auto drag=[&](int delta,bool cancel) {
         int x=view.grip.left+1,y=view.grip.top+12;

@@ -78,7 +78,7 @@ struct FileTarget {
             ignore->paths={gitPath()};
             ignore->add(result);
         }
-        AppendMenuW(result,MF_STRING,FILE_COPY_FULL,L"复制完整路径");
+        AppendMenuW(result,MF_STRING,FILE_COPY_FULL,L"复制完整路径\tCtrl+Alt+C");
         AppendMenuW(result,MF_STRING,FILE_COPY_RELATIVE,L"复制相对路径\tCtrl+C");
         if(!oldPath.empty())AppendMenuW(result,MF_STRING,FILE_COPY_OLD,L"复制原相对路径");
         AppendMenuW(result,MF_SEPARATOR,0,nullptr);
@@ -204,7 +204,7 @@ struct FileBatch {
         AppendMenuW(menu,check,FILE_EXCLUDE,L"取消勾选选中项");
         AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
         UINT copy=MF_STRING|(canCopy?MF_ENABLED:MF_GRAYED);
-        AppendMenuW(menu,copy,FILE_COPY_FULL,L"复制选中项的完整路径");
+        AppendMenuW(menu,copy,FILE_COPY_FULL,L"复制选中项的完整路径\tCtrl+Alt+C");
         AppendMenuW(menu,copy,FILE_COPY_RELATIVE,L"复制选中项的相对路径\tCtrl+C");
         if(focus && focus->valid()) {
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
@@ -273,14 +273,14 @@ void showFileMenu(HWND h,int id,LPARAM point) {
 
 // Header actions never change list selection. The context menu intentionally
 // omits working-tree mutations and uses the file list's existing path checks.
-int headerCommand(HWND h,const DiffHeader& header,const FileTarget& target,bool menu,LPARAM location) {
+int headerCommand(HWND h,const DiffHeader& header,const FileTarget& target,bool menu,LPARAM location,bool full=false) {
     auto button=GetDlgItem(h,DIFF_COPY);
     if(!IsWindowVisible(button) || !IsWindowEnabled(button) || header.path.empty())return 0;
     if(!target.valid()) {
         set(h,GetDlgItem(h,PR_FILE_ACTIONS)?INFO:STATUS,L"无法将该文件名转换为 Windows 路径");return 0;
     }
     if(header.path!=wide(target.gitPath()) || header.previous!=wide(target.oldPath))return 0;
-    if(!menu)return FILE_COPY_RELATIVE;
+    if(!menu)return full?FILE_COPY_FULL:FILE_COPY_RELATIVE;
     POINT at{short(LOWORD(location)),short(HIWORD(location))};
     if(location==-1) {
         RECT r{};GetWindowRect(button,&r);
@@ -292,13 +292,13 @@ int headerCommand(HWND h,const DiffHeader& header,const FileTarget& target,bool 
     DestroyMenu(popup);
     return command;
 }
-void headerAction(HWND h,bool menu,LPARAM location) {
+void headerAction(HWND h,bool menu,LPARAM location,bool full=false) {
     int id=localLog || localView.stash?LOG_FILES:ITEMS;
     if(!fileList(id) || desktop.busy() || (id==ITEMS && changeList.multiple()))return;
     int row=int(send(h,id,LB_GETCURSEL));
     auto target=fileTarget(id,row);
     auto opened=generation;
-    auto command=headerCommand(h,diffHeader,target,menu,location);
+    auto command=headerCommand(h,diffHeader,target,menu,location,full);
     if(command && opened==generation && !desktop.busy() && IsWindowVisible(GetDlgItem(h,DIFF_COPY)) &&
        row==send(h,id,LB_GETCURSEL) && target==fileTarget(id,row) && (id!=ITEMS || !changeList.multiple()))
         target.perform(h,command);

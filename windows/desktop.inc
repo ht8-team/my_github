@@ -2601,6 +2601,7 @@ void toolbarMenu(HWND h,int id) {
     else if(choice)SendMessageW(h,WM_COMMAND,choice,0);
 }
 
+#include "edit_selection.inc"
 struct MenuEntry {
     int command;
     std::wstring title,shortcut;
@@ -2611,7 +2612,7 @@ bool isMenuEditor(HWND h,HWND field) {
     int id=GetDlgCtrlID(field);
     return workspaceInput(id) || id==COMPARE_QUERY;
 }
-std::vector<MenuEntry> menuEntries(HWND h,int id) {
+std::vector<MenuEntry> menuEntries(HWND h,int id,EditSelection* opened=nullptr) {
     std::vector<MenuEntry> entries;
     auto add=[&](int command,std::wstring title,bool on=true) {
         auto tab=title.find(L'\t');
@@ -2634,6 +2635,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             separator();add(WORKBENCH,selected<0?L"返回欢迎页":L"GitHub 工作台");
             add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…");add(APP_APPEARANCE,L"外观…");separator();add(IDCANCEL,L"退出");break;
         case MENU_EDIT: {
+            auto target=EditSelection::read(h,focus);
             bool draft=input && (focus==GetDlgItem(h,LOCAL_SUMMARY) || focus==GetDlgItem(h,LOCAL_BODY));
             DWORD first=0,last=0;
             if(input)SendMessageW(focus,EM_GETSEL,WPARAM(&first),LPARAM(&last));
@@ -2641,7 +2643,15 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(WM_UNDO,L"撤销\tCtrl+Z",input && SendMessageW(focus,EM_CANUNDO,0,0));
             add(DRAFT_REDO,L"重做\tCtrl+Y",draft && SendMessageW(focus,EM_CANREDO,0,0));
             separator();add(WM_CUT,L"剪切\tCtrl+X",selection);
-            if(note)add(LOG_COPY_MESSAGE,L"复制\tCtrl+C",field.hasSelection(h));
+            if(target.history) {
+                auto label=target.commits.size()>1?L"复制所选提交 ID":L"复制提交 ID";
+                add(EDIT_COPY_COMMITS,std::wstring(label)+L"\tCtrl+C",target.canCopy());
+            } else if(target.source) {
+                auto prefix=std::wstring(target.batch?L"复制选中项的":L"复制");
+                add(FILE_COPY_RELATIVE,prefix+L"相对路径\tCtrl+C",target.canCopy());
+                add(FILE_COPY_FULL,prefix+L"完整路径\tCtrl+Alt+C",target.canCopy());
+                if(!target.file.oldPath.empty())add(FILE_COPY_OLD,L"复制原相对路径");
+            } else if(note)add(LOG_COPY_MESSAGE,L"复制\tCtrl+C",field.hasSelection(h));
             else add(diff?DIFF_COPY_TEXT:WM_COPY,L"复制\tCtrl+C",diff?patchView.hasTextSelection():selection);
             if(note)add(LOG_COPY_REFERENCE,L"复制链接地址",field.selectedLink(h)>=0);
             add(WM_PASTE,L"粘贴\tCtrl+V",input && IsClipboardFormatAvailable(CF_UNICODETEXT));
@@ -2649,10 +2659,16 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             else if(diff)add(DIFF_SELECT_TEXT,patchView.split()?L"全选此栏代码":L"全选差异代码",
                 patchView.nextCodeRow(0,1,patchView.rightSide)>=0);
             else if(input)add(EDIT_SELECT_TEXT,L"全选文本\tCtrl+A",GetWindowTextLengthW(focus)>0);
-            else add(FILE_SELECT_ALL,L"选中全部可见行",!localView.merging() && fileList(ITEMS) && !changeList.indices.empty());
-            if(input || note || diff)break;
-            add(LOCAL_TOGGLE,L"切换选中项的勾选状态",!localLog && !localView.stash && !localView.merging() && !changeList.indices.empty());
-            add(PICK_ALL,L"切换全部可见文件",IsWindowEnabled(GetDlgItem(h,PICK_ALL)));break;
+            else if(target.history)add(EDIT_SELECT_COMMITS,L"全选已加载的提交\tCtrl+A",target.canCopy());
+            else if(target.changes() && !localView.merging()) {
+                add(FILE_SELECT_ALL,L"选中全部可见行",!changeList.indices.empty());
+                add(LOCAL_TOGGLE,L"切换选中项的勾选状态",target.index>=0);
+                add(PICK_ALL,L"切换全部可见文件",IsWindowEnabled(GetDlgItem(h,PICK_ALL)));
+            }
+            separator();
+            add(DIFF_FIND,patchView.selectedQuery()?L"查找所选代码":L"在差异中查找",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
+            if(opened)*opened=std::move(target);
+            break;
         }
         case MENU_VIEW:
             if(localLog)add(LOG_JUMP,L"查找提交…",canJumpToCommit());
@@ -2763,7 +2779,8 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
     }
     return entries;
 }
-void menuCommand(HWND h,int choice) {
+void menuCommand(HWND h,int choice,const EditSelection* opened=nullptr) {
+    if(opened && opened->source && *opened!=EditSelection::read(h,GetFocus()))return;
     if(choice==WORKBENCH)selectAccount(h,selected);
     else if(choice==LOCAL_INFO)repositoryCommand(h,LIB_REVEAL,desktop.path);
     else if(choice==MENU_HELP)browser(h,"https://github.com/ht8-team/my_github#readme");
@@ -2772,6 +2789,16 @@ void menuCommand(HWND h,int choice) {
     else if(choice>=PANE_SHRINK && choice<=PANE_RESET)
         panes.step(h,panes.active(panes.lastControl),choice==PANE_RESET?0:choice==PANE_EXPAND?5:-5);
     else if(choice==NEW_BRANCH)createBranch(h);
+    else if(choice==EDIT_COPY_COMMITS || choice==EDIT_SELECT_COMMITS ||
+            choice==FILE_COPY_RELATIVE || choice==FILE_COPY_FULL || choice==FILE_COPY_OLD) {
+        EditSelection current;
+        if(!opened){current=EditSelection::read(h,GetFocus());opened=&current;}
+        const auto& target=*opened;
+        if(!target.canCopy())return;
+        if(choice==EDIT_COPY_COMMITS && target.history)desktop.copyCommits(h);
+        else if(choice==EDIT_SELECT_COMMITS && target.history)desktop.selectLoadedCommits(h);
+        else if(!target.history)target.copyPath(h,choice);
+    }
     else if(choice==LOG_COPY_MESSAGE || choice==LOG_SELECT_MESSAGE || choice==LOG_COPY_REFERENCE) {
         auto id=GetDlgCtrlID(GetFocus());
         if(id==LOG_SUBJECT || id==LOG_MESSAGE)commitLinks.field(id).editAction(h,choice);

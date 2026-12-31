@@ -190,10 +190,12 @@ struct CodeDriver {
         auto query=GetDlgItem(h,DIFF_QUERY);
         auto before=GetClipboardSequenceNumber();
         drag(point(last,8,true),point(last,4,true));
-        auto entries=menuEntries(h,MENU_VIEW);
-        check(std::any_of(entries.begin(),entries.end(),[](auto& e){
-            return e.command==DIFF_FIND && e.enabled && e.title==L"查找所选代码";
-        }),__LINE__);
+        for(int menu:{MENU_VIEW,MENU_EDIT}) {
+            auto entries=menuEntries(h,menu);
+            check(std::any_of(entries.begin(),entries.end(),[](auto& e){
+                return e.command==DIFF_FIND && e.enabled && e.title==L"查找所选代码";
+            }),__LINE__);
+        }
         key(VK_CONTROL,'F');
         check(view.finding() && !view.hasTextSelection() && GetFocus()==query &&
               text(h,DIFF_QUERY)==L"load" && send(h,DIFF_QUERY,EM_GETSEL)==MAKELONG(0,4) &&

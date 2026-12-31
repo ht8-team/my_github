@@ -1,3 +1,8 @@
+int pathCopyKey(UINT msg,WPARAM w) {
+    if((msg!=WM_GETDLGCODE && msg!=WM_KEYDOWN && msg!=WM_SYSKEYDOWN) ||
+       w!='C' || GetKeyState(VK_CONTROL)>=0 || GetKeyState(VK_SHIFT)<0)return 0;
+    return GetKeyState(VK_MENU)<0?FILE_COPY_FULL:FILE_COPY_RELATIVE;
+}
 // The button owns display strings, never a pointer into the current file list.
 // Resolve actions against the live selection, not the painted abbreviation.
 struct DiffHeader {
@@ -79,18 +84,22 @@ struct DiffHeader {
         }
         if(msg==WM_CHAR && (w==VK_RETURN || w==3))return true;
         bool key=msg==WM_KEYDOWN || msg==WM_GETDLGCODE;
-        bool copy=key && GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0 &&
-            (GetKeyState(VK_CONTROL)<0?w=='C':w==VK_RETURN);
+        auto pathCommand=pathCopyKey(msg,w);
+        bool copy=pathCommand || (key && w==VK_RETURN && GetKeyState(VK_MENU)>=0 &&
+            GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_CONTROL)>=0);
         if(msg!=WM_MOUSEHOVER && !copy && !(key && (w==VK_F1 || (w==VK_ESCAPE && showing))))return false;
         if(msg==WM_GETDLGCODE)return true;
         tip.clear();
         if(!IsWindowVisible(item) || !IsWindowEnabled(item))return true;
         if(copy) {
-            if(!(l&(1L<<30)))SendMessageW(item,BM_CLICK,0,0);
+            if(!(l&(1L<<30))) {
+                if(pathCommand==FILE_COPY_FULL)SendMessageW(h,WM_COMMAND,FILE_COPY_FULL,LPARAM(item));
+                else SendMessageW(item,BM_CLICK,0,0);
+            }
         } else if(msg==WM_MOUSEHOVER || w==VK_F1) {
             RECT box{};GetClientRect(item,&box);
             tip.list=item;
-            tip.show(item,-1,{px(h,12),box.bottom},text(h,DIFF_COPY)+L"\r\n右键查看文件操作");
+            tip.show(item,-1,{px(h,12),box.bottom},text(h,DIFF_COPY)+L"\r\nCtrl+Alt+C 复制完整路径    ·    右键查看文件操作");
         }
         return true;
     }

@@ -102,7 +102,38 @@ void pathWindows(HWND h,Settle settle) {
     selectVisibleChanges(h);
     check(changeList.marked.size()==3 && FileBatch::current().targets.size()==2 &&
           !IsWindowVisible(GetDlgItem(h,DIFF_COPY)),__LINE__);
+    auto batch=FileBatch::current();
+    auto choices=localView.choices;
+    auto markedRows=changeList.marked;
+    auto paths=[&](bool absolute) {
+        std::wstring result;
+        for(const auto& item:batch.targets) {
+            if(!result.empty())result+=L"\r\n";
+            result+=(absolute?item.root/item.relative:item.relative).native();
+        }
+        return result;
+    };
+    check(pathShortcut(h,ITEMS,false) && copiedText(h,paths(false)),__LINE__);
+    SendMessageW(h,WM_COMMAND,MENU_EDIT,0);
+    check(editMenuAt(FILE_COPY_RELATIVE),__LINE__);
+    send(h,MENU_PANE,WM_KEYDOWN,VK_DOWN);
+    check(editMenuAt(FILE_COPY_FULL) && snapshot(h,L"menu-edit-files"),__LINE__);
+    send(h,MENU_PANE,WM_KEYDOWN,VK_RETURN);
+    check(GetFocus()==GetDlgItem(h,ITEMS) && copiedText(h,paths(true)),__LINE__);
+    SendMessageW(h,WM_COMMAND,MENU_EDIT,0);
+    check(editMenuAt(FILE_COPY_RELATIVE),__LINE__);
+    send(h,MENU_PANE,WM_KEYDOWN,VK_RETURN);
+    check(copiedText(h,paths(false)) && pathShortcut(h,ITEMS) && copiedText(h,paths(true)) &&
+          localView.choices==choices && changeList.marked==markedRows,__LINE__);
     auto seq=GetClipboardSequenceNumber();
+    auto snapshotSelection=EditSelection::read(h,GetFocus());
+    ++snapshotSelection.revision;
+    menuCommand(h,FILE_COPY_RELATIVE,&snapshotSelection);
+    --snapshotSelection.revision;
+    snapshotSelection.marked.erase(1);
+    menuCommand(h,LOCAL_TOGGLE,&snapshotSelection);
+    check(seq==GetClipboardSequenceNumber() && localView.choices==choices,__LINE__);
+    std::cout<<"PASS Edit menu file paths, duplicate rows, shortcuts and stale selections"<<std::endl;
     SendMessageW(h,WM_COMMAND,DIFF_COPY,0);
     check(seq==GetClipboardSequenceNumber(),__LINE__);
     auto context=[&](int row) {

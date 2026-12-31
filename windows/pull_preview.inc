@@ -417,6 +417,9 @@ INT_PTR CALLBACK previewProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             return TRUE;
         case MODULE_BEFORE:case MODULE_AFTER:case MODULE_WEB:
             view->pictures.module.command(h,LOWORD(w),INFO);return TRUE;
+        case FILE_COPY_FULL:
+            if(HWND(l)==GetDlgItem(h,DIFF_COPY))view->headerAction(h,false,-1,true);
+            return TRUE;
         case DIFF_COPY:
             if(HIWORD(w)==BN_CLICKED)view->headerAction(h,false,-1);
             return TRUE;

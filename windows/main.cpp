@@ -1260,6 +1260,14 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==DIFF_COPY && DiffHeader::input(h,item,msg,w,l,listTips))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    if((id==ITEMS || id==LOG_FILES) && fileList(id)) {
+        if(msg==WM_CHAR && w==3)return 0;
+        if(auto command=pathCopyKey(msg,w)) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            if(!(l&(1L<<30)))EditSelection::read(h,item).copyPath(h,command);
+            return 0;
+        }
+    }
     if((id==ITEMS || id==LOG_FILES) && (localMode || listTips.list==item) && listTips.input(item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(workspaceInput(id) && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
@@ -1388,14 +1396,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 }
                 return 0;
             }
-            if(ctrl && !shift && w=='C' && id==ITEMS && localLog && !desktop.busy()) {
+            if(ctrl && !shift && w=='C' && GetKeyState(VK_MENU)>=0 && id==ITEMS && localLog && !desktop.busy()) {
                 desktop.command(h,LOG_COPY,0);
-                return 0;
-            }
-            if(ctrl && !shift && w=='C' && fileList(id) && !desktop.busy()) {
-                int row=int(send(h,id,LB_GETCURSEL));
-                if(id==ITEMS && changeList.multiple())FileBatch::current().perform(h,FILE_COPY_RELATIVE);
-                else if(row>=0)fileTarget(id,row).perform(h,FILE_COPY_RELATIVE);
                 return 0;
             }
             if(IsWindowVisible(GetDlgItem(h,PATCH_VIEW))) {
@@ -1772,6 +1774,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(id==FILE_COPY_FULL && HWND(l)==GetDlgItem(h,DIFF_COPY)) {
+            headerAction(h,false,-1,true);return TRUE;
+        }
         if(id==DIFF_COPY) {
             if(HIWORD(w)==BN_CLICKED)headerAction(h,false,-1);
             return TRUE;

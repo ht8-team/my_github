@@ -105,24 +105,27 @@ bool fileInput(HWND h,int id,UINT msg,WPARAM w,LPARAM l) {
         return true;
     }
     if(msg==WM_CHAR && ((id==LOG_FILES && w==3) || (id==PR_FILE_ACTIONS && w==VK_RETURN)))return true;
+    if(id==LOG_FILES)if(auto command=pathCopyKey(msg,w)) {
+        if(msg!=WM_GETDLGCODE && !(l&(1L<<30)) && !verifying && !dragging && index==send(h,id,LB_GETCURSEL))
+            fileAt(index).perform(h,command);
+        return true;
+    }
     if(msg!=WM_GETDLGCODE && msg!=WM_KEYDOWN)return false;
     bool ctrl=GetKeyState(VK_CONTROL)<0;
     if(GetKeyState(VK_SHIFT)<0 || GetKeyState(VK_MENU)<0)return false;
     bool menu=id==PR_FILE_ACTIONS && w==VK_RETURN && !ctrl;
-    if(!menu && !(ctrl && id==LOG_FILES && (w=='C' || w=='8' || w=='9')))return false;
+    if(!menu && !(ctrl && id==LOG_FILES && (w=='8' || w=='9')))return false;
     if(msg==WM_GETDLGCODE || verifying || dragging)return true;
     if(menu) {
         if(!(l&(1L<<30)))showFileActions(h,-1,true);
-    } else if(w=='C') {
-        if(index==send(h,id,LB_GETCURSEL))fileAt(index).perform(h,FILE_COPY_RELATIVE);
     } else stepFiles(h,w=='9'?5:-5);
     return true;
 }
-void headerAction(HWND h,bool menu,LPARAM location) {
+void headerAction(HWND h,bool menu,LPARAM location,bool full=false) {
     if(verifying || dragging || index!=send(h,LOG_FILES,LB_GETCURSEL))return;
     auto target=fileAt(index);
     auto opened=fileRevision;
-    auto command=headerCommand(h,header,target,menu,location);
+    auto command=headerCommand(h,header,target,menu,location,full);
     if(!command || opened!=fileRevision || index!=send(h,LOG_FILES,LB_GETCURSEL) || target!=fileAt(index))return;
     if(command==PR_RESET_FILES)stepFiles(h,0);
     else target.perform(h,command);

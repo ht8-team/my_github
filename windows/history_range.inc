@@ -16,6 +16,14 @@ void selectCommits(HWND h,int focus,std::set<int> selected,int anchor) {
     preview(h);
     arrange(h);
 }
+void selectLoadedCommits(HWND h) {
+    int current=int(send(h,ITEMS,LB_GETCURSEL));
+    if(!localLog || localView.choosing || busy() || size_t(current)>=rows.size())return;
+    std::set<int> indices;
+    for(int i=0;i<int(rows.size());++i)indices.insert(i);
+    int anchor=localView.commits.anchor;
+    selectCommits(h,current,std::move(indices),anchor<0?current:anchor);
+}
 void fillCommitRange(HWND h) {
     const auto& indices=localView.commits.rows;
     if(!localLog || localView.commits.contiguous() || busy())return;

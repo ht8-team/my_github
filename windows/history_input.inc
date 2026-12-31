@@ -13,7 +13,6 @@ bool historyInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     int current=int(send(h,ITEMS,LB_GETCURSEL));
     if(size_t(current)>=rows.size())return false;
     int next=current,last=int(rows.size())-1;
-    bool all=false;
     if(mouse) {
         if(!ctrl && !shift && !selection.multiple())return false;
         auto hit=send(h,ITEMS,LB_ITEMFROMPOINT,0,l);
@@ -27,11 +26,11 @@ bool historyInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         if(w==VK_ESCAPE && selection.multiple() && !localView.findDiff) {
             desktop.selectCommits(h,current,{},current);return true;
         }
-        all=ctrl && !shift && w=='A';
-        if(!all && (!shift || ctrl))return false;
+        if(ctrl && !shift && w=='A'){desktop.selectLoadedCommits(h);return true;}
+        if(!shift || ctrl)return false;
         RECT r{};GetClientRect(item,&r);
         int page=std::max(1,int(r.bottom)/std::max(1,int(send(h,ITEMS,LB_GETITEMHEIGHT)))-1);
-        if(!all)switch(w) {
+        switch(w) {
             case VK_UP:--next;break;
             case VK_DOWN:++next;break;
             case VK_HOME:next=0;break;
@@ -44,11 +43,10 @@ bool historyInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     }
     int anchor=next;
     std::set<int> indices;
-    if(shift || all) {
+    if(shift) {
         anchor=selection.anchor<0?current:selection.anchor;
         if(ctrl && shift)indices=selection.rows;
-        int end=all?last:std::max(anchor,next);
-        for(int i=all?0:std::min(anchor,next);i<=end;++i)indices.insert(i);
+        for(int i=std::min(anchor,next);i<=std::max(anchor,next);++i)indices.insert(i);
     } else if(ctrl && mouse) {
         indices=selection.rows;
         if(indices.empty())indices.insert(current);

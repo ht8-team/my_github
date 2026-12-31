@@ -20,6 +20,20 @@ bool historyRangeWindows(HWND h,const auto& wait) {
     if(rows.size()!=2 || desktop.cursor!=0)return fail(__LINE__);
     SetFocus(GetDlgItem(h,ITEMS));
     auto head=rows.at(0).value("sha",""),root=rows.at(1).value("sha","");
+    SendMessageW(h,WM_COMMAND,MENU_EDIT,0);
+    if(!editMenuAt(EDIT_COPY_COMMITS))return fail(__LINE__);
+    send(h,MENU_PANE,WM_KEYDOWN,VK_DOWN);
+    if(!editMenuAt(EDIT_SELECT_COMMITS))return fail(__LINE__);
+    send(h,MENU_PANE,WM_KEYDOWN,VK_RETURN);
+    if(!wait() || desktop.cursor!=0 || localView.commits.rows.size()!=2)return fail(__LINE__);
+    SetFocus(GetDlgItem(h,ITEMS));
+    SendMessageW(h,WM_COMMAND,MENU_EDIT,0);
+    if(!editMenuAt(EDIT_COPY_COMMITS) || !snapshot(h,L"menu-edit-commits"))return fail(__LINE__);
+    send(h,MENU_PANE,WM_KEYDOWN,VK_RETURN);
+    if(GetFocus()!=GetDlgItem(h,ITEMS) || !copiedText(h,wide(head+"\r\n"+root)))return fail(__LINE__);
+    send(h,ITEMS,WM_KEYDOWN,VK_ESCAPE);
+    if(!wait() || localView.commits.multiple() || desktop.cursor!=0)return fail(__LINE__);
+    std::cout<<"PASS Edit menu selects loaded commits and copies ordered IDs"<<std::endl;
     if(!historyClick(h,1,MK_SHIFT) || !wait() || desktop.cursor!=1 || !localView.commits.multiple() ||
        localView.summary.sha!=head || localView.summary.totals!=Json{{"added",9},{"removed",0}} ||
        localView.files.size()!=3 || !localView.summary.rangeInfo.value("base","missing").empty() ||

@@ -118,6 +118,25 @@ Json fetchContribution(git_repository* repo,git_remote* server,git_fetch_options
     check(git_reference_create(ref.out(),repo,cache.c_str(),&expected,1,base?"fetch parent base":"fetch pull request"),"无法保存本地引用");
     return {{"ok",true},{"sha",sha}};
 }
+// Compare only names already pending on this client, against the existing
+// advertisement. An annotated tag's peeled commit is not its direct object.
+static Json confirmedTags(git_remote* remote,const Json& pending) {
+    Json found=Json::object();
+    const git_remote_head** heads=nullptr;
+    size_t count=0;
+    if(!pending.is_object() || pending.empty() || git_remote_ls(&heads,&count,remote)<0)return found;
+    constexpr std::string_view prefix="refs/tags/";
+    for(size_t i=0;i<count;++i) {
+        const auto* head=heads[i];
+        if(!head || !head->name || head->symref_target)continue;
+        std::string_view ref=head->name;
+        if(!ref.starts_with(prefix) || ref.ends_with("^{}"))continue;
+        std::string name(ref.substr(prefix.size()));
+        auto it=pending.find(name);
+        if(it!=pending.end() && *it==oid(&head->oid))found[name]=*it;
+    }
+    return found;
+}
 // Re-open after the network round trip. The original handle can cache the
 // branch config even if another client retargeted it while we were waiting.
 void verifyDestination(const std::string& folder,const Json& request,bool push) {
@@ -258,6 +277,13 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
         http.check(0,"");
         Handle<git_repository,git_repository_free> repo;
         std::string localRef;
+        auto checkTagCheckout=[&] {
+#ifdef _WIN32
+            if(q.contains("tagCheckout") && (!tag || !q.at("tagCheckout").is_object() ||
+               checkoutReference(folder)!=q.at("tagCheckout")))
+                throw std::runtime_error("标签所在工作树已变化，请重新打开仓库");
+#endif
+        };
         auto checkScheduled=[&](git_repository* current) {
 #ifdef _WIN32
             if(!q.contains("scheduledCheckout"))return;
@@ -323,7 +349,7 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
         if(push) {
             if(tag) {
                 if(!q.value("confirmed",false))throw std::runtime_error("请确认要发布的本地标签");
-                verifyTag(repo,q);
+                checkTagCheckout();verifyTag(repo,q);
                 http.ref="refs/tags/"+q.at("name").get<std::string>();
                 http.head=q.at("target").get<std::string>();
             }
@@ -416,7 +442,7 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                         check(git_repository_open_ext(fresh.out(),folder.c_str(),GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr));
                         if(originName(fresh,true)!=name || git_repository_state(fresh)!=GIT_REPOSITORY_STATE_NONE)
                             throw std::runtime_error("仓库状态或推送地址已变化，请重新核对");
-                        if(tag)verifyTag(fresh,q);
+                        if(tag){checkTagCheckout();verifyTag(fresh,q);}
                     };
                     recheck();
 #ifdef _WIN32
@@ -453,6 +479,8 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                     return fastForward(repo,folder,q,http,server);
                 }
                 auto rc=git_remote_download(server,nullptr,&fetch);
+                auto confirmed=rc==0 && q.contains("pendingTags")?
+                    confirmedTags(server,q.at("pendingTags")):Json::object();
                 git_remote_disconnect(server);
                 fetchIssue=http.issue;
                 http.check(rc,"无法完成抓取，请检查远程仓库");
@@ -470,6 +498,7 @@ Json remote(const std::string& folder,const Json& p,const Json& q,Transfer& prog
                     throw std::runtime_error("抓取已取消");
                 check(git_remote_update_tips(server,&fetch.callbacks,fetch.update_fetchhead,fetch.download_tags,"fetch origin"),
                       "更新跟踪分支失败，请刷新后核对本地引用");
+                if(!confirmed.empty())return {{"ok",true},{"confirmedTags",std::move(confirmed)}};
             }
         }
         return {{"ok",true}};

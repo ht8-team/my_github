@@ -121,6 +121,7 @@ struct TagDialog {
         }
         const auto& tag=tags.at(index);
         std::wstring detail=(tag.value("annotated",false)?L"附注标签    ":L"轻量标签    ")+wide(tag.value("name",""));
+        if(localView.pendingTag(tag))detail+=L"    ·    待发布到 origin";
         detail+=L"\r\n提交    "+wide(tag.value("sha",""));
         if(tag.value("annotated",false))detail+=L"\r\n标签对象    "+wide(tag.value("target",""));
         if(command==TAG_PUSH)detail+=L"\r\n远程    "+wide(request.value("repo",""));
@@ -219,6 +220,7 @@ struct CommitTagMenu {
         const auto flags=enabled?MF_ENABLED:MF_GRAYED;
         bool copy=action==LOG_COPY_TAGS;
         auto add=[&](HMENU parent,int command,const Json& tag,std::wstring caption) {
+            if(action==TAG_PUSH && localView.pendingTag(tag))caption+=L"    ↑ 待发布";
             if(AppendMenuW(parent,MF_STRING|flags,command,menuText(caption).c_str()))
                 choices.emplace(command,TagChoice{action,tag,generation,revision});
         };

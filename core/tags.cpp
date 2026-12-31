@@ -108,7 +108,7 @@ Json changeTag(git_repository* repo,git_commit* tip,const Json& version,const Js
         verifyTag(repo,q);
         check(git_transaction_remove(tx,ref.c_str()),"无法删除本地标签");
         check(git_transaction_commit(tx),"删除失败，请刷新检查标签");
-        return {{"deleted",name},{"sha",sha}};
+        return {{"deleted",name},{"sha",sha},{"target",q.at("target")}};
     }
     Commit target;
     check(git_commit_lookup(target.out(),repo,&id));

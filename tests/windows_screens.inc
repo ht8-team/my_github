@@ -435,6 +435,14 @@ bool snapshot(HWND window,const wchar_t* name) {
             std::cerr<<"Missing stacked tag indicator "<<front<<" / "<<gap<<" / "<<back<<std::endl;ok=false;
         }
     }
+    if(ok && screen==L"tag-pending-history") {
+        RECT row{};
+        ok=send(window,ITEMS,LB_GETITEMRECT,1,(LPARAM)&row)!=LB_ERR;
+        POINT point{row.right-px(window,18),(row.top+row.bottom)/2};
+        MapWindowPoints(GetDlgItem(window,ITEMS),window,&point,1);
+        auto badge=GetPixel(target,point.x,point.y);
+        ok=ok && badge!=CLR_INVALID && badge!=surface && badge!=canvas;
+    }
     if(ok && (screen==L"history-outgoing" || screen==L"history-web" || screen==L"history-tags-narrow")) {
         auto list=GetDlgItem(window,ITEMS);
         RECT row{};
@@ -521,6 +529,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_history_range.inc"
 #include "windows_commit_jump.inc"
 #include "windows_tag_menu.inc"
+#include "windows_pending_tags.inc"
 #include "windows_range_details.inc"
 #include "windows_move_preview.inc"
 #include "windows_pick_series.inc"
@@ -1103,7 +1112,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     listedSettingsWindows(h,night);
     listedWorktreeWindows(h,night,settle);
     if(!branchStartWindows(h,night,settle))return 371;
-    desktop.open(h,night?"history-dark":"history-light");
+    desktop.open(h,utfPath(std::filesystem::absolute(night?"history-dark":"history-light")));
     if(!settle() || !IsWindowVisible(GetDlgItem(h,LOG_UNDO)) || !snapshot(h,L"undo-bar"))return 99;
     recentCommitWindows(h,settle);
     auto runHistory=[&](int command,bool cancel=false,const TagChoice* target=nullptr) {
@@ -1150,7 +1159,9 @@ int captureWindows(bool night,int rebasePhase=0) {
     SendMessageW(h,WM_COMMAND,RELOAD,0);
     if(!waitForGit() || localView.tagTitle!=L"v1.0.0" || !runHistory(LOG_TAGS) ||
        !runHistory(TAG_PUSH,true) || !runHistory(TAG_DELETE,true) || !localView.undo.is_null())return 191;
-    if(!runHistory(TAG_DELETE) || localView.tagNames.size()!=1 || !localView.undo.contains("message") ||
+    pendingTagsWindows(h,waitForGit);
+    if(!runHistory(TAG_DELETE) || !localView.pendingTags.empty() || !desktop.pendingTagTargets().empty() ||
+       localView.tagNames.size()!=1 || !localView.undo.contains("message") ||
        IsWindowVisible(GetDlgItem(h,LOG_TAGS)) || desktop.version!=beforeEdit || desktop.cursor!=0)return 192;
     set(h,LOCAL_SUMMARY,L"保留普通草稿");set(h,LOCAL_BODY,L"原来的说明");
     SendMessageW(h,WM_COMMAND,LOG_AMEND,0);

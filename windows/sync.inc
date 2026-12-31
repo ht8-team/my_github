@@ -42,6 +42,12 @@ struct GitJob {
         return decision.get();
     }
     Json transfer() {
+#ifdef MYGH_SCREEN_FIXTURE
+        if(query.value("op","")=="pushTag") {
+            fixturePushRequest=query;
+            return fixturePushResponse;
+        }
+#endif
         if(query.contains("commitCheckout")) {
             try {
                 auto& checkout=query.at("commitCheckout");

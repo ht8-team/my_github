@@ -370,7 +370,14 @@ int main(int argc,char** argv) {
     run(a,"pushTag",false,tag(a,"old-tip"));
     run(b,"pushTag",false,tag(b,"release/v1"));
     run(a,"pushTag",false,tag(a,"protected"));
-    run(b,"fetch");
+    Json pending={{"old-tip",previous.at("target")},{"release/v1",release.at("target")},
+                  {"missing",release.at("target")},{"release/v1^{}",release.at("sha")}};
+    auto observed=run(b,"fetch",true,{{"pendingTags",pending}});
+    if(observed.at("confirmedTags")!=Json{{"old-tip",previous.at("target")},{"release/v1",release.at("target")}})return 110;
+    // The peeled commit is the same, but its attached annotation is not.
+    auto different=run(b,"fetch",true,{{"pendingTags",{{"release/v1",release.at("sha")}}}});
+    if(different.contains("confirmedTags"))return 111;
+    std::cout<<"PASS pending tags: exact direct objects only, no missing or peeled references"<<std::endl;
     if(status(b).at("origin").value("behind",0)!=1)return 7;
     std::ofstream(b+"/local.txt")<<"keep";
     run(b,"pull",false);fs::remove(b+"/local.txt");

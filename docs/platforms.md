@@ -11,6 +11,12 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+### Windows 待发布标签
+
+[仓库列表](../windows/repositories.hpp) 由 DPAPI 按账号保护，新增可选的 `pendingTags` 记录，绑定本机工作树目录、Git 管理目录和当前 GitHub origin。无法稳定识别目录或缺少受支持的 origin 时，仍可创建本地标签。重新克隆、路径迁移和改换 origin 会清除对应提醒。不同工作树共用 Git 引用，各自保存提醒。该列表不随账号 ZIP 或 WebDAV 迁移。
+
+[历史窗口](../windows/pending_tags.inc) 以全部本地标签校对提醒。新建标签成功后才记录，删除、单独发布或抓取确认后按名称和直接对象 ID 移除。普通分支推送不会附带标签。[远程传输](../core/remote.cpp) 在现有抓取中检查已收到的 `refs/tags/`，不增加网络请求，也不发出待发布列表。远端未公布、同名不同对象或只有剥离后的提交 ID 时保留提醒。此记录不代表远程实时状态。发布前仍需核对账号、工作树、仓库和标签，已存在的远程标签不会被覆盖。
+
 ### Windows 历史记录查找
 
 [原生查找窗口](../windows/commit_jump.inc) 在已加载的历史中匹配摘要、标签、SHA 前缀及可用的作者、共同作者和提交者署名。范围受当前分支、比较方向和本地已读取的署名限制。点击「加载更多」沿用 [历史分页](../windows/desktop.inc) 和 [libgit2 读取](../core/local.cpp)，每次最多追加 100 条。失败后提示刷新。取消保留主列表选区，已加载的页仍可浏览。定位前复核账号、仓库、视图版本、比较目标和原行 SHA，沿用已有的异步预览。无网络查询和新增依赖。

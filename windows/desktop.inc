@@ -532,6 +532,7 @@ struct Desktop {
         localView.tagTitle=title;
         set(h,LOG_TAGS,title);arrange(h);
     }
+    #include "pending_tags.inc"
     std::optional<TagChoice> queuedTag;
     void chooseTag(HWND h,const TagChoice& choice) {
         if(!localMode || !localLog || localView.commits.multiple() || size_t(cursor)>=rows.size() ||
@@ -551,11 +552,14 @@ struct Desktop {
     void tagAction(HWND h,int id,const Json& row,const Json* chosen=nullptr) {
         auto sha=row.value("sha","");
         auto group=localView.byCommit.find(sha);
-        if(id!=TAG_CREATE && group==localView.byCommit.end())return;
+        bool pending=id==TAG_PENDING;
+        if(!pending && id!=TAG_CREATE && group==localView.byCommit.end())return;
         if(id==LOG_COPY_TAGS) {
             Reader copy;copy.original=chosen?chosen->value("name",""):joinedTags(group->second);copy.copy(h,L"已复制标签名");return;
         }
-        bool publish=id==TAG_PUSH;
+        bool publish=id==TAG_PUSH || pending;
+        auto opened=generation,view=revision;
+        auto reference=checkout;
         GitJob job;
         if(publish) {
             if(!origin.contains("repo") || selected<0 || accounts.at(selected).contains("sshRepo")) {
@@ -563,13 +567,17 @@ struct Desktop {
             }
             job.account=accounts.at(selected);job.title=L"发布标签";job.path=path;
         }
-        TagDialog form{id};
+        TagDialog form{pending?TAG_PUSH:id};
         form.path=path;
-        form.request={{"version",version},{"title",row.at("title")},{"sha",sha}};
+        form.request={{"version",version},{"title",pending?"待发布的本地标签":row.value("title","")},{"sha",sha}};
         if(id==TAG_CREATE && !gitAuthor.empty() && !gitEmail.empty())
             form.request["tagger"]={{"name",gitAuthor},{"email",gitEmail}};
         form.route=wide(version.value("branch",""))+L"    ·    "+wide(sha.substr(0,12));
-        if(chosen)form.tags=Json::array({*chosen});
+        if(pending) {
+            form.tags=Json::array();
+            for(const auto& tag:localView.pendingTags)form.tags.push_back(tag);
+            if(form.tags.empty())return;
+        } else if(chosen)form.tags=Json::array({*chosen});
         else if(id!=TAG_CREATE)form.tags=group->second;
         if(publish) {
             form.route=job.route();
@@ -582,13 +590,25 @@ struct Desktop {
             Reader copy;copy.original=form.request.value("name","");copy.copy(h,L"已复制标签名");return;
         }
         if(publish) {
+            if(opened!=generation || view!=revision || !localMode || !localLog || job.path!=path ||
+               reference!=checkout || form.request.at("version")!=version ||
+               form.request.at("repo")!=origin.value("repo","") || form.request.at("confirmedId")!=recentOwner() ||
+               (pending && (!canPublishPending() || !localView.pendingTag(form.request)))) {
+                set(h,STATUS,L"标签或仓库已变化，请刷新后重新选择");return;
+            }
             job.query=std::move(form.request);job.query["op"]="pushTag";
+            if(reference.is_object())job.query["tagCheckout"]=reference;
             if(DialogBoxParamW(app,MAKEINTRESOURCEW(SYNC_DIALOG),h,syncProc,(LPARAM)&job)!=IDOK) {
                 set(h,STATUS,L"无法打开同步窗口");return;
             }
-            if(job.result.value("ok",false))
-                set(h,STATUS,L"已发布标签  "+wide(job.query.value("name",""))+L"    ·    "+wide(job.query.value("repo","")));
-            else MessageBoxW(h,wide(job.result.value("error","未确认标签发布，请核对远程")).c_str(),L"发布标签",MB_ICONWARNING);
+            if(job.result.value("ok",false)) {
+                auto label=job.query.value("name","");
+                bool recorded=true;
+                if(opened==generation && path==job.path && reference==checkout && job.query.at("repo")==origin.value("repo","") &&
+                   localView.pendingTag(job.query))recorded=forgetTagTargets(h,{{label,job.query.at("target")}});
+                set(h,STATUS,L"已发布标签  "+wide(label)+L"    ·    "+wide(job.query.value("repo",""))+
+                    (recorded?L"":L"    ·    无法清除本地提醒"));
+            } else MessageBoxW(h,wide(job.result.value("error","未确认标签发布，请核对远程")).c_str(),L"发布标签",MB_ICONWARNING);
             return;
         }
         form.request["op"]=id==TAG_CREATE?"createTag":"deleteTag";
@@ -1177,7 +1197,10 @@ struct Desktop {
         if(operation!="diff")dismissCompareSearch(h);
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
         if(operation=="changes")request["fileTimes"]=true;
-        if(operation=="history")request["attribution"]=true;
+        if(operation=="history") {
+            request["attribution"]=true;
+            if(checkout.is_object() && repoLibrary.pendingTagRecords.contains(path))request["rememberCheckout"]=true;
+        }
         if(operation=="history" && request.value("incoming",false))request["mergeStatus"]=true;
         if(operation=="rebase")finishingRebase=request.contains("draftRevision")?
             Json{{"revision",request.at("draftRevision")},{"scope",request.at("draftScope")}}:Json(nullptr);
@@ -1315,7 +1338,7 @@ struct Desktop {
         nextPage=result.value("page",Json(nullptr));
         localView.more=nextPage.is_object();
         localView.expanded=false;
-        localView.tagTitle.clear();localView.byCommit.clear();localView.tagNames.clear();
+        localView.tagTitle.clear();localView.byCommit.clear();localView.tagNames.clear();localView.pendingTags=Json::object();
         if(log) {
             // Only change the selected direction after the worker returned its matching rows.
             if(localView.compare!=result.value("compare","") ||
@@ -1368,6 +1391,8 @@ struct Desktop {
         checkPausedRebase();
         returnBranch=result.value("returnBranch","");
         updateSyncStatus(h,result);
+        if(log && checkout.is_object() && result.value("checkoutReference",Json(nullptr))==checkout)
+            restorePendingTags(h,result.at("tags"));
         changeDraft(h,version);
         send(h,HEADING,WM_SETFONT,(WPARAM)uiFonts(h).compactBold,TRUE);
         if(!log) {
@@ -1677,11 +1702,22 @@ struct Desktop {
         }
         if(operation=="createTag" || operation=="deleteTag") {
             if(operation=="createTag") {
-                localView.addTag(result.at("tag"));
-                set(h,STATUS,L"已创建本地标签  "+wide(result.at("tag").value("name",""))+L"    ·    本次未推送");
+                const auto& tag=result.at("tag");
+                auto name=tag.value("name","");
+                localView.addTag(tag);
+                std::wstring state=L"本次未推送";
+                if(origin.contains("repo") && checkout.is_object()) {
+                    if(editLibrary(h,[&](auto& list){list.rememberTag(path,origin.value("repo",""),checkout,tag);})) {
+                        localView.pendingTags[name]=tag;state=L"待发布，可在「仓库」菜单中查看";
+                    } else state=L"未推送，无法保存待发布提醒";
+                }
+                set(h,STATUS,L"已创建本地标签  "+wide(name)+L"    ·    "+state);
             } else {
-                localView.removeTag(result.value("sha",""),result.value("deleted",""));
-                set(h,STATUS,L"已删除本地标签  "+wide(result.value("deleted",""))+L"    ·    远程保持不变");
+                auto name=result.value("deleted","");
+                localView.removeTag(result.value("sha",""),name);
+                bool saved=!localView.pendingTags.contains(name) || forgetTagTargets(h,{{name,result.at("target")}});
+                localView.pendingTags.erase(name);
+                set(h,STATUS,L"已删除本地标签  "+wide(name)+L"    ·    远程保持不变"+(saved?L"":L"    ·    无法清除本地提醒"));
             }
             localView.undo=result.at("undo");
             if(!localView.undo.contains("message"))stopAmend(h);
@@ -2600,6 +2636,8 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(GIT_PULL,L"拉取 origin（仅快进）",!desktop.syncBranch().empty() && !localView.merging() && !localView.detached && desktop.origin.contains("repo"));
             if(desktop.syncAction()==PUBLISH_REPO)add(PUBLISH_REPO,L"发布仓库…\tCtrl+P");
             else add(GIT_PUSH,L"推送当前分支…",!desktop.syncBranch().empty() && !localView.merging() && !localView.detached && desktop.origin.contains("repo") && !desktop.version.value("head","").empty());
+            if(localLog && !localView.pendingTags.empty())
+                add(TAG_PENDING,L"待发布标签…  ("+displayCount(localView.pendingTags.size())+L")",desktop.canPublishPending());
             separator();
             add(LIB_ALIAS,repoLibrary.aliases.contains(desktop.path)?L"更改仓库别名…":L"创建仓库别名…");
             if(repoLibrary.aliases.contains(desktop.path))add(LIB_RESET,L"移除别名");

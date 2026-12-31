@@ -37,11 +37,14 @@ struct ListTips {
             if(row.contains("onOrigin"))value+=row.at("onOrigin").get<bool>()?
                 L"\r\n已包含在 origin 跟踪分支中":L"\r\n未包含在 origin 跟踪分支中，请先抓取或推送";
             if(auto tags=localView.commitTags(row)) {
+                if(auto count=localView.pendingCount(*tags))
+                    value+=L"\r\n"+displayCount(count)+L" 个标签待发布到 origin";
                 auto count=std::min<size_t>(6,tags->size());
                 for(size_t i=0;i<count && value.size()<2048;++i) {
                     const auto& tag=tags->at(i);
                     value+=tag.value("annotated",false)?L"\r\n附注标签  ":L"\r\n轻量标签  ";
                     value+=wide(tag.value("name",""));
+                    if(localView.pendingTag(tag))value+=L"    ↑ 待发布";
                 }
                 if(count<tags->size())value+=L"\r\n另有 "+displayCount(tags->size()-count)+L" 个标签，点击提交详情中的标签查看";
             }

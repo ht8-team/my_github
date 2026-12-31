@@ -19,6 +19,8 @@ void FetchProgress::begin(HWND h,const GitJob& source) {
     previousTip=desktop.trackingTips.value("origin/"+previousTarget,"");
     job=std::make_unique<GitJob>();
     job->path=source.path;job->account=source.account;job->query=source.query;
+    auto targets=desktop.pendingTagTargets();
+    if(!targets.empty())job->query["pendingTags"]=std::move(targets);
     const auto now=GetTickCount64();
     std::erase_if(nextAttempt,[&](const auto& item){return item.second<=now;});
     nextAttempt[{owner,job->path,job->query.value("repo","")}]=now+interval;
@@ -146,6 +148,8 @@ void FetchProgress::poll(HWND h) {
         else {
             refresh=localLog && status.at("trackingTips")!=desktop.trackingTips;
             desktop.updateSyncStatus(h,status);
+            if(result.contains("confirmedTags") && !desktop.forgetTagTargets(h,result.at("confirmedTags")))
+                message+=L"    ·    无法清除已发布标签的本地提醒";
             desktop.commitLabels(h);
             auto tip=desktop.trackingTips.value("origin/"+previousTarget,"");
             fetchNotice.show(h,result,previousTarget==desktop.syncBranch() && !tip.empty() && previousTip!=tip);

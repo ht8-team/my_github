@@ -15,7 +15,32 @@ struct Library {
     std::vector<std::string> paths,recent,locations;
     Names owners,aliases,origins;
     using Checkouts=std::map<std::string,Json>;
-    Checkouts parents,fetchCheckouts,pushCheckouts;
+    Checkouts parents,fetchCheckouts,pushCheckouts,pendingTagRecords;
+    // One profile per encrypted library. Neither a reused path nor a new
+    // origin should inherit a different checkout's publication reminders.
+    Json pendingTags(const std::string& path,const std::string& repo,const Json& checkout) const {
+        auto it=pendingTagRecords.find(path);
+        if(it==pendingTagRecords.end() || !checkout.is_object() || it->second.at("checkout")!=checkout ||
+           !origins.contains(path) || origins.at(path)!=repo)return Json::object();
+        return it->second.at("targets");
+    }
+    void rememberTag(const std::string& path,const std::string& repo,const Json& checkout,const Json& tag) {
+        if(!origins.contains(path) || origins.at(path)!=repo || !checkout.is_object() ||
+           checkout.value("path","")!=path || !checkout.contains("directory") || !checkout.contains("admin"))
+            throw std::runtime_error("请重新打开仓库并核对远程地址");
+        auto targets=pendingTags(path,repo,checkout);
+        targets[tag.at("name").get<std::string>()]=tag.at("target");
+        pendingTagRecords[path]={{"checkout",checkout},{"targets",std::move(targets)}};
+    }
+    void forgetTags(const std::string& path,const std::string& repo,const Json& checkout,const Json& expected) {
+        auto targets=pendingTags(path,repo,checkout);
+        if(targets.empty())return;
+        // Apply only observations made about the same direct tag objects.
+        for(const auto& [name,target]:expected.items())
+            if(targets.contains(name) && targets.at(name)==target)targets.erase(name);
+        if(targets.empty())pendingTagRecords.erase(path);
+        else pendingTagRecords.at(path)["targets"]=std::move(targets);
+    }
     bool matches(const Checkouts& records,const std::string& path,const std::string& repo,const Json& checkout) const {
         auto it=records.find(path);
         return it!=records.end() && checkout.is_object() && it->second==checkout &&
@@ -127,7 +152,7 @@ public:
         if(!contains(path) || (!repo.empty() && mygh::githubRepository(repo)!=repo))
             throw std::runtime_error("请先核对仓库记录和远程地址");
         if(!origins.contains(path) || origins.at(path)!=repo) {
-            parents.erase(path);fetchCheckouts.erase(path);pushCheckouts.erase(path);
+            parents.erase(path);fetchCheckouts.erase(path);pushCheckouts.erase(path);pendingTagRecords.erase(path);
         }
         origins.erase(path);owners.erase(path);
         if(!repo.empty()) {
@@ -137,7 +162,7 @@ public:
     }
     void forget(const std::string& path) {
         std::erase(recent,path);std::erase(paths,path);
-        owners.erase(path);aliases.erase(path);origins.erase(path);parents.erase(path);fetchCheckouts.erase(path);pushCheckouts.erase(path);
+        owners.erase(path);aliases.erase(path);origins.erase(path);parents.erase(path);fetchCheckouts.erase(path);pushCheckouts.erase(path);pendingTagRecords.erase(path);
     }
     void renameCheckout(const std::string& old,const std::string& target) {
         if(contains(target))throw std::runtime_error("目标路径已登记");
@@ -148,7 +173,7 @@ public:
             if(entry.empty())return;
             entry.key()=target;records.insert(std::move(entry));
         };
-        rekey(owners);rekey(aliases);rekey(origins);rekey(parents);fetchCheckouts.erase(old);pushCheckouts.erase(old);
+        rekey(owners);rekey(aliases);rekey(origins);rekey(parents);fetchCheckouts.erase(old);pushCheckouts.erase(old);pendingTagRecords.erase(old);
     }
     void relocate(const std::string& old,const std::string& path,const Json& origin) {
         if(old!=path && (!contains(old) || contains(path)))throw std::runtime_error("目标记录已变化");
@@ -174,7 +199,7 @@ public:
         if(!canReclone(old,target,repo) || originName(origin)!=repo)throw std::runtime_error("仓库记录已变化");
         relocate(old,target,origin);
         // Reusing the same directory name does not restore its old checkout identity.
-        fetchCheckouts.erase(target);pushCheckouts.erase(target);
+        fetchCheckouts.erase(target);pushCheckouts.erase(target);pendingTagRecords.erase(target);
         rememberLocation(target);
     }
     static Json identity(const std::string& id) {
@@ -186,7 +211,7 @@ public:
         auto data=identity(id);
         data.update({{"version",1},{"paths",paths},{"recent",recent},{"locations",locations},{"owners",owners},
                      {"aliases",aliases},{"origins",origins},{"parents",parents},{"fetchCheckouts",fetchCheckouts},
-                     {"pushCheckouts",pushCheckouts},{"removedTrees",removedTrees}});
+                     {"pushCheckouts",pushCheckouts},{"pendingTags",pendingTagRecords},{"removedTrees",removedTrees}});
         return data;
     }
     static Library read(const fs::path& folder,const std::string& id) {
@@ -215,6 +240,7 @@ public:
             list.parents=data.value("parents",decltype(list.parents){});
             list.fetchCheckouts=data.value("fetchCheckouts",decltype(list.fetchCheckouts){});
             list.pushCheckouts=data.value("pushCheckouts",Checkouts{});
+            list.pendingTagRecords=data.value("pendingTags",Checkouts{});
             list.removedTrees=data.value("removedTrees",std::vector<Json>{});
             for(const auto& entry:list.removedTrees) {
                 auto& receipt=entry.at("receipt");
@@ -242,6 +268,18 @@ public:
             if(!list.origins.contains(path) || !checkout.is_object() || checkout.value("path","")!=path ||
                !checkout.contains("directory") || !checkout.contains("admin"))
                 throw std::runtime_error("仓库选项的工作树记录无效");
+        for(const auto& [path,record]:list.pendingTagRecords) {
+            auto& checkout=record.at("checkout");
+            auto& tags=record.at("targets");
+            if(!list.origins.contains(path) || checkout.value("path","")!=path ||
+               !checkout.contains("directory") || !checkout.contains("admin") || !tags.is_object())
+                throw std::runtime_error("待发布标签的工作树记录无效");
+            for(const auto& [name,value]:tags.items()) {
+                auto& id=value.get_ref<const std::string&>();
+                if(name.empty() || id.size()!=40 || id.find_first_not_of("0123456789abcdef")!=id.npos)
+                    throw std::runtime_error("待发布标签记录无效");
+            }
+        }
         return list;
     }
     // Every mutation starts from the latest encrypted record while holding a

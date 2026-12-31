@@ -150,6 +150,35 @@ int main(int argc,char** argv) {
        timed.automatic(source,"other/repo",reference))return 101;
     auto replacement=reference;replacement["admin"]={1,2,5};
     if(timed.automatic(source,"octo/legacy",replacement))return 102;
+    {
+        const std::string first(40,'1'),second(40,'2');
+        auto write=[&](const std::string& target) {
+            return Library::update(storage,"10",[&](Library& list){
+                list.rememberTag(source,"octo/legacy",reference,{{"name","release/v1"},{"target",target}});
+            });
+        };
+        auto marked=write(first);
+        if(Library::read(storage,"10")!=marked || marked.pendingTags(source,"octo/legacy",reference)!=Json{{"release/v1",first}} ||
+           !Library::read(storage,"20").pendingTags(source,"octo/legacy",reference).empty() ||
+           !marked.pendingTags(source,"octo/legacy",replacement).empty() ||
+           !marked.pendingTags(source,"other/project",reference).empty())return 122;
+        auto newer=write(second);
+        auto clear=[&](const std::string& object) {
+            return Library::update(storage,"10",[&](Library& list){
+                list.forgetTags(source,"octo/legacy",reference,{{"release/v1",object}});
+            });
+        };
+        if(clear(first)!=newer || clear(second)!=timed || Library::read(storage,"10")!=timed)return 123;
+        for(int change=0;change<4;++change) {
+            auto copy=marked;
+            if(change==0)copy.renameCheckout(source,legacy);
+            if(change==1)copy.forget(source);
+            if(change==2)copy.updateOrigin(source,"other/project");
+            if(change==3)copy.reclone(source,source,"octo/legacy",{{"repo","octo/legacy"}});
+            if(!copy.pendingTagRecords.empty())return 124;
+        }
+        std::cout<<"PASS encrypted pending tags and stale object isolation"<<std::endl;
+    }
     auto renamed=timed;renamed.renameCheckout(source,legacy);
     if(!renamed.fetchCheckouts.empty())return 103;
     timed.remember(source,{{"repo","other/repo"}});

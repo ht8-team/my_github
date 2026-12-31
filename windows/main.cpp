@@ -1007,6 +1007,14 @@ struct LocalView {
     int tagWidth=0,peopleWidth=0;
     std::map<std::string,Json> byCommit;
     std::set<std::string> tagNames;
+    Json pendingTags=Json::object();
+    bool pendingTag(const Json& tag) const {
+        auto it=pendingTags.find(tag.at("name").get_ref<const std::string&>());
+        return it!=pendingTags.end() && it->at("target")==tag.at("target");
+    }
+    size_t pendingCount(const Json& tags) const {
+        return std::count_if(tags.begin(),tags.end(),[&](const Json& tag){return pendingTag(tag);});
+    }
     void addTag(const Json& tag) {
         auto& group=byCommit[tag.at("sha").get<std::string>()];
         if(group.is_null() || group.back().at("name")<tag.at("name"))group.push_back(tag);
@@ -1777,6 +1785,10 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(localMode && (id==CREDIT_EDIT || id==COMMIT_OPTIONS || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}
+        if(id==TAG_PENDING) {
+            if(desktop.canPublishPending())desktop.tagAction(h,TAG_PENDING,Json::object());
+            return TRUE;
+        }
         if(id==LOG_JUMP){jumpToCommit(h);return TRUE;}
         if(id==FILE_JUMP) {
             if(fileList(LOG_FILES) && !desktop.busy()) {

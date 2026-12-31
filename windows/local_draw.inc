@@ -89,7 +89,7 @@ int historyIndicators(HWND h,HDC dc,RECT row,const Json& commit,bool picked,bool
     auto u=[&](int n){return px(h,n);};
     int right=row.right-u(12),mid=(row.top+row.bottom)/2;
     auto tags=localView.commitTags(commit);
-    bool outgoing=!commit.value("onOrigin",true);
+    bool outgoing=!commit.value("onOrigin",true) || (tags && localView.pendingCount(*tags));
     if(!outgoing && !tags)return right;
     auto bg=focused?white:dark?(picked?RGB(80,93,109):RGB(53,65,79)):
                                (picked?RGB(199,213,230):RGB(231,236,242));

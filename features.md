@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.150 Windows 待发布标签 · implemented
+
+- windows/pending_tags.inc、windows/repositories.hpp 和 core/remote.cpp 支持按账号、工作树和 origin 持久记录本应用创建的标签，历史列表显示待发布标记。仓库菜单提供跨提交的标签选择和单独发布。抓取可按远端直接对象 ID 消除提醒。
+- tests/windows_pending_tags.inc、tests/windows_vault.cpp 和 tests/remote.cpp 覆盖历史箭头、单标签发布确认、取消、抓取、同名不同对象、账号隔离及加密记录重读。
+
 ### v0.149 Windows 历史提交定位 · implemented
 
 - windows/commit_jump.inc 在历史和分支比较中按摘要、署名、标签或 SHA 前缀查找，支持 Ctrl+J、手动加载下一页、复制完整 SHA 和跳转到差异。
@@ -867,6 +872,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.150.0 Windows 增加待发布标签标记、逐个发布入口和抓取后的状态核对。
 - 2026-12-31 v0.149.0 Windows 支持在当前历史和分支比较中查找并定位提交。
 - 2026-12-31 v0.148.0 Windows 工作树列表支持查看本地改动、搜索提交号、复制分支名和 SHA。
 - 2026-12-31 v0.147.0 Windows 可从仓库右键菜单预选账号，核对署名和工作目录后切换。

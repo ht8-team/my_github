@@ -152,7 +152,8 @@ void commitReadingWindows(HWND h) {
     };
     show(L"仅有标题 #3\r");
     check(!visible(LOG_MESSAGE) && commitLinks.links.empty() && visible(PATCH_VIEW) &&
-          visible(LOG_SUBJECT) && commitLinks.subject.links.size()==1 && text(h,LOG_SUBJECT)==L"仅有标题 #3",__LINE__);
+          visible(LOG_SUBJECT) && commitLinks.subject.links.size()==1 && text(h,LOG_SUBJECT)==L"仅有标题 #3" &&
+          !(GetWindowLongPtrW(GetDlgItem(h,LOG_SUBJECT),GWL_STYLE)&WS_VSCROLL),__LINE__);
     show(L"\r\r标题 #6\r第二行 #9");
     check(text(h,LOG_SUBJECT)==L"标题 #6" && text(h,LOG_MESSAGE)==L"第二行 #9" &&
           commitLinks.subject.links.size()==1 && commitLinks.links.size()==1,__LINE__);

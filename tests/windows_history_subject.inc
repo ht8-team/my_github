@@ -68,6 +68,13 @@ void historySubjectWindows(HWND h,const auto& settle) {
     fixtureBrowserUrl.clear();
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOMOVE|SWP_NOZORDER);
     auto area=bounds(LOG_SUBJECT);
+    auto lines=send(h,LOG_SUBJECT,EM_GETLINECOUNT);
+    auto lineTop=[&](int index) {
+        POINTL p{};
+        send(h,LOG_SUBJECT,EM_POSFROMCHAR,WPARAM(&p),send(h,LOG_SUBJECT,EM_LINEINDEX,index));
+        return p.y;
+    };
+    check(lines>3 && area.bottom-area.top==lineTop(3)-lineTop(0),__LINE__);
     check(localView.subjectExtra>0 && area.right<bounds(LOG_EXPAND).left && area.bottom<bounds(LOG_MESSAGE).top &&
           bounds(LOG_MESSAGE).bottom<bounds(LOG_COPY).top && bounds(PATCH_VIEW).bottom>bounds(PATCH_VIEW).top &&
           snapshot(h,L"subject-narrow"),__LINE__);

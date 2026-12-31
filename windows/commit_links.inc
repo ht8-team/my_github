@@ -10,9 +10,10 @@ struct CommitText {
         // Font fallback (notably CJK and emoji) can make adjacent paragraphs
         // taller than Segoe UI. Measure the wrapped lines in the control.
         auto lines=send(h,control,EM_GETLINECOUNT);
-        int low=px(h,control==LOG_SUBJECT?22:30),high=px(h,control==LOG_SUBJECT?62:80);
+        bool subject=control==LOG_SUBJECT;
+        int low=px(h,subject?28:30),high=px(h,subject?96:80);
         if(lines<=1)return low;
-        if(lines>=5)return high;
+        if(!subject && lines>=5)return high;
         auto y=[&](int line) {
             POINTL point{};
             auto start=send(h,control,EM_LINEINDEX,line);
@@ -20,6 +21,13 @@ struct CommitText {
             return int(point.y);
         };
         int first=y(0),prior=first,tallest=px(h,22);
+        // Stop at the next line boundary. A fixed pixel cap can leave
+        // part of a fourth line visible with a CJK or emoji fallback font.
+        if(subject && lines>3) {
+            int height=y(3)-first;
+            if(height>high)height=y(2)-first;
+            return std::clamp(height,low,high);
+        }
         for(int i=1;i<lines;++i) {
             int current=y(i);
             tallest=std::max(tallest,current-prior);

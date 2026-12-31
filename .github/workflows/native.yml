@@ -371,7 +371,7 @@ jobs:
             git commit -q --allow-empty-message -m ''
             echo "Pinned repositories" >> workspace.txt
             GIT_AUTHOR_DATE="1700000000 +0000" GIT_COMMITTER_DATE="1700864000 +0000" git commit -qam \
-              "修复 📌 #128 与 octo-lab/tools#9 的排序问题，保留工作区置顶仓库的原有顺序，并按最近访问时间排列其余仓库，切换分支或重新打开窗口时恢复上次选中的文件和滚动位置，详见 #314" \
+              "修复 📌 #128 与 octo-lab/tools#9 的排序问题，保留工作区置顶仓库的原有顺序，并按最近访问时间排列其余仓库，切换分支或重新打开窗口时恢复上次选中的文件和滚动位置，避免切换后丢失上下文，详见 #314" \
               -m "更新工作区列表时保留当前选择。关联 #15。"
             git rev-parse HEAD > .git/prior-head
           )

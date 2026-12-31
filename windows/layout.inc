@@ -368,10 +368,18 @@ void arrange(HWND h) {
                commitLinks.single && !commitLinks.subject.content.empty()) {
                 auto item=GetDlgItem(h,LOG_SUBJECT);
                 RECT prior{};GetWindowRect(item,&prior);
-                if(prior.right-prior.left!=titleRoom)MoveWindow(item,titleX,titleY,titleRoom,u(62),FALSE);
+                int y=bar+u(4);
+                if(prior.right-prior.left!=titleRoom)MoveWindow(item,titleX,y,titleRoom,u(96),FALSE);
+                auto lines=send(h,LOG_SUBJECT,EM_GETLINECOUNT);
                 int height=commitLinks.subject.previewHeight(h);
-                localView.subjectExtra=height-u(22);
-                place(LOG_SUBJECT,titleX,titleY,titleRoom,height);
+                place(LOG_SUBJECT,titleX,y,titleRoom,height);
+                // Once the scrollbar disappears the last word can fit on
+                // the preceding line. Reclaim the unused row immediately.
+                if(send(h,LOG_SUBJECT,EM_GETLINECOUNT)!=lines) {
+                    height=commitLinks.subject.previewHeight(h);
+                    place(LOG_SUBJECT,titleX,y,titleRoom,height);
+                }
+                localView.subjectExtra=height-u(28);
             } else {
                 hide(LOG_SUBJECT);
                 place(HEADING,titleX,titleY,titleRoom,u(22));

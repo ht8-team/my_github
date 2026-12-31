@@ -29,6 +29,19 @@ bool historyRangeWindows(HWND h,const auto& wait) {
     SetFocus(GetDlgItem(h,ITEMS));
     SendMessageW(h,WM_COMMAND,MENU_EDIT,0);
     if(!editMenuAt(EDIT_COPY_COMMITS) || !snapshot(h,L"menu-edit-commits"))return fail(__LINE__);
+    RECT client{},last{};
+    auto list=menuPane.list;
+    if(!GetClientRect(list,&client) || (GetWindowLongPtrW(list,GWL_STYLE)&WS_VSCROLL) ||
+       send(h,MENU_PANE,LB_GETITEMRECT,menuPane.entries.size()-1,LPARAM(&last))==LB_ERR ||
+       last.bottom>client.bottom)return fail(__LINE__);
+    auto dc=GetDC(list);
+    auto font=uiFonts(h).compactFont;
+    int required=0;
+    for(const auto& entry:menuPane.entries)
+        required=std::max(required,labelWidth(dc,entry.title,font)+labelWidth(dc,entry.shortcut,font)+px(h,40));
+    ReleaseDC(list,dc);
+    if(required>client.right)return fail(__LINE__);
+    std::cout<<"PASS reopened history menu fits all labels and shortcuts without scrolling"<<std::endl;
     send(h,MENU_PANE,WM_KEYDOWN,VK_RETURN);
     if(GetFocus()!=GetDlgItem(h,ITEMS) || !copiedText(h,wide(head+"\r\n"+root)))return fail(__LINE__);
     send(h,ITEMS,WM_KEYDOWN,VK_ESCAPE);

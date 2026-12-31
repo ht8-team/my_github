@@ -85,7 +85,7 @@ bool menuWindows(HWND h) {
     RECT before{};GetWindowRect(h,&before);
     SetWindowPos(h,nullptr,0,0,px(h,840),px(h,540),SWP_NOMOVE|SWP_NOZORDER);
     SendMessageW(h,WM_COMMAND,MENU_REPO,0);
-    if(!shown(MENU_REPO))return fail(__LINE__);
+    if(!shown(MENU_REPO) || !(GetWindowLongPtrW(menuPane.list,GWL_STYLE)&WS_VSCROLL))return fail(__LINE__);
     send(h,MENU_PANE,WM_MOUSEWHEEL,MAKEWPARAM(0,-WHEEL_DELTA));
     if(send(h,MENU_PANE,LB_GETTOPINDEX)<=0)return fail(__LINE__);
     key(VK_END);

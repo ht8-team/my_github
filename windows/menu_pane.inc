@@ -121,12 +121,17 @@ struct MenuPane {
         GetClientRect(h,&client);
         int limit=std::max(u(30),int(client.bottom-button.bottom-u(6)));
         int width=std::max(u(160),names+keys+u(keys?48:32));
-        if(height>limit)width+=GetSystemMetricsForDpi(SM_CXVSCROLL,GetDpiForWindow(h));
+        bool overflow=height>limit;
+        if(overflow)width+=GetSystemMetricsForDpi(SM_CXVSCROLL,GetDpiForWindow(h));
         width=std::min<int>(width,client.right);
         SetWindowPos(list,HWND_TOP,std::min<int>(button.left,client.right-width),button.bottom,
                      width,std::min(height,limit),SWP_NOACTIVATE);
         if(direction)step(direction,true);
         else select(-1);
+        // A reused variable-height list can retain a scrollbar after the last
+        // row shrinks, especially when reopening a menu at the same size.
+        if(overflow!=bool(GetWindowLongPtrW(list,GWL_STYLE)&WS_VSCROLL))
+            ShowScrollBar(list,SB_VERT,overflow);
         titleBar.openMenu=id;
         InvalidateRect(GetDlgItem(h,id),nullptr,FALSE);
         ShowWindow(list,SW_SHOWNA);

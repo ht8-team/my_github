@@ -260,7 +260,7 @@
 | --- | --- |
 | ![方向键选中克隆仓库](screenshots/light-menu-file.png) | ![鼠标悬停在切换分支上](screenshots/dark-menu-branch.png) |
 
-对照上游的[菜单尺寸](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_app-menu.scss)、[展开状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/window/_app-menu-bar.scss)和[键盘选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app-menu/menu-pane.tsx)。[Win32 菜单](../windows/menu_pane.inc)使用可变行高的原生列表框。按 96 DPI 计算，命令高 30 像素，文字左边距 20 像素，快捷键右边距 10 像素。菜单按实际字宽布局，打开的标题与菜单底色一致。
+对照上游的[菜单尺寸](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_app-menu.scss)、[展开状态](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/window/_app-menu-bar.scss)和[键盘选择](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app-menu/menu-pane.tsx)。[Win32 菜单](../windows/menu_pane.inc)使用可变行高的原生列表框。按 96 DPI 计算，命令高 30 像素，文字左边距 20 像素，快捷键右边距 10 像素。菜单按实际字宽布局，打开的标题与菜单底色一致。每次展开都按最终行高和可用高度更新滚动条。窗口测试会重开历史菜单检查文字与快捷键的可用宽度，同时在紧凑窗口验证长菜单仍可滚动。
 
 - 鼠标移到相邻标题或按左右键直接换菜单。上下键循环并跳过禁用项，回车或空格执行选中命令。点击外部或按 Esc 取消，保留原来的草稿与文件选择。
 - [紧凑窗口](screenshots/dark-menu-compact.png)中可以使用滚轮或按 End 查看最后一项。以高对比度启动时使用系统菜单。两种模式共用[命令列表与处理逻辑](../windows/desktop.inc)。滚动条、账号菜单和文件右键菜单仍沿用系统样式。

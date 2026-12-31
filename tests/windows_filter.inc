@@ -116,12 +116,46 @@ int filterWindows(HWND h,bool night) {
     RECT combinedField{};GetWindowRect(GetDlgItem(h,CF_QUERY),&combinedField);
     if(!settle() || !EqualRect(&originalField,&combinedField) || list.groups()!=3 || list.hidden!=1 ||
        !current("src/palette.hpp") || !snapshot(h,L"filter-three"))return fail(__LINE__);
+    RECT clear{};GetWindowRect(GetDlgItem(h,CF_PATH_CLEAR),&clear);
+    MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&clear),2);
+    auto frame=inputBounds(h,GetDlgItem(h,CF_QUERY));
+    if(clear.left<=frame.left || clear.right>=frame.right || clear.top<=frame.top || clear.bottom>=frame.bottom ||
+       !IsWindowEnabled(GetDlgItem(h,CF_PATH_CLEAR)))return fail(__LINE__);
+    SetFocus(GetDlgItem(h,CF_OPTIONS));
+    send(h,CF_OPTIONS,WM_KEYDOWN,VK_F1);
+    if(!listTips.visible || listTips.content.find(L"未勾选 · 新增 · 工作区")==std::wstring::npos)return fail(__LINE__);
+    send(h,CF_OPTIONS,WM_KEYDOWN,VK_ESCAPE);
+    if(listTips.visible || list.groups()!=3 || list.query!=L"src/")return fail(__LINE__);
     send(h,CF_OPTIONS,BM_CLICK);
     if(!filterPanel.open() || IsDlgButtonChecked(panel,CF_NEW)!=BST_CHECKED ||
        IsDlgButtonChecked(panel,CF_WORKTREE)!=BST_CHECKED || IsDlgButtonChecked(panel,CF_EXCLUDED)!=BST_CHECKED ||
        text(panel,CF_MODIFIED)!=L"修改文件 (1)" || !snapshot(h,L"filter-options-combined"))return fail(__LINE__);
     send(panel,CF_STAGED,BM_CLICK);
-    if(!settle() || list.layer!=CF_STAGED || !list.emptyResult() || !snapshot(h,L"filter-options-empty"))return fail(__LINE__);
+    if(!settle() || list.layer!=CF_STAGED || !list.emptyResult() || !visible(CF_RELAX) ||
+       list.relaxId!=CF_STAGED || list.relaxCount!=1 || text(h,CF_RELAX)!=L"取消「暂存」 · 显示 1 项" ||
+       !snapshot(h,L"filter-options-empty"))return fail(__LINE__);
+    // No single removal can fix this combination. An empty-to-empty
+    // transition must hide the old action without loading any file.
+    query(L"missing.txt");
+    if(!settle() || visible(CF_RELAX) || list.relaxId || !list.emptyResult() || !visible(CF_RESET))return fail(__LINE__);
+    command(CF_RELAX);
+    if(list.groups()!=3 || list.query!=L"missing.txt" || !patchView.lines.empty())return fail(__LINE__);
+    query(L"src/");
+    if(!visible(CF_RELAX) || !(send(h,CF_RELAX,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE))return fail(__LINE__);
+    SetFocus(GetDlgItem(h,CF_RELAX));send(h,CF_RELAX,WM_KEYDOWN,VK_RETURN);
+    if(!settle() || list.layer || list.groups()!=2 || list.query!=L"src/" || list.indices.size()!=1 ||
+       !current("src/palette.hpp") || visible(CF_RELAX) || GetFocus()!=GetDlgItem(h,CF_QUERY))return fail(__LINE__);
+    query(L"cache.cpp");
+    if(!settle() || list.relaxId!=CF_NEW || list.relaxCount!=1 || !visible(CF_RELAX))return fail(__LINE__);
+    query(L"missing.txt");
+    if(!settle() || list.relaxId!=CF_PATH_CLEAR || list.relaxCount!=2 ||
+       text(h,CF_RELAX)!=L"清空路径 · 显示 2 项" || !snapshot(h,L"filter-relax-path"))return fail(__LINE__);
+    send(h,CF_RELAX,BM_CLICK);
+    if(!settle() || list.indices.size()!=2 || list.groups()!=2 || !list.query.empty() ||
+       list.hidden!=1 || list.kind!=CF_NEW || list.inclusion!=CF_EXCLUDED || desktop.version!=original ||
+       IsWindowEnabled(GetDlgItem(h,CF_PATH_CLEAR)) || !snapshot(h,L"filter-path-cleared"))return fail(__LINE__);
+    query(L"src/");command(CF_STAGED);
+    if(!settle() || !list.emptyResult() || list.relaxId!=CF_STAGED)return fail(__LINE__);
     send(h,CF_OPTIONS,BM_CLICK);
     send(panel,CF_CLEAR,BM_CLICK);
     if(!settle() || filterPanel.open() || list.active() || !list.open || list.indices.size()!=6 ||
@@ -157,7 +191,12 @@ int filterWindows(HWND h,bool night) {
     bool checked=(GetMenuState(menu,CF_STAGED,MF_BYCOMMAND)&MF_CHECKED)!=0;
     DestroyMenu(menu);
     if(!checked)return fail(__LINE__);
-    send(h,CF_CLEAR,BM_CLICK);
+    send(h,CF_PATH_CLEAR,BM_CLICK);
+    if(!settle() || list.layer!=CF_STAGED || !list.query.empty() || !text(h,CF_QUERY).empty() ||
+       list.indices.size()!=1 || !current("README.md") || GetFocus()!=GetDlgItem(h,CF_QUERY) ||
+       localView.selection!=1 || desktop.version!=original)return fail(__LINE__);
+    command(CF_CLEAR);
+    std::cout<<"PASS filter recovery: path only, single condition counts, stale action, keyboard and hidden choices"<<std::endl;
     query(L"使用");query(L"SRC\\");command(MENU_VIEW);
     if(!desktop.previewQueued || desktop.deferred!=MENU_VIEW)return fail(__LINE__);
     MSG menuMessage{};
@@ -167,7 +206,7 @@ int filterWindows(HWND h,bool night) {
     query(L"使用");query(L"SRC\\");query(L"not-a-file");
     if(!settle() || visible(PATCH_VIEW) || visible(LOCAL_INFO) || visible(LOCAL_STAGE) ||
        visible(PIC_VIEW) || !visible(CF_RESET) || !visible(CF_REVIEW) || !list.emptyResult() ||
-       !patchView.lines.empty() || desktop.cursor!=-1 || !snapshot(h,L"filter-empty"))return fail(__LINE__);
+       visible(CF_RELAX) || !patchView.lines.empty() || desktop.cursor!=-1 || !snapshot(h,L"filter-empty"))return fail(__LINE__);
     send(h,CF_RESET,BM_CLICK);
     query(L"使用");
     if(!settle() || !current("docs/使用说明.md") || list.indices.size()!=1)return fail(__LINE__);
@@ -236,6 +275,17 @@ int filterWindows(HWND h,bool night) {
        desktop.version!=original || !snapshot(h,L"filter-combined"))return fail(__LINE__);
     SetWindowPos(h,nullptr,0,0,840,560,SWP_NOZORDER);
     if(!snapshot(h,L"filter-compact"))return fail(__LINE__);
+    auto draft=text(h,LOCAL_SUMMARY);
+    auto chosen=rows;
+    query(L"cache.cpp");
+    if(!settle() || !list.emptyResult() || list.relaxId!=CF_NEW || list.relaxCount!=1 ||
+       list.hidden!=3 || !snapshot(h,L"filter-relax-compact"))return fail(__LINE__);
+    send(h,CF_RELAX,BM_CLICK);
+    if(!settle() || !current("src/cache.cpp") || !list.partial || patchView.checked!=1 ||
+       list.kind || list.query!=L"cache.cpp" || localView.selection!=3 || rows!=chosen ||
+       text(h,LOCAL_SUMMARY)!=draft || desktop.version!=original)return fail(__LINE__);
+    query(L"SRC\\");command(CF_NEW);
+    if(!settle() || !current("src/palette.hpp") || list.hidden!=2)return fail(__LINE__);
     send(h,CF_OPTIONS,BM_CLICK);
     if(!filterPanel.open() || !snapshot(h,L"filter-options-compact"))return fail(__LINE__);
     SetWindowPos(h,nullptr,0,0,1160,768,SWP_NOZORDER);

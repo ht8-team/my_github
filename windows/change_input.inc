@@ -1,3 +1,15 @@
+bool filterButton(int id) {
+    return id==CF_OPTIONS || id==CF_PATH_CLEAR || id==CF_TOGGLE_BAR ||
+           id==CF_REVIEW || id==CF_RELAX || id==CF_RESET;
+}
+std::wstring filterButtonHint(HWND h,int id) {
+    if(filterPanel.open())return {};
+    auto note=text(h,id);
+    if(id==CF_OPTIONS)note+=L"    Alt+↓";
+    if(id==CF_TOGGLE_BAR)note=changeList.open?L"收起筛选栏并清除条件    Ctrl+L":L"筛选变更文件    Ctrl+L";
+    if(id==CF_RELAX)note+=L"\r\n保留其余条件和已勾选的变更";
+    return note;
+}
 // Keep the native listbox cursor for navigation and assistive technology.
 // The extra selected rows only exist on the Changes tab.
 void selectVisibleChanges(HWND h) {

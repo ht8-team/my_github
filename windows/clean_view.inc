@@ -1,3 +1,42 @@
+// A filtered-out worktree still has changes. Keep it visually distinct
+// from the clean worktree and the multi-file selection.
+void drawEmptyFilter(HWND h,HDC dc,RECT area) {
+    auto u=[&](int n){return px(h,n);};
+    fill(dc,area,surface);
+    int x=(area.left+area.right)/2,y=(area.top+area.bottom)/2;
+    {
+        using namespace Gdiplus;
+        Graphics g(dc);g.SetSmoothingMode(SmoothingModeAntiAlias);
+        g.TranslateTransform(float(x),float(y-u(69)));
+        float scale=u(100)/100.f;g.ScaleTransform(scale,scale);
+        SolidBrush paper(rgb(surface)),wash(rgb(highlight));
+        Pen edge(rgb(dark?RGB(89,119,151):RGB(141,173,208)),1.5f),glass(rgb(accent),2.5f);
+        edge.SetLineJoin(LineJoinRound);glass.SetEndCap(LineCapRound);
+        g.FillEllipse(&wash,-65,26,130,10);
+        Point page[]={{-34,-35},{5,-35},{22,-18},{22,29},{-34,29}};
+        g.FillPolygon(&paper,page,5);g.DrawPolygon(&edge,page,5);
+        Point fold[]={{5,-35},{5,-18},{22,-18}};
+        g.DrawLines(&edge,fold,3);
+        for(int row:{-10,-1,8,17})g.DrawLine(&edge,-24,row,row==17?-7:10,row);
+        g.FillEllipse(&paper,1,-6,34,34);g.DrawEllipse(&glass,1,-6,34,34);
+        g.DrawLine(&glass,30,23,42,35);
+        g.DrawLine(&edge,10,11,26,11);
+        for(auto p:{Point(-52,6),Point(42,-18)}) {
+            g.DrawLine(&edge,p.X-4,p.Y,p.X+4,p.Y);g.DrawLine(&edge,p.X,p.Y-4,p.X,p.Y+4);
+        }
+    }
+    int left=area.left+u(16),right=area.right-u(16);
+    label(dc,{left,y-u(24),right,y+u(4)},L"没有匹配的文件",uiFonts(h).heading,ink,DT_CENTER);
+    auto filters=changeList.caption();
+    if(!changeList.query.empty()) {
+        if(!filters.empty())filters+=L"   ·   ";
+        filters+=L"路径 “"+text(h,CF_QUERY)+L"”";
+    }
+    label(dc,{left,y+u(6),right,y+u(28)},filters,uiFonts(h).compactFont,ink,DT_CENTER);
+    auto hint=changeList.hidden?L"仍有 "+displayCount(changeList.hidden)+L" 项变更已勾选，可在左侧查看。":
+        std::wstring(L"试试其他路径，或调整筛选条件。");
+    label(dc,{left,y+u(29),right,y+u(51)},hint,uiFonts(h).compactFont,muted,DT_CENTER);
+}
 // Small, resolution-independent illustration for the clean worktree.
 void drawPaperStack(HWND h,HDC dc,int x,int y) {
     using namespace Gdiplus;

@@ -611,6 +611,8 @@ Windows 可从首次设置直接进入 Token 登录。设备码窗口支持复�
 
 ## 变更列表筛选
 
+参照 Desktop 的[筛选按钮和应用标记](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/changes-list-filter-options.tsx#L231-L263)、[路径清空](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx#L1418-L1448)与[无结果页面](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx#L1555-L1586)，路径框的 × 保留选项，弹出面板可清除所有条件。Win32 用数字表示已启用的组数，鼠标悬停或按 F1 可查看条件。没有结果时用[自绘文件和放大镜](../windows/clean_view.inc)提示，额外提供可恢复匹配的单项调整与预计条数。
+
 对照[变更列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx)、[条件逻辑](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-logic.ts)和[路径匹配](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/fuzzy-find.ts)，[原生筛选](../windows/change_filter.inc)用列表行号映射回完整变更集，保留同一路径的不同版本。匹配优先考虑完整文件名、连续文字和间隔较小的有序字符。评分与上游可能不同。路径被省略时，保留可见字符对应的命中底色。
 
 勾选状态、文件类型和暂存状态可组合，各组选项数量根据路径与其余组的条件计算。顶部复选框只操作当前可见的可选行。[提交确认](../windows/desktop.inc)列出全部选择并标记隐藏项，允许回到变更页复核。已部分暂存文件的工作区行仅供暂存，直接提交仍以勾选的暂存版本为准。

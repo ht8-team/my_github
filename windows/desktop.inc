@@ -884,7 +884,7 @@ struct Desktop {
         auto& list=changeList;
         int prior=initial?cursor:list.source(int(send(h,ITEMS,LB_GETCURSEL)));
         int top=int(send(h,ITEMS,LB_GETTOPINDEX));
-        int oldHidden=list.hidden;
+        int oldHidden=list.hidden,oldRelax=list.relaxId;
         bool wasMultiple=list.multiple();
         if(list.rebuild(h,initial)) {
             auto found=std::find(list.indices.begin(),list.indices.end(),prior);
@@ -906,7 +906,7 @@ struct Desktop {
                 if(!initial && (*found!=prior || wasMultiple))preview(h);
             }
             if(!initial)arrange(h);
-        } else if(oldHidden!=list.hidden)arrange(h);
+        } else if(oldHidden!=list.hidden || oldRelax!=list.relaxId)arrange(h);
         else if(list.emptyResult())InvalidateRect(h,nullptr,TRUE);
         if(wasMultiple)updateMarkedHint(h);
         controls(h);
@@ -923,7 +923,14 @@ struct Desktop {
                 id=popup(h,id,list.menu());
                 if(!id || !localMode || localLog || busy() || localView.stash)return;
             }
-            if(id==CF_TOGGLE_BAR) {
+            if(id==CF_RELAX) {
+                if(!list.open || !list.emptyResult() || !list.relaxId || !IsWindowVisible(GetDlgItem(h,id)))return;
+                id=list.relaxId;
+            }
+            if(id==CF_PATH_CLEAR) {
+                if(!list.open || list.query.empty())return;
+                list.clearPath(h);
+            } else if(id==CF_TOGGLE_BAR) {
                 list.open=!list.open;
                 if(!list.open)list.clear(h);
             } else if(id==CF_CLEAR || id==CF_RESET || id==CF_REVIEW) {
@@ -1163,7 +1170,8 @@ struct Desktop {
         stageControls(h);
         enabled(h,PICK_ALL,ready && !localLog && !localView.stash && changeList.eligible);
         for(int id:{CF_QUERY,CF_OPTIONS,CF_TOGGLE_BAR,CF_REVIEW,CF_RESET})enabled(h,id,ready);
-        enabled(h,CF_CLEAR,ready && changeList.active());
+        enabled(h,CF_PATH_CLEAR,ready && !changeList.query.empty());
+        enabled(h,CF_RELAX,ready && changeList.emptyResult() && changeList.relaxId);
         enabled(h,LOG_COPY,ready && localLog && !rows.empty());
         enabled(h,LOG_ACTIONS,ready && localLog && !rows.empty());
         enabled(h,LOG_PEOPLE,ready && localLog && !rows.empty());

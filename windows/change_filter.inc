@@ -14,6 +14,7 @@ struct ChangeList {
     std::wstring query;
     int inclusion=0,kind=0,layer=0;
     int counts[CF_WORKTREE-CF_INCLUDED+1]{};
+    int relaxId=0,relaxCount=0;
 
     int source(int listIndex) const {
         if(localLog)return listIndex;
@@ -23,11 +24,15 @@ struct ChangeList {
     bool emptyResult() const {return !rows.empty() && indices.empty();}
     bool active() const {return inclusion || kind || layer || !query.empty();}
     bool all() const {return checked && checked==eligible && !partial;}
-    void clear(HWND h) {
-        inclusion=kind=layer=0;query.clear();
+    void clearPath(HWND h) {
+        query.clear();
         settingText=true;
         set(h,CF_QUERY,L"");
         settingText=false;
+    }
+    void clear(HWND h) {
+        inclusion=kind=layer=0;
+        clearPath(h);
     }
     void choose(int id) {
         auto& group=id<=CF_EXCLUDED?inclusion:id<=CF_CONFLICT?kind:layer;
@@ -135,6 +140,7 @@ struct ChangeList {
             for(const auto& name:paths)score.push_back(rank(name));
         }
         checked=eligible=hidden=0;partial=false;
+        int withoutPath=0;
         shown.assign(rows.size(),false);
         std::fill(std::begin(counts),std::end(counts),0);
         for(size_t i=0;i<rows.size();++i) {
@@ -148,6 +154,7 @@ struct ChangeList {
                 int selection=chosen?CF_INCLUDED:CF_EXCLUDED;
                 bool name=query.empty() || score[i]!=0;
                 bool a=!inclusion || inclusion==selection,b=!kind || kind==type,c=!layer || layer==side;
+                if(a && b && c)++withoutPath;
                 if(name && b && c)++counts[selection-CF_INCLUDED];
                 if(name && a && c)++counts[type-CF_INCLUDED];
                 if(name && a && b)++counts[side-CF_INCLUDED];
@@ -160,6 +167,27 @@ struct ChangeList {
                 if(chosen)++checked;
                 if(row.contains("pickedLines"))partial=true;
             }
+        }
+        // A group partitions the rows. Its counts already include every
+        // other condition, so their sum predicts exactly one removal.
+        relaxId=relaxCount=0;
+        if(next.empty() && groups()+int(!query.empty())>1) {
+            auto offer=[&](int id,int n) {
+                if(id && n && (!relaxCount || n<relaxCount)){relaxId=id;relaxCount=n;}
+            };
+            auto total=[&](int first,int last) {
+                int n=0;
+                for(int id=first;id<=last;++id)n+=counts[id-CF_INCLUDED];
+                return n;
+            };
+            offer(layer,total(CF_STAGED,CF_WORKTREE));
+            offer(kind,total(CF_NEW,CF_CONFLICT));
+            offer(inclusion,total(CF_INCLUDED,CF_EXCLUDED));
+            if(!query.empty())offer(CF_PATH_CLEAR,withoutPath);
+        }
+        if(relaxId) {
+            std::wstring action=relaxId==CF_PATH_CLEAR?L"清空路径":L"取消「"+std::wstring(title(relaxId))+L"」";
+            set(h,CF_RELAX,action+L" · 显示 "+displayCount(relaxCount)+L" 项");
         }
         if(!query.empty())
             std::stable_sort(next.begin(),next.end(),[&](int left,int right){return score[left]>score[right];});

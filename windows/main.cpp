@@ -1100,6 +1100,7 @@ void toggleCommitSpelling(HWND h);
 #include "credit_picker.inc"
 #include "change_input.inc"
 #include "history_input.inc"
+#include "button_tips.inc"
 #include "line_input.inc"
 #include "preferences.inc"
 #include "repository_settings.inc"
@@ -1167,8 +1168,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
        msg==WM_NCHITTEST && TitleBar::topGrip(h,TitleBar::point(h,l)))return HTTRANSPARENT;
     if(msg==WM_NCHITTEST && localMode && (id==BRANCH_PICK || id==RELOAD || id==SYNC_MORE || id==WORKTREE_PICK) &&
        panes.toolbarGrip(TitleBar::point(h,l)))return HTTRANSPARENT;
+    if(filterButton(id) && workspaceButtonInput(h,item,id,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(localMode && !localLog && !localView.stash && changeList.open &&
-       ((id==CF_OPTIONS && (w==VK_RETURN || w==VK_DOWN || w==VK_UP)) ||
+       ((id==CF_OPTIONS && (w==VK_DOWN || w==VK_UP)) ||
         (id==CF_QUERY && w==VK_DOWN && GetKeyState(VK_MENU)<0))) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
@@ -1249,7 +1252,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(id==ITEMS && (historyDrag.mode!=HistoryDrag::Idle || (localMode && localLog)) && historyDrag.input(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if((id==LOG_ACTIONS || id==LOG_EXPAND || id==LOG_COPY || id==LOG_TAGS || id==LOG_PEOPLE) &&
-       historyMetaInput(h,item,id,msg,w,l))
+       workspaceButtonInput(h,item,id,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==DIFF_COPY && DiffHeader::input(h,item,msg,w,l,listTips))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
@@ -1307,7 +1310,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     }
     bool filtering=localMode && !localLog && !localView.stash && changeList.open;
     if(filtering && msg==WM_GETDLGCODE && ((id==CF_QUERY && (w==VK_RETURN || w==VK_DOWN || w==VK_UP)) ||
-       ((id==CF_QUERY || id==ITEMS || id==CF_OPTIONS) && w==VK_ESCAPE)))
+       ((id==CF_QUERY || id==ITEMS || filterButton(id)) && w==VK_ESCAPE)))
         return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(localView.comparing() && (id==COMPARE_BEHIND || id==COMPARE_AHEAD) && (w==VK_LEFT || w==VK_RIGHT)) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
@@ -1371,7 +1374,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 if(!(l&(1L<<30)))desktop.filterCommand(h,CF_TOGGLE_BAR);
                 return 0;
             }
-            if(filtering && (id==CF_QUERY || id==ITEMS || id==CF_OPTIONS) && w==VK_ESCAPE) {
+            if(filtering && (id==CF_QUERY || id==ITEMS || filterButton(id)) && w==VK_ESCAPE) {
                 desktop.filterCommand(h,changeList.active()?CF_CLEAR:CF_TOGGLE_BAR);
                 return 0;
             }
@@ -1816,7 +1819,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(id==FILE_SELECT_ALL){selectVisibleChanges(h);return TRUE;}
         if(id==DISCARD_SELECTED || id==DISCARD_ALL || id==DISCARD_RESTORE){discardCommand(h,id);return TRUE;}
-        if(id>=CF_TOGGLE_BAR && id<=CF_WORKTREE){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
+        if(id>=CF_TOGGLE_BAR && id<=CF_RELAX){desktop.filterCommand(h,id,HIWORD(w));return TRUE;}
         if(localMode && (id==BINARY_COPY || id==BINARY_REVEAL)) {
             if(!desktop.task.valid())imageReview.binary.command(h,id,STATUS);
             return TRUE;

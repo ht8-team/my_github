@@ -67,6 +67,7 @@ RECT inputBounds(HWND h,HWND field) {
     MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&rect),2);
     InflateRect(&rect,px(h,6),inputInset(h,GetDlgCtrlID(field)));
     if(GetDlgCtrlID(field)==DIFF_QUERY){rect.left-=px(h,20);rect.right+=px(h,34);}
+    if(GetDlgCtrlID(field)==CF_QUERY)rect.right+=px(h,22);
     if(GetDlgCtrlID(field)==LOCAL_BODY)rect.bottom+=px(h,28);
     if(GetDlgCtrlID(field)==LOCAL_SUMMARY && localView.showSummaryHint())rect.right+=px(h,22);
     return rect;
@@ -307,8 +308,9 @@ void arrange(HWND h) {
     bool expandedCommit=localView.readingCommit();
     bool diff=localMode && !expandedCommit && !disjoint && (stash || (!rows.empty() && !noMatch && !multiple));
     if(!noMatch)hide(CF_RESET);
+    if(!noMatch || !changeList.relaxId)hide(CF_RELAX);
     if(!changes || stash)hide(CF_TOGGLE_BAR);
-    if(!changes || stash || !changeList.open)for(int id:{CF_QUERY,CF_CLEAR,CF_OPTIONS})hide(id);
+    if(!changes || stash || !changeList.open)for(int id:{CF_QUERY,CF_PATH_CLEAR,CF_OPTIONS})hide(id);
     int warning=changes && !stash && changeList.hidden?u(28):0;
     if(warning)place(CF_REVIEW,0,listEnd-warning,split,warning);
     else hide(CF_REVIEW);
@@ -437,10 +439,10 @@ void arrange(HWND h) {
         } else {
             int head=top;
             if(!stash && changeList.open) {
-                int options=u(76);
+                int options=u(53);
                 place(CF_OPTIONS,u(6),top+u(5),options,u(25));
-                place(CF_QUERY,options+u(10),top+u(5),split-options-u(42),u(25));
-                place(CF_CLEAR,split-u(29),top+u(5),u(24),u(25));
+                place(CF_QUERY,options+u(10),top+u(5),split-options-u(38),u(25));
+                place(CF_PATH_CLEAR,split-u(29),top+u(8),u(20),u(19));
                 head+=u(35);
             }
             if(!stash)place(CF_TOGGLE_BAR,split-u(31),head,u(31),u(29));
@@ -565,7 +567,11 @@ void arrange(HWND h) {
             hide(DETAIL);
         } else if(noMatch) {
             hide(DETAIL);
-            place(CF_RESET,(split+width-u(134))/2,(bar+bottom)/2+u(31),u(134),u(28));
+            int y=(bar+bottom)/2+u(65);
+            int extra=changeList.relaxId?u(212):0;
+            int left=(split+width-u(140)-extra)/2;
+            if(extra)place(CF_RELAX,left,y,extra-u(10),u(30));
+            place(CF_RESET,left+extra,y,u(140),u(30));
         } else if(changes) {
             hide(DETAIL);
             auto panel=emptyPanel(h,split,width,bar,bottom);

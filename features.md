@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.154 Windows 变更筛选和无匹配提示 · implemented
+
+- windows/change_filter.inc 和 desktop.inc 分开处理清空路径和重置所有条件。无匹配时计算只取消一项条件能显示的条数，保留其他条件、勾选和提交草稿。
+- windows/theme.inc 和 clean_view.inc 绘制紧凑的筛选按钮、组数徽标和无结果插图。windows/button_tips.inc 统一筛选与历史按钮的悬停、F1、Esc 和回车行为。
+- tests/windows_filter.inc 检查空结果间切换、计数、焦点、筛选外勾选，以及同一路径的暂存与工作区版本。
+
 ### v0.153 Windows 从选区查找差异 · implemented
 
 - windows/diff_text.inc、diff_menu.inc 和 diff_rows.inc 将选中的单行代码带入查找栏，保留出现位置。Ctrl+F3 与 Ctrl+Shift+F3 直接跳到下一处和上一处。
@@ -890,6 +896,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.154.0 Windows 变更页可单独清空路径，空结果时可按预计条数放宽一项筛选。
 - 2026-12-31 v0.153.0 Windows 差异支持选中代码定位查找，按 Ctrl+F3 或 Ctrl+Shift+F3 跳转。
 - 2026-12-31 v0.152.0 Windows 历史摘要支持自适应分行、按钮提示及展开后复制统计和标签。
 - 2026-12-31 v0.151.0 Windows 支持直接复制历史标题、打开引用和核对作者日期。

@@ -551,18 +551,28 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         SetDCPenColor(dc,open || groups?accent:border());
         RoundRect(dc,0,0,r.right,r.bottom,u(9),u(9));
         SelectObject(dc,pen);SelectObject(dc,brush);
-        RECT name{u(3),0,r.right-u(16),r.bottom};
-        if(groups>1)countTab(h,dc,name,L"筛选",displayCount(groups),uiFonts(h).compactFont,fg);
-        else label(dc,name,groups?changeList.caption():L"筛选",uiFonts(h).compactFont,fg,DT_CENTER);
-        glyph(dc,open?DIFF_PREV:DIFF_NEXT,r.right-u(18),mid-u(7),u(14),fg);
-        if((d.itemState&ODS_FOCUS) && !(d.itemState&ODS_NOFOCUSRECT)){InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);}
-    } else if(id==CF_TOGGLE_BAR || id==CF_CLEAR) {
+        glyph(dc,CF_TOGGLE_BAR,u(groups?5:10),mid-u(8),u(16),fg);
+        if(groups) {
+            RECT badge{u(22),mid-u(8),u(38),mid+u(8)};
+            {
+                Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                Gdiplus::SolidBrush dot(rgb(disabled?muted:blue));
+                g.FillEllipse(&dot,int(badge.left),int(badge.top),u(16),u(16));
+            }
+            label(dc,badge,displayCount(groups),uiFonts(h).smallFont,white,DT_CENTER);
+        }
+        int x=u(groups?44:37),dy=open?-u(2):u(2);
+        Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        Gdiplus::SolidBrush arrow(rgb(fg));
+        Gdiplus::Point triangle[]={{x-u(4),mid-dy},{x+u(4),mid-dy},{x,mid+dy}};
+        g.FillPolygon(&arrow,triangle,3);
+    } else if(id==CF_TOGGLE_BAR || id==CF_PATH_CLEAR) {
         bool toggle=id==CF_TOGGLE_BAR;
-        fill(dc,r,hot || hit?highlight:toggle?canvas:surface);
+        fill(dc,r,!disabled && (hot || hit)?highlight:toggle?canvas:surface);
         if(toggle) {
-            glyph(dc,id,(r.right-u(17))/2,mid-u(8),u(17),changeList.open?accent:muted);
+            glyph(dc,changeList.open?DIFF_PREV:id,(r.right-u(17))/2,mid-u(8),u(17),changeList.open?accent:muted);
             fill(dc,{0,r.bottom-1,r.right,r.bottom},border());
-        } else label(dc,r,L"×",uiFonts(h).bodyFont,disabled?muted:ink,DT_CENTER);
+        } else if(!changeList.query.empty())glyph(dc,DIFF_CLOSE,(r.right-u(14))/2,mid-u(7),u(14),hot?accent:muted);
     } else if(id==MERGE_OVERVIEW) {
         fill(dc,r,hot || hit?highlight:canvas);
         label(dc,r,text(h,id)+L"  ›",uiFonts(h).compactFont,disabled?muted:accent,DT_CENTER);
@@ -667,7 +677,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
         bool tab=(id>=NAV && id<NAV+5) || id==WORKBENCH || (id>=REPO_TAB && id<REPO_TAB+7) || id==LOCAL_HISTORY || id==LOCAL_CHANGES;
         bool active=tab && (id==nav || (id==LOCAL_HISTORY && localLog) || (id==LOCAL_CHANGES && !localLog) ||
             (id>=REPO_TAB && id<REPO_TAB+7 && overviewIndex()>=0 && history.back().value("op","")==sections[id-REPO_TAB]));
-        bool primary=id==BINARY_REVEAL || id==MODULE_OPEN || id==LOG_FILL || id==CLONE_RETRY || id==STASH_RESTORE || id==QUICK_LOGIN || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH || id==EMPTY_ACTION;
+        bool primary=id==CF_RELAX || id==BINARY_REVEAL || id==MODULE_OPEN || id==LOG_FILL || id==CLONE_RETRY || id==STASH_RESTORE || id==QUICK_LOGIN || id==OPEN_ROW || id==LOCAL_COMMIT || id==SEARCH || id==EMPTY_ACTION;
         bool welcomeAction=id==GIT_CLONE || id==QUICK_LOGIN || id==NEW_ACCOUNT || id==LOCAL_OPEN || id==CREATE_REPO || id==IMPORT_ZIP;
         fill(dc,r,(id==LOCAL_COMMIT || id==LOG_AMEND || id==LOG_UNDO)?canvas:id==EMPTY_ACTION?highlight:surface);
         if(tab) {

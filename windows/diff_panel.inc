@@ -26,6 +26,7 @@ struct DiffPanel {
     }
     void sync(bool split,bool hide,bool colors) const {
         if(!panel)return;
+        set(panel,DIFF_FIND,view && view->selectedQuery()?L"查找所选代码":L"在差异中查找");
         enabled(panel,DIFF_REVIEW,view && !view->review.edits.empty() && !view->transition.deadline);
         CheckDlgButton(panel,DIFF_SYNTAX,colors?BST_CHECKED:BST_UNCHECKED);
         CheckDlgButton(panel,DIFF_SPACE,hide?BST_CHECKED:BST_UNCHECKED);

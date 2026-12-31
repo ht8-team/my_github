@@ -22,7 +22,7 @@ DiscardTarget discardTarget(int row,bool right,bool keyboard) const {
     if(partial() && line.included)result.checked=picked();
     return result;
 }
-enum PatchMenu {OpenAll=1,CloseAll,DiscardOne,DiscardBlock,DiscardChecked,CopyText,SelectText,CopyLine,ToggleGroup,DiscardGroup};
+enum PatchMenu {OpenAll=1,CloseAll,DiscardOne,DiscardBlock,DiscardChecked,CopyText,SelectText,CopyLine,ToggleGroup,DiscardGroup,FindSelection};
 HMENU patchMenu(const DiscardTarget& target,int code=-1,int group=-1,bool handle=false) const {
     bool grouped=size_t(group)<groups.size();
     bool reading=code>=0 || hasTextSelection();
@@ -42,6 +42,7 @@ HMENU patchMenu(const DiscardTarget& target,int code=-1,int group=-1,bool handle
     if(reading) {
         if(hasTextSelection())AppendMenuW(menu,MF_STRING,CopyText,L"复制所选代码\tCtrl+C");
         else AppendMenuW(menu,MF_STRING,CopyLine,L"复制此行");
+        if(selectedQuery())AppendMenuW(menu,MF_STRING,FindSelection,L"查找所选代码\tCtrl+F");
         AppendMenuW(menu,MF_STRING,SelectText,split()?L"全选此栏代码":L"全选差异代码");
         if(!gaps.empty() || !target.empty())AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     }
@@ -94,6 +95,7 @@ bool showPatchMenu(HWND h,HWND item,LPARAM l) {
         side(right && logical(row,true)>=0);togglePatchGroup(h,group);
     } else if(cmd==DiscardGroup)discardPatchLines(h,groupKeys(group));
     else if(cmd==CopyText)copyCode(h);
+    else if(cmd==FindSelection && selectedQuery())SendMessageW(h,WM_COMMAND,DIFF_FIND,0);
     else if(cmd==SelectText){SetFocus(item);selectCode(item,hasTextSelection()?textRight:right);}
     else if(cmd==CopyLine && code>=0) {
         SetFocus(item);resetText(item);side(right);textRight=right;

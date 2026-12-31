@@ -91,7 +91,7 @@ std::wstring foldCaption() const {
 int currentHit=-1,matchSize=0;
 void revealOffset(HWND h,Hit hit,int length) {
     int row=rowOf[hit.line];
-    side(split() && display[row].left!=hit.line);
+    side(split() && (display[row].left!=hit.line || (rightSide && display[row].right==hit.line)));
     auto list=GetDlgItem(h,PATCH_VIEW);
     send(h,PATCH_VIEW,LB_SETCURSEL,row);
     RECT area{};GetClientRect(list,&area);
@@ -143,6 +143,12 @@ void search(HWND h,int keep=-1,int offset=-1) {
                     term.c_str(),matchSize,TRUE);
                 if(pos<0)break;
                 start+=pos;
+                // Prefer the selected occurrence over an earlier overlapping
+                // match, e.g. selecting the last "ana" in "banana".
+                if(index==keep && start<offset && offset<start+matchSize &&
+                   offset+matchSize<=int(value.size()) &&
+                   CompareStringOrdinal(value.data()+offset,matchSize,term.data(),matchSize,TRUE)==CSTR_EQUAL)
+                    start=offset;
                 if(hidden) {
                     if(!hiddenHits)firstHidden={index,start};
                     if(++hiddenHits>=1000)return;
@@ -172,21 +178,32 @@ void search(HWND h,int keep=-1,int offset=-1) {
     if(!hits.empty() && currentHit<0)currentHit=0;
     locate(h);
 }
+bool settingQuery=false;
 template<class Layout>
 bool searchCommand(HWND h,int id,int notification,Layout layout) {
     if(id>=DIFF_REVIEW && id<=REVIEW_CLOSE) {
         if(notification==BN_CLICKED)reviewCommand(h,id,layout);
     } else if(id==DIFF_FIND || id==DIFF_CLOSE) {
         bool opening=id==DIFF_FIND;
-        if(finding()!=opening) {
+        bool changed=finding()!=opening;
+        Hit anchorHit{-1,-1};
+        if(opening)if(auto selection=selectedQuery()) {
+            anchorHit=selection->hit;
+            // WM_SETTEXT sends EN_CHANGE synchronously. Search once after
+            // layout, without first scrolling to the start of the file.
+            settingQuery=true;
+            set(h,DIFF_QUERY,std::wstring(selection->term));
+            settingQuery=false;
+        }
+        if(changed) {
             finding()=opening;
             layout();
-            search(h);
         }
+        if(changed || anchorHit.line>=0)search(h,anchorHit.line,anchorHit.offset);
         SetFocus(GetDlgItem(h,opening?DIFF_QUERY:PATCH_VIEW));
         if(opening)send(h,DIFF_QUERY,EM_SETSEL,0,-1);
     } else if(id==DIFF_QUERY) {
-        if(notification==EN_CHANGE && finding())search(h);
+        if(notification==EN_CHANGE && finding() && !settingQuery)search(h);
     } else if(id==DIFF_CONTEXT && finding()) {
         if(notification==BN_CLICKED && !gaps.empty() && IsWindowVisible(GetDlgItem(h,id))) {
             changeContext(h,folded()?Expansion::All:Expansion::Collapse,-1,true);

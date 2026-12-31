@@ -120,6 +120,24 @@ void contextWindows(HWND h,bool night,auto& waitForGit) {
     check(view.currentHit==0 && view.lines.at(view.hits.front().line).newLine==1 && !view.hiddenHits,__LINE__);
     send(h,DIFF_CONTEXT,BM_CLICK);
     check(view.currentHit==1 && view.hits.at(1).line==priorHit.line && view.hiddenHits==26,__LINE__);
+    CodeDriver code{h,view};
+    int visibleRow=code.find(L"updateRow(031)",L' ');
+    send(h,PATCH_VIEW,LB_SETTOPINDEX,view.rowOf[visibleRow]-2);
+    code.drag(code.point(visibleRow,4,true),code.point(visibleRow,13,true));
+    code.key(VK_CONTROL,'F');
+    check(view.currentHit>1 && view.hits.at(view.currentHit).line==visibleRow && view.rightSide &&
+          view.hiddenHits==26 && text(h,DIFF_QUERY)==L"updateRow",__LINE__);
+    send(h,DIFF_CONTEXT,BM_CLICK);
+    check(view.beforeFull && !view.hiddenHits && view.currentHit==0,__LINE__);
+    send(h,DIFF_CONTEXT,BM_CLICK);
+    check(view.currentHit>1 && view.hits.at(view.currentHit).line==visibleRow && view.rightSide &&
+          view.hiddenHits==26 && view.picked()==partial,__LINE__);
+    int repeated=code.find(L"updateRow(111)",L' ');
+    send(h,PATCH_VIEW,LB_SETTOPINDEX,view.rowOf[repeated]-2);
+    code.drag(code.point(repeated,15),code.point(repeated,17));
+    code.key(VK_CONTROL,'F');
+    check(text(h,DIFF_QUERY)==L"11" && view.currentHit>=0 && view.hits.at(view.currentHit).line==repeated &&
+          view.hits.at(view.currentHit).offset==15 && !view.rightSide,__LINE__);
     set(h,DIFF_QUERY,L"updateRow(060)");
     focus(view.gaps[1].marker);key(VK_RETURN);
     check(!view.gaps[1].hidden() && view.hits.size()==1 && view.lines.at(view.hits.front().line).newLine==60 &&

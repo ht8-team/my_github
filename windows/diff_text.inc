@@ -8,6 +8,22 @@ TextPoint textStart,textEnd;
 bool textRight=false,textDrag=false;
 static constexpr UINT_PTR scrollTextTimer=0x634;
 bool hasTextSelection() const {return textStart.row>=0 && textStart!=textEnd;}
+// The finder uses the tab-expanded text shown in the patch. Copy has
+// different semantics: it restores the original tabs and control characters.
+struct SelectedQuery {Hit hit;std::wstring_view term;};
+std::optional<SelectedQuery> selectedQuery() const {
+    if(textDrag || !hasTextSelection() || textStart.row!=textEnd.row)return {};
+    int line=codeLine(textStart.row,textRight);
+    if(line<0)return {};
+    auto [first,last]=std::minmax(textStart.column,textEnd.column);
+    std::wstring_view value=lines[line].value;
+    if(first<0 || size_t(last)>value.size() || last-first>32767)return {};
+    auto term=value.substr(first,last-first);
+    if(mygh::patch_text::hasBidiControl(term) ||
+       std::any_of(term.begin(),term.end(),[](wchar_t c){return c<L' ';}) ||
+       std::all_of(term.begin(),term.end(),[](wchar_t c){return std::iswspace(c);}))return {};
+    return SelectedQuery{{line,first},term};
+}
 int codeLine(int row,bool right) const {
     int index=logical(row,right);
     if(index<0)return -1;
@@ -159,11 +175,21 @@ bool textInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_SHOWWINDOW && !w && textDrag)resetText(item);
     if(display.empty() || lineDrag.active() || !IsWindowVisible(item))return false;
     if(msg==WM_COPY){copyCode(h);return true;}
-    if(msg==WM_CHAR && (w==1 || w==3))return true;
+    if(msg==WM_CHAR && (w==1 || w==3 || w==6))return true;
     if(msg==WM_KEYDOWN || msg==WM_GETDLGCODE) {
         bool ctrl=GetKeyState(VK_CONTROL)<0,shift=GetKeyState(VK_SHIFT)<0;
         if(GetKeyState(VK_MENU)<0)return false;
         bool press=msg==WM_KEYDOWN;
+        if(ctrl && ((!shift && w=='F') || (w==VK_F3 && selectedQuery()))) {
+            if(press && !textDrag) {
+                SendMessageW(h,WM_COMMAND,DIFF_FIND,0);
+                if(w==VK_F3) {
+                    SendMessageW(h,WM_COMMAND,shift?DIFF_PREV:DIFF_NEXT,0);
+                    SetFocus(item);
+                }
+            }
+            return true;
+        }
         if(ctrl && !shift && (w=='C' || w==VK_INSERT)) {
             if(press)copyCode(h);
             return true;

@@ -2619,7 +2619,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
                 (localView.readingCommit() && !localView.files.empty() && !desktop.busy()));
             else add(CF_TOGGLE_BAR,changeList.open?L"隐藏变更筛选栏":L"显示变更筛选栏");
             add(DIFF_OPTIONS,L"差异选项…",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
-            add(DIFF_FIND,L"在差异中查找",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
+            add(DIFF_FIND,patchView.selectedQuery()?L"查找所选代码":L"在差异中查找",IsWindowVisible(GetDlgItem(h,PATCH_VIEW)));
             separator();
             add(REPOSITORY,L"仓库列表…");add(BRANCH_PICK,L"分支列表…",!desktop.branches.empty());
             add(WORKTREE_PICK,L"工作树列表…");

@@ -346,8 +346,8 @@ struct PatchView {
                 int start=hits[i].offset;
                 int left=x+(start?advances[start-1]:0),end=x+advances[start+matchSize-1];
                 if(left>=area.right)break;
-                if(end>area.left)fill(dc,{left,area.top,end,area.bottom},i==currentHit?
-                    (dark?RGB(155,77,8):RGB(255,178,83)):(dark?RGB(104,84,11):RGB(255,234,139)));
+                if(end>area.left)fill(dc,{left,area.top,end,area.bottom},
+                    dark?RGB(104,84,11):RGB(255,244,153));
             }
         }
         // Measure once across the entire line. A color boundary never changes
@@ -373,6 +373,23 @@ struct PatchView {
             }
         }
         drawRun(int(line.value.size()),line.kind==L'@'?accent:ink);
+        // A shared context line has one result, even when painted twice.
+        // Keep syntax colors outside the match and let an actual text
+        // selection take precedence while the user starts a new search.
+        if(matchSize && !advances.empty() && !hasTextSelection() &&
+           currentHit>=line.firstHit && currentHit<line.firstHit+line.hitCount &&
+           (!split() || line.kind!=L' ' || right==rightSide)) {
+            int from=hits[currentHit].offset;
+            int left=x+(from?advances[from-1]:0),end=x+advances[from+matchSize-1];
+            int state=SaveDC(dc);
+            if(IntersectClipRect(dc,left,area.top,end,area.bottom)!=NULLREGION) {
+                fill(dc,{left,area.top,end,area.bottom},GetSysColor(COLOR_HIGHLIGHT));
+                SetTextColor(dc,GetSysColor(COLOR_HIGHLIGHTTEXT));
+                area.left=x;
+                DrawTextW(dc,value.data(),int(value.size()),&area,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
+            }
+            RestoreDC(dc,state);
+        }
         if(line.direction>=0 && !advances.empty())drawDirections(h,dc,line,x,area,advances);
         if(selected && (!advances.empty() || line.value.empty())) {
             auto [from,to]=textRange(row,int(line.value.size()));

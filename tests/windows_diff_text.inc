@@ -29,9 +29,10 @@ struct CodeDriver {
         send(h,PATCH_VIEW,WM_LBUTTONUP,0,b);
         check(GetCapture()!=GetDlgItem(h,PATCH_VIEW) && !view.textDrag,__LINE__);
     }
-    void key(int modifier,int key) const {
+    void key(int modifier,int key,bool shift=false) const {
         BYTE saved[256]{},keys[256]{};
         keys[modifier]=0x80;
+        if(shift)keys[VK_SHIFT]=0x80;
         check(GetKeyboardState(saved) && SetKeyboardState(keys),__LINE__);
         check((send(h,PATCH_VIEW,WM_GETDLGCODE,key)&DLGC_WANTMESSAGE)!=0,__LINE__);
         send(h,PATCH_VIEW,WM_KEYDOWN,key);
@@ -58,6 +59,62 @@ struct CodeDriver {
             all.find(L"@@")==all.npos && all.find(L"loadRecent")!=all.npos,__LINE__);
         send(h,PATCH_VIEW,WM_KEYDOWN,VK_ESCAPE);
         check(!view.hasTextSelection() && IsWindowVisible(h),__LINE__);
+        int recent=find(L"loadRecent",L' ');
+        drag(point(recent,8,true),point(recent,4,true));
+        key(VK_CONTROL,'F');
+        check(view.finding() && view.rightSide && text(h,DIFF_QUERY)==L"load" &&
+              text(h,DIFF_COUNT)==L"2 / 2" && view.hits.at(1).line==recent &&
+              GetFocus()==GetDlgItem(h,DIFF_QUERY) && snapshot(h,L"preview-find-selection"),__LINE__);
+        send(h,DIFF_QUERY,WM_KEYDOWN,VK_ESCAPE);
+        check(!view.finding() && IsWindowVisible(h),__LINE__);
+    }
+    void findSelection(int old,int added,int last) const {
+        auto list=GetDlgItem(h,PATCH_VIEW);
+        auto query=GetDlgItem(h,DIFF_QUERY);
+        auto before=GetClipboardSequenceNumber();
+        drag(point(last,8,true),point(last,4,true));
+        auto entries=menuEntries(h,MENU_VIEW);
+        check(std::any_of(entries.begin(),entries.end(),[](auto& e){
+            return e.command==DIFF_FIND && e.enabled && e.title==L"查找所选代码";
+        }),__LINE__);
+        key(VK_CONTROL,'F');
+        check(view.finding() && !view.hasTextSelection() && GetFocus()==query &&
+              text(h,DIFF_QUERY)==L"load" && send(h,DIFF_QUERY,EM_GETSEL)==MAKELONG(0,4) &&
+              text(h,DIFF_COUNT)==L"3 / 3" && view.rightSide && view.hits.at(2).line==last &&
+              view.hits.at(2).offset==4 && send(h,PATCH_VIEW,LB_GETCURSEL)==view.rowOf[last] &&
+              snapshot(h,L"find-selection"),__LINE__);
+        send(h,DIFF_QUERY,WM_KEYDOWN,VK_F3);
+        check(view.currentHit==0 && !view.rightSide && view.hits.front().line==old,__LINE__);
+        // Re-select the same term while the finder is already open.
+        drag(point(added,4,true),point(added,8,true));
+        send(h,DIFF_OPTIONS,BM_CLICK);
+        check(diffPanel.open() && text(diffPanel.panel,DIFF_FIND)==L"查找所选代码",__LINE__);
+        send(diffPanel.panel,DIFF_FIND,BM_CLICK);
+        check(view.currentHit==1 && view.rightSide && GetFocus()==query,__LINE__);
+        drag(point(added,4,true),point(added,8,true));
+        key(VK_CONTROL,VK_F3,true);
+        check(view.currentHit==0 && GetFocus()==list && !view.rightSide,__LINE__);
+        drag(point(old,4),point(old,8));
+        key(VK_CONTROL,VK_F3);
+        check(view.currentHit==1 && GetFocus()==list && view.rightSide,__LINE__);
+        // Shared context counts once. The second colon must stay on the right.
+        int header=find(L"Workspace::",L' ');
+        int second=int(view.lines[header].value.find(L"::"))+1;
+        drag(point(header,second,true),point(header,second+1,true));
+        key(VK_CONTROL,'F');
+        check(text(h,DIFF_QUERY)==L":" && text(h,DIFF_COUNT)==L"2 / 2" && view.rightSide &&
+              view.hits.at(1).offset==second && snapshot(h,L"find-selection-context"),__LINE__);
+        drag(point(added,0,true),point(added,4,true));
+        check(!view.selectedQuery(),__LINE__);
+        drag(point(added,4,true),point(last,8,true));
+        check(!view.selectedQuery(),__LINE__);
+        key(VK_CONTROL,'F');
+        check(text(h,DIFF_QUERY)==L":" && view.currentHit==1 && GetFocus()==query &&
+              before==GetClipboardSequenceNumber(),__LINE__);
+        send(h,DIFF_CLEAR,BM_CLICK);
+        send(h,DIFF_QUERY,WM_KEYDOWN,VK_ESCAPE);
+        check(!view.finding() && GetFocus()==list && view.hits.empty(),__LINE__);
+        std::cout<<"PASS diff selection search: split, anchor, repeat, reverse, clipboard and fallback"<<std::endl;
     }
     void workspace() const {
         auto patch=view.preview;
@@ -80,6 +137,7 @@ struct CodeDriver {
         send(h,PATCH_VIEW,WM_COPY);clipboard(L"loadPinned");
         auto menu=view.patchMenu({},added);
         check(menu && GetMenuState(menu,PatchView::CopyText,MF_BYCOMMAND)==MF_ENABLED &&
+            GetMenuState(menu,PatchView::FindSelection,MF_BYCOMMAND)==MF_ENABLED &&
             GetMenuState(menu,PatchView::DiscardOne,MF_BYCOMMAND)==UINT(-1),__LINE__);
         DestroyMenu(menu);
         auto entries=menuEntries(h,MENU_EDIT);
@@ -99,6 +157,7 @@ struct CodeDriver {
         send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,point(added,4,true));
         send(h,PATCH_VIEW,WM_CANCELMODE);
         check(!view.textDrag && !view.hasTextSelection() && GetCapture()!=GetDlgItem(h,PATCH_VIEW),__LINE__);
+        findSelection(old,added,last);
         SendMessageW(h,WM_COMMAND,DIFF_UNIFIED,0);
         check(keys==view.picked() && version==desktop.version && patch==view.preview && !desktop.task.valid(),__LINE__);
     }

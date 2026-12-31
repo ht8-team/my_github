@@ -100,6 +100,9 @@ void patchTextWindows(HWND h,bool night,const auto& settle) {
     driver.key(VK_CONTROL,'C');driver.clipboard(L"ABC");
     driver.drag(driver.point(code,6),driver.point(code,11));
     driver.key(VK_CONTROL,'C');driver.clipboard(L"\u2066ABC\u2069");
+    require(!view.selectedQuery(),__LINE__);
+    driver.key(VK_CONTROL,'F');
+    require(text(h,DIFF_QUERY)==L"ABC" && view.hits.size()==1 && GetFocus()==GetDlgItem(h,DIFF_QUERY),__LINE__);
     set(h,DIFF_QUERY,L"[LRI]");
     require(view.hits.empty(),__LINE__);
     set(h,DIFF_QUERY,L"ABC");

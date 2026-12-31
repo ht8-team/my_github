@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.153 Windows 从选区查找差异 · implemented
+
+- windows/diff_text.inc、diff_menu.inc 和 diff_rows.inc 将选中的单行代码带入查找栏，保留出现位置。Ctrl+F3 与 Ctrl+Shift+F3 直接跳到下一处和上一处。
+- windows/patch.inc 以系统选中色标出当前结果。主窗口、拉取请求和同步预览共用操作，各自保存查询。
+- tests/windows_diff_text.inc、windows_context.inc 和 windows_patch_text.inc 覆盖反向拖选、同一行重复和重叠、折叠区恢复、双向控制字符、剪贴板及行勾选隔离。
+
 ### v0.152 Windows 提交摘要栏 · implemented
 
 - windows/history_meta.inc 按实际字体和日期格式排列作者、提交 ID、增删行数和标签，栏宽不足时将统计与标签换到第二行。windows/history_input.inc 支持按钮提示、F1、Enter 和复制完整 ID。
@@ -884,6 +890,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.153.0 Windows 差异支持选中代码定位查找，按 Ctrl+F3 或 Ctrl+Shift+F3 跳转。
 - 2026-12-31 v0.152.0 Windows 历史摘要支持自适应分行、按钮提示及展开后复制统计和标签。
 - 2026-12-31 v0.151.0 Windows 支持直接复制历史标题、打开引用和核对作者日期。
 - 2026-12-31 v0.150.0 Windows 增加待发布标签标记、逐个发布入口和抓取后的状态核对。

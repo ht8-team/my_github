@@ -62,7 +62,7 @@ LRESULT CALLBACK dialogFields(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_ERASEBKGND || msg==WM_PRINTCLIENT) {
         auto dc=HDC(w);
         RECT client{};GetClientRect(h,&client);FillRect(dc,&client,paper);
-        if(GetDlgItem(h,MANAGED_SOURCE) || GetDlgItem(h,DICTIONARY_COUNT) || GetDlgItem(h,HANDOFF_LINK) || GetDlgItem(h,RANGE_COUNT) || GetDlgItem(h,FILE_JUMP_COUNT) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,CREDIT_COUNT) || GetDlgItem(h,PEOPLE_IDENTITY) || GetDlgItem(h,REPO_ACCOUNT_ROUTE))for(int id:{ITEMS,OPT_EMPTY,CREDIT_LIST,CREDIT_EMPTY}) {
+        if(GetDlgItem(h,PROFILE_HEADING) || GetDlgItem(h,MANAGED_SOURCE) || GetDlgItem(h,DICTIONARY_COUNT) || GetDlgItem(h,HANDOFF_LINK) || GetDlgItem(h,RANGE_COUNT) || GetDlgItem(h,FILE_JUMP_COUNT) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,CREDIT_COUNT) || GetDlgItem(h,PEOPLE_IDENTITY) || GetDlgItem(h,REPO_ACCOUNT_ROUTE))for(int id:{ITEMS,OPT_EMPTY,CREDIT_LIST,CREDIT_EMPTY}) {
             auto list=GetDlgItem(h,id);
             if(IsWindowVisible(list)) {
                 int gap=MulDiv(2,GetDpiForWindow(h),96);

@@ -125,18 +125,19 @@ struct CreditForm {
 };
 bool editCredits(HWND h,CoAuthors& people);
 
-// Use only the selected GitHub profile's public fields. A network test in
-// Preferences can be pointed at a different profile without changing this.
-mygh::CommitHint currentCommitUser() {
-    if(size_t(selected)>=accounts.size())return {};
-    const auto& account=accounts.at(selected);
+// Only public fields belonging to the intended author. The account used
+// for a network test in Preferences is independent of this selection.
+mygh::CommitHint commitUser(int index) {
+    if(size_t(index)>=accounts.size())return {};
+    const auto& account=accounts.at(index);
     if(account.contains("sshRepo"))return {};
     return {wide(account.value("login","")),{},false,wide(account.value("id",""))};
 }
-std::wstring emailWarningText(const mygh::CommitHint& user,const std::wstring& email) {
+mygh::CommitHint currentCommitUser() {return commitUser(selected);}
+std::wstring emailWarningText(const mygh::CommitHint& user,const std::wstring& email,bool editingProfile=false) {
     switch(mygh::creditConflict(user,trimCommitField(email))) {
-        case mygh::EmailConflict::differentId:return L"隐私邮箱的用户 ID 与当前账号不同";
-        case mygh::EmailConflict::differentLogin:return L"旧式隐私邮箱的用户名与当前账号不同";
+        case mygh::EmailConflict::differentId:return editingProfile?L"隐私邮箱的用户 ID 与此档案不同":L"隐私邮箱的用户 ID 与当前账号不同";
+        case mygh::EmailConflict::differentLogin:return editingProfile?L"旧式隐私邮箱的用户名与此档案不同":L"旧式隐私邮箱的用户名与当前账号不同";
         default:return {};
     }
 }
@@ -157,8 +158,7 @@ void showCommitAddress(HWND h,bool options=false,bool gitPage=true) {
         ShowWindow(GetDlgItem(h,COMMIT_EMAIL_HINT),visible && warning.empty()?SW_SHOWNA:SW_HIDE);
     }
 }
-void fillCommitAddress(HWND h,bool options) {
-    auto user=currentCommitUser();
+void fillCommitAddress(HWND h,bool options,const mygh::CommitHint& user=currentCommitUser()) {
     auto address=mygh::creditAddress(user);
     if(address.empty() || !IsWindowVisible(GetDlgItem(h,COMMIT_NOREPLY)))return;
     if(options) {

@@ -65,7 +65,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool review=GetDlgItem(GetParent(item),REFERENCE_URL) || GetDlgItem(GetParent(item),SYNC_FROM) || branchDelete || resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
     bool discard=review && id==IDOK && (branchDelete || (resetting && !forwardOnly) || caption==L"中止合并" || caption.starts_with(L"丢弃"));
     if(GetDlgItem(GetParent(item),LIB_TITLE) && GetDlgItem(GetParent(item),ITEMS))review=true;
-    if(GetDlgItem(GetParent(item),MANAGED_SOURCE))review=true;
+    if(GetDlgItem(GetParent(item),MANAGED_SOURCE) || GetDlgItem(GetParent(item),PROFILE_HEADING))review=true;
     if(GetDlgItem(GetParent(item),LFS_HASH) || GetDlgItem(GetParent(item),LFS_FILES))review=true;
     if(GetDlgItem(GetParent(item),LARGE_LIST)) {
         review=true;discard=id==IDOK && caption==L"仍要继续";
@@ -147,7 +147,7 @@ LRESULT CALLBACK dialogColors(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_P
     if(msg==WM_CTLCOLORDLG)return (LRESULT)paper;
     if(msg==WM_CTLCOLORSTATIC || msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORBTN || msg==WM_CTLCOLORLISTBOX) {
         int id=GetDlgCtrlID((HWND)l);
-        bool hint=id==TAG_SAMPLE_EMPTY || (id==ROUTE_TITLE && (GetDlgItem(h,TAG_CHOICE) || GetDlgItem(h,TAG_NAME))) || id==OPT_SWITCH_HINT || id==OPT_SUMMARY_NOTE || id==OPT_INDICATORS_HINT || id==OPT_INDICATORS_KEY || id==OPT_REFRESH_HINT || id==OPT_UNDERLINE_HINT || id==OPT_MARKS_HINT || id==RULES_PENDING || id==DISCARD_SCOPE || id==IGNORE_SCOPE || id==COMMIT_SOURCE || id==COMMIT_PROFILE || id==TOOL_PATH || id==OPT_EDITOR_NOTE || id==OPT_SHELL_NOTE || id==CLONE_FOLDER_NAME || id==LIB_REMOTE || id==CLONE_NOTE || id==CLONE_EMPTY || id==CLONE_STATUS || id==OPT_ACCOUNT_HINT || id==OPT_REOPEN_HINT || id==OPT_EMPTY || id==OPT_ABOUT || id==OPT_GIT_HINT || id==OPT_NETWORK_HINT || (id==INFO && !GetDlgItem(h,PR_FOOTNOTE)) || id==PR_FOOTNOTE || id==PULL_META ||
+        bool hint=id==PROFILE_COUNT || id==PROFILE_SOURCE || id==TAG_SAMPLE_EMPTY || (id==ROUTE_TITLE && (GetDlgItem(h,TAG_CHOICE) || GetDlgItem(h,TAG_NAME))) || id==OPT_SWITCH_HINT || id==OPT_SUMMARY_NOTE || id==OPT_INDICATORS_HINT || id==OPT_INDICATORS_KEY || id==OPT_REFRESH_HINT || id==OPT_UNDERLINE_HINT || id==OPT_MARKS_HINT || id==RULES_PENDING || id==DISCARD_SCOPE || id==IGNORE_SCOPE || id==COMMIT_SOURCE || id==COMMIT_PROFILE || id==TOOL_PATH || id==OPT_EDITOR_NOTE || id==OPT_SHELL_NOTE || id==CLONE_FOLDER_NAME || id==LIB_REMOTE || id==CLONE_NOTE || id==CLONE_EMPTY || id==CLONE_STATUS || id==OPT_ACCOUNT_HINT || id==OPT_REOPEN_HINT || id==OPT_EMPTY || id==OPT_ABOUT || id==OPT_GIT_HINT || id==OPT_NETWORK_HINT || (id==INFO && !GetDlgItem(h,PR_FOOTNOTE)) || id==PR_FOOTNOTE || id==PULL_META ||
             id==PULL_ROUTE || id==NETWORK_HINT || id==WEB_HINT || id==WEB_SETUP_HINT || id==REPO_GUIDE || id==TREE_SOURCE || id==PUBLISH_HINT || id==DEVICE_STEP || id==DEVICE_TIME;
         SetTextColor((HDC)w,id==COMMIT_EMAIL_WARNING?(dark?RGB(227,179,65):RGB(154,103,0)):
             id==VERIFY_CODE?accent:hint || id==COMMIT_EMAIL_HINT?muted:ink);
@@ -185,7 +185,7 @@ void styleDialog(HWND h,bool forwardOnly=false) {
     decorate=decorate || GetDlgItem(h,RANGE_COUNT) || GetDlgItem(h,FILE_JUMP_COUNT) || GetDlgItem(h,SYNC_FROM) || GetDlgItem(h,REPO_ACCOUNT_ROUTE) || GetDlgItem(h,SERIES_LIST) || GetDlgItem(h,LFS_HASH) || GetDlgItem(h,PEOPLE_IDENTITY) || GetDlgItem(h,SIGN_FINGERPRINT);
     decorate=decorate || GetDlgItem(h,TAG_CHOICE) || GetDlgItem(h,TAG_NAME) || GetDlgItem(h,DAV_UPLOAD) ||
         (GetDlgItem(h,ACCOUNTS) && GetDlgItem(h,PASS_INPUT));
-    decorate=decorate || GetDlgItem(h,MANAGED_SOURCE);
+    decorate=decorate || GetDlgItem(h,MANAGED_SOURCE) || GetDlgItem(h,PROFILE_HEADING);
     if(decorate) {
         SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);
         SetWindowSubclass(h,dialogFields,2,0);

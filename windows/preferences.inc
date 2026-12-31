@@ -79,8 +79,10 @@ void drawSettingsTab(HWND h,const DRAWITEMSTRUCT& item,const wchar_t* const (&na
 }
 
 #include "accessibility.inc"
+#include "commit_profiles.inc"
 struct OptionsForm {
     prefs::Settings draft=preferences;
+    bool loadingIdentity=false;
     FontSet sample;
     ~OptionsForm(){sample.release();}
     void sampleSize(HWND h,int size) {
@@ -93,6 +95,7 @@ struct OptionsForm {
     static HMENU accountMenu(int index) {
         auto menu=CreatePopupMenu();
         AppendMenuW(menu,MF_STRING|(index==selected?MF_GRAYED:0),OPT_SWITCH,L"切换到此账号");
+        AppendMenuW(menu,MF_STRING,COMMIT_PROFILES,L"编辑提交身份…");
         AppendMenuW(menu,MF_STRING,ACCOUNT_REPOS,L"管理仓库…");
         AppendMenuW(menu,MF_STRING,EDIT_ACCOUNT,L"编辑账号与代理…");
         return menu;
@@ -226,7 +229,7 @@ struct OptionsForm {
         };
         for(int i=0;i<count;++i)ShowWindow(GetDlgItem(h,STYLE_FIRST+i),page==2?SW_SHOWNA:SW_HIDE);
         group(0,{OPT_ADD,STORAGE_INFO});
-        group(1,{OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT,OPT_AUTO_LFS,OPT_SIGNING});
+        group(1,{COMMIT_PROFILES,OPT_CUSTOM,OPT_NAME,OPT_EMAIL,AUTHOR_NAME,AUTHOR_EMAIL,OPT_BRANCH,NEW_BRANCH,OPT_GIT_HINT,OPT_AUTO_LFS,OPT_SIGNING});
         showCommitAddress(h,true,page==1);
         group(2,{OPT_WORKTREES,OPT_LIGHT,OPT_DARK,OPT_SYSTEM,OPT_WIDTH_LABEL,OPT_WIDTH,OPT_SECTION,OPT_SPLIT,OPT_ABSOLUTE,
                  OPT_DATE_LABEL,OPT_DATE,OPT_TIME_LABEL,OPT_TIME,OPT_NUMBER_LABEL,OPT_NUMBER});
@@ -415,6 +418,20 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg!=WM_COMMAND && msg!=WM_CLOSE)return FALSE;
     int id=msg==WM_CLOSE?IDCANCEL:LOWORD(w);
+    if(form->loadingIdentity && (id==AUTHOR_NAME || id==AUTHOR_EMAIL))return TRUE;
+    if(id==COMMIT_PROFILES && (form->page==0 || form->page==1)) {
+        if(!form->validate(h))return TRUE;
+        CommitProfiles editor(form->draft,form->page==0?form->choice:selected);
+        if(DialogBoxParamW(app,MAKEINTRESOURCEW(COMMIT_PROFILES_DIALOG),h,CommitProfiles::proc,LPARAM(&editor))==IDOK) {
+            auto profile=form->draft.forAccount(settingsOwner());
+            form->loadingIdentity=true;
+            CheckDlgButton(h,OPT_CUSTOM,profile.custom()?BST_CHECKED:BST_UNCHECKED);
+            set(h,AUTHOR_NAME,wide(profile.name));set(h,AUTHOR_EMAIL,wide(profile.email));
+            form->loadingIdentity=false;
+            if(form->validate(h) && form->draft!=preferences)set(h,INFO,L"请点「保存」应用更改");
+        }
+        return TRUE;
+    }
     if(id==ACCOUNT_REPOS && !form->page) {
         manageAccountRepositories(h,form->choice);return TRUE;
     }

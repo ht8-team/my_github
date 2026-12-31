@@ -59,6 +59,15 @@ void commitAddressWindows(HWND h,bool night,const auto& settle) {
     check(settle() && selected==0 && !gitSettings().custom() && rows.size()==1 && localView.emailWarning &&
         text(h,COMMIT_IDENTITY).find(L"ID")!=std::wstring::npos,__LINE__);
     auto original=preferences;
+    auto draftSettings=preferences;
+    CommitProfiles profiles(draftSettings,selected);
+    auto editor=CreateDialogParamW(app,MAKEINTRESOURCEW(COMMIT_PROFILES_DIALOG),h,CommitProfiles::proc,LPARAM(&profiles));
+    check(editor && text(editor,PROFILE_SOURCE).find(L"Git")!=std::wstring::npos &&
+        text(editor,PROFILE_PREVIEW).find(wide(desktop.gitEmail))!=std::wstring::npos &&
+        text(editor,COMMIT_EMAIL_WARNING).find(L"不匹配")!=std::wstring::npos &&
+        snapshot(editor,L"commit-profiles-repository"),__LINE__);
+    DestroyWindow(editor);
+    check(draftSettings==original && desktop.gitEmail=="102+cloud-demo@users.noreply.github.com",__LINE__);
     auto before=desktop.version;
     set(h,LOCAL_SUMMARY,L"核对提交账号");
     desktop.toggleCommitOption(h,COMMIT_SIGN_OFF);

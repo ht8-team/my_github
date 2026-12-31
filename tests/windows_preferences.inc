@@ -7,6 +7,70 @@ struct OptionsDriver {
     static void require(bool ok,int line) {
         if(!ok){std::cerr<<"Options check failed at "<<line<<std::endl;std::exit(250);}
     }
+    static void CALLBACK profilesTick(HWND owner,UINT,UINT_PTR timer,DWORD) {
+        auto h=GetWindow(owner,GW_ENABLEDPOPUP);
+        require(h && h!=owner && GetDlgItem(h,PROFILE_HEADING),__LINE__);
+        KillTimer(owner,timer);
+        auto visible=[&](int id){return IsWindowVisible(GetDlgItem(h,id))!=FALSE;};
+        auto title=[&](const wchar_t* name){return text(h,PROFILE_HEADING).find(name)!=std::wstring::npos;};
+        const std::wstring lin=L"101+lin-demo@users.noreply.github.com",cloud=L"102+cloud-demo@users.noreply.github.com";
+        if(timer==303) {
+            require(title(L"cloud-demo") && text(h,AUTHOR_EMAIL)==cloud,__LINE__);
+            send(h,OPT_CUSTOM,BM_CLICK);
+            require(!IsWindowEnabled(GetDlgItem(h,AUTHOR_EMAIL)),__LINE__);
+            send(h,IDCANCEL,BM_CLICK);return;
+        }
+        require(selected==0 && title(L"lin-demo") && text(h,AUTHOR_NAME)==L"Lin Chen" &&
+            send(h,ITEMS,LB_GETCOUNT)==3 && visible(COMMIT_NOREPLY),__LINE__);
+        if(timer==301) {
+            require(text(h,AUTHOR_EMAIL)==lin,__LINE__);
+            set(h,AUTHOR_NAME,L"临时署名");
+        }
+        set(h,QUERY,L"CLOUD");
+        require(title(L"cloud-demo") && send(h,ITEMS,LB_GETCOUNT)==1 &&
+            IsDlgButtonChecked(h,OPT_CUSTOM)==BST_UNCHECKED,__LINE__);
+        send(h,COMMIT_NOREPLY,BM_CLICK);
+        require(text(h,AUTHOR_NAME)==L"cloud-demo" && text(h,AUTHOR_EMAIL)==cloud,__LINE__);
+        set(h,AUTHOR_NAME,L"Cloud Team");
+        if(timer==301) {
+            send(h,PROFILE_CLEAR,BM_CLICK);
+            set(h,AUTHOR_EMAIL,lin);
+            require(text(h,COMMIT_EMAIL_WARNING).find(L"ID")!=std::wstring::npos &&
+                IsWindowEnabled(GetDlgItem(h,IDOK)) && snapshot(h,L"commit-profiles-warning"),__LINE__);
+            set(h,AUTHOR_EMAIL,L"broken");
+            set(h,QUERY,L"研发");
+            require(title(L"lin-demo") && text(h,AUTHOR_NAME)==L"临时署名" && visible(PROFILE_ISSUE) &&
+                !IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+            set(h,QUERY,L"missing-profile");
+            require(visible(OPT_EMPTY) && !visible(COMMIT_NOREPLY) && !IsWindowEnabled(GetDlgItem(h,OPT_CUSTOM)),__LINE__);
+            send(h,PROFILE_ISSUE,BM_CLICK);
+            require(title(L"cloud-demo") && text(h,QUERY).empty() && text(h,AUTHOR_EMAIL)==L"broken",__LINE__);
+            send(h,PROFILE_RESET,BM_CLICK);
+            require(!visible(PROFILE_ISSUE) && text(h,AUTHOR_NAME).empty() && IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+            set(h,QUERY,L"本地档案");
+            require(!visible(COMMIT_NOREPLY) && title(L"本地档案"),__LINE__);
+            set(h,QUERY,L"cloud");
+            send(h,COMMIT_NOREPLY,BM_CLICK);set(h,AUTHOR_NAME,L"Cloud Team");
+        }
+        set(h,AUTHOR_EMAIL,lin);send(h,COMMIT_NOREPLY,BM_CLICK);
+        set(h,QUERY,L"Team");require(title(L"cloud-demo"),__LINE__);
+        set(h,QUERY,L"102+cloud");require(title(L"cloud-demo"),__LINE__);
+        send(h,PROFILE_CLEAR,BM_CLICK);
+        require(text(h,AUTHOR_NAME)==L"Cloud Team" && text(h,AUTHOR_EMAIL)==cloud &&
+            text(h,COMMIT_EMAIL_WARNING).empty() && text(h,PROFILE_PREVIEW).find(cloud)!=std::wstring::npos &&
+            !visible(PROFILE_ISSUE) && IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
+        if(timer==302)require(snapshot(h,L"commit-profiles"),__LINE__);
+        send(h,IDOK,BM_CLICK);
+    }
+    static void openProfiles(HWND h,UINT_PTR timer) {
+        require(SetTimer(h,timer,80,profilesTick)!=0,__LINE__);
+        if(timer==303)SendMessageW(h,WM_COMMAND,COMMIT_PROFILES,0);
+        else {
+            require(IsWindowVisible(GetDlgItem(h,COMMIT_PROFILES))!=FALSE,__LINE__);
+            send(h,COMMIT_PROFILES,BM_CLICK);
+        }
+        KillTimer(h,timer);
+    }
     static void CALLBACK signingTick(HWND owner,UINT,UINT_PTR timer,DWORD) {
         auto h=GetWindow(owner,GW_ENABLEDPOPUP);
         require(h && h!=owner && GetDlgItem(h,SIGN_CREATE),__LINE__);
@@ -48,7 +112,8 @@ struct OptionsDriver {
         require(form->page==0 && form->choice==0 && IsWindowVisible(GetDlgItem(h,OPT_ADD)),__LINE__);
         auto menu=OptionsForm::accountMenu(0);
         require((GetMenuState(menu,OPT_SWITCH,MF_BYCOMMAND)&MF_GRAYED)!=0 &&
-            GetMenuState(menu,ACCOUNT_REPOS,MF_BYCOMMAND)==MF_ENABLED,__LINE__);
+            GetMenuState(menu,ACCOUNT_REPOS,MF_BYCOMMAND)==MF_ENABLED &&
+            GetMenuState(menu,COMMIT_PROFILES,MF_BYCOMMAND)==MF_ENABLED,__LINE__);
         DestroyMenu(menu);
         auto checkFormat=[&](int id,int count,int command,const wchar_t* example) {
             auto field=form->format(id);
@@ -150,6 +215,8 @@ struct OptionsDriver {
             DestroyWindow(dlg);
             std::cout<<"PASS SSH signing options, isolation and required commit confirmation"<<std::endl;
             select(OPT_NAV,0);select(ITEMS,1);
+            openProfiles(h,303);
+            require(form->draft==preferences && selected==0 && form->choice==1,__LINE__);
             menu=OptionsForm::accountMenu(1);
             require(GetMenuState(menu,OPT_SWITCH,MF_BYCOMMAND)==MF_ENABLED && form->choice==1,__LINE__);
             DestroyMenu(menu);
@@ -182,6 +249,9 @@ struct OptionsDriver {
             require(text(h,AUTHOR_NAME)==L"Lin Chen" && !IsWindowVisible(GetDlgItem(h,COMMIT_EMAIL_WARNING)) &&
                 form->draft.forAccount("101").email=="101+lin-demo@users.noreply.github.com" &&
                 snapshot(h,L"options-email-private"),__LINE__);
+            openProfiles(h,301);
+            require(form->choice==1 && selected==0 && text(h,AUTHOR_NAME)==L"临时署名" &&
+                form->draft.forAccount("102").name=="Cloud Team" && preferences.git.empty(),__LINE__);
             select(OPT_NAV,2);
             require(!IsWindowVisible(GetDlgItem(h,COMMIT_NOREPLY)) && !IsWindowVisible(GetDlgItem(h,COMMIT_EMAIL_WARNING)),__LINE__);
             require(IsWindowVisible(GetDlgItem(h,OPT_WORKTREES)) && !form->draft.alwaysTrees,__LINE__);
@@ -222,6 +292,11 @@ struct OptionsDriver {
         require(form->draft.forAccount(settingsOwner()).key.empty(),__LINE__);
         openSigning(h,92);
         require(form->draft.forAccount(settingsOwner()).sign && gitSettings().key.empty(),__LINE__);
+        auto signedProfile=form->draft.forAccount("101");
+        openProfiles(h,302);
+        require(form->draft.forAccount("101")==signedProfile && text(h,AUTHOR_EMAIL)==L"lin@example.invalid" &&
+            form->draft.forAccount("102").email=="102+cloud-demo@users.noreply.github.com" &&
+            !preferences.forAccount("102").custom(),__LINE__);
         require(IsWindowEnabled(GetDlgItem(h,IDOK)) && snapshot(h,L"options-git"),__LINE__);
         select(OPT_NAV,2);
         form->draft.tabs=8;form->width(h,false);
@@ -287,7 +362,11 @@ void preferencesWindows(HWND h) {
             preferences.tabs=8;patchView.load(h,"");
         }
     }
-    require(selected==1 && gitSettings()==prefs::GitSettings{},__LINE__);
+    prefs::GitSettings cloud;
+    cloud.name="Cloud Team";cloud.email="102+cloud-demo@users.noreply.github.com";
+    require(selected==1 && gitSettings()==cloud && preferences.forAccount("101").sign &&
+        preferences.forAccount("101").branch=="team/develop" && !preferences.forAccount("0").custom(),__LINE__);
+    std::cout<<"PASS commit profiles: search, hidden errors, drafts, cancellation, signing isolation and DPAPI reload"<<std::endl;
     RemovePropW(h,L"OptionsDriver");
     std::filesystem::remove_all(fixtureSettings);
     preferences={};localView.splitDiff=false;desktop.applyIdentity(h);

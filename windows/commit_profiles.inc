@@ -67,7 +67,8 @@ struct CommitProfiles {
         } else if(row) {
             source=L"跟随 Git 配置    ·    各仓库可不同";
             if(localMode && !desktop.gitAuthor.empty() && !desktop.gitEmail.empty()) {
-                preview=L"当前仓库示例    "+CoAuthor{wide(desktop.gitAuthor),wide(desktop.gitEmail)}.identity();
+                source=L"跟随 Git 配置    ·    以下仅为当前仓库示例";
+                preview=CoAuthor{wide(desktop.gitAuthor),wide(desktop.gitEmail)}.identity();
                 if(!emailWarningText(row->user,wide(desktop.gitEmail)).empty())
                     warning=L"当前仓库的隐私邮箱与此档案不匹配";
             } else preview=L"提交前请确认仓库的 user.name 和 user.email";

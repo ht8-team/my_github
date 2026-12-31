@@ -302,6 +302,17 @@ bool snapshot(HWND window,const wchar_t* name) {
     if(ok && screen==L"menu-compact")ok=checkScrollImage(window,target,MENU_PANE,true);
     if(ok && screen==L"stash-search")ok=checkScrollImage(window,target,PATCH_VIEW,false);
     if(ok && screen==L"repository-settings-scroll")ok=checkScrollImage(window,target,RULES_EDITOR,true);
+    if(ok && (screen==L"commit-profiles" || screen==L"commit-profiles-warning" || screen==L"commit-profiles-repository")) {
+        auto checkbox=GetDlgItem(window,OPT_CUSTOM);
+        RECT r{};GetClientRect(checkbox,&r);
+        POINT point{px(window,4),r.bottom/2-px(window,3)};
+        MapWindowPoints(checkbox,window,&point,1);
+        bool checked=screen!=L"commit-profiles-repository";
+        if((IsDlgButtonChecked(window,OPT_CUSTOM)==BST_CHECKED)!=checked ||
+           GetPixel(target,point.x,point.y)!=(checked?blue:surface)) {
+            std::cerr<<"Commit identity checkbox appearance differs from state"<<std::endl;ok=false;
+        }
+    }
     bool savingIdentity=screen==L"repository-settings" || screen==L"repository-settings-inherit";
     bool removeTree=screen.starts_with(L"worktree-remove"),restoreTree=screen.starts_with(L"worktree-restore");
     bool deleteTag=screen==L"tag-named-delete" || screen==L"tag-delete";

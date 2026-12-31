@@ -76,7 +76,11 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     }
     bool treeAction=GetDlgItem(GetParent(item),TREE_ARCHIVES) && !check;
     if(treeAction && id==IDOK)discard=caption.starts_with(L"移除");
-    bool primary=(review || treeAction)?id==IDOK:(!removing && !drop && type==BS_DEFPUSHBUTTON) || (check && (state&BST_CHECKED));
+    // A dialog's default action can change with focus. It must never
+    // override the native checked state or hide a white tick on white.
+    bool primary=check?(state&BST_CHECKED)!=0:
+        (review || treeAction || GetDlgItem(GetParent(item),COMMIT_PROFILES))?id==IDOK:
+        !removing && !drop && type==BS_DEFPUSHBUTTON;
     if(!check && GetDlgItem(GetParent(item),IDENTITY_LOCAL))primary=id==IDOK;
     bool focus=GetFocus()==item;
     int unit=MulDiv(15,GetDpiForWindow(item),96);

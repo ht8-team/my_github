@@ -38,7 +38,7 @@ struct AccountRepositories {
         if(row.active)return L"正在使用";
         if(row.pending)return L"标签待发布";
         if(row.changed())return row.chosen?L"将添加":L"将移除";
-        return row.present?L"已登记":L"可添加";
+        return row.present?L"已登记":L"未登记";
     }
     void controls(HWND h) {
         size_t chosen=0,added=0,removed=0;
@@ -47,18 +47,21 @@ struct AccountRepositories {
             if(row.changed())row.chosen?++added:++removed;
         }
         bool changed=added || removed,checking=task.valid(),editing=review.is_null() && !checking;
-        set(h,MANAGED_TOTAL,L"已选 "+std::to_wstring(chosen)+L" / "+std::to_wstring(model.rows.size())+
-            L"    ·    添加 "+std::to_wstring(added)+L"    ·    移除 "+std::to_wstring(removed));
+        auto count=review.is_null()?L"已选 "+std::to_wstring(chosen)+L" / "+std::to_wstring(model.rows.size()):
+            L"共 "+std::to_wstring(added+removed)+L" 项更改";
+        set(h,MANAGED_TOTAL,count+L"    ·    添加 "+std::to_wstring(added)+L"    ·    移除 "+std::to_wstring(removed));
         enabled(h,MANAGED_SOURCE,editing && !changed);
         enabled(h,QUERY,editing);
         enabled(h,MANAGED_CLEAR,editing && !text(h,QUERY).empty());
         for(int id:{MANAGED_ALL,MANAGED_NONE})enabled(h,id,editing && !visible.empty());
         enabled(h,MANAGED_BACK,!checking && (changed || !ready));
-        enabled(h,IDOK,ready && changed && !checking);
+        bool incomplete=!review.is_null() && visible.size()!=added+removed;
+        enabled(h,IDOK,ready && changed && !checking && !incomplete);
         set(h,IDOK,checking?L"检查中…":review.is_null()?L"核对更改":L"保存更改");
         set(h,MANAGED_BACK,!ready?L"重新读取":review.is_null()?L"重置选择":L"返回修改");
         if(!ready)return;
-        if(checking)set(h,INFO,L"正在核对本机工作区和仓库来源…");
+        if(incomplete)set(h,INFO,L"未能显示全部更改，请返回修改后重试。");
+        else if(checking)set(h,INFO,L"正在核对本机工作区和仓库来源…");
         else if(!review.is_null())set(h,INFO,L"只更新此账号的列表。移除会清除该项的别名和仓库选项，磁盘文件和远程仓库保留。\r\n新登记的目录共用文件与暂存区，来源账号的记录保持不变。");
         else if(changed)set(h,INFO,L"筛选不会清除其他选择。核对时会列出全部更改。\r\n更换来源前请先保存或重置选择。正在使用或有待发布标签的仓库将保留。");
         else set(h,INFO,L"勾选要保留的仓库，取消勾选可从此账号移除。\r\n从右上角选择来源，可添加其他档案的本地目录。不会切换账号或修改 Git 配置。");
@@ -67,6 +70,12 @@ struct AccountRepositories {
     void filter(HWND h) {
         auto query=text(h,QUERY);
         bool editing=review.is_null();
+        for(int id:{QUERY,MANAGED_CLEAR,MANAGED_SOURCE,MANAGED_ALL,MANAGED_NONE})
+            ShowWindow(GetDlgItem(h,id),editing?SW_SHOWNA:SW_HIDE);
+        ShowWindow(GetDlgItem(h,MANAGED_REVIEW),editing?SW_HIDE:SW_SHOWNA);
+        if(!editing)set(h,MANAGED_REVIEW,L"请核对全部更改（含筛选外的仓库）"+
+            (requested.empty()?std::wstring{}:L"    ·    添加来源  "+sources.at(source).title));
+        InvalidateRect(h,nullptr,TRUE);
         auto match=[&](const std::wstring& name) {
             return FindStringOrdinal(FIND_FROMSTART,name.c_str(),-1,query.c_str(),-1,TRUE)>=0;
         };
@@ -161,17 +170,19 @@ struct AccountRepositories {
         bool focus=(d.itemState&ODS_FOCUS) && GetFocus()==d.hwndItem;
         int mid=(r.top+r.bottom)/2,x=r.left+u(10),y=mid-u(8),end=r.right-u(86);
         fill(dc,r,focus?highlight:surface);
-        auto color=row.locked()?muted:row.chosen?blue:border();
-        auto pen=CreatePen(PS_SOLID,1,color);
-        auto previous=SelectObject(dc,pen),brush=SelectObject(dc,GetStockObject(DC_BRUSH));
-        SetDCBrushColor(dc,row.chosen?color:surface);
-        RoundRect(dc,x,y,x+u(16),y+u(16),u(5),u(5));
-        if(row.chosen) {
-            auto tick=CreatePen(PS_SOLID,u(2),RGB(255,255,255));SelectObject(dc,tick);
-            MoveToEx(dc,x+u(3),y+u(8),nullptr);LineTo(dc,x+u(7),y+u(12));LineTo(dc,x+u(13),y+u(4));
-            SelectObject(dc,pen);DeleteObject(tick);
-        }
-        SelectObject(dc,previous);SelectObject(dc,brush);DeleteObject(pen);
+        if(review.is_null()) {
+            auto color=row.locked()?muted:row.chosen?blue:border();
+            auto pen=CreatePen(PS_SOLID,1,color);
+            auto previous=SelectObject(dc,pen),brush=SelectObject(dc,GetStockObject(DC_BRUSH));
+            SetDCBrushColor(dc,row.chosen?color:surface);
+            RoundRect(dc,x,y,x+u(16),y+u(16),u(5),u(5));
+            if(row.chosen) {
+                auto tick=CreatePen(PS_SOLID,u(2),RGB(255,255,255));SelectObject(dc,tick);
+                MoveToEx(dc,x+u(3),y+u(8),nullptr);LineTo(dc,x+u(7),y+u(12));LineTo(dc,x+u(13),y+u(4));
+                SelectObject(dc,pen);DeleteObject(tick);
+            }
+            SelectObject(dc,previous);SelectObject(dc,brush);DeleteObject(pen);
+        } else glyph(dc,REPOSITORY,x,y,u(16),muted);
         auto name=title(row);
         if(!row.repo.empty())name+=L"    ·    "+wide(row.repo);
         label(dc,{x+u(26),r.top+u(3),end,mid+u(2)},name,compactBold,ink);

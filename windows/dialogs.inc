@@ -185,7 +185,8 @@ void styleDialog(HWND h,bool forwardOnly=false) {
     decorate=decorate || GetDlgItem(h,RANGE_COUNT) || GetDlgItem(h,FILE_JUMP_COUNT) || GetDlgItem(h,SYNC_FROM) || GetDlgItem(h,REPO_ACCOUNT_ROUTE) || GetDlgItem(h,SERIES_LIST) || GetDlgItem(h,LFS_HASH) || GetDlgItem(h,PEOPLE_IDENTITY) || GetDlgItem(h,SIGN_FINGERPRINT);
     decorate=decorate || GetDlgItem(h,TAG_CHOICE) || GetDlgItem(h,TAG_NAME) || GetDlgItem(h,DAV_UPLOAD) ||
         (GetDlgItem(h,ACCOUNTS) && GetDlgItem(h,PASS_INPUT));
-    if(decorate || GetDlgItem(h,MANAGED_SOURCE)) {
+    decorate=decorate || GetDlgItem(h,MANAGED_SOURCE);
+    if(decorate) {
         SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);
         SetWindowSubclass(h,dialogFields,2,0);
     }

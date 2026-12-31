@@ -15,6 +15,8 @@ struct ManagedDriver {
         auto f=reinterpret_cast<AccountRepositories*>(GetWindowLongPtrW(h,DWLP_USER));
         check(f && f->ready && f->target.id=="102" && f->source==0 && f->visible.size()==2 &&
             !IsWindowEnabled(GetDlgItem(h,IDOK)) && send(h,MANAGED_SOURCE,CB_GETCOUNT)==3,__LINE__);
+        DWORD_PTR padding{};
+        check(GetWindowSubclass(GetDlgItem(h,QUERY),fieldFocus,1,&padding) && !IsWindowVisible(GetDlgItem(h,MANAGED_REVIEW)),__LINE__);
         auto action=[&] {
             send(h,IDOK,BM_CLICK);
             check(f->task.valid() && f->task.wait_for(4s)==std::future_status::ready,__LINE__);
@@ -50,7 +52,9 @@ struct ManagedDriver {
         check(f->visible.size()==1,__LINE__);
         action();
         check(f->review.is_object() && f->review.size()==2 && f->visible.size()==3 &&
-            !IsWindowEnabled(GetDlgItem(h,QUERY)) && text(h,IDOK)==L"保存更改",__LINE__);
+            !IsWindowVisible(GetDlgItem(h,QUERY)) && text(h,IDOK)==L"保存更改" &&
+            IsWindowVisible(GetDlgItem(h,MANAGED_REVIEW)) && text(h,MANAGED_REVIEW).find(L"@lin-demo")!=std::wstring::npos &&
+            text(h,MANAGED_TOTAL).starts_with(L"共 3 项更改"),__LINE__);
         if(driver->mode==Cancel) {
             check(snapshot(h,L"account-repositories-review"),__LINE__);
             send(h,MANAGED_BACK,BM_CLICK);

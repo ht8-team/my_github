@@ -37,10 +37,10 @@ bool historyLinkChecks(HWND h,bool published) {
         return same;
     };
     CodeDriver driver{h,patchView};
-    int added=driver.find(L"incoming",L'+'),removed=driver.find(L"base",L'-');
+    int added=driver.find(L"incoming",L'+'),removedLine=driver.find(L"base",L'-');
     int row=patchView.rowOf[added];
     auto link=patchView.lineLink(row,patchView.split());
-    auto prior=patchView.lineLink(patchView.rowOf[removed],false);
+    auto prior=patchView.lineLink(patchView.rowOf[removedLine],false);
     auto prefix=std::string("https://github.com/octo-lab/desktop/blob/");
     if(link.url!=prefix+rows.front().value("sha","")+"/file.txt#L1" || !prior.before ||
        prior.url!=prefix+patchView.lineSource.base+"/file.txt#L1" || prior.url==link.url)return false;

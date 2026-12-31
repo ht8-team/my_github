@@ -4,7 +4,10 @@ struct TextPoint {
     int row=-1,column=0;
     auto operator<=>(const TextPoint&) const=default;
 };
+#include "diff_stops.inc"
 TextPoint textStart,textEnd;
+int preferredColumn=-1;
+POINT textPointer{};
 bool textRight=false,textDrag=false;
 static constexpr UINT_PTR scrollTextTimer=0x634;
 bool hasTextSelection() const {return textStart.row>=0 && textStart!=textEnd;}
@@ -45,6 +48,7 @@ void resetText(HWND item) {
     }
     if(hasTextSelection() && item)InvalidateRect(item,nullptr,FALSE);
     textStart=textEnd={};
+    preferredColumn=stops.line=-1;
 }
 bool selectedTextRow(int row,bool right) const {
     return hasTextSelection() && right==textRight && row>=std::min(textStart.row,textEnd.row) &&
@@ -99,58 +103,64 @@ void copyCode(HWND h) const {
     if(!independent)set(h,STATUS,ok?L"已复制所选代码":L"无法写入剪贴板");
     else if(!ok)MessageBeep(MB_ICONWARNING);
 }
-static int boundary(const std::wstring& value,int pos,int direction) {
-    pos=std::clamp(pos,0,int(value.size()));
-    if(pos>0 && pos<int(value.size()) && IS_HIGH_SURROGATE(value[pos-1]) && IS_LOW_SURROGATE(value[pos]))
-        pos+=direction;
-    return pos;
-}
-int textOffset(HWND item,int index,int x) const {
+int textOffset(HWND item,int index,int x,bool nearest=true) {
     const auto& line=lines[index];
     const auto& value=visibleText(line);
     if(x<=0 || value.empty())return 0;
     auto dc=GetDC(item);auto old=SelectObject(dc,uiFonts(item).mono);
     SIZE size{};int count=0;
-    if(GetTextExtentExPointW(dc,value.data(),int(value.size()),x,&count,nullptr,&size) && count<int(value.size())) {
-        count=boundary(value,count,-1);
-        int next=boundary(value,count+1,1);
-        SIZE a{},b{};
-        if(count)GetTextExtentPoint32W(dc,value.data(),count,&a);
-        GetTextExtentPoint32W(dc,value.data(),next,&b);
-        if(x-a.cx>=b.cx-x)count=next;
+    if(GetTextExtentExPointW(dc,value.data(),int(value.size()),x,&count,nullptr,&size)) {
+        if(line.direction>=0) {
+            const auto& columns=directions[line.direction].text.columns;
+            count=int(std::upper_bound(columns.begin(),columns.end(),count)-columns.begin())-1;
+        }
+        const auto& map=codeStops(index);
+        count=map.boundary(count,-1);
+        if(nearest && count<int(line.value.size())) {
+            int next=map.boundary(count+1,1);
+            SIZE a{},b{};
+            if(count)GetTextExtentPoint32W(dc,value.data(),visibleColumn(line,count),&a);
+            GetTextExtentPoint32W(dc,value.data(),visibleColumn(line,next),&b);
+            if(x-a.cx>=b.cx-x)count=next;
+        }
     }
     SelectObject(dc,old);ReleaseDC(item,dc);
-    return line.direction<0?count:directions[line.direction].text.original(count);
+    return count;
 }
-void selectWord(const std::wstring& value) {
-    if(value.empty())return;
-    int at=boundary(value,std::min(textStart.column,int(value.size())-1),-1);
-    auto category=[](wchar_t c){return !mygh::patch_text::directionName(c).empty()?2:std::iswspace(c)?0:std::iswalnum(c) || c==L'_' || c>=128?1:2;};
-    int type=category(value[at]),end=at+1;
-    if(type!=2) {
-        while(at && category(value[at-1])==type)--at;
-        while(end<int(value.size()) && category(value[end])==type)++end;
-    }
-    textStart.column=at;textEnd.column=end;
+void selectWord(int index) {
+    if(lines[index].value.empty())return;
+    const auto& map=codeStops(index);
+    int at=map.boundary(std::min(textStart.column,int(map.kinds.size())-1),-1);
+    textStart.column=map.word(map.boundary(at+1,1),-1,false);
+    textEnd.column=map.word(at,1,false);
 }
-void extendCode(HWND h,HWND item,WPARAM key) {
+void extendCode(HWND h,HWND item,WPARAM key,bool ctrl) {
     if(textStart.row<0) {
         int row=int(send(h,PATCH_VIEW,LB_GETCURSEL));
         if(codeLine(row,rightSide)<0)return;
         textRight=rightSide;textStart=textEnd={row,0};
     }
     auto& p=textEnd;
-    const auto& current=lines[codeLine(p.row,textRight)].value;
+    int index=codeLine(p.row,textRight);
+    if(index<0)return;
     int dir=key==VK_UP || key==VK_LEFT?-1:1;
-    if(key==VK_HOME)p.column=0;
-    else if(key==VK_END)p.column=int(current.size());
-    else if((key==VK_LEFT && p.column) || (key==VK_RIGHT && p.column<int(current.size())))
-        p.column=boundary(current,p.column+dir,dir);
-    else {
+    bool vertical=key==VK_UP || key==VK_DOWN;
+    if(!vertical)preferredColumn=-1;
+    if(key==VK_HOME || key==VK_END) {
+        bool last=key==VK_END;
+        if(ctrl)p.row=nextCodeRow(last?int(display.size())-1:0,last?-1:1,textRight);
+        p.column=last?int(lines[codeLine(p.row,textRight)].value.size()):0;
+    } else if(!vertical && (dir<0?p.column>0:p.column<int(lines[index].value.size()))) {
+        const auto& map=codeStops(index);
+        p.column=ctrl?map.word(p.column,dir,true):map.boundary(p.column+dir,dir);
+    } else {
         int row=nextCodeRow(p.row+dir,dir,textRight);
         if(row<0)return;
-        const auto& next=lines[codeLine(row,textRight)].value;
-        p={row,key==VK_LEFT?int(next.size()):key==VK_RIGHT?0:boundary(next,p.column,dir)};
+        int next=codeLine(row,textRight);
+        if(vertical) {
+            if(preferredColumn<0)preferredColumn=p.column;
+            p={row,codeStops(next).boundary(preferredColumn,dir)};
+        } else p={row,dir<0?int(lines[next].value.size()):0};
     }
     send(h,PATCH_VIEW,LB_SETCURSEL,p.row);
     int visible=std::max(1,width(h)/(split()?2:1)-gutter(h,textRight)-codePadding(h)-px(h,4));
@@ -168,7 +178,7 @@ void extendCode(HWND h,HWND item,WPARAM key) {
     SendMessageW(h,WM_COMMAND,MAKEWPARAM(PATCH_VIEW,LBN_SELCHANGE),LPARAM(item));
 }
 bool textInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
-    if(msg==WM_CANCELMODE || msg==WM_CAPTURECHANGED || msg==WM_DESTROY) {
+    if(msg==WM_CANCELMODE || msg==WM_CAPTURECHANGED || msg==WM_DESTROY || msg==WM_KILLFOCUS) {
         if(textDrag)resetText(item);
         return false;
     }
@@ -210,8 +220,8 @@ bool textInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
             return true;
         }
         if(textDrag)return w==VK_DELETE || w==VK_SPACE || w==VK_RETURN || w==VK_ADD || w==VK_SUBTRACT;
-        if(!ctrl && shift && (w==VK_LEFT || w==VK_RIGHT || w==VK_UP || w==VK_DOWN || w==VK_HOME || w==VK_END)) {
-            if(press)extendCode(h,item,w);
+        if(shift && (w==VK_LEFT || w==VK_RIGHT || w==VK_HOME || w==VK_END || (!ctrl && (w==VK_UP || w==VK_DOWN)))) {
+            if(press)extendCode(h,item,w,ctrl);
             return true;
         }
         if(hasTextSelection() && (w==VK_DELETE || w==VK_SPACE))return true;
@@ -222,11 +232,25 @@ bool textInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     bool timer=msg==WM_TIMER && w==scrollTextTimer;
     if(!down && msg!=WM_SETCURSOR && !(textDrag && (msg==WM_MOUSEMOVE || msg==WM_LBUTTONUP || timer)))return false;
     POINT pt{short(LOWORD(l)),short(HIWORD(l))};
-    if(timer || msg==WM_SETCURSOR){GetCursorPos(&pt);ScreenToClient(item,&pt);}
+    if(timer)pt=textPointer;
+    if(msg==WM_SETCURSOR){GetCursorPos(&pt);ScreenToClient(item,&pt);}
     RECT client{};GetClientRect(item,&client);
     if(textDrag && !down && msg!=WM_SETCURSOR) {
-        if(pt.y<0 || pt.y>=client.bottom)send(h,PATCH_VIEW,WM_VSCROLL,pt.y<0?SB_LINEUP:SB_LINEDOWN,0);
-        else if(timer)return true;
+        if(!timer)textPointer=pt;
+        // Keep the drag in its original code column. Use timer ticks for
+        // horizontal movement so pointer event frequency cannot change speed.
+        int first=(textRight?int(client.right)/2:0)+gutter(h,textRight)+codePadding(h);
+        int end=split() && !textRight?int(client.right)/2:int(client.right);
+        bool above=pt.y<0,vertical=above || pt.y>=client.bottom;
+        if(vertical)send(h,PATCH_VIEW,WM_VSCROLL,above?SB_LINEUP:SB_LINEDOWN,0);
+        if(timer) {
+            if(pt.x<first || pt.x>=end) {
+                int scroll=GetScrollPos(item,SB_HORZ);
+                int dest=std::clamp(scroll+(pt.x<first?-1:1)*px(h,32),0,65535);
+                if(dest!=scroll)send(h,PATCH_VIEW,WM_HSCROLL,MAKEWPARAM(SB_THUMBPOSITION,dest));
+            } else if(!vertical)return true;
+        }
+        pt.x=std::clamp(int(pt.x),first,std::max(first,end));
         pt.y=std::clamp(pt.y,0L,std::max(0L,client.bottom-1));
     } else if(!PtInRect(&client,pt))return false;
     bool right=textDrag?textRight:split() && pt.x>=client.right/2;
@@ -239,14 +263,16 @@ bool textInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         SetCursor(LoadCursorW(nullptr,IDC_IBEAM));return true;
     }
     if(down) {
-        bool extend=(w&MK_SHIFT) && textStart.row>=0 && textRight==right;
+        bool extend=msg!=WM_LBUTTONDBLCLK && (w&MK_SHIFT) && textStart.row>=0 && textRight==right;
         if(!extend || x<0 || index<0)resetText(item);
         if(index<0 || x<0)return false;
         SetFocus(item);
         side(right);textRight=right;
-        textEnd={row,textOffset(item,index,x+GetScrollPos(item,SB_HORZ))};
+        preferredColumn=-1;
+        textPointer=pt;
+        textEnd={row,textOffset(item,index,x+GetScrollPos(item,SB_HORZ),msg!=WM_LBUTTONDBLCLK)};
         if(!extend)textStart=textEnd;
-        if(msg==WM_LBUTTONDBLCLK)selectWord(lines[index].value);
+        if(msg==WM_LBUTTONDBLCLK)selectWord(index);
         else {
             SetCapture(item);textDrag=GetCapture()==item;
             if(textDrag)SetTimer(item,scrollTextTimer,60,nullptr);

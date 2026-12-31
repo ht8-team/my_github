@@ -132,8 +132,9 @@ void patchTextWindows(HWND h,bool night,const auto& settle) {
     std::cout<<"PASS direction markers, original clipboard, search offsets and folded navigation"<<std::endl;
     set(h,DIFF_QUERY,L"");action(DIFF_CLOSE);
     open("说明.txt");
-    require(!notice() && !view.bidi && view.directions.empty() && view.currentDirection==-1 && text(h,DIFF_NOTICE).empty() && view.total==2 &&
+    require(!notice() && !view.bidi && view.directions.empty() && view.currentDirection==-1 && text(h,DIFF_NOTICE).empty() && view.total==5 &&
         view.lines.at(driver.find(L"最后一行",L' ')).ending==Ending::Missing,__LINE__);
+    driver.codeSelection();
     action(DIFF_FIND);set(h,DIFF_QUERY,L"No newline");
     require(view.hits.size()==1 && view.lines.at(view.hits.front().line).value==L"\\ No newline at end of file",__LINE__);
     open("settings.ini");

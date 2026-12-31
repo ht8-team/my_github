@@ -441,7 +441,11 @@ jobs:
               printf 'theme = dark\r\neditor = code\nlayout = expanded' > settings.ini
               printf 'keep\nend\n' > added.txt
               printf 'keep\nend' > removed.txt
-              printf 'updated\n\\ No newline at end of file\n最后一行' > 说明.txt
+              {
+                printf 'updated cafe\314\201👩🏽‍💻!\nx\neditor_theme\n'
+                printf 'section_%03d ' {1..60}
+                printf 'done\n\\ No newline at end of file\n最后一行'
+              } > 说明.txt
               printf 'item\r\nlabel \342\201\246ABC\342\201\251\n' > controls.txt
               cat .git/control-context >> controls.txt
             )

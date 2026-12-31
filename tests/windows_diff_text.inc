@@ -49,6 +49,11 @@ struct CodeDriver {
     }
     void preview() const {
         auto a=find(L"Panel::refresh",L'+'),b=find(L"loadPinned",L'+');
+        drag(point(a,5,true),point(a,5,true));
+        key(VK_CONTROL,VK_RIGHT,true);
+        check(view.selectedCode()==L"Panel" && view.textRight && !patchView.hasTextSelection(),__LINE__);
+        key(VK_CONTROL,VK_LEFT,true);
+        check(!view.hasTextSelection() && view.textRight,__LINE__);
         drag(point(a,5,true),point(b,14,true));
         key(VK_CONTROL,'C');
         clipboard(L"Panel::refresh(int id) {\r\n    repositories.clear();\r\n    loadPinned");
@@ -75,6 +80,88 @@ struct CodeDriver {
               GetFocus()==GetDlgItem(h,DIFF_QUERY) && snapshot(h,L"preview-find-selection"),__LINE__);
         send(h,DIFF_QUERY,WM_KEYDOWN,VK_ESCAPE);
         check(!view.finding() && IsWindowVisible(h),__LINE__);
+    }
+    void codeSelection() const {
+        auto list=GetDlgItem(h,PATCH_VIEW);
+        auto keys=view.picked();
+        auto patch=view.preview;
+        auto version=desktop.version;
+        auto changed=find(L"updated",L'+'),name=find(L"editor_theme",L'+'),longRow=find(L"section_060",L'+');
+        auto& value=view.lines[changed].value;
+        check(value==L"updated cafe\u0301👩🏽‍💻!",__LINE__);
+        auto place=[&](int index,int column,bool right=false) {
+            auto at=point(index,column,right);
+            drag(at,at);
+            check(!view.hasTextSelection() && view.textEnd.column==column,__LINE__);
+        };
+        place(changed,8);
+        key(VK_CONTROL,VK_RIGHT,true);
+        check(view.selectedCode()==L"cafe\u0301",__LINE__);
+        key(VK_SHIFT,VK_LEFT);
+        check(view.selectedCode()==L"caf",__LINE__);
+        key(VK_SHIFT,VK_RIGHT);
+        key(VK_SHIFT,VK_RIGHT);
+        check(view.selectedCode()==L"cafe\u0301👩🏽‍💻",__LINE__);
+        key(VK_CONTROL,'C');clipboard(L"cafe\u0301👩🏽‍💻");
+        key(VK_SHIFT,VK_LEFT);
+        key(VK_CONTROL,VK_LEFT,true);
+        check(!view.hasTextSelection() && view.textEnd.column==8,__LINE__);
+        key(VK_SHIFT,VK_DOWN);
+        check(view.textEnd.column==1,__LINE__);
+        key(VK_SHIFT,VK_DOWN);
+        check(view.textEnd.row==view.rowOf[name] && view.textEnd.column==8,__LINE__);
+        key(VK_SHIFT,VK_UP);key(VK_SHIFT,VK_UP);
+        check(!view.hasTextSelection() && view.textEnd.column==8,__LINE__);
+        place(name,0);
+        key(VK_CONTROL,VK_RIGHT,true);
+        check(view.selectedCode()==L"editor_theme" && snapshot(h,L"code-word-selection"),__LINE__);
+        key(VK_CONTROL,VK_END,true);
+        check(view.selectedCode().starts_with(L"editor_theme\r\nsection_001 ") &&
+              view.selectedCode().ends_with(L"最后一行"),__LINE__);
+        key(VK_CONTROL,VK_HOME,true);
+        check(view.selectedCode().starts_with(L"previous\r\nupdated") && view.selectedCode().ends_with(L"x\r\n"),__LINE__);
+        // A direction label and punctuation next to an identifier stand alone.
+        PatchView::CodeStops map;
+        for(const std::wstring cluster:{L"🇨🇳",L"👨‍👩‍👧",L"✈️",L"e\u0301",L"👍🏽"}) {
+            int end=1+int(cluster.size());
+            map.build(L"x"+cluster+L"!");
+            check(map.boundary(2,-1)==1 && map.boundary(2,1)==end && map.boundary(end,-1)==end,__LINE__);
+        }
+        map.build(L"甲乙，A_2\u2066B");
+        check(map.word(0,1,true)==2 && map.word(2,1,true)==3 && map.word(3,1,true)==6 &&
+              map.word(6,1,true)==7 && map.word(8,-1,true)==7,__LINE__);
+        for(bool split:{false,true}) {
+            if(split)SendMessageW(h,WM_COMMAND,DIFF_SPLIT,0);
+            check(view.split()==split,__LINE__);
+            send(h,PATCH_VIEW,WM_HSCROLL,SB_LEFT);
+            auto at=point(longRow,0,split);
+            auto outside=MAKELPARAM(view.width(h)+12,HIWORD(at));
+            send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,at);
+            send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,outside);
+            int visible=view.textEnd.column;
+            for(int tick=0;tick<4;++tick)send(h,PATCH_VIEW,WM_TIMER,PatchView::scrollTextTimer);
+            check(GetScrollPos(list,SB_HORZ)>0 && view.textDrag && view.textEnd.column>visible &&
+                  view.textRight==split && GetCapture()==list,__LINE__);
+            send(h,PATCH_VIEW,WM_LBUTTONUP,0,outside);
+            check(view.selectedCode()==view.lines[longRow].value.substr(0,view.textEnd.column) &&
+                  view.selectedCode().starts_with(L"section_001 ") && !view.textDrag,__LINE__);
+            key(VK_CONTROL,'C');clipboard(view.selectedCode());
+            if(split)check(snapshot(h,L"code-scroll-selection"),__LINE__);
+            // Drag back across the gutter and keep holding still at the edge.
+            send(h,PATCH_VIEW,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(LOWORD(at)+50,HIWORD(at)));
+            auto left=MAKELPARAM(0,HIWORD(at));
+            send(h,PATCH_VIEW,WM_MOUSEMOVE,MK_LBUTTON,left);
+            for(int tick=0;tick<6;++tick)send(h,PATCH_VIEW,WM_TIMER,PatchView::scrollTextTimer);
+            check(GetScrollPos(list,SB_HORZ)==0 && view.textEnd.column==0 && view.textRight==split,__LINE__);
+            send(h,PATCH_VIEW,WM_CANCELMODE);
+            check(!view.textDrag && !view.hasTextSelection() && GetCapture()!=list,__LINE__);
+        }
+        place(name,0,true);
+        key(VK_CONTROL,VK_HOME,true);
+        check(view.selectedCode().starts_with(L"updated") && view.selectedCode().find(L"previous")==std::wstring::npos,__LINE__);
+        SendMessageW(h,WM_COMMAND,DIFF_UNIFIED,0);
+        check(!view.hasTextSelection() && view.picked()==keys && view.preview==patch && version==desktop.version,__LINE__);
+        std::cout<<"PASS Unicode code selection, word and column shortcuts, horizontal drag and split isolation"<<std::endl;
     }
     void findSelection(int old,int added,int last) const {
         auto list=GetDlgItem(h,PATCH_VIEW);

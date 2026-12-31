@@ -275,8 +275,10 @@ void preferencesWindows(HWND h) {
             patchView.selectCode(GetDlgItem(h,PATCH_VIEW),true);
             require(patchView.selectedCode()==L"\tnew",__LINE__);
             patchView.textStart.column=3;
-            require(patchView.selectedCode()==L"     new" && PatchView::boundary(L"😀x",1,-1)==0 &&
-                PatchView::boundary(L"😀x",1,1)==2,__LINE__);
+            PatchView::CodeStops stops;
+            stops.build(L"😀x");
+            require(patchView.selectedCode()==L"     new" && stops.boundary(1,-1)==0 &&
+                stops.boundary(1,1)==2,__LINE__);
             preferences.tabs=2;patchView.retab(h);
             require(!patchView.hasTextSelection(),__LINE__);
             require(patchView.lines.at(2).value==L"  new" && patchView.preview==patch &&

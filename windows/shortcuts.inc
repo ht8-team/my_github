@@ -85,6 +85,8 @@ struct ShortcutGuide {
         {Diff,0,L"跳到下一处匹配",L"F3"},
         {Diff,0,L"跳到上一处匹配",L"Shift+F3"},
         {Diff,0,L"复制选中的代码",L"Ctrl+C"},
+        {Diff,0,L"按词扩展代码选区",L"Ctrl+Shift+← / →"},
+        {Diff,0,L"选到当前栏代码开头或末尾",L"Ctrl+Shift+Home / End"},
         {Diff,0,L"全选代码或勾选所有变更行",L"Ctrl+A"},
         {Diff,0,L"从上次选择处连续勾选或取消",L"Shift+Space"},
         {Diff,0,L"取消正在拖动的行号选择",L"Esc"},

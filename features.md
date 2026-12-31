@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.159 Windows 差异代码选择 · implemented
+
+- windows/diff_text.inc 支持左右越界拖选、按词和整栏扩选，经过短行时保留原列。windows/diff_stops.inc 让双击、拖选与方向键共用常见组合字符的边界。
+- tests/windows_diff_text.inc 在实际 Git 补丁和独立预览中检查选区、复制、滚动、取消和原始行选择。组合字符支持范围见 docs/platforms.md。
+
 ### v0.158 Windows 提交历史中的用户与网址 · implemented
 
 - core/history_references.cpp 按原文顺序识别用户、议题和明文 HTTPS 链接。windows/commit_links.inc 使用系统菜单复制网址，保留 Ctrl+C 复制原文，并在打开明文网址前核对目标。
@@ -510,7 +515,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.64 Windows 差异文字选择与复制 · implemented
 
 - windows/diff_text.inc 为主窗和 PR 预览各自维护文字选区，支持双击、跨行拖选、键盘扩展、单行复制和全选代码。windows/diff_menu.inc 与 windows/desktop.inc 连接菜单，复用 windows/reader.inc 的 Unicode 剪贴板。分栏固定选择一侧，选择文字不改变增删行勾选。
-- tests/windows_diff_text.inc 操作真实窗口并读取剪贴板。另在 tests/windows_context.inc 和 tests/windows_preferences.inc 验证折叠区和制表符。切换展示布局或刷新时清除选区，尚未按组合字形分段。
+- tests/windows_diff_text.inc 操作真实窗口并读取剪贴板。另在 tests/windows_context.inc 和 tests/windows_preferences.inc 验证折叠区和制表符。切换展示布局或刷新时清除选区，常见组合字符的选择见 v0.159。
 
 ### v0.63 Windows 工作区按行丢弃 · implemented
 
@@ -924,6 +929,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-31 v0.159.0 优化差异代码的长行拖选、按词选择和常见组合字符复制。
 
 - 2026-12-31 v0.158.0 在 Windows 提交说明中查看用户、复制链接地址和核对 HTTPS 网址。
 

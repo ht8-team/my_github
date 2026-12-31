@@ -78,8 +78,8 @@ struct CommitJumpDriver {
             check((send(h,ITEMS,WM_GETDLGCODE,'J')&DLGC_WANTMESSAGE)!=0,__LINE__);
             send(h,ITEMS,WM_KEYDOWN,'J');check(SetKeyboardState(saved)!=FALSE,__LINE__);
         } else if(action==Locate) {
+            // Opening View from the keyboard selects its first enabled command.
             SendMessageW(h,WM_COMMAND,MENU_VIEW,0);
-            send(h,MENU_PANE,WM_KEYDOWN,VK_DOWN);
             check(menuPane.current()>=0 && menuPane.entries.at(menuPane.current()).command==LOG_JUMP &&
                 menuPane.entries.at(menuPane.current()).shortcut==L"Ctrl+J",__LINE__);
             send(h,MENU_PANE,WM_KEYDOWN,VK_RETURN);

@@ -39,13 +39,13 @@ struct RepositoryDropDriver {
         if(!form || form->task.valid() || form->entries.empty())return;
         bool ready=IsWindowEnabled(GetDlgItem(h,IDOK))!=FALSE;
         if(self->step==Invalid) {
-            require(!ready && form->first==form->paths.size(),__LINE__);
+            require(!ready && form->target==form->paths.size(),__LINE__);
         } else if(self->step==Recheck) {
             require(ready && text(h,INFO).find(L"已变化")!=std::wstring::npos &&
                 !form->entries[1].open,__LINE__);
             std::filesystem::rename(self->base/L"moved",self->repo);
         } else {
-            require(ready && form->first==1 && form->entries.size()==7 && form->entries[1].add &&
+            require(ready && form->target==1 && form->entries.size()==7 && form->entries[1].add &&
                 form->entries[1].path==utfPath(self->repo) && form->entries[2].status==L"重复仓库" &&
                 !form->entries[3].add && form->entries[3].open && !form->entries[4].open &&
                 !form->entries[5].open && form->entries[6].add && send(h,ITEMS,LB_GETCOUNT)==7,__LINE__);
@@ -57,10 +57,17 @@ struct RepositoryDropDriver {
                 form->owner="another-profile";self->finished=true;
                 EndDialog(h,IDOK);return;
             }
+            if(self->step==Cancel)require(snapshot(h,L"repository-drop"),__LINE__);
+            auto choose=[&](int row) {
+                send(h,ITEMS,LB_SETCURSEL,row);
+                SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),LPARAM(GetDlgItem(h,ITEMS)));
+            };
+            choose(6);require(form->target==6 && text(h,INFO).ends_with(L"项目 B"),__LINE__);
             if(self->step==Apply) {
                 self->finished=true;send(h,IDOK,BM_CLICK);return;
             }
-            require(self->step==Cancel && snapshot(h,L"repository-drop"),__LINE__);
+            require(self->step==Cancel,__LINE__);
+            choose(0);require(form->target==6 && text(h,INFO).ends_with(L"项目 B"),__LINE__);
             sendDrop(owner,{self->plain});
         }
         self->finished=true;send(h,IDCANCEL,BM_CLICK);
@@ -90,9 +97,9 @@ void repositoryDropWindows(HWND h,const auto& settle) {
         if(step!=Driver::Apply)check(!desktop.task.valid() && repoLibrary==library &&
             desktop.path==working && text(h,LOCAL_SUMMARY)==draft,__LINE__);
     }
-    check(settle() && desktop.path==utfPath(d.repo) && repoLibrary.lastOpened(desktop.path) &&
-        repoLibrary.paths.size()==library.paths.size()+2 && repoLibrary.contains(utfPath(d.other)) &&
-        std::find(repoLibrary.recent.begin(),repoLibrary.recent.end(),utfPath(d.other))==repoLibrary.recent.end(),__LINE__);
+    check(settle() && desktop.path==utfPath(d.other) && repoLibrary.lastOpened(desktop.path) &&
+        repoLibrary.paths.size()==library.paths.size()+2 && repoLibrary.contains(utfPath(d.repo)) &&
+        std::find(repoLibrary.recent.begin(),repoLibrary.recent.end(),utfPath(d.repo))==repoLibrary.recent.end(),__LINE__);
     d.step=Driver::Existing;
     Driver::sendDrop(h,{active});
     check(settle() && desktop.path==working && text(h,LOCAL_SUMMARY)==draft,__LINE__);

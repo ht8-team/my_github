@@ -76,7 +76,7 @@ CLI 在没有记住备份密码时先输入备份密码，再输入 WebDAV 应�
 [欢迎页](docs/screenshots/light-welcome.png) · [克隆仓库](docs/screenshots/light-clone-github.png) · [深色历史记录](docs/screenshots/dark-history.png) · [提交确认](docs/screenshots/light-commit.png) · [账号与代理](docs/screenshots/dark-account.png) · [在线仓库](docs/screenshots/light-repo.png) · [内嵌分支搜索](docs/screenshots/light-compare-search.png) · [比较分支](docs/screenshots/dark-compare-behind.png) · [干净工作区](docs/screenshots/light-clean.png) · [分支列表](docs/screenshots/light-branches.png) · [紧凑历史页](docs/screenshots/dark-history-small.png)
 
 1. 按 `Ctrl+O` [选择或粘贴仓库根目录](docs/screenshots/light-repository-add.png)，也可以从资源管理器拖入一个文件夹或仓库内的子目录。已登记的仓库直接打开，新仓库会先显示根目录供确认。单独拖入普通文件夹后，点「初始化…」并核对初始分支才会创建仓库。
-   - 同时拖入多个目录时，先核对目标档案和逐项结果，再点「添加并打开」。例如 `app` 和 `docs` 都是仓库，一起拖入 `app`、`app\src` 和 `docs` 时，`app` 只登记一次，确认后打开第一个有效仓库。
+   - 同时拖入多个目录时，先核对目标档案和逐项结果，再点「添加并打开」。例如 `app` 和 `docs` 都是仓库，一起拖入 `app`、`app\src` 和 `docs` 时，`app` 只登记一次，确认后默认打开第一个有效仓库。可单击另一行或用方向键选择要打开的仓库，其他有效仓库仍会一起添加。
    - 批量操作跳过普通文件、普通目录、裸仓库和无法核对身份的工作区。可单独拖入检查原因。取消时不改仓库列表。
 2. 在「变更」中单击文件查看差异，点击复选框或按空格切换是否包含在本次提交中。顶部复选框只切换可见且允许勾选的文件。没有已暂存文件时默认选中可提交项，已有暂存时默认只勾选暂存版本。从其他应用切回时自动刷新，也可以按 `F5` 手动刷新。
 3. **只有勾选的文件会进入本次提交。** 勾选本身不会改动 Git 索引。「暂存文件」和「取消暂存」则立即更新索引。同一路径存在两种版本时，只能直接勾选暂存版本，若需提交工作区完整内容请先显式暂存。未暂存文件会读取提交时的磁盘内容。

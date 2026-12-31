@@ -377,6 +377,15 @@ bool snapshot(HWND window,const wchar_t* name) {
             ok=false;
         }
     }
+    if(ok && screen==L"repository-drop") {
+        auto button=GetDlgItem(window,IDOK);
+        RECT box{};GetClientRect(button,&box);
+        POINT p{px(window,9),box.bottom/2};
+        MapWindowPoints(button,window,&p,1);
+        if(GetPixel(target,p.x,p.y)!=blue) {
+            std::cerr<<"Repository drop should have a primary action"<<std::endl;ok=false;
+        }
+    }
     if(ok && (screen==L"drop-target" || screen==L"drop-current" || screen==L"drop-pull-target")) {
         POINT p{px(window,6),px(window,46)+(historyDrag.over-historyDrag.top)*historyDrag.rowHeight(window)+px(window,16)};
         MapWindowPoints(historyDrag.panel,window,&p,1);

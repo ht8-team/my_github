@@ -11,7 +11,7 @@ struct RepositoryDrop {
     std::vector<Entry> entries;
     std::future<Json> task;
     Json preview;
-    size_t first=0;
+    size_t target=0;
     std::shared_ptr<std::atomic_bool> stopped=std::make_shared<std::atomic_bool>(false);
 
     void scan(HWND h) {
@@ -31,7 +31,7 @@ struct RepositoryDrop {
     void displayResults(HWND h,Json results,bool changed) {
         preview=std::move(results);
         send(h,ITEMS,LB_RESETCONTENT);
-        entries.clear();first=paths.size();
+        entries.clear();target=paths.size();
         size_t added=0,listed=0;
         std::set<Json> seen;
         for(size_t i=0;i<paths.size();++i) {
@@ -44,7 +44,7 @@ struct RepositoryDrop {
                 if(entry.path.empty() || !identity.is_object())entry.status=L"无法核对工作区";
                 else if(!seen.insert(identity.at("directory")).second)entry.status=L"重复仓库";
                 else {
-                    entry.open=true;first=std::min(first,i);
+                    entry.open=true;target=std::min(target,i);
                     entry.add=!repoLibrary.contains(entry.path);
                     if(entry.add){++added;entry.status=L"将添加";}
                     else {++listed;entry.status=L"已在列表";}
@@ -56,7 +56,7 @@ struct RepositoryDrop {
             else if(kind=="invalid")entry.status=L"无效工作区";
             entries.push_back(std::move(entry));
             auto& item=entries.back();
-            auto label=item.status+L"    "+wide(item.path);
+            auto label=item.status+L"    "+repositoryTitle(item.path)+L"    "+wide(paths[i]);
             send(h,ITEMS,LB_ADDSTRING,0,LPARAM(label.c_str()));
         }
         auto count=added+listed;
@@ -66,9 +66,15 @@ struct RepositoryDrop {
         enabled(h,IDOK,count!=0);
         set(h,INFO,!count?L"没有可打开的本地工作区。普通文件夹可单独拖入并选择初始化。":
             changed?L"目录或仓库来源已变化，请重新核对列表。":
-            L"将打开首个仓库  ·  "+repositoryTitle(entries[first].path));
-        send(h,ITEMS,LB_SETCURSEL,count?first:0);
+            L"选中有效仓库可更改打开项    ·    将打开 "+repositoryTitle(entries[target].path));
+        send(h,ITEMS,LB_SETCURSEL,count?target:0);
         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,TRUE);
+    }
+    void choose(HWND h) {
+        auto row=size_t(send(h,ITEMS,LB_GETCURSEL));
+        if(task.valid() || row>=entries.size() || target>=entries.size() || !IsWindowEnabled(GetDlgItem(h,IDOK)))return;
+        if(entries[row].open)target=row;
+        set(h,INFO,(entries[row].open?L"确认后打开    ·    ":L"此项将跳过，仍将打开    ·    ")+repositoryTitle(entries[target].path));
     }
     void poll(HWND h) {
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
@@ -94,7 +100,7 @@ struct RepositoryDrop {
             SelectObject(dc,old);
         };
         label({r.left+u(12),r.top+u(3),end,middle+u(2)},repositoryTitle(item.path),compactBold,ink,DT_END_ELLIPSIS);
-        label({r.left+u(12),middle,end,r.bottom-u(3)},wide(item.path),smallFont,muted,DT_PATH_ELLIPSIS);
+        label({r.left+u(12),middle,end,r.bottom-u(3)},wide(paths[d.itemID]),smallFont,muted,DT_PATH_ELLIPSIS);
         label({end+u(4),r.top,r.right-u(12),r.bottom},item.status,compactFont,item.open?accent:muted,DT_RIGHT|DT_END_ELLIPSIS);
         if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);
     }
@@ -119,6 +125,7 @@ struct RepositoryDrop {
         if(msg==WM_DESTROY) {
             KillTimer(h,14);form->stopped->store(true);CloneForm::discard(form->task);return TRUE;
         }
+        if(msg==WM_COMMAND && LOWORD(w)==ITEMS && HIWORD(w)==LBN_SELCHANGE){form->choose(h);return TRUE;}
         if(msg==WM_COMMAND && LOWORD(w)==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
         if(msg==WM_COMMAND && LOWORD(w)==IDOK) {
             if(!form->task.valid() && IsWindowEnabled(GetDlgItem(h,IDOK)))form->scan(h);
@@ -127,7 +134,7 @@ struct RepositoryDrop {
         return FALSE;
     }
     void apply(HWND h) const {
-        if(first>=entries.size() || owner!=recentOwner() || desktop.task.valid() || cloning.job)return;
+        if(target>=entries.size() || owner!=recentOwner() || desktop.task.valid() || cloning.job)return;
         if(!editLibrary(h,[&](repositories::Library& list){
             for(size_t i=0;i<entries.size();++i) {
                 const auto& item=entries[i];
@@ -139,9 +146,9 @@ struct RepositoryDrop {
                 list.addUnopened(item.path,preview.at(i).at("origin"));
             }
         }))return;
-        auto reference=preview.at(first).at("checkout");
-        reference["path"]=entries[first].path;
-        desktop.relocating.clear();desktop.pendingPath=entries[first].path;
+        auto reference=preview.at(target).at("checkout");
+        reference["path"]=entries[target].path;
+        desktop.relocating.clear();desktop.pendingPath=entries[target].path;
         desktop.start(h,{{"op","changes"},{"restoreCheckout",reference}});
     }
 };

@@ -12,7 +12,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ### v0.165 Windows 单个与批量拖入仓库 · implemented
 
-- 从资源管理器拖入子目录可定位工作区根目录。多项拖入先按当前档案预览，确认后打开首个有效仓库。普通目录只有单独操作才提供初始化。
+- 从资源管理器拖入子目录可定位工作区根目录。多项拖入先按当前档案预览，确认后默认打开首个有效仓库，可用鼠标或方向键更改打开项。普通目录只有单独操作才提供初始化。
 - core/local.cpp 只读解析路径和来源，windows/repository_drop.inc 按工作区身份去重、复查，windows/repositories.hpp 将批量登记与最近使用分开。无法确认本机目录身份时跳过。
 - tests/local.cpp、tests/windows_repository_drop.inc 和 tests/windows_vault.cpp 覆盖嵌套路径、中文目录、混合拖放、取消、复核变化、账号隔离和原子保存。
 

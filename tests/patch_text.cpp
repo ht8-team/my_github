@@ -43,6 +43,16 @@ int main() {
     for(int i=0;i<int(text.columns.size());++i)if(text.original(text.columns[i])!=i)return 14;
     DirectionText ordinary(L"שלום العربية [RLO] \u200d");
     if(!ordinary.markers.empty() || ordinary.visible!=L"שלום العربية [RLO] \u200d")return 15;
+    std::wstring joined=L"👩🏽‍💻";
+    int end=int(joined.size());
+    DirectionText projected(joined+L"\u2066x\u2069"+joined,{{0,end},{end+3,2*end+3}});
+    if(projected.visible!=L"  [LRI]x[PDI]  " || projected.markers!=std::vector<int>{end,end+2} ||
+       projected.original(0)!=0 || projected.original(2)!=end || projected.original(7)!=end+1 ||
+       projected.original(13)!=end+3 || projected.original(15)!=2*end+3 ||
+       projected.rangeEnd(end)!=end || projected.rangeEnd(end+1)!=end+1)return 22;
+    for(int i=1;i<end;++i)
+        if(projected.columns[i]!=0 || projected.rangeEnd(i)!=end ||
+           projected.columns[end+3+i]!=13 || projected.rangeEnd(end+3+i)!=2*end+3)return 23;
     // Compare the preview with a direct selection for both directions,
     // mixed initial choices, every possible subrange and gaps between edits.
     struct Row { int key;bool included; };

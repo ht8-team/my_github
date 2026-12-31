@@ -266,6 +266,35 @@ bool snapshot(HWND window,const wchar_t* name) {
     auto previous=SelectObject(target,image);
     bool ok=PrintWindow(window,target,PW_CLIENTONLY)!=FALSE;
     auto screen=std::wstring_view(name);
+    if(ok && (screen==L"completion-emoji" || screen==L"code-emoji-selected" || screen==L"code-emoji-find")) {
+        // Neither the selected background nor monochrome text should have
+        // warm skin-tone pixels. Inspect only the glyph, not adjacent syntax.
+        bool list=screen==L"completion-emoji";
+        int id=list?HINT_LIST:PATCH_VIEW;
+        RECT cell{};
+        if(list) {
+            send(window,id,LB_GETITEMRECT,0,LPARAM(&cell));
+            cell.left+=px(window,10);cell.right=cell.left+px(window,20);
+        } else {
+            auto& projection=patchView.projections.at(0);
+            const auto& icon=projection.icons.at(0);
+            auto& line=patchView.lines.at(projection.line);
+            send(window,id,LB_GETITEMRECT,patchView.rowOf[projection.line],LPARAM(&cell));
+            auto coord=[&](int offset) {
+                auto prefix=patchView.visibleText(line).substr(0,patchView.visibleColumn(line,offset));
+                return patchView.gutter(window)+patchView.codePadding(window)+labelWidth(target,prefix,uiFonts(window).mono);
+            };
+            cell.left=coord(icon.start);cell.right=coord(icon.end);
+        }
+        MapWindowPoints(GetDlgItem(window,id),window,reinterpret_cast<POINT*>(&cell),2);
+        int warm=0;
+        for(int y=cell.top;y<cell.bottom;++y)for(int x=cell.left;x<cell.right;++x) {
+            auto color=GetPixel(target,x,y);
+            if(GetRValue(color)>GetBValue(color)+36 && GetRValue(color)>GetGValue(color)+8)++warm;
+        }
+        std::cout<<"Color glyph warm pixels="<<warm<<" completion="<<list<<std::endl;
+        if(warm<3){std::cerr<<"Missing color glyph in native window"<<std::endl;ok=false;}
+    }
     if(ok && (screen==L"worktree-branches-all" || screen==L"worktree-branches-hover" ||
               screen==L"worktree-branches-end"))
         ok=checkScrollImage(window,target,HINT_LIST,true,screen==L"worktree-branches-hover");
@@ -609,6 +638,8 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_diff_groups.inc"
 #include "windows_default_update.inc"
 int captureWindows(bool night,int rebasePhase=0) {
+    if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return 228;
+    struct FixtureApartment {~FixtureApartment(){CoUninitialize();}} apartment;
     app=GetModuleHandleW(nullptr);
     // Never let PrintWindow receive a frozen replacement window on a slow VM.
     DisableProcessWindowsGhosting();

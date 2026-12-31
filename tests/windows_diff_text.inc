@@ -89,6 +89,28 @@ struct CodeDriver {
         auto changed=find(L"updated",L'+'),name=find(L"editor_theme",L'+'),longRow=find(L"section_060",L'+');
         auto& value=view.lines[changed].value;
         check(value==L"updated cafe\u0301👩🏽‍💻!",__LINE__);
+        const auto& icons=view.projections.at(view.lines[changed].projection).icons;
+        check(icons.size()==1 && icons[0].start==13 && icons[0].end==int(value.size())-1 &&
+              view.visibleText(view.lines[changed])==L"updated cafe\u0301  !" &&
+              PatchView::emojiCells(L"© 中文 ✓ ✈︎").empty() &&
+              PatchView::emojiCells(L"🚀✈️😀").size()==3,__LINE__);
+        auto iconStart=point(changed,icons.front().start),iconEnd=point(changed,icons.front().end);
+        int width=LOWORD(iconEnd)-LOWORD(iconStart);
+        check(width>0,__LINE__);
+        send(h,PATCH_VIEW,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(LOWORD(iconStart)+width*3/4,HIWORD(iconStart)));
+        check(view.selectedCode()==L"👩🏽‍💻" && snapshot(h,L"code-emoji-selected"),__LINE__);
+        key(VK_CONTROL,'C');clipboard(L"👩🏽‍💻");
+        key(VK_SHIFT,VK_RIGHT);
+        check(view.selectedCode()==L"👩🏽‍💻!",__LINE__);
+        drag(iconEnd,iconStart);
+        key(VK_CONTROL,'F');
+        check(text(h,DIFF_QUERY)==L"👩🏽‍💻" && view.hits.size()==1 && view.hits[0].offset==13,__LINE__);
+        set(h,DIFF_QUERY,L"💻");
+        check(view.hits.size()==1 && view.hits[0].offset>13 && snapshot(h,L"code-emoji-find"),__LINE__);
+        send(h,DIFF_CLEAR,BM_CLICK);
+        send(h,DIFF_QUERY,WM_KEYDOWN,VK_ESCAPE);
+        check(!view.finding() && view.hits.empty(),__LINE__);
+        std::cout<<"PASS emoji display cells, mouse bounds, full and partial search, keyboard and original clipboard"<<std::endl;
         auto place=[&](int index,int column,bool right=false) {
             auto at=point(index,column,right);
             drag(at,at);

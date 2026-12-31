@@ -168,7 +168,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect executable' }
           $dlls = @($imports | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '\.dll$' })
           $dlls
-          foreach ($dll in @('USER32.dll','GDI32.dll','GDIPLUS.dll')) {
+          foreach ($dll in @('USER32.dll','GDI32.dll','GDIPLUS.dll','D2D1.dll','DWrite.dll')) {
             if ($dll -notin $dlls) { throw "Missing Windows GUI import $dll" }
           }
           foreach ($dll in $dlls) {

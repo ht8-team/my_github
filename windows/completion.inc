@@ -247,7 +247,9 @@ struct CommitCompletion {
         if(token.trigger==L'@') {
             avatar(h,dc,r.left,(r.top+r.bottom-u(16))/2,u(16),item.key);r.left+=u(22);
         } else if(token.trigger==L':') {
-            label(dc,r,item.label,uiFonts(h).emojiFont,color);r.left+=u(29);
+            int mid=(r.top+r.bottom)/2;
+            emojiTiles.draw(h,dc,{r.left,mid-u(10),r.left+u(20),mid+u(10)},item.label,color);
+            r.left+=u(29);
         } else {
             glyph(dc,item.pull?PICKER_PULLS:FORK_ISSUE,r.left,(r.top+r.bottom-u(15))/2,u(15),on?white:muted);
             r.left+=u(23);

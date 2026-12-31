@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.159.1 Windows 差异与补全表情显示 · implemented
+
+- windows/emoji.inc 使用 DirectWrite、Direct2D 和 WIC 绘制系统彩色字形。windows/diff_directions.inc 和 core/patch_text.hpp 在视觉位置与源码偏移间转换，修复组合表情显示拥挤和后续字符定位问题。
+- tests/patch_text.cpp、tests/windows_screens.inc 和 tests/windows_diff_text.inc 覆盖混合方向标记、字形像素、查找局部字符、鼠标选区和剪贴板原文。
+
 ### v0.159 Windows 差异代码选择 · implemented
 
 - windows/diff_text.inc 支持左右越界拖选、按词和整栏扩选，经过短行时保留原列。windows/diff_stops.inc 让双击、拖选与方向键共用常见组合字符的边界。
@@ -929,6 +934,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-31 v0.159.1 改善差异区与提交补全列表中的组合表情显示，保留原文位置与复制结果。
 
 - 2026-12-31 v0.159.0 优化差异代码的长行拖选、按词选择和常见组合字符复制。
 

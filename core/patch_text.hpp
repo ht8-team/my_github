@@ -128,13 +128,26 @@ inline bool hasBidiControl(std::wstring_view text) {
 // Build only for affected lines. Keep source offsets for search, syntax,
 // changed ranges and copy. A displayed marker has just two caret stops.
 struct DirectionText {
+    // A separately painted symbol reserves two monospaced spaces. Interior
+    // UTF-16 offsets map to the leading edge so the glyph stays indivisible.
+    struct Cell {int start,end;};
     std::wstring visible;
     std::vector<int> columns,markers;
-    explicit DirectionText(std::wstring_view source) {
+    explicit DirectionText(std::wstring_view source,const std::vector<Cell>& cells={}) {
         columns.reserve(source.size()+1);
         visible.reserve(source.size());
         columns.push_back(0);
-        for(auto c:source) {
+        auto cell=cells.begin();
+        for(int i=0;i<int(source.size());++i) {
+            if(cell!=cells.end() && cell->start==i && cell->end>i && cell->end<=int(source.size())) {
+                columns.insert(columns.end(),cell->end-i-1,int(visible.size()));
+                visible+=L"  ";
+                columns.push_back(int(visible.size()));
+                i=cell->end-1;
+                ++cell;
+                continue;
+            }
+            auto c=source[i];
             auto name=directionName(c);
             if(name.empty())visible+=c;
             else {
@@ -144,10 +157,16 @@ struct DirectionText {
             columns.push_back(int(visible.size()));
         }
     }
+    int rangeEnd(int end) const {
+        if(end>0 && end<int(columns.size()) && columns[end]==columns[end-1])
+            return int(std::upper_bound(columns.begin()+end,columns.end(),columns[end])-columns.begin());
+        return end;
+    }
     int original(int display) const {
         auto next=std::lower_bound(columns.begin(),columns.end(),display);
         if(next==columns.end())return int(columns.size())-1;
-        if(next!=columns.begin() && *next-display>display-*(next-1))--next;
+        if(next!=columns.begin() && *next-display>display-*(next-1))
+            next=std::lower_bound(columns.begin(),next,*(next-1));
         return int(next-columns.begin());
     }
 };

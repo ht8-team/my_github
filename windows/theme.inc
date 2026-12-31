@@ -346,6 +346,7 @@ void paintFrame(HWND h,HDC dc) {
         if(localMode){localFrame(h,dc,r,bar,ft);drawWorkspaceInputs(h,dc);}
     }
 }
+#include "emoji.inc"
 #include "patch.inc"
 #include "checkout_notice.inc"
 #include "image_draw.inc"

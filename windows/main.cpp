@@ -39,6 +39,8 @@
 #include "remote.hpp"
 #include <objidl.h>
 #include <wincodec.h>
+#include <d2d1.h>
+#include <dwrite.h>
 #include <wrl/client.h>
 #include "spelling.hpp"
 using std::min;

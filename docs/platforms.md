@@ -4,7 +4,7 @@
 
 | 平台 | 界面和存储 | 链接与检查 |
 | --- | --- | --- |
-| Windows x64 | Win32、GDI/GDI+、DPAPI | MSVC /MT 和 x64-windows-static，单个 EXE。dumpbin 核对系统 DLL 并排除外置运行库。系统仍提供窗口、字体、加密和网络等 API。 |
+| Windows x64 | Win32、GDI/GDI+、DirectWrite、Direct2D、DPAPI | MSVC /MT 和 x64-windows-static，单个 EXE。dumpbin 核对系统 DLL 并排除外置运行库。系统仍提供窗口、字体、加密和网络等 API。 |
 | Android ARM64 | Java 系统 View、Keystore、JNI，手机和平板共用 APK | C++ 运行库和第三方库静态链接进 libmygithub.so。Actions 检查 APK 内只有这一份原生库，readelf 检查系统依赖。x86_64 仅用于模拟器。 |
 | Linux x86-64 | C++ CLI，档案使用兼容的加密 ZIP | vcpkg 静态库加 GCC -static。readelf 拒绝 INTERP 和 NEEDED，隔离目录中只放程序、DNS 配置和根证书进行连通测试。使用 glibc，企业 NSS 插件和定制证书环境需单独核对。 |
 | [macOS](../macos/) | 预留平台代码目录，计划使用 Keychain | 尚无构建或安装包。 |
@@ -174,6 +174,8 @@ Windows 从 libgit2 返回的单文件补丁和对应的普通文件对象读取
 Windows 在原生差异列表中使用 GDI 字宽定位和显示文字选区，通过 CF_UNICODETEXT 写入系统剪贴板。保留整段制表符，只有部分选中的制表符按显示宽度复制为空格。多行以 CRLF 分隔，保留 UTF-16 代理对，不按完整的组合字形分段。文本只来自当前预览已展开的行，复制不重新打开工作区文件，不修改 Git 状态。无新增依赖。
 
 Windows 只在当前差异窗口内存中保存展开范围、位置和用于恢复结果的查询。加载新补丁时清除记录。查找使用 FindStringOrdinal 扫描已加载的文本，折叠区最多统计到 1000 处，未展开时只记录数量和首处位置。沿用 Git 对象 2 MiB 和 32768 行的读取上限，额外上下文最多 512 KiB 和 12000 行，单行最多 16384 字节。无额外磁盘访问或第三方依赖。
+
+Windows 的差异区和提交补全列表复用[系统表情绘制](../windows/emoji.inc)。DirectWrite 排版，Direct2D 按[微软彩色字体说明](https://learn.microsoft.com/en-us/windows/win32/directwrite/color-fonts)绘制到透明 WIC 位图，再用 GDI 叠加到原生控件。仅使用系统组件，Native CI 检查 DWrite.dll、D2D1.dll 来源。位图缓存保留至多 96 项，每项边长最多 96 像素。差异区为常见表情序列预留两个等宽空格，仅用于测量和绘制。超过 32 个 UTF-16 代码单元的序列、纯文本变体和普通符号仍按代码字体显示。无外部图片和网络字体。不同 Windows 版本的 Segoe UI Emoji 覆盖范围可能不同。
 
 Windows 差异中的鼠标和键盘选区使用[活动行的 UTF-16 边界](../windows/diff_stops.inc)。Win32 GetStringTypeW 提供字母和组合标记分类，另处理代理对、变体选择符、肤色、常见零宽连接表情和成对的地区指示符。此实现覆盖常见组合，不具备完整的 Unicode 字素分段或自然语言分词。双向控制字符单独选择，鼠标点击按可见标记的宽度定位。横向拖选按 60 毫秒定时器滚动并锁定初始栏，依照原生列表的滚动消息，自动定位上限为 65535 像素。重排后清空活动行缓存，文本选区不会写入 Git 索引。
 

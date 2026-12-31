@@ -104,7 +104,7 @@ void revealOffset(HWND h,Hit hit,int length) {
     const auto& line=lines[hit.line];
     auto value=visibleText(line).data();
     GetTextExtentPoint32W(dc,value,visibleColumn(line,hit.offset),&left);
-    GetTextExtentPoint32W(dc,value,visibleColumn(line,hit.offset+length),&end);
+    GetTextExtentPoint32W(dc,value,visibleColumn(line,rangeEnd(line,hit.offset+length)),&end);
     SelectObject(dc,old);ReleaseDC(list,dc);
     int visible=std::max(1,width(h)/(split()?2:1)-gutter(h,rightSide)-codePadding(h)-px(h,2));
     int scroll=GetScrollPos(list,SB_HORZ);

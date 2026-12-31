@@ -4,7 +4,6 @@ struct TextPoint {
     int row=-1,column=0;
     auto operator<=>(const TextPoint&) const=default;
 };
-#include "diff_stops.inc"
 TextPoint textStart,textEnd;
 int preferredColumn=-1;
 POINT textPointer{};
@@ -110,8 +109,8 @@ int textOffset(HWND item,int index,int x,bool nearest=true) {
     auto dc=GetDC(item);auto old=SelectObject(dc,uiFonts(item).mono);
     SIZE size{};int count=0;
     if(GetTextExtentExPointW(dc,value.data(),int(value.size()),x,&count,nullptr,&size)) {
-        if(line.direction>=0) {
-            const auto& columns=directions[line.direction].text.columns;
+        if(line.projection>=0) {
+            const auto& columns=projections[line.projection].text.columns;
             count=int(std::upper_bound(columns.begin(),columns.end(),count)-columns.begin())-1;
         }
         const auto& map=codeStops(index);

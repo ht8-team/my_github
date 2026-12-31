@@ -18,9 +18,10 @@ struct PatchView {
         int oldFirst=0,oldCount=-1;
         Ending ending=Ending::Unknown;
         bool endingChanged=false;
-        int direction=-1;
+        int projection=-1;
     };
     std::vector<Line> lines;
+    #include "diff_stops.inc"
     #include "diff_directions.inc"
     #include "diff_context.inc"
     syntax::Language language=syntax::Language::Plain;
@@ -80,7 +81,7 @@ struct PatchView {
     }
     void retab(HWND h) {
         for(auto& [i,raw]:tabbed)lines.at(i).value=expandTabs(raw);
-        indexDirections();
+        indexProjections();
         styleLines();arrangeRows(h,true);
         updateNotice(h);
     }
@@ -266,7 +267,7 @@ struct PatchView {
             lines.back().ending=ending;
         }
         appendGap(context,headers.size(),true);
-        indexDirections();
+        indexProjections();
         if(!keys.empty()) {
             std::vector<int> observed;
             for(auto& line:lines) {
@@ -322,30 +323,31 @@ struct PatchView {
         bool selected=selectedTextRow(row,right);
         auto tokens=colors(line,right);
         const auto& value=visibleText(line);
-        if(selected || line.direction>=0 || !tokens.empty() || line.markCount || (matchSize && line.hitCount)) {
+        if(selected || line.projection>=0 || !tokens.empty() || line.markCount || (matchSize && line.hitCount)) {
             advances.resize(value.size());
             SIZE sz{};
             if(!GetTextExtentExPointW(dc,value.data(),int(value.size()),INT_MAX,nullptr,advances.data(),&sz))
                 advances.clear();
-            else if(line.direction>=0) {
-                const auto& columns=directions[line.direction].text.columns;
-                // Each projection is at least as long as its source, so the
-                // forward pass never overwrites a future measurement.
-                for(size_t i=1;i<columns.size();++i)advances[i-1]=advances[columns[i]-1];
+            else if(line.projection>=0) {
+                const auto& columns=projections[line.projection].text.columns;
+                // Control labels expand the line while joined emoji shorten
+                // it. Map from an immutable measurement in either direction.
+                auto measured=std::move(advances);
                 advances.resize(line.value.size());
+                for(size_t i=1;i<columns.size();++i)advances[i-1]=columns[i]?measured[columns[i]-1]:0;
             }
         }
         if(!advances.empty()) {
             for(int i=line.firstMark;i<line.firstMark+line.markCount;++i) {
                 auto range=marks[i];
                 int left=x+(range.start?advances[range.start-1]:0);
-                int end=x+advances[range.end-1];
+                int end=x+advances[rangeEnd(line,range.end)-1];
                 fill(dc,{left,area.top,end,area.bottom},line.kind==L'+'?
                     (dark?RGB(30,97,60):RGB(172,238,187)):(dark?RGB(128,43,48):RGB(255,192,189)));
             }
             for(int i=line.firstHit;matchSize && i<line.firstHit+line.hitCount;++i) {
                 int start=hits[i].offset;
-                int left=x+(start?advances[start-1]:0),end=x+advances[start+matchSize-1];
+                int left=x+(start?advances[start-1]:0),end=x+advances[rangeEnd(line,start+matchSize)-1];
                 if(left>=area.right)break;
                 if(end>area.left)fill(dc,{left,area.top,end,area.bottom},
                     dark?RGB(104,84,11):RGB(255,244,153));
@@ -381,7 +383,7 @@ struct PatchView {
            currentHit>=line.firstHit && currentHit<line.firstHit+line.hitCount &&
            (!split() || line.kind!=L' ' || right==rightSide)) {
             int from=hits[currentHit].offset;
-            int left=x+(from?advances[from-1]:0),end=x+advances[from+matchSize-1];
+            int left=x+(from?advances[from-1]:0),end=x+advances[rangeEnd(line,from+matchSize)-1];
             int state=SaveDC(dc);
             if(IntersectClipRect(dc,left,area.top,end,area.bottom)!=NULLREGION) {
                 fill(dc,{left,area.top,end,area.bottom},GetSysColor(COLOR_HIGHLIGHT));
@@ -391,18 +393,21 @@ struct PatchView {
             }
             RestoreDC(dc,state);
         }
-        if(line.direction>=0 && !advances.empty())drawDirections(h,dc,line,x,area,advances);
+        if(line.projection>=0 && !advances.empty())drawDirections(h,dc,line,x,area,advances);
         if(selected && (!advances.empty() || line.value.empty())) {
             auto [from,to]=textRange(row,int(line.value.size()));
             int left=x+(from?advances[from-1]:0),end=x+(to?advances[to-1]:0);
             if(row<std::max(textStart.row,textEnd.row))end+=4;
             if(left<end) {
+                int state=SaveDC(dc);
                 fill(dc,{left,area.top,end,area.bottom},RGB(9,105,218));
                 IntersectClipRect(dc,left,area.top,end,area.bottom);
                 SetTextColor(dc,white);area.left=x;
                 DrawTextW(dc,value.data(),int(value.size()),&area,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
+                RestoreDC(dc,state);
             }
         }
+        if(line.projection>=0 && !advances.empty())drawEmoji(h,dc,line,x,area,advances);
         RestoreDC(dc,saved);
     }
     void cell(HWND h,HDC dc,int index,RECT r,bool right,int scroll) const {
@@ -435,7 +440,7 @@ struct PatchView {
         if(split())number(right?line.newLine:line.oldLine,5);
         else {number(line.oldLine,51);number(line.newLine,6);}
         fill(dc,{edge,r.top,edge+1,r.bottom},border());
-        code(h,dc,line,{edge+(hunk?px(h,9):codePadding(h)),r.top,r.right,r.bottom},((hunk || !line.kind) && line.direction<0)?0:scroll,right);
+        code(h,dc,line,{edge+(hunk?px(h,9):codePadding(h)),r.top,r.right,r.bottom},((hunk || !line.kind) && line.projection<0)?0:scroll,right);
     }
     void draw(HWND h,const DRAWITEMSTRUCT& item) const {
         if(item.itemID>=display.size())return;

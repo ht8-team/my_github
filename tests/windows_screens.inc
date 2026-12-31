@@ -611,6 +611,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_commit_address.inc"
 #include "windows_commit_push.inc"
 #include "windows_completion.inc"
+#include "windows_draft_edits.inc"
 #include "windows_filter.inc"
 #include "windows_paths.inc"
 #include "windows_ignore.inc"
@@ -806,7 +807,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!text(h,LOCAL_SUMMARY).empty() || desktop.summary(h)!=L"更新 workspace.cpp" ||
        !IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)) || text(h,LOCAL_COMMIT)!=L"提交 1 个文件到 main" ||
        !snapshot(h,L"commit-suggestion"))return 36;
-    SetActiveWindow(h);completionWindows(h);
+    SetActiveWindow(h);completionWindows(h);draftEditWindows(h);
     auto originalVersion=desktop.version;
     send(h,PICK_ALL,BM_CLICK);
     if(localView.selection!=int(rows.size()) || !desktop.summary(h).empty() || IsWindowEnabled(GetDlgItem(h,LOCAL_COMMIT)))return 37;

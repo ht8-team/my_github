@@ -151,7 +151,7 @@ struct CommitSpelling {
         }
         return {};
     }
-    enum {Undo=1,Cut,Copy,Paste,Clear,SelectAll,Ignore,Next,Learn,First=100};
+    enum {Undo=1,Cut,Copy,Paste,Clear,SelectAll,Ignore,Next,Learn,Redo,First=100};
     struct Context {
         int id;
         Scope scope;
@@ -178,7 +178,8 @@ struct CommitSpelling {
             line();
         }
         bool selectedText=ctx.range.first!=ctx.range.last;
-        add(Undo,L"撤销(&U)\tCtrl+Z",send(h,ctx.id,EM_CANUNDO)!=0);line();
+        add(Undo,L"撤销(&U)\tCtrl+Z",send(h,ctx.id,EM_CANUNDO)!=0);
+        add(Redo,L"重做(&R)\tCtrl+Y",send(h,ctx.id,EM_CANREDO)!=0);line();
         add(Cut,L"剪切(&T)\tCtrl+X",selectedText);
         add(Copy,L"复制(&C)\tCtrl+C",selectedText);
         add(Paste,L"粘贴(&P)\tCtrl+V",IsClipboardFormatAvailable(CF_UNICODETEXT));
@@ -208,6 +209,7 @@ struct CommitSpelling {
         if(!key || ctx.revision!=revision || ctx.scope!=scope() || ctx.range!=selection(h,id) || !usable(h,id))return;
         switch(key) {
         case Undo:send(h,id,WM_UNDO);return;
+        case Redo:send(h,id,EM_REDO);return;
         case Cut:send(h,id,WM_CUT);return;
         case Copy:send(h,id,WM_COPY);return;
         case Paste:send(h,id,WM_PASTE);return;

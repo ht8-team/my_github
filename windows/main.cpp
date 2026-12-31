@@ -31,6 +31,7 @@
 #include <span>
 #include "local.hpp"
 #include "completion.hpp"
+#include "edit_history.hpp"
 #include "inline_diff.hpp"
 #include "patch_text.hpp"
 #include "diff_syntax.hpp"
@@ -950,7 +951,6 @@ struct LocalView {
     bool syncMenu=false;
     long long lastFetched=0;
     std::wstring fetchLabel(bool absolute=false) const;
-    HWND lastEdit=nullptr;
     int filesWidth=250,selection=0;
     bool expanded=false,more=false,detached=false;
     bool splitDiff=false,findDiff=false;
@@ -1099,6 +1099,7 @@ void manageCommitDictionary(HWND h);
 #include "fetch_progress_view.inc"
 #include "compare_search.inc"
 #include "completion.inc"
+#include "draft_edits.inc"
 #include "commit_spelling.inc"
 #include "credit_picker.inc"
 #include "change_input.inc"
@@ -1271,7 +1272,6 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==PATCH_VIEW && lineInput(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):msg==WM_SETCURSOR?TRUE:0;
-    if(msg==WM_SETFOCUS && (id==LOCAL_SUMMARY || id==LOCAL_BODY))localView.lastEdit=item;
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
     if((msg==WM_GETDLGCODE || msg==WM_KEYDOWN || msg==WM_CHAR) && localMode && localLog &&
        !rows.empty() && !localView.choosing && !localView.commits.multiple() &&
@@ -1476,7 +1476,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(w==VK_RETURN)command=id==QUERY?SEARCH:id==FIND_TERM?(reader.jump?GO_LINE:FIND_NEXT):id==ITEMS?OPEN_ROW:0;
         if(command){PostMessageW(h,WM_COMMAND,command,0);return 0;}
     }
-    auto result=DefSubclassProc(item,msg,w,l);
+    auto result=id==LOCAL_SUMMARY || id==LOCAL_BODY?
+        draftEdits[id==LOCAL_BODY].dispatch(h,item,id,msg,w,l):DefSubclassProc(item,msg,w,l);
     if(id==LOCAL_SUMMARY || id==LOCAL_BODY)spelling.after(h,item,id,msg,w);
     if((id==LOCAL_SUMMARY || id==LOCAL_BODY) && ((msg==WM_CHAR && (w>=32 || w==VK_BACK)) ||
        msg==WM_PASTE || msg==WM_IME_ENDCOMPOSITION || (msg==WM_KEYDOWN && w==VK_DELETE)))

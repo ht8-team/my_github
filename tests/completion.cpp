@@ -1,8 +1,44 @@
 #include "completion.hpp"
 #include "commit_spelling.hpp"
+#include "edit_history.hpp"
 #include <iostream>
 using namespace mygh;
+static bool editHistory() {
+    EditHistory history;
+    using State=EditHistory::State;
+    using Kind=EditHistory::Kind;
+    State current;
+    auto edit=[&](State next,Kind kind,uint64_t time) {
+        history.record(current,next,kind,time);current=std::move(next);
+    };
+    auto step=[&](bool redo) {
+        return history.move(redo,current.text,[&](const State& next){current=next;return true;});
+    };
+    edit({L"a",1,1},Kind::typing,100);edit({L"ab",2,2},Kind::typing,140);
+    edit({L"abc",3,3},Kind::typing,1200);
+    if(!step(false) || current.text!=L"ab" || !step(false) || !current.text.empty() ||
+        step(false) || !step(true) || current.last!=2)return false;
+    current.first=0;
+    edit({L"新",1,1},Kind::single,1500);
+    if(step(true) || !step(false) || current!=State{L"ab",0,2} || !step(true))return false;
+    edit({L"新词",2,2},Kind::typing,1600);history.separate();
+    edit({L"新词组",3,3},Kind::typing,1650);
+    if(!step(false) || current.text!=L"新词")return false;
+    current.text=L"another branch";
+    if(step(false) || step(true) || history.can(false))return false;
+    for(int i=0;i<110;++i)edit({std::to_wstring(i)},Kind::single,i);
+    for(size_t i=0;i<EditHistory::limit;++i)if(!step(false))return false;
+    if(step(false) || current.text!=L"9")return false;
+    history.clear();
+    for(int i=0;i<20;++i)edit({std::wstring(65535,wchar_t(L'a'+i))},Kind::single,i);
+    int count=0;
+    while(step(false))++count;
+    if(count!=16 || !step(true))return false;
+    return !history.move(false,current.text,[](const State&){return false;}) &&
+        !history.can(true) && !history.can(false);
+}
 int main() {
+    if(!editHistory())return 34;
     std::wstring draft=L"修复😀Mispell，word.\r\nDon't touch file.cpp fooBar UI HTTP v2026 foo_bar "
         L"@octo-lab #123 :rocket: https://example.com/?search=privacy a@b.org /path/docs "
         L"[more](hidden) `inline code` ```cpp\r\nignored\r\n``` Done";

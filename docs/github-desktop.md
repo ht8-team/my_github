@@ -252,6 +252,8 @@
 
 ## 展开主菜单
 
+参照 [Desktop 编辑菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/main-process/menu/build-default-menu.ts#L155-L175)，摘要和说明支持独立的多步撤销、重做与全选。菜单按打开前的焦点、选区、剪贴板和历史可用性显示操作，执行时重新检查目标。差异正文与历史文字保留各自的复制、全选命令，筛选框沿用系统撤销。[窗口回归](../tests/windows_draft_edits.inc)覆盖菜单、快捷键、输入法消息、跨账号失效和剪贴板。
+
 | [浅色文件菜单](screenshots/light-menu-file.png) | [深色分支菜单](screenshots/dark-menu-branch.png) |
 | --- | --- |
 | ![方向键选中克隆仓库](screenshots/light-menu-file.png) | ![鼠标悬停在切换分支上](screenshots/dark-menu-branch.png) |

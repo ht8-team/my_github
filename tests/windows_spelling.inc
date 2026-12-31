@@ -110,6 +110,8 @@ void spellingWindows(HWND h) {
         send(h,LOCAL_SUMMARY,EM_CANUNDO) && spelling.result.marks.empty(),__LINE__);
     send(h,LOCAL_SUMMARY,WM_UNDO);
     check(text(h,LOCAL_SUMMARY)==title,__LINE__);
+    check(send(h,LOCAL_SUMMARY,EM_REDO) && text(h,LOCAL_SUMMARY)==L"Fix spelling in settings",__LINE__);
+    check(send(h,LOCAL_SUMMARY,EM_UNDO) && text(h,LOCAL_SUMMARY)==title,__LINE__);
     send(h,LOCAL_SUMMARY,EM_SETSEL,4,11);
     spelling.apply(h,target,CommitSpelling::First);
     check(text(h,LOCAL_SUMMARY)==title,__LINE__);

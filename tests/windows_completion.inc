@@ -48,6 +48,8 @@ void completionWindows(HWND h) {
           GetFocus()==GetDlgItem(h,LOCAL_SUMMARY),__LINE__);
     send(h,LOCAL_SUMMARY,WM_UNDO);
     check(text(h,LOCAL_SUMMARY)==L"修复导航栏 #",__LINE__);
+    check(send(h,LOCAL_SUMMARY,EM_REDO) && text(h,LOCAL_SUMMARY)==L"修复导航栏 #42 " && !visible(),__LINE__);
+    check(send(h,LOCAL_SUMMARY,EM_UNDO) && text(h,LOCAL_SUMMARY)==L"修复导航栏 #",__LINE__);
     send(h,LOCAL_SUMMARY,EM_SETSEL,text(h,LOCAL_SUMMARY).size(),text(h,LOCAL_SUMMARY).size());
     type(LOCAL_SUMMARY,L"4");
     check(visible() && !refs.task.valid() && send(h,HINT_LIST,LB_GETCOUNT)==2,__LINE__);

@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.162 Windows 提交文字撤销与重做 · implemented
+
+- core/edit_history.hpp 和 windows/draft_edits.inc 按输入框记录文字与选区，支持连续输入分组、重做和草稿切换时清空。windows/desktop.inc 按当前焦点分发编辑命令，防止剪切和粘贴影响上一次编辑的草稿。
+- tests/completion.cpp、tests/windows_draft_edits.inc、tests/windows_completion.inc 和 tests/windows_spelling.inc 覆盖容量上限、键盘、菜单、剪贴板、补全和拼写替换。
+
 ### v0.161 Windows 账号提交词典 · implemented
 
 - windows/commit_spelling.inc 可从拼写建议直接收录单词，windows/commit_dictionary.inc 负责筛选、添加、移除和取消。windows/preferences.hpp 随本机账号选项加密保存词条。
@@ -944,6 +949,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-31 v0.162.0 Windows 提交摘要和说明支持多步撤销与重做，编辑菜单按焦点和选区启用命令。
 
 - 2026-12-31 v0.161.0 Windows 提交区可记住当前账号常用的英文词，支持在本机词典中筛选、添加和移除。
 

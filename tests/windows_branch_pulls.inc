@@ -78,7 +78,8 @@ struct BranchPullDriver {
         if(self->route==Parent) {
             check(picker.repo=="team/desktop-notes",__LINE__);
             finish(Json::array({main}));
-            check(BranchTarget{"main"}.pullUrl()=="https://github.com/team/desktop-notes/pull/72",__LINE__);
+            check(picker.headings.front()==L"team/desktop-notes" &&
+                BranchTarget{"main"}.pullUrl()=="https://github.com/team/desktop-notes/pull/72",__LINE__);
         } else {
             finish(Json::array({main,row(70,repo,"main","next")}));
             checks();

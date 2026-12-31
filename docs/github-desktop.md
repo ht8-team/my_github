@@ -411,7 +411,9 @@
 | --- | --- |
 | ![拉取请求列表](screenshots/light-pulls.png) | ![标题匹配高亮](screenshots/dark-pulls-filter.png) |
 
-对照 [Desktop 分支标签](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx)和[拉取请求行](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-list-item.tsx)。[Win32 列表](../windows/pull_list.inc)按 47 个逻辑像素绘制标题和副标题。列表保留各自的筛选词与选择，第二页起按编号去重。计数后的加号表示可能还有下一页。
+对照 [Desktop 分支标签](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx)和[拉取请求行](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-list-item.tsx)。[Win32 列表](../windows/pull_list.inc)在首项上方显示贡献目标仓库。标题和副标题占 47 个逻辑像素，分支命中时另加 19 个逻辑像素显示来源和目标。长标题会优先显示首个命中位置。创建时间沿用日期偏好，草稿使用虚线图标。刷新或翻页时按编号恢复选择，更改关键词后选中最佳匹配。第二页起按编号去重，计数后的加号表示可能还有下一页。
+
+参考 [Desktop 的列表分组与刷新](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-list.tsx)和[单条请求菜单](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-list-item-context-menu.tsx)。本地使用 Win32 列表和独立的[非激活预览窗口](../windows/pull_quick.inc)。按 F1 后预览跟随选中项，鼠标掠过其他行时保留键盘选择。搜索框内仍能通过 Shift+F10 操作当前请求。
 
 [详情窗口](screenshots/dark-pull-detail.png)先显示 Markdown 和目标分支，需要明确确认才检出。[传输层](../core/remote.cpp)从所选贡献目标的 `refs/pull/<编号>/head` 下载，核对 Git 公布的提交、最新 API 状态、工作区和 origin。成功后更新本仓库的 `refs/mygithub/pulls/<编号>`，上游请求另存于 `refs/mygithub/pulls/parents/<来源 ID>-<上游 ID>/<编号>`，不写 FETCH_HEAD。缓存引用不随删除本地分支自动清理，同一 PR 再次成功抓取时会更新它。
 

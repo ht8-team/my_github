@@ -234,7 +234,7 @@ void layout(HWND h) const {
         place(PICKER_PULLS,r.right/2,0,r.right-r.right/2,top);
     }
     ShowWindow(GetDlgItem(h,PULL_MORE),SW_HIDE);
-    int add=u(repository()?66:trees()?102:88),edge=r.right-u(10)-add;
+    int add=u(actionWidth()),edge=r.right-u(10)-add;
     send(h,QUERY,WM_SETFONT,(WPARAM)uiFonts(h).compactFont,TRUE);
     layoutSearch(h,true);
     place(PICKER_ADD,edge,top+u(10),add,u(29));
@@ -323,7 +323,7 @@ void filter(HWND h) {
     repoTips.clear();
     layoutSearch(h);
     search.query=ChangeList::fold(text(h,anchor==LOG_COMPARE?COMPARE_QUERY:QUERY));
-    if(pullTab){filterPulls(h);return;}
+    if(pullTab){pullSelection.clear();filterPulls(h);return;}
     std::vector<std::pair<int,int>> matches;
     for(auto i:order) {
         auto& item=items[i];
@@ -398,18 +398,18 @@ int hitRow(HWND h,LPARAM point) const {
     return PtInRect(&r,POINT{short(LOWORD(point)),short(HIWORD(point))})?index:-1;
 }
 void draw(HWND h,const DRAWITEMSTRUCT& d) const {
-    if(pullTab){drawPull(h,d);return;}
-    if(d.itemID==UINT(-1) || d.itemData>=items.size())return;
+    if(d.itemID==UINT(-1) || d.itemData>=(pullTab?pulls.size():items.size()))return;
     auto u=[&](int n){return px(h,n);};
     RECT r=d.rcItem;
     auto dc=d.hDC;
-    auto& item=items[d.itemData];
     if(d.itemID<headings.size() && !headings[d.itemID].empty()) {
         auto end=r.top+headerHeight(h);
         fill(dc,{0,r.top,r.right,end},toolbar()?surface:canvas);
         label(dc,{u(10),r.top,r.right-u(8),end},headings[d.itemID],uiFonts(h).compactBold,muted);
         r.top=end;
     }
+    if(pullTab){drawPull(h,d,r);return;}
+    auto& item=items[d.itemData];
     bool picked=(d.itemState&ODS_SELECTED)!=0;
     bool active=picked && (GetFocus()==d.hwndItem || (anchor==LOG_COMPARE && GetFocus()==GetDlgItem(h,COMPARE_QUERY)));
     bool checked=int(d.itemData)==current;

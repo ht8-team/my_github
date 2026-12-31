@@ -1,5 +1,6 @@
 #include "github.hpp"
 #include <algorithm>
+#include <chrono>
 #include <openssl/evp.h>
 #include <stdexcept>
 
@@ -8,6 +9,26 @@ namespace {
 std::string field(const Json& item, const char* key, const std::string& fallback = "") {
     auto value = item.find(key);
     return value != item.end() && value->is_string() ? value->get<std::string>() : fallback;
+}
+// GitHub REST returns UTC timestamps at whole-second precision. Keep the
+// original date for clients and responses without a usable instant.
+long long pullCreated(std::string_view value) {
+    using namespace std::chrono;
+    if(value.size()!=20 || value[4]!='-' || value[7]!='-' || value[10]!='T' ||
+       value[13]!=':' || value[16]!=':' || value[19]!='Z')return -1;
+    auto digits=[&](size_t from,size_t length=2) {
+        unsigned n=0;
+        for(char c:value.substr(from,length)) {
+            if(c<'0' || c>'9')return 99999u;
+            n=n*10+(c-'0');
+        }
+        return n;
+    };
+    auto y=digits(0,4),m=digits(5),d=digits(8),h=digits(11),min=digits(14),s=digits(17);
+    if(y<1970 || y>9999 || m>12 || d>31 || h>23 || min>59 || s>59)return -1;
+    auto date=year(int(y))/m/d;
+    if(!date.ok())return -1;
+    return duration_cast<seconds>((sys_days(date)+hours(h)+minutes(min)+seconds(s)).time_since_epoch()).count();
 }
 std::string segment(const std::string& s) {
     if (s.empty() || s == "." || s == "..") throw std::runtime_error("路径无效");
@@ -294,9 +315,10 @@ Json render(const Json& q, const Json& response) {
             if(id=="0" || sha.size()!=40 || sha.find_first_not_of("0123456789abcdef")!=sha.npos ||
                (op=="reviewPull" && id!=number(q)))throw std::runtime_error("拉取请求编号或提交 ID 无效");
             auto source=head.find("repo");
+            auto created=field(pr,"created_at");
             return Json{{"number",id},{"sha",sha},{"title",field(pr,"title")},{"author",author(pr)},
                 {"headRepo",source==head.end()?"":field(*source,"full_name")},{"headRef",field(head,"ref")},
-                {"draft",pr.value("draft",false)},{"date",field(pr,"created_at").substr(0,10)},
+                {"draft",pr.value("draft",false)},{"date",created.substr(0,10)},{"createdAt",pullCreated(created)},
                 {"head",field(head,"label",field(head,"ref"))},{"base",field(pr.at("base"),"ref")},
                 {"body",field(pr,"body")}};
         };

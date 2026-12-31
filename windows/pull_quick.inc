@@ -63,7 +63,7 @@ struct PullQuick {
         SetDCBrushColor(dc,background);
         RoundRect(dc,pad,u(56),pad+u(78),u(80),u(24),u(24));
         SelectObject(dc,brush);SelectObject(dc,pen);
-        glyph(dc,PICKER_PULLS,pad+u(8),u(60),u(16),white);
+        glyph(dc,draft?draftPullGlyph:PICKER_PULLS,pad+u(8),u(60),u(16),white);
         label(dc,{pad+u(28),u(56),pad+u(75),u(80)},draft?L"草稿":L"开放中",compactFont,white);
         auto state=checks.value("state","");
         checkIcon(dc,pad+u(94),u(60),u(16),state);
@@ -81,11 +81,16 @@ struct PullQuick {
         label(dc,{pad,y,right-u(118),r.bottom},wide(pr.value("sha","").substr(0,8))+L"   ·   "+wide(pr.value("date","")),smallFont,muted);
         label(dc,{pad,y,right,r.bottom},keyboard?L"Enter 查看详情":L"单击列表项查看详情",smallFont,muted,DT_RIGHT);
     }
-    void show(HWND h,int row,int source,const Json& data,const Json& result,bool keys) {
+    void show(HWND h,int row,int source,const Json& data,const Json& result,bool keys,int header) {
         RECT at{},picker{},list{};
         auto item=GetDlgItem(h,PICKER_LIST);
         if(row<0 || send(h,PICKER_LIST,LB_GETITEMRECT,row,(LPARAM)&at)==LB_ERR)return;
         GetClientRect(item,&list);
+        if(keys && (at.bottom<=0 || at.top+header>=list.bottom)) {
+            send(h,PICKER_LIST,LB_SETTOPINDEX,row);
+            if(send(h,PICKER_LIST,LB_GETITEMRECT,row,(LPARAM)&at)==LB_ERR)return;
+        }
+        at.top+=header;
         if(at.bottom<=0 || at.top>=list.bottom)return;
         GetWindowRect(h,&picker);MapWindowPoints(item,nullptr,reinterpret_cast<POINT*>(&at),2);
         auto u=[&](int n){return px(h,n);};
@@ -125,6 +130,7 @@ struct PullQuick {
         if(index>=0 && !keyboard)SetTimer(owner,4,500,nullptr);
     }
     void expire() {
+        if(keyboard)return;
         POINT cursor{};GetCursorPos(&cursor);RECT bounds{};
         if(window && GetWindowRect(window,&bounds) && PtInRect(&bounds,cursor))return;
         hide();

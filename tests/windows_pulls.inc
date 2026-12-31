@@ -59,6 +59,23 @@ struct PullDriver {
             send(h,PICKER_PULLS,BM_CLICK);
             check(picker.checks.running.size()==16 && picker.checks.task.valid(),__LINE__);
             auto focus=GetFocus();
+            auto pointIn=[&](int pos) {
+                RECT bounds{};
+                check(send(h,PICKER_LIST,LB_GETITEMRECT,pos,LPARAM(&bounds))!=LB_ERR,__LINE__);
+                return MAKELPARAM(px(h,20),bounds.top+(picker.headings.at(pos).empty()?0:picker.headerHeight(h))+px(h,14));
+            };
+            auto titleBar=MAKELPARAM(px(h,18),px(h,10));
+            check(picker.headings.front()==L"octo-lab/desktop" && picker.hitRow(h,titleBar)==-1 &&
+                  picker.hitRow(h,pointIn(0))==0 && text(h,PICKER_ADD).find(L"F5")!=std::wstring::npos,__LINE__);
+            send(h,PICKER_LIST,WM_LBUTTONDOWN,MK_LBUTTON,titleBar);
+            send(h,PICKER_LIST,WM_LBUTTONUP,0,titleBar);
+            check(picker.choice==-1 && GetFocus()==focus,__LINE__);
+            auto original=picker.pullTarget(h);
+            check(original && original->number=="42" && original->index==0,__LINE__);
+            picker.pulls.front().data["sha"]=std::string(40,'f');
+            check(original!=picker.pullTarget(h),__LINE__);
+            picker.pulls.front().data["sha"]=original->sha;
+            check(original==picker.pullTarget(h),__LINE__);
             send(h,QUERY,WM_KEYDOWN,VK_F1);
             auto& card=picker.quick;
             check(card.index==0 && IsWindowVisible(card.window) && GetFocus()==focus &&
@@ -66,9 +83,23 @@ struct PullDriver {
             picker.checks.simulated.set_value(outcomes(picker.checks));SendMessageW(h,WM_TIMER,3,0);
             check(!picker.checks.task.valid() && card.checks.at("state")=="success" &&
                   text(card.window,DETAIL).find(L"改动说明")!=std::wstring::npos && snapshot(card.window,L"pull-quick"),__LINE__);
-            send(h,QUERY,WM_KEYDOWN,VK_ESCAPE);
+            send(h,QUERY,WM_KEYDOWN,VK_DOWN);
+            send(h,PICKER_LIST,WM_KEYDOWN,VK_DOWN);
+            check(GetFocus()==GetDlgItem(h,PICKER_LIST) && card.keyboard && card.index==1 &&
+                  card.pr.at("number")=="41" && picker.pullTarget(h)!=original,__LINE__);
+            auto overFirst=pointIn(0);
+            send(h,PICKER_LIST,WM_MOUSEMOVE,0,overFirst);
+            send(h,PICKER_LIST,WM_MOUSEHOVER,0,overFirst);SendMessageW(h,WM_TIMER,4,0);
+            check(card.index==1 && card.keyboard && picker.selectedRow(h)==1,__LINE__);
+            send(h,PICKER_LIST,WM_KEYDOWN,VK_END);
+            check(card.index==29 && card.pr.at("number")=="13",__LINE__);
+            send(h,PICKER_LIST,WM_KEYDOWN,VK_HOME);
+            check(card.index==0 && original==picker.pullTarget(h),__LINE__);
+            send(h,PICKER_LIST,WM_KEYDOWN,VK_ESCAPE);
             check(!IsWindowVisible(card.window) && IsWindowVisible(h),__LINE__);
-            auto hover=MAKELPARAM(px(h,20),px(h,61));
+            send(h,PICKER_LIST,WM_KEYDOWN,VK_UP);
+            check(GetFocus()==focus,__LINE__);
+            auto hover=pointIn(1);
             send(h,PICKER_LIST,WM_MOUSEMOVE,0,hover);send(h,PICKER_LIST,WM_MOUSEHOVER,0,hover);
             check(card.index==1 && card.pr.at("draft") && card.checks.at("state")=="pending" &&
                   picker.selectedRow(h)==0 && GetFocus()==focus && snapshot(card.window,L"pull-quick-draft"),__LINE__);
@@ -80,15 +111,21 @@ struct PullDriver {
             send(h,PICKER_BRANCHES,BM_CLICK);check(card.index==-1 && !IsWindowVisible(card.window),__LINE__);
             send(h,PICKER_PULLS,BM_CLICK);check(!picker.checks.task.valid(),__LINE__);
             check(picker.more && ready() && send(h,PICKER_LIST,LB_GETCOUNT)==30 &&
-                  send(h,PICKER_LIST,LB_GETITEMHEIGHT,0)==px(h,47) && snapshot(h,L"pulls"),__LINE__);
-            set(h,QUERY,L"#41");check(picker.selectedRow(h)==1,__LINE__);
+                  send(h,PICKER_LIST,LB_GETITEMHEIGHT,0)==px(h,47)+picker.headerHeight(h) &&
+                  send(h,PICKER_LIST,LB_GETITEMHEIGHT,1)==px(h,47) && snapshot(h,L"pulls"),__LINE__);
+            set(h,QUERY,L"#41");check(picker.selectedRow(h)==1 &&
+                picker.pulls[1].detailHits==ChangeList::Spans{{0,3}} && snapshot(h,L"pulls-number"),__LINE__);
             send(h,PULL_MORE,BM_CLICK);
             check(picker.requestedPage==2,__LINE__);
             finish({{"ok",false},{"error","连接中断"}});
             check(picker.more && picker.loadedPage==1 && picker.selectedRow(h)==1 && IsWindowEnabled(GetDlgItem(h,PULL_MORE)),__LINE__);
             send(h,PULL_MORE,BM_CLICK);finish(page(13,2));
             check(!picker.more && picker.pulls.size()==31 && picker.selectedRow(h)==1,__LINE__);
+            set(h,QUERY,L"4");check(picker.selectedRow(h)==0,__LINE__);
             set(h,QUERY,L"12");check(picker.selectedRow(h)==30 && send(h,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
+            set(h,QUERY,L"main");check(!picker.pulls[0].routeHits.empty() &&
+                picker.pulls[0].route.substr(picker.pulls[0].routeHits.front().first)==L"main",__LINE__);
+            set(h,QUERY,L"navigationmain");check(!ready(),__LINE__);
             set(h,QUERY,L"导航");check(picker.selectedRow(h)==0 && snapshot(h,L"pulls-filter"),__LINE__);
             set(h,QUERY,L"unavailable");check(!ready() && IsWindowVisible(GetDlgItem(h,INFO)),__LINE__);
             check(text(h,PICKER_EXTRA)==L"清除筛选" && snapshot(h,L"pulls-missing"),__LINE__);
@@ -113,13 +150,20 @@ struct PullDriver {
             send(h,PICKER_ADD,BM_CLICK);
             auto first=page(72,30);
             for(auto& row:first.at("pulls"))row["sha"]=std::string(40,'b');
+            first["pulls"][1]["title"]="更新工具栏和仓库切换面板中的分支选择方式，同时保留展开区域中已有的输入与光标位置 🔎 精确命中";
             finish(std::move(first));
             check(picker.checks.task.valid() && picker.checks.values.empty(),__LINE__);
             send(h,PULL_MORE,BM_CLICK);finish(page(42,5));
-            set(h,QUERY,L"@lin-demo");check(picker.selectedRow(h)==30 && send(h,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
+            set(h,QUERY,L"精确命中");
+            check(picker.selectedRow(h)==1 && !picker.pulls[1].titleHits.empty() && snapshot(h,L"pulls-long"),__LINE__);
+            set(h,QUERY,L"@lin-demo");check(picker.selectedRow(h)==30 && send(h,PICKER_LIST,LB_GETCOUNT)==1 &&
+                picker.pulls[30].detailHits==ChangeList::Spans{{8,17}} && snapshot(h,L"pulls-author"),__LINE__);
             set(h,QUERY,L"navigation");send(h,PICKER_BRANCHES,BM_CLICK);send(h,PICKER_PULLS,BM_CLICK);
             check(text(h,QUERY)==L"navigation" && picker.selectedRow(h)==30 && ready(),__LINE__);
-            auto point=MAKELPARAM(px(h,12),px(h,15));
+            check(picker.pulls[30].routeHits.size()==1 && picker.hitRow(h,titleBar)==-1 &&
+                send(h,PICKER_LIST,LB_GETITEMHEIGHT,0)==px(h,47)+px(h,19)+picker.headerHeight(h) &&
+                snapshot(h,L"pulls-route"),__LINE__);
+            auto point=pointIn(0);
             send(h,PICKER_LIST,WM_LBUTTONDOWN,MK_LBUTTON,point);
             send(h,PICKER_LIST,WM_LBUTTONUP,0,point);
         } else if(driver->step==1 && GetDlgItem(h,PULL_META)) {

@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.157 Windows 拉取请求浏览 · implemented
+
+- windows/pull_list.inc 显示实际目标仓库，分别匹配标题、作者、编号和两侧分支。长文本显示第一个命中位置。core/views.cpp 增加创建时间解析，供列表按日期偏好展示。
+- windows/picker.inc 和 pull_quick.inc 让键盘预览跟随选中项，命令执行前重新核对菜单目标，避免异步刷新后操作到其他请求。
+- tests/core.cpp、tests/windows_pulls.inc 和 tests/windows_branch_pulls.inc 覆盖时间解析、筛选、分组、预览、上游仓库与过期目标。
+
 ### v0.156 Windows 仓库与分支筛选 · implemented
 
 - windows/picker_search.inc 提供清空按钮、自绘的仓库无结果插图和快捷键提示。目录或远程名称优先匹配时，在别名下方显示匹配位置。
@@ -908,6 +914,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.157.0 Windows 拉取请求可按命中字段查看高亮、连续预览和操作当前请求，列表显示目标仓库和本地化时间。
 - 2026-12-31 v0.156.0 Windows 仓库列表可显示命中的路径或远程名称，工具栏面板增加清空筛选按钮和分层 Esc 操作。
 - 2026-12-31 v0.155.0 Windows 差异正文可右键或按 Ctrl+Shift+Insert 复制 GitHub 行链接，支持修改前后版本和连续多行。
 - 2026-12-31 v0.154.0 Windows 变更页可单独清空路径，空结果时可按预计条数放宽一项筛选。

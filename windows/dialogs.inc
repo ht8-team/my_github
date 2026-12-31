@@ -1,5 +1,6 @@
 #include "fields.inc"
 #include "choices.inc"
+void glyph(HDC dc,int id,int x,int y,int size,COLORREF color);
 void drawMergeLabel(HWND item,HDC dc,RECT r,const std::wstring& caption,COLORREF fg);
 // Leave native button state, accessibility, default-button handling and
 // keyboard navigation intact. Paint push buttons and checks in the app palette.
@@ -113,7 +114,9 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
         MoveToEx(dc,x-unit/4,y-unit/8,nullptr);LineTo(dc,x,y+unit/8);LineTo(dc,x+unit/4,y-unit/8);
         SelectObject(dc,prev);DeleteObject(arrow);
     }
-    if(id==PICKER_EXTRA && caption.starts_with(L"选择分支合并到 "))
+    if(id==PICKER_ADD && IsDlgButtonChecked(GetParent(item),PICKER_PULLS)==BST_CHECKED)
+        glyph(dc,RELOAD,(r.right-unit)/2,(r.bottom-unit)/2,unit,active?ink:muted);
+    else if(id==PICKER_EXTRA && caption.starts_with(L"选择分支合并到 "))
         drawMergeLabel(item,dc,content,caption,active?ink:muted);
     else DrawTextW(dc,caption.c_str(),-1,&content,DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX|(check || (drop && !addRepository)?DT_LEFT:DT_CENTER));
     SelectObject(dc,old);

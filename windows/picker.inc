@@ -104,7 +104,7 @@ struct Picker {
             if(hot!=row) {
                 if(!repoTips.keyboard)repoTips.clear();
                 hot=row;InvalidateRect(item,nullptr,FALSE);
-                if(pullTab) {
+                if(pullTab && !quick.keyboard) {
                     if(row<0)quick.leave();else quick.hide();
                 }
                 if(row>=0) {
@@ -195,11 +195,13 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             if(search || row==(w==VK_DOWN?count-1:0)) {
                 if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
                 bool follow=state->repoTips.keyboard && search && count;
+                bool preview=state->quick.keyboard && search && count;
                 state->quick.hide();state->repoTips.clear();
                 if(search && count) {
                     send(dialog,PICKER_LIST,LB_SETCURSEL,w==VK_DOWN?0:count-1);
                     SetFocus(GetDlgItem(dialog,PICKER_LIST));
                     if(follow)state->describeRepository(dialog,w==VK_DOWN?0:count-1,true);
+                    if(preview)state->showQuick(dialog,w==VK_DOWN?0:count-1,true);
                 } else if(list) {
                     SetFocus(GetDlgItem(dialog,QUERY));send(dialog,QUERY,EM_SETSEL,0,-1);
                 }
@@ -228,7 +230,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             if(!follow)state->repoTips.clear();
         }
     }
-    if((state->directories() || state->branchPanel()) && search && msg==WM_CONTEXTMENU && l==-1) {
+    if((state->directories() || state->branchPanel() || state->pullTab) && search && msg==WM_CONTEXTMENU && l==-1) {
         return send(dialog,PICKER_LIST,WM_CONTEXTMENU,(WPARAM)GetDlgItem(dialog,PICKER_LIST),-1);
     }
     if(state->directories() && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
@@ -261,11 +263,14 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     if(state->pullTab && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN)) {
         if(w==VK_F1 || (w==VK_ESCAPE && state->quick.index>=0)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
-            if(w==VK_ESCAPE)state->quick.hide();
+            if(l&(1L<<30))return 0;
+            if(w==VK_ESCAPE || state->quick.keyboard)state->quick.hide();
             else state->showQuick(dialog,int(send(dialog,PICKER_LIST,LB_GETCURSEL)),true);
             return 0;
         }
-        if(msg==WM_KEYDOWN)state->quick.hide();
+        bool follow=list && state->quick.keyboard && (w==VK_DOWN || w==VK_UP || w==VK_HOME ||
+            w==VK_END || w==VK_PRIOR || w==VK_NEXT);
+        if(msg==WM_KEYDOWN && !follow)state->quick.hide();
     }
     if(state->tabs() && ((w==VK_TAB && GetKeyState(VK_CONTROL)<0) || (state->pullTab && w==VK_F5))) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
@@ -304,7 +309,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         }
         if((state->pullTab || state->directories() || state->branchPanel()) && msg==WM_MOUSEHOVER) {
             int row=state->hitRow(dialog,l);
-            if(row>=0 && row==state->hot && !(w&MK_LBUTTON) && !state->repoTips.keyboard) {
+            if(row>=0 && row==state->hot && !(w&MK_LBUTTON) && !state->repoTips.keyboard && !state->quick.keyboard) {
                 if(state->directories() || state->branchPanel())state->describeRepository(dialog,row);
                 else state->showQuick(dialog,row,false);
             }
@@ -325,6 +330,7 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             }
             HMENU menu{};
             std::optional<RepositoryMenu> repositoryPopup;
+            std::optional<Picker::PullTarget> pullPopup;
             int treeIndex=-1;
             if(state->trees()) {
                 treeIndex=state->selectedRow(dialog);
@@ -340,6 +346,8 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
                 if(size_t(index)>=state->entries.size())return 0;
                 menu=state->branchTarget(index).menu(false,state->items.at(index).unavailable);
             } else {
+                pullPopup=state->pullTarget(dialog);
+                if(!pullPopup)return 0;
                 menu=CreatePopupMenu();
                 AppendMenuW(menu,MF_STRING,IDOK,L"查看详情并检出…");
                 AppendMenuW(menu,MF_STRING|(canAddWorktree()?0:MF_GRAYED),PULL_TREE,L"在新工作树中检出…\tCtrl+Shift+W");
@@ -348,7 +356,10 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
             }
             int id=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,point.x,point.y,0,dialog,nullptr);
             DestroyMenu(menu);
-            if(!id || !IsWindow(dialog))return 0;
+            if(!id || !IsWindow(dialog) || GetWindowLongPtrW(dialog,DWLP_USER)!=LONG_PTR(state))return 0;
+            // TrackPopupMenu dispatches timers. A refresh can replace the
+            // selected row or update the tip while the menu is on screen.
+            if(pullPopup && state->pullTarget(dialog)!=pullPopup)return 0;
             if(treeIndex>=0 && (treeIndex!=state->selectedRow(dialog) || !state->matchesTree(treeIndex)))return 0;
             if(repositoryPopup) {
                 auto index=state->selectedRow(dialog);
@@ -518,7 +529,8 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
     }
     if(id==PICKER_LIST && HIWORD(w)==LBN_SELCHANGE) {
-        if(state->repoTips.keyboard)state->describeRepository(h,int(send(h,PICKER_LIST,LB_GETCURSEL)),true);
+        if(state->pullTab && state->quick.keyboard)state->showQuick(h,int(send(h,PICKER_LIST,LB_GETCURSEL)),true);
+        else if(state->repoTips.keyboard)state->describeRepository(h,int(send(h,PICKER_LIST,LB_GETCURSEL)),true);
         else state->selectSource(h);
         return TRUE;
     }

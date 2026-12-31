@@ -12,11 +12,14 @@ void drawMatch(HWND h,HDC dc,RECT box,int index,bool active) const {
     const auto& value=remote?item.remote:entries[index];
     ChangeList::Spans hits;
     if(!search.rank(remote?item.remoteKey:item.folded,&hits) || hits.empty())return;
-    auto font=uiFonts(h).smallFont;
+    drawHits(dc,box,value,uiFonts(h).smallFont,active?white:muted,active,hits);
+}
+static void drawHits(HDC dc,RECT box,const std::wstring& value,HFONT font,COLORREF color,bool active,
+                     const ChangeList::Spans& hits) {
+    if(hits.empty()){label(dc,box,value,font,color);return;}
     int room=box.right-box.left;
     int dots=labelWidth(dc,L"…",font);
     if(room<dots*3)return;
-    auto color=active?white:muted;
     std::vector<int> ends(value.size());
     auto old=SelectObject(dc,font);
     SIZE size{};
@@ -57,10 +60,11 @@ void drawMatch(HWND h,HDC dc,RECT box,int index,bool active) const {
         RestoreDC(dc,saved);
     }
 }
+int actionWidth() const {return repository()?66:trees()?102:pullTab?32:88;}
 RECT searchFrame(HWND h) const {
     RECT r{};GetClientRect(h,&r);
     int top=tabHeight(h);
-    return {px(h,10),top+px(h,10),r.right-px(h,repository()?84:trees()?120:106),top+px(h,39)};
+    return {px(h,10),top+px(h,10),r.right-px(h,actionWidth()+18),top+px(h,39)};
 }
 void layoutSearch(HWND h,bool force=false) const {
     auto clear=GetDlgItem(h,PICKER_CLEAR);

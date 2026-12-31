@@ -349,6 +349,16 @@ int main(int argc, char** argv) {
     auto overview=render(branch["rows"][0]["next"],Json::object());
     require(overview.at("preview")==overview.at("rows")[2].at("next"),"background README follows selected branch");
     require(endpoint(overview["rows"][2]["next"])=="/repos/a/b/readme?ref=fix%2Fa%2Bb","branch readme");
+    auto created=[](const std::string& date) {
+        Json entry={{"number",9},{"state","open"},{"head",{{"sha",std::string(40,'a')}}},
+                    {"base",Json::object()},{"created_at",date}};
+        return render({{"op","reviewPulls"},{"repo","a/b"}},Json::array({entry})).at("pulls").at(0);
+    };
+    require(created("1970-01-02T01:02:03Z").at("createdAt")==90123 &&
+            created("2024-02-29T00:00:00Z").at("date")=="2024-02-29" &&
+            created("2024-02-29T00:00:00Z").at("createdAt").get<long long>()>0,"UTC pull creation time");
+    for(auto value:{"","2023-02-29T00:00:00Z","2024-02-29T24:00:00Z","2024-02-29T01:00:00+08:00","202x-01-01T12:00:00Z"})
+        require(created(value).at("createdAt")==-1,"unknown pull creation time");
     auto pr=render({{"op","pull"},{"repo","a/b"},{"number","9"}},Json::parse(R"({"head":{"sha":"abc"},"base":{},"state":"open"})"));
     bool found=false;
     for(const auto& row:pr.at("rows")) {

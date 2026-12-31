@@ -2,7 +2,35 @@
 // No PR data is shared across repositories or profiles.
 struct PullRow {
     Json data;
-    std::wstring title,byline,key,branch,author;
+    std::wstring title,byline,key,author,head,base,route;
+    ChangeList::Spans titleHits,detailHits,routeHits;
+    int rank(const ChangeList& search,std::wstring_view number,bool numeric) {
+        titleHits.clear();detailHits.clear();routeHits.clear();
+        if(search.query.empty())return 1;
+        if(numeric) {
+            auto id=wide(data.value("number",""));
+            auto at=id.find(number);
+            if(at==id.npos)return 0;
+            detailHits.emplace_back(at==0 && search.query.front()==L'#'?0:int(at+1),int(at+number.size()+1));
+            return id==number?70000:at==0?50000:40000;
+        }
+        int titleScore=search.rank(key,&titleHits),authorScore=search.rank(author,&detailHits);
+        int from=search.rank(head),to=search.rank(base);
+        int best=std::max({titleScore,authorScore,from,to});
+        if(titleScore<best)titleHits.clear();
+        if(authorScore<best)detailHits.clear();
+        int offset=int(byline.find(L'@'));
+        if(offset<0)detailHits.clear();
+        for(auto& [a,b]:detailHits){a+=offset;b+=offset;}
+        if(std::max(from,to)>std::max(titleScore,authorScore)) {
+            // Never let a fuzzy match span the boundary between two refs.
+            search.rank(from>=to?head:base,&routeHits);
+            if(to>from)for(auto& [a,b]:routeHits) {
+                a+=int(route.size()-base.size());b+=int(route.size()-base.size());
+            }
+        }
+        return best;
+    }
 };
 bool pullTab=false,more=false,settingQuery=false;
 int loadedPage=0,requestedPage=0,branchSelection=-1;
@@ -20,14 +48,28 @@ Json pageRequest(int page) const {
 }
 int scopeHeight(HWND h) const {return pullTab && !scopeRef.empty()?px(h,38):0;}
 std::vector<PullRow> pulls;
+struct PullTarget {
+    std::string repo,account,scope,number,sha;
+    int row,index;
+    bool operator==(const PullTarget&) const = default;
+};
+std::optional<PullTarget> pullTarget(HWND h) const {
+    if(!pullTab || !samePullTarget())return {};
+    int index=selectedRow(h);
+    if(size_t(index)>=pulls.size())return {};
+    const auto& pr=pulls[index].data;
+    return PullTarget{repo,accountId,scopeRef,pr.value("number",""),pr.value("sha",""),
+        int(send(h,PICKER_LIST,LB_GETCURSEL)),index};
+}
 PullQuick quick;
 PullChecks checks;
 void showQuick(HWND h,int row,bool keys) {
-    if(row<0 || !pullTab)return;
+    if(!pullTab || size_t(row)>=headings.size()){quick.hide();return;}
     int i=int(send(h,PICKER_LIST,LB_GETITEMDATA,row));
-    if(size_t(i)>=pulls.size())return;
+    if(size_t(i)>=pulls.size()){quick.hide();return;}
     const auto& pr=pulls[i].data;
-    quick.show(h,row,i,pr,checks.get(pr),keys);
+    quick.show(h,row,i,pr,checks.get(pr),keys,headings[row].empty()?0:headerHeight(h));
+    if(quick.index!=i)quick.hide();
 }
 void startChecks(HWND h) {
     if(!pullTab || accountId.empty() || !samePullTarget())return;
@@ -139,12 +181,7 @@ void filterPulls(HWND h) {
     if(number.starts_with(L"#"))number.remove_prefix(1);
     bool numeric=!number.empty() && number.find_first_not_of(L"0123456789")==number.npos;
     for(int i=0;i<int(pulls.size());++i) {
-        const auto& row=pulls[i];
-        int score;
-        if(numeric) {
-            auto id=wide(row.data.value("number",""));
-            score=id==number?70000:id.starts_with(number)?50000:id.find(number)!=id.npos?40000:0;
-        } else score=std::max({search.rank(row.key),search.rank(row.branch),search.rank(row.author)});
+        int score=pulls[i].rank(search,number,numeric);
         if(score)matches.emplace_back(score,i);
     }
     if(!search.query.empty())std::stable_sort(matches.begin(),matches.end(),[](auto a,auto b){return a.first>b.first;});
@@ -152,11 +189,13 @@ void filterPulls(HWND h) {
     for(auto [score,i]:matches) {
         auto& item=pulls[i];
         auto spoken=item.title+L"   "+item.byline;
+        if(!item.routeHits.empty())spoken+=L"   "+item.route;
         auto at=send(h,PICKER_LIST,LB_ADDSTRING,0,(LPARAM)spoken.c_str());
         if(at<0)continue;
         send(h,PICKER_LIST,LB_SETITEMDATA,at,i);
-        send(h,PICKER_LIST,LB_SETITEMHEIGHT,at,px(h,47));
-        headings.emplace_back();
+        int height=px(h,47)+(item.routeHits.empty()?0:px(h,19));
+        headings.emplace_back(at==0?wide(repo):L"");
+        send(h,PICKER_LIST,LB_SETITEMHEIGHT,at,height+(at==0?headerHeight(h):0));
         if(item.data.value("number","")==pullSelection)pos=int(at);
     }
     bool any=!headings.empty(),busy=pullTask.valid();
@@ -165,7 +204,7 @@ void filterPulls(HWND h) {
     ShowWindow(list,any?SW_SHOWNA:SW_HIDE);
     InvalidateRect(list,nullptr,TRUE);
     pullActions(h);
-    set(h,PICKER_ADD,busy && requestedPage==1?L"正在刷新…":L"刷新");
+    set(h,PICKER_ADD,busy && requestedPage==1?L"正在刷新…":L"刷新拉取请求 (F5)");
     set(h,PULL_MORE,busy?L"加载中…":!pullError.empty()?L"加载失败，重试":L"加载更多");
     ShowWindow(GetDlgItem(h,PULL_MORE),more?SW_SHOWNA:SW_HIDE);
     enabled(h,PULL_MORE,more && !busy);
@@ -208,12 +247,16 @@ void pollPulls(HWND h) {
             auto id=pr.value("number","");
             if(!seen.insert(id).second)continue;
             auto title=wide(pr.value("title",""));
-            auto detail=L"#"+wide(id)+L"  ·  "+wide(pr.value("author",""))+L"  ·  "+wide(pr.value("date",""));
+            auto created=pr.value("createdAt",-1LL);
+            auto date=created<0?wide(pr.value("date","")):relativeTimestamp(created,std::time(nullptr));
+            auto detail=L"#"+wide(id)+L"  ·  "+wide(pr.value("author",""));
+            if(!date.empty())detail+=L"  ·  "+date;
             if(pr.value("draft",false))detail+=L"  ·  草稿";
             if(!scopeRef.empty())detail+=L"  →  "+wide(pr.value("base",""));
-            auto branch=wide(pr.value("head",""))+L" "+wide(pr.value("base",""));
+            auto head=wide(pr.value("head","")),base=wide(pr.value("base",""));
             auto author=ChangeList::fold(wide(pr.value("author","")));
-            pulls.push_back({std::move(pr),title,detail,ChangeList::fold(title),ChangeList::fold(branch),author});
+            pulls.push_back({std::move(pr),title,detail,ChangeList::fold(title),author,
+                ChangeList::fold(head),ChangeList::fold(base),head+L"  →  "+base});
         }
         loadedPage=requestedPage;
         more=result.value("more",false);
@@ -260,28 +303,22 @@ void switchTab(HWND h,bool showPulls) {
     SetFocus(GetDlgItem(h,QUERY));send(h,QUERY,EM_SETSEL,0,-1);
     InvalidateRect(h,nullptr,TRUE);
 }
-void drawPull(HWND h,const DRAWITEMSTRUCT& d) const {
-    if(d.itemData>=pulls.size() || d.itemID==UINT(-1))return;
+void drawPull(HWND h,const DRAWITEMSTRUCT& d,RECT r) const {
     const auto& row=pulls[d.itemData];
-    auto dc=d.hDC;auto r=d.rcItem;
+    auto dc=d.hDC;
     bool picked=(d.itemState&ODS_SELECTED)!=0,active=picked && GetFocus()==d.hwndItem;
     auto u=[&](int n){return px(h,n);};
     fill(dc,r,active?blue:picked?highlight:int(d.itemID)==hot?canvas:surface);
-    int mid=(r.top+r.bottom)/2;
-    auto color=active?white:row.data.value("draft",false)?muted:dark?RGB(63,185,80):RGB(26,127,55);
-    glyph(dc,PICKER_PULLS,u(11),r.top+u(5),u(16),color);
+    int mid=r.top+u(23);
+    bool draft=row.data.value("draft",false);
+    auto color=active?white:draft?muted:dark?RGB(63,185,80):RGB(26,127,55);
+    glyph(dc,draft?draftPullGlyph:PICKER_PULLS,u(11),r.top+u(5),u(16),color);
     auto sha=row.data.value("sha","");
     if(checks.values.contains(sha))
         checkIcon(dc,r.right-u(26),mid-u(8),u(16),checks.values.at(sha).value("state",""),active);
     r.left+=u(36);r.right-=u(34);
-    ChangeList::Spans spans;
-    if(!search.query.empty() && labelWidth(dc,row.title,compactBold)<=r.right-r.left && search.rank(row.key,&spans)) {
-        for(auto [begin,end]:spans) {
-            auto left=r.left+labelWidth(dc,row.title.substr(0,begin),compactBold);
-            auto right=r.left+labelWidth(dc,row.title.substr(0,end),compactBold);
-            fill(dc,{left,r.top+u(4),right,mid},active?RGB(8,70,145):dark?RGB(109,83,25):RGB(255,231,153));
-        }
-    }
-    label(dc,{r.left,r.top+u(3),r.right,mid},row.title,compactBold,active?white:ink);
-    label(dc,{r.left,mid,r.right,r.bottom-u(3)},row.byline,compactFont,active?white:muted);
+    drawHits(dc,{r.left,r.top+u(3),r.right,mid},row.title,compactBold,active?white:ink,active,row.titleHits);
+    drawHits(dc,{r.left,mid,r.right,r.top+u(44)},row.byline,compactFont,active?white:muted,active,row.detailHits);
+    if(!row.routeHits.empty())
+        drawHits(dc,{r.left,r.top+u(44),r.right,r.bottom-u(3)},row.route,compactFont,active?white:muted,active,row.routeHits);
 }

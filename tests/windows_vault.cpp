@@ -77,6 +77,21 @@ int main(int argc,char** argv) {
         return 34;
     }catch(const std::runtime_error&){}
     if(Library::read(storage,"10")!=moved)return 35;
+    auto dropped=Library::update(storage,"51",[](Library& list) {
+        list.remember("D:\\Code\\main",{{"repo","org/main"}});
+        list.aliases["D:\\Code\\main"]="我的仓库";
+        list.addUnopened("D:\\Code\\另一个",{{"repo","org/other"}});
+    });
+    if(dropped.recent!=std::vector<std::string>{"D:\\Code\\main"} ||
+       dropped.origins.at("D:\\Code\\另一个")!="org/other" || Library::read(storage,"51")!=dropped)return 114;
+    try {
+        Library::update(storage,"51",[](Library& list) {
+            list.addUnopened("D:\\Code\\third",Json::object());
+            list.addUnopened("d:\\CODE\\MAIN",Json::object());
+        });
+        return 115;
+    } catch(const std::runtime_error&) {}
+    if(Library::read(storage,"51")!=dropped || Library::read(storage,"10")!=moved)return 116;
     Json parent={{"id","200"},{"originId","100"},{"repo","studio/app"},{"branch","release/next"}};
     auto source=std::string("D:\\Code\\new");
     auto forked=Library::update(storage,"10",[&](Library& list){list.setParent(source,"octo/legacy",nullptr,parent);});

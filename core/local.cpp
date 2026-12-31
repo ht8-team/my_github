@@ -567,6 +567,37 @@ Json inspectRepository(const std::string& folder) {
     if(!work || !fs::equivalent(path,fs::u8path(work)))return {{"kind","invalid"}};
     return {{"kind","worktree"}};
 }
+// Only Explorer drops may walk up to a containing worktree. Keep the path
+// picker and the checked init operation strict about the submitted root.
+Json droppedFolder(const std::string& folder) {
+    namespace fs=std::filesystem;
+    auto info=inspectRepository(folder);
+    auto path=fs::u8path(folder);
+    bool nested=info.at("kind")=="nested";
+    if(!nested && info.at("kind")!="worktree")return info;
+    Handle<git_repository,git_repository_free> repo;
+    auto rc=git_repository_open_ext(repo.out(),folder.c_str(),nested?0:GIT_REPOSITORY_OPEN_NO_SEARCH,nullptr);
+    if(rc==GIT_EOWNER)return {{"kind","unsafe"}};
+    check(rc,"无法读取工作区");
+    if(git_repository_is_bare(repo))return {{"kind","bare"}};
+    auto work=git_repository_workdir(repo);
+    if(!work)return {{"kind","invalid"}};
+    // Do not follow core.worktree into an unrelated directory or treat
+    // paths inside Git's administrative directory as user working files.
+    auto root=fs::u8path(work),admin=fs::u8path(git_repository_path(repo));
+    while(!fs::equivalent(path,root)) {
+        if(!nested || path==path.root_path() || fs::equivalent(path,admin))return {{"kind","invalid"}};
+        path=path.parent_path();
+    }
+    auto encoded=path.u8string();
+    auto target=std::string(encoded.begin(),encoded.end());
+    if(nested && inspectRepository(target).at("kind")!="worktree")return {{"kind","invalid"}};
+    Json result={{"kind","worktree"},{"root",target},{"origin",originState(repo,"","")}};
+#ifdef _WIN32
+    result["checkout"]=checkoutReference(target);
+#endif
+    return result;
+}
 // Resolve by the row's namespace. A local branch may itself be named origin/foo.
 git_oid comparisonTip(git_repository* repo,const Json& q,const Json& version) {
     auto name=q.value("compare","");
@@ -595,8 +626,8 @@ std::string previewText(const char* raw) {
 }
 Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* context,const CommitSigner* signer) {
     ensureGit();
-    if(q.value("op","")=="inspectRepository") {
-        try {return inspectRepository(folder);}
+    if(q.value("op","")=="inspectRepository" || q.value("op","")=="droppedFolder") {
+        try {return q.at("op")=="droppedFolder"?droppedFolder(folder):inspectRepository(folder);}
         catch(const std::filesystem::filesystem_error&) {throw std::runtime_error("无法访问本地目录，请检查路径和权限");}
     }
     if(q.value("op","")=="repositoryDefaults")return repositoryDefaults();

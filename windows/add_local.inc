@@ -5,6 +5,7 @@ struct LocalFolder {
     std::future<Json> inspection;
     std::optional<CloneRecovery> recovery;
     unsigned revision=0,running=0;
+    bool dropped=false;
     ULONGLONG due=0;
     bool repair() const {return !original.empty();}
     static std::string normalize(std::wstring input) {
@@ -21,6 +22,7 @@ struct LocalFolder {
         return toUtf8(value);
     }
     void changed(HWND h) {
+        dropped=false;
         ++revision;kind.clear();due=0;
         enabled(h,IDOK,false);set(h,IDOK,repair()?L"重新定位":L"添加仓库");
         auto value=text(h,LIB_PATH);
@@ -40,6 +42,15 @@ struct LocalFolder {
             auto result=inspection.get();
             if(running==revision) {
                 kind=result.value("kind","error");
+                if(dropped && kind=="worktree") {
+                    auto root=normalize(wide(result.at("root").get<std::string>()));
+                    if(root.empty())kind="invalid";
+                    else if(repoLibrary.contains(root)) {
+                        path=std::move(root);EndDialog(h,IDOK);return;
+                    } else if(root!=path) {
+                        set(h,LIB_PATH,wide(root));return;
+                    }
+                }
                 bool existing=repoLibrary.contains(path);
                 bool init=kind=="plain" && !repair() && !existing;
                 enabled(h,IDOK,kind=="worktree" || init);
@@ -62,7 +73,9 @@ struct LocalFolder {
         }
         if(!due || GetTickCount64()<due)return;
         running=revision;due=0;
-        inspection=std::async(std::launch::async,[folder=path]{return mygh::local(folder,{{"op","inspectRepository"}});});
+        inspection=std::async(std::launch::async,[folder=path,drop=dropped]{
+            return mygh::local(folder,{{"op",drop?"droppedFolder":"inspectRepository"}});
+        });
     }
 };
 INT_PTR CALLBACK localFolderProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
@@ -85,7 +98,9 @@ INT_PTR CALLBACK localFolderProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             set(h,HEADING,L"上次位置    "+wide(form->original));
             form->path=form->original;
         }
+        bool dropped=form->dropped;
         set(h,LIB_PATH,wide(form->path));form->changed(h);
+        if(dropped && form->due){form->dropped=true;form->due=GetTickCount64();}
         if(!SetTimer(h,14,40,nullptr)){EndDialog(h,IDCANCEL);return TRUE;}
         SetFocus(GetDlgItem(h,LIB_PATH));send(h,LIB_PATH,EM_SETSEL,0,-1);return FALSE;
     }

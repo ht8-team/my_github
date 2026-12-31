@@ -2,6 +2,7 @@
 // with vault loading disabled and no access to the runner desktop bitmap.
 
 #include <iostream>
+#include <cstring>
 #include <cstdlib>
 bool snapshot(HWND window,const wchar_t* name);
 HMENU commitMenu(size_t row) {
@@ -585,6 +586,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_branch_start.inc"
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
+#include "windows_repository_drop.inc"
 #include "windows_diff_text.inc"
 #include "windows_patch_text.inc"
 #include "windows_preview_files.inc"
@@ -1031,6 +1033,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     desktop.open(h,utfPath(std::filesystem::absolute("clean-desktop")));
     if(!settle() || !rows.empty() || !IsWindowVisible(GetDlgItem(h,LOCAL_INFO)) ||
        text(h,LOCAL_SUMMARY)!=L"保留当前工作区草稿")return 48;
+    repositoryDropWindows(h,settle);
     recloneWindows(h);
     desktop.restoreDraft(h,{});
     if(IsWindowVisible(GetDlgItem(h,EMPTY_PR_MORE)) || !snapshot(h,L"clean"))return 48;

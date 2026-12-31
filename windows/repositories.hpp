@@ -140,6 +140,15 @@ public:
         locations.insert(locations.begin(),location);
         if(locations.size()>5)locations.resize(5);
     }
+    // Batch registration must not change recency or replace the settings of
+    // a checkout registered by another window since the preview.
+    void addUnopened(const std::string& path,const Json& origin) {
+        if(path.empty() || std::any_of(paths.begin(),paths.end(),[&](const auto& p){return sameLocation(p,path);}))
+            throw std::runtime_error("仓库列表已变化，请重新拖入");
+        auto repo=originName(origin);
+        paths.push_back(path);
+        updateOrigin(path,repo);
+    }
     void remember(const std::string& path,const Json& origin,bool created=false) {
         auto repo=originName(origin);
         if(created)rememberLocation(path);

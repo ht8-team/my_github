@@ -19,15 +19,21 @@ int main() {
     auto inspect=[](const fs::path& p){
         return local(p.string(),{{"op","inspectRepository"}}).value("kind","");
     };
+    auto drop=[](const fs::path& p){return local(p.string(),{{"op","droppedFolder"}});};
+    if(drop(folder).value("kind","")!="plain" || drop(folder/"absent").contains("root"))return 110;
     if(inspect(folder)!="plain" || inspect(folder/"absent")!="unavailable" ||
        inspect("relative")!="" || fs::exists(folder/".git"))return 84;
     if(git_repository_init(&repo,(folder/"bare.git").string().c_str(),1))return 85;
     git_repository_free(repo);repo=nullptr;
-    if(inspect(folder/"bare.git")!="bare")return 86;
+    if(inspect(folder/"bare.git")!="bare" || drop(folder/"bare.git").contains("root"))return 86;
     fs::remove_all(folder/"bare.git");
     if(!local(path,{{"op","changes"}}).value("missing",false) || !local(path,{{"op","init"},{"checked",true}}).at("ok") ||
        local(path,{{"op","init"}}).at("ok") || git_repository_open(&repo,path.c_str()))return 1;
     fs::create_directory(folder/"subfolder");
+    auto nestedDrop=drop(folder/"subfolder");
+    if(nestedDrop.value("root","")!=path || nestedDrop!=drop(folder) || nestedDrop.contains("rows") ||
+       drop(folder/".git").contains("root") || drop(folder/".git"/"objects").contains("root") ||
+       drop(folder/".git"/"HEAD").contains("root"))return 111;
     if(inspect(folder)!="worktree" || inspect(folder/"subfolder")!="nested" ||
        inspect(folder/".git")=="worktree" ||
        local((folder/"subfolder").string(),{{"op","init"},{"checked",true}}).at("ok") || fs::exists(folder/"subfolder"/".git"))return 87;

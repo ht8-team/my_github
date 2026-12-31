@@ -1093,6 +1093,7 @@ void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 void toggleCommitSpelling(HWND h);
 void manageCommitDictionary(HWND h);
 #include "desktop.inc"
+#include "repository_drop.inc"
 #include "clean_pull.inc"
 #include "sync_panel.inc"
 #include "fetch_notice.inc"
@@ -1630,21 +1631,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         arrange(h);SetTimer(h,1,100,nullptr);
         return TRUE;
     }
-    case WM_DROPFILES: {
-        auto drop=reinterpret_cast<HDROP>(w);
-        UINT count=DragQueryFileW(drop,0xffffffff,nullptr,0);
-        std::wstring name(DragQueryFileW(drop,0,nullptr,0)+1,0);
-        name.resize(DragQueryFileW(drop,0,name.data(),UINT(name.size())));
-        DragFinish(drop);
-        DWORD attrs=GetFileAttributesW(name.c_str());
-        if(count!=1 || attrs==INVALID_FILE_ATTRIBUTES || !(attrs&FILE_ATTRIBUTE_DIRECTORY))
-            set(h,STATUS,L"请拖入一个仓库文件夹");
-        else if(!desktop.task.valid()) {
-            auto path=std::filesystem::path(name).u8string();
-            desktop.open(h,std::string(path.begin(),path.end()));
-        } else set(h,STATUS,L"仓库仍在读取，请稍后再试");
-        return TRUE;
-    }
+    case WM_DROPFILES:dropRepositories(h,reinterpret_cast<HDROP>(w));return TRUE;
     case WM_ACTIVATEAPP:
         focusRefresh.activate(w!=0);return FALSE;
     case WM_ACTIVATE:

@@ -2068,8 +2068,10 @@ struct Desktop {
             start(h,{{"op","changes"}});
         }
     }
-    void promptFolder(HWND h,std::string initial={},std::string old={}) {
+    void promptFolder(HWND h,std::string initial={},std::string old={},bool dropped=false) {
         LocalFolder form{old,std::move(initial)};
+        auto owner=recentOwner();
+        form.dropped=dropped;
         auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(form.repair()?LOCATE_REPO_DIALOG:ADD_LOCAL_DIALOG),
             h,localFolderProc,(LPARAM)&form);
         if(result==LIB_REMOVE){repositoryCommand(h,LIB_REMOVE,old);return;}
@@ -2083,7 +2085,7 @@ struct Desktop {
                 cloning.begin(h,job,selected,std::move(form.recovery));
             return;
         }
-        if(result!=IDOK || form.path.empty() || task.valid())return;
+        if(result!=IDOK || form.path.empty() || task.valid() || owner!=recentOwner())return;
         relocating=std::move(old);pendingPath=std::move(form.path);
         if(form.kind=="plain")start(h,{{"op","init"},{"initialBranch",gitSettings().branch},{"checked",true}});
         else start(h,{{"op","changes"}});

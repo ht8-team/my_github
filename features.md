@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.165 Windows 单个与批量拖入仓库 · implemented
+
+- 从资源管理器拖入子目录可定位工作区根目录。多项拖入先按当前档案预览，确认后打开首个有效仓库。普通目录只有单独操作才提供初始化。
+- core/local.cpp 只读解析路径和来源，windows/repository_drop.inc 按工作区身份去重、复查，windows/repositories.hpp 将批量登记与最近使用分开。无法确认本机目录身份时跳过。
+- tests/local.cpp、tests/windows_repository_drop.inc 和 tests/windows_vault.cpp 覆盖嵌套路径、中文目录、混合拖放、取消、复核变化、账号隔离和原子保存。
+
 ### v0.164 Windows 工作区切页和摘要导航 · implemented
 
 - windows/section_navigation.inc 和 windows/desktop.inc 为视图菜单及 Ctrl+1、Ctrl+2、Ctrl+G 定位列表或摘要。跨页读取前后核对来源，返回变更页时区分同一路径的暂存版与工作区版。
@@ -960,6 +966,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.165.0 Windows 支持从资源管理器拖入多个仓库，显示跳过原因并在确认后打开首个有效工作区。
 - 2026-12-31 v0.164.0 Windows 支持从历史或搁置直接回到提交摘要，切页时恢复变更文件及列表焦点。
 
 - 2026-12-31 v0.163.1 Windows 重开编辑菜单时按最终行高判断是否需要滚动条，修复历史菜单的命令文字被截断。

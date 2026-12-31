@@ -884,7 +884,7 @@ struct Desktop {
         auto& list=changeList;
         int prior=initial?cursor:list.source(int(send(h,ITEMS,LB_GETCURSEL)));
         int top=int(send(h,ITEMS,LB_GETTOPINDEX));
-        int oldHidden=list.hidden,oldRelax=list.relaxId;
+        int oldHidden=list.hidden,oldRelax=list.relaxId,oldCount=list.relaxCount;
         bool wasMultiple=list.multiple();
         if(list.rebuild(h,initial)) {
             auto found=std::find(list.indices.begin(),list.indices.end(),prior);
@@ -906,7 +906,7 @@ struct Desktop {
                 if(!initial && (*found!=prior || wasMultiple))preview(h);
             }
             if(!initial)arrange(h);
-        } else if(oldHidden!=list.hidden || oldRelax!=list.relaxId)arrange(h);
+        } else if(oldHidden!=list.hidden || oldRelax!=list.relaxId || oldCount!=list.relaxCount)arrange(h);
         else if(list.emptyResult())InvalidateRect(h,nullptr,TRUE);
         if(wasMultiple)updateMarkedHint(h);
         controls(h);

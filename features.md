@@ -14,7 +14,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - windows/change_filter.inc 和 desktop.inc 分开处理清空路径和重置所有条件。无匹配时计算只取消一项条件能显示的条数，保留其他条件、勾选和提交草稿。
 - windows/theme.inc 和 clean_view.inc 绘制紧凑的筛选按钮、组数徽标和无结果插图。windows/button_tips.inc 统一筛选与历史按钮的悬停、F1、Esc 和回车行为。
-- tests/windows_filter.inc 检查空结果间切换、计数、焦点、筛选外勾选，以及同一路径的暂存与工作区版本。
+- tests/windows_filter.inc 检查空结果间切换、计数、焦点、大字号按钮宽度、筛选外勾选，以及同一路径的暂存与工作区版本。
 
 ### v0.153 Windows 从选区查找差异 · implemented
 

@@ -7,7 +7,7 @@ std::wstring filterButtonHint(HWND h,int id) {
     auto note=text(h,id);
     if(id==CF_OPTIONS)note+=L"    Alt+↓";
     if(id==CF_TOGGLE_BAR)note=changeList.open?L"收起筛选栏并清除条件    Ctrl+L":L"筛选变更文件    Ctrl+L";
-    if(id==CF_RELAX)note+=L"\r\n保留其余条件和已勾选的变更";
+    if(id==CF_RELAX)note+=L"\r\n保留其余条件和勾选，不改变 Git 暂存区";
     return note;
 }
 // Keep the native listbox cursor for navigation and assistive technology.

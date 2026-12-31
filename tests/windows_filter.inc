@@ -132,7 +132,7 @@ int filterWindows(HWND h,bool night) {
        text(panel,CF_MODIFIED)!=L"修改文件 (1)" || !snapshot(h,L"filter-options-combined"))return fail(__LINE__);
     send(panel,CF_STAGED,BM_CLICK);
     if(!settle() || list.layer!=CF_STAGED || !list.emptyResult() || !visible(CF_RELAX) ||
-       list.relaxId!=CF_STAGED || list.relaxCount!=1 || text(h,CF_RELAX)!=L"取消「暂存」 · 显示 1 项" ||
+       list.relaxId!=CF_STAGED || list.relaxCount!=1 || text(h,CF_RELAX)!=L"移除「暂存」筛选 · 显示 1 项" ||
        !snapshot(h,L"filter-options-empty"))return fail(__LINE__);
     // No single removal can fix this combination. An empty-to-empty
     // transition must hide the old action without loading any file.
@@ -280,6 +280,19 @@ int filterWindows(HWND h,bool night) {
     query(L"cache.cpp");
     if(!settle() || !list.emptyResult() || list.relaxId!=CF_NEW || list.relaxCount!=1 ||
        list.hidden!=3 || !snapshot(h,L"filter-relax-compact"))return fail(__LINE__);
+    OptionDriver{OPT_SIZE_LARGE}.run(h,5);
+    RECT actions[2]{};
+    for(int i=0;i<2;++i) {
+        int id=i?CF_RESET:CF_RELAX;
+        GetWindowRect(GetDlgItem(h,id),&actions[i]);
+        auto dc=GetDC(h);
+        int measured=labelWidth(dc,text(h,id),uiFonts(h).compactFont);
+        ReleaseDC(h,dc);
+        if(actions[i].right-actions[i].left<measured+px(h,20))return fail(__LINE__);
+    }
+    if(actions[0].right>=actions[1].left || preferences.textSize!=14 ||
+       !snapshot(h,L"filter-relax-large"))return fail(__LINE__);
+    OptionDriver{OPT_SIZE_STANDARD}.run(h,5);
     send(h,CF_RELAX,BM_CLICK);
     if(!settle() || !current("src/cache.cpp") || !list.partial || patchView.checked!=1 ||
        list.kind || list.query!=L"cache.cpp" || localView.selection!=3 || rows!=chosen ||

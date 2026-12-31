@@ -568,10 +568,16 @@ void arrange(HWND h) {
         } else if(noMatch) {
             hide(DETAIL);
             int y=(bar+bottom)/2+u(65);
-            int extra=changeList.relaxId?u(212):0;
-            int left=(split+width-u(140)-extra)/2;
+            auto dc=GetDC(h);
+            auto actionWidth=[&](int id) {
+                return labelWidth(dc,text(h,id),uiFonts(h).compactFont)+u(28);
+            };
+            int reset=actionWidth(CF_RESET);
+            int extra=changeList.relaxId?actionWidth(CF_RELAX)+u(10):0;
+            ReleaseDC(h,dc);
+            int left=(split+width-reset-extra)/2;
             if(extra)place(CF_RELAX,left,y,extra-u(10),u(30));
-            place(CF_RESET,left+extra,y,u(140),u(30));
+            place(CF_RESET,left+extra,y,reset,u(30));
         } else if(changes) {
             hide(DETAIL);
             auto panel=emptyPanel(h,split,width,bar,bottom);

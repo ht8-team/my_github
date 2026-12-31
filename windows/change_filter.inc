@@ -186,7 +186,7 @@ struct ChangeList {
             if(!query.empty())offer(CF_PATH_CLEAR,withoutPath);
         }
         if(relaxId) {
-            std::wstring action=relaxId==CF_PATH_CLEAR?L"清空路径":L"取消「"+std::wstring(title(relaxId))+L"」";
+            std::wstring action=relaxId==CF_PATH_CLEAR?L"清空路径":L"移除「"+std::wstring(title(relaxId))+L"」筛选";
             set(h,CF_RELAX,action+L" · 显示 "+displayCount(relaxCount)+L" 项");
         }
         if(!query.empty())

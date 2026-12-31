@@ -955,7 +955,7 @@ struct LocalView {
     prefs::Filters filters{};
     prefs::DiffPage diffPage() const {return stash?prefs::stashDiff:localLog?prefs::historyDiff:prefs::changesDiff;}
     bool ignoreWhitespace() const {return filters[diffPage()];}
-    int historyBottom=0;
+    int historyBottom=0,subjectExtra=0;
     bool readingCommit() const {return localMode && localLog && expanded && !commits.multiple() && !rows.empty();}
     Json files=Json::array(),stashes=Json::array(),undo;
     Json mergeState;
@@ -1128,7 +1128,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(id==EMPTY_ACTION || id==EMPTY_PR_MORE || id==EMPTY_PR_CHOICES) {
         if(auto result=cleanPull.input(h,item,id,msg,w,l))return *result;
     }
-    if(id==LOG_MESSAGE && commitLinks.input(h,item,msg,w,l))
+    if((id==LOG_MESSAGE || id==LOG_SUBJECT) && commitLinks.field(id).input(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):msg==WM_SETCURSOR?TRUE:0;
     if((id==DIFF_NOTICE || id==DIFF_CONTEXT) && PatchView::noticeKey(item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
@@ -1585,7 +1585,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,LOCAL_BODY,EM_SETLIMITTEXT,65535);
         set(h,LOCAL_BODY,L"");
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"搜索 GitHub 仓库");
-        send(h,LOG_MESSAGE,EM_EXLIMITTEXT,0,1024*1024);
+        for(int id:{LOG_MESSAGE,LOG_SUBJECT})send(h,id,EM_EXLIMITTEXT,0,1024*1024);
         send(h,DETAIL,EM_EXLIMITTEXT,0,16*1024*1024);
         send(h,DETAIL,EM_SETBKGNDCOLOR,0,surface);
         send(h,CF_QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"筛选文件路径");

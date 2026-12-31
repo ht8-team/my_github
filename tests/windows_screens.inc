@@ -604,6 +604,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_diff_options.inc"
 #include "windows_diff_transition.inc"
 #include "windows_commit_links.inc"
+#include "windows_history_subject.inc"
 #include "windows_context.inc"
 #include "windows_diff_groups.inc"
 #include "windows_default_update.inc"
@@ -1435,6 +1436,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     binaryWindows(h,night,settle);
     if(int failure=imageWindows(h,night))return failure;
     if(changeList.open || changeList.active() || !text(h,CF_QUERY).empty())return 251;
+    historySubjectWindows(h,settle);
     desktop.open(h,utfPath(std::filesystem::absolute("long-history")));
     if(!settle() || localLog || !rows.empty())return 116;
     send(h,LOCAL_HISTORY,BM_CLICK);

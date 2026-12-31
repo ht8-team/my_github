@@ -1087,7 +1087,7 @@ struct Desktop {
         if(redraw)send(h,ITEMS,WM_SETREDRAW,FALSE);
         for(auto& item:result.at("rows")) {
             rows.push_back(std::move(item));
-            send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(rows.back().value("title","")).c_str());
+            send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)historySubject(rows.back()).c_str());
         }
         if(redraw)send(h,ITEMS,WM_SETREDRAW,TRUE);
         InvalidateRect(GetDlgItem(h,ITEMS),nullptr,TRUE);
@@ -1253,7 +1253,7 @@ struct Desktop {
                 q["rangeMembers"]=true;
                 q["range"]=Json::array();
                 for(int index:localView.commits.rows)q["range"].push_back(rows.at(index).at("sha"));
-            } else set(h,HEADING,wide(q.value("title","")));
+            } else set(h,HEADING,historySubject(q));
         } else refreshDiffHeader(h);
         set(h,LOCAL_STAGE,localView.merging()?L"解决冲突…":q.value("staged",false)?L"取消暂存":q.value("lfsRaw",false)?L"暂存 LFS…":q.value("gitlink",false)?L"暂存引用":L"暂存文件");
         if(localView.merging()) {
@@ -1270,7 +1270,7 @@ struct Desktop {
                 summary.sha=q.at("sha").get<std::string>();
                 summary.people=q.value("people",Json::array());
                 summary.author=creditCaption(q);
-                summary.title=wide(q.value("title",""));
+                summary.title=historySubject(q);
                 set(h,LOG_PEOPLE,L"查看提交署名    "+summary.author);
                 InvalidateRect(GetDlgItem(h,LOG_PEOPLE),nullptr,FALSE);
                 commitLinks.display(h,L"");
@@ -1278,7 +1278,7 @@ struct Desktop {
             }
             if(localView.commits.multiple()) {
                 if(!summary.calculated)rangeSummary(h);
-            } else summary.when=relativeTime(q);
+            } else summary.when=historyTime(q);
             summary.file=nullptr;
             updateTagTitle(h);
             if(changed)arrange(h);
@@ -1433,7 +1433,7 @@ struct Desktop {
                 L"    "+wide(step.value("title","")));
         }
         if(localView.comparing())compareStatus(h);
-        if(log)for(const auto& row:rows)send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)wide(row.value("title","")).c_str());
+        if(log)for(const auto& row:rows)send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)historySubject(row).c_str());
         if(!log && revealStash && !localView.stashes.empty()) {
             revealStash=false;showStash(h,0);
         } else if(!rows.empty() && (log || !changeList.emptyResult())) {
@@ -2587,7 +2587,9 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
     auto edit=localView.lastEdit;
     auto focus=GetFocus();
     if(TitleBar::menuFocused(h) || focus==GetDlgItem(h,MENU_PANE))focus=titleBar.beforeMenu;
-    bool note=localLog && focus==GetDlgItem(h,LOG_MESSAGE) && IsWindowVisible(focus);
+    bool title=focus==GetDlgItem(h,LOG_SUBJECT);
+    bool note=localLog && (title || focus==GetDlgItem(h,LOG_MESSAGE)) && IsWindowVisible(focus);
+    auto& field=commitLinks.field(title?LOG_SUBJECT:LOG_MESSAGE);
     bool diff=focus==GetDlgItem(h,PATCH_VIEW) && IsWindowVisible(focus);
     bool input=!diff && !localLog && edit && IsWindowVisible(edit);
     switch(id) {
@@ -2600,10 +2602,10 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(ACCOUNTS,L"账号与代理…");add(APP_OPTIONS,L"选项…");add(APP_APPEARANCE,L"外观…");separator();add(IDCANCEL,L"退出");break;
         case MENU_EDIT:
             add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
-            if(note)add(LOG_COPY_MESSAGE,L"复制\tCtrl+C",commitLinks.hasSelection(h));
+            if(note)add(LOG_COPY_MESSAGE,L"复制\tCtrl+C",field.hasSelection(h));
             else add(diff?DIFF_COPY_TEXT:WM_COPY,L"复制\tCtrl+C",diff?patchView.hasTextSelection():input);
             add(WM_PASTE,L"粘贴\tCtrl+V",input);
-            if(note)add(LOG_SELECT_MESSAGE,L"全选提交说明\tCtrl+A",!commitLinks.content.empty());
+            if(note)add(LOG_SELECT_MESSAGE,title?L"全选提交标题\tCtrl+A":L"全选提交说明\tCtrl+A",!field.content.empty());
             else if(diff)add(DIFF_SELECT_TEXT,patchView.split()?L"全选此栏代码":L"全选差异代码",
                 patchView.nextCodeRow(0,1,patchView.rightSide)>=0);
             else add(FILE_SELECT_ALL,L"选中全部可见行",!localView.merging() && fileList(ITEMS) && !changeList.indices.empty());
@@ -2728,7 +2730,10 @@ void menuCommand(HWND h,int choice) {
     else if(choice>=PANE_SHRINK && choice<=PANE_RESET)
         panes.step(h,panes.active(panes.lastControl),choice==PANE_RESET?0:choice==PANE_EXPAND?5:-5);
     else if(choice==NEW_BRANCH)createBranch(h);
-    else if(choice==LOG_COPY_MESSAGE || choice==LOG_SELECT_MESSAGE)commitLinks.editAction(h,choice);
+    else if(choice==LOG_COPY_MESSAGE || choice==LOG_SELECT_MESSAGE) {
+        auto id=GetDlgCtrlID(GetFocus());
+        if(id==LOG_SUBJECT || id==LOG_MESSAGE)commitLinks.field(id).editAction(h,choice);
+    }
     else if(choice==DIFF_COPY_TEXT || choice==DIFF_SELECT_TEXT) {
         auto list=GetDlgItem(h,PATCH_VIEW);
         if(!IsWindowVisible(list))return;

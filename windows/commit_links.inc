@@ -1,40 +1,22 @@
 // Keep Rich Edit's native text selection and clipboard. Only explicit, parsed
 // references are interactive. Git text never goes through an RTF or URL parser.
-struct CommitLinks {
-    std::wstring content,message,details;
-    std::string repo,email;
+struct CommitText {
+    const int control;
+    explicit CommitText(int id):control(id){}
+    std::wstring content;
     size_t messageEnd=0;
-    bool single=false,full=false;
-    // Keep the source separate from the control. The preview contains no
-    // attribution and never exposes a hidden link from the subject line.
-    void load(HWND h,const Json& row,std::wstring raw,std::string address,std::string repository) {
-        auto info=creditDetails(row,address);
-        if(single && raw==message && info==details && repo==repository)return;
-        message=std::move(raw);details=std::move(info);
-        repo=std::move(repository);email=std::move(address);
-        single=true;
-        render(h);
-    }
-    void refreshCredits(HWND h,const Json& row) {
-        if(!single)return;
-        auto info=creditDetails(row,email);
-        if(details==info)return;
-        details=std::move(info);
-        if(full)render(h);
-    }
-    void syncMode(HWND h) {
-        if(single && full!=localView.readingCommit())render(h);
-    }
+    bool full=false;
     int previewHeight(HWND h) const {
         // Font fallback (notably CJK and emoji) can make adjacent paragraphs
         // taller than Segoe UI. Measure the wrapped lines in the control.
-        auto lines=send(h,LOG_MESSAGE,EM_GETLINECOUNT);
-        if(lines<=1)return px(h,30);
-        if(lines>=5)return px(h,80);
+        auto lines=send(h,control,EM_GETLINECOUNT);
+        int low=px(h,control==LOG_SUBJECT?22:30),high=px(h,control==LOG_SUBJECT?62:80);
+        if(lines<=1)return low;
+        if(lines>=5)return high;
         auto y=[&](int line) {
             POINTL point{};
-            auto start=send(h,LOG_MESSAGE,EM_LINEINDEX,line);
-            send(h,LOG_MESSAGE,EM_POSFROMCHAR,WPARAM(&point),start);
+            auto start=send(h,control,EM_LINEINDEX,line);
+            send(h,control,EM_POSFROMCHAR,WPARAM(&point),start);
             return int(point.y);
         };
         int first=y(0),prior=first,tallest=px(h,22);
@@ -43,33 +25,7 @@ struct CommitLinks {
             tallest=std::max(tallest,current-prior);
             prior=current;
         }
-        return std::clamp(prior-first+tallest+px(h,4),px(h,30),px(h,80));
-    }
-    void render(HWND h) {
-        full=localView.readingCommit();
-        auto first=message.find(L'\r');
-        auto start=full?0:first==message.npos?message.npos:message.find_first_not_of(L'\r',first);
-        std::wstring next=start==message.npos?std::wstring{}:message.substr(start);
-        while(!next.empty() && next.back()==L'\r')next.pop_back();
-        messageEnd=next.size();
-        if(full) {
-            if(!next.empty())next+=L"\r\r";
-            next+=details;
-        }
-        replace(h,std::move(next));
-    }
-    void display(HWND h,std::wstring list) {
-        // Range summaries and a pending selection have no interactive links.
-        size_t n=0;
-        for(size_t i=0;i<list.size();++i) {
-            if(list[i]==L'\r' && i+1<list.size() && list[i+1]==L'\n')continue;
-            list[n++]=list[i]==L'\n'?L'\r':list[i];
-        }
-        list.resize(n);
-        if(!single && list==content)return;
-        single=full=false;
-        repo.clear();message.clear();details.clear();email.clear();messageEnd=0;
-        replace(h,std::move(list));
+        return std::clamp(prior-first+tallest+px(h,4),low,high);
     }
     std::vector<mygh::IssueReference> links;
     int pressed=-1;
@@ -82,23 +38,24 @@ struct CommitLinks {
     }
     POINT start{};
     void format(HWND h) const {
-        auto item=GetDlgItem(h,LOG_MESSAGE);
+        auto item=GetDlgItem(h,control);
         if(!item)return;
         CHARRANGE range{};POINT scroll{};
-        send(h,LOG_MESSAGE,EM_EXGETSEL,0,LPARAM(&range));
-        send(h,LOG_MESSAGE,EM_GETSCROLLPOS,0,LPARAM(&scroll));
-        send(h,LOG_MESSAGE,EM_SETBKGNDCOLOR,0,canvas);
+        send(h,control,EM_EXGETSEL,0,LPARAM(&range));
+        send(h,control,EM_GETSCROLLPOS,0,LPARAM(&scroll));
+        send(h,control,EM_SETBKGNDCOLOR,0,control==LOG_SUBJECT?surface:canvas);
         CHARFORMAT2W style{};
         style.cbSize=sizeof style;style.dwMask=CFM_COLOR|CFM_UNDERLINE|CFM_BOLD;
         style.crTextColor=ink;
-        send(h,LOG_MESSAGE,EM_SETCHARFORMAT,SCF_ALL,LPARAM(&style));
+        style.dwEffects=control==LOG_SUBJECT?CFE_BOLD:0;
+        send(h,control,EM_SETCHARFORMAT,SCF_ALL,LPARAM(&style));
         if(full) {
             auto apply=[&](size_t begin,size_t end,COLORREF color,DWORD effects) {
                 if(begin>=end)return;
                 CHARRANGE where{LONG(begin),LONG(end)};
-                send(h,LOG_MESSAGE,EM_EXSETSEL,0,LPARAM(&where));
+                send(h,control,EM_EXSETSEL,0,LPARAM(&where));
                 style.crTextColor=color;style.dwEffects=effects;
-                send(h,LOG_MESSAGE,EM_SETCHARFORMAT,SCF_SELECTION,LPARAM(&style));
+                send(h,control,EM_SETCHARFORMAT,SCF_SELECTION,LPARAM(&style));
             };
             apply(0,std::min(messageEnd,content.find(L'\r')),ink,CFE_BOLD);
             apply(messageEnd,content.size(),muted,0);
@@ -108,37 +65,36 @@ struct CommitLinks {
         style.dwEffects=preferences.underlineLinks?CFE_UNDERLINE:0;
         for(auto& link:links) {
             CHARRANGE where{LONG(link.start),LONG(link.end)};
-            send(h,LOG_MESSAGE,EM_EXSETSEL,0,LPARAM(&where));
-            send(h,LOG_MESSAGE,EM_SETCHARFORMAT,SCF_SELECTION,LPARAM(&style));
+            send(h,control,EM_EXSETSEL,0,LPARAM(&where));
+            send(h,control,EM_SETCHARFORMAT,SCF_SELECTION,LPARAM(&style));
         }
-        send(h,LOG_MESSAGE,EM_EXSETSEL,0,LPARAM(&range));
-        send(h,LOG_MESSAGE,EM_SETSCROLLPOS,0,LPARAM(&scroll));
+        send(h,control,EM_EXSETSEL,0,LPARAM(&range));
+        send(h,control,EM_SETSCROLLPOS,0,LPARAM(&scroll));
         InvalidateRect(item,nullptr,FALSE);
     }
-    void replace(HWND h,std::wstring next) {
+    void replace(HWND h,std::wstring next,size_t bodyLength=0,const std::string& repo={},bool interactive=false) {
         dismiss(h);
-        content=std::move(next);
+        content=std::move(next);messageEnd=bodyLength;
         pressed=-1;links.clear();
-        auto item=GetDlgItem(h,LOG_MESSAGE);
+        auto item=GetDlgItem(h,control);
         bool shown=(GetWindowLongPtrW(item,GWL_STYLE)&WS_VISIBLE)!=0;
-        if(shown)send(h,LOG_MESSAGE,WM_SETREDRAW,FALSE);
-        send(h,LOG_MESSAGE,EM_SETREADONLY,FALSE);
+        if(shown)send(h,control,WM_SETREDRAW,FALSE);
+        send(h,control,EM_SETREADONLY,FALSE);
         PlainTextStream input{reinterpret_cast<const BYTE*>(content.data()),content.size()*sizeof(wchar_t)};
         EDITSTREAM stream{reinterpret_cast<DWORD_PTR>(&input),0,PlainTextStream::read};
-        send(h,LOG_MESSAGE,EM_STREAMIN,SF_TEXT|SF_UNICODE,LPARAM(&stream));
+        send(h,control,EM_STREAMIN,SF_TEXT|SF_UNICODE,LPARAM(&stream));
         std::wstring rendered(content.size()+1,0);
         GETTEXTEX get{DWORD(rendered.size()*sizeof(wchar_t)),GT_DEFAULT,1200,nullptr,nullptr};
-        auto count=send(h,LOG_MESSAGE,EM_GETTEXTEX,WPARAM(&get),LPARAM(rendered.data()));
-        if(single && messageEnd && !stream.dwError && !input.remaining && size_t(count)==content.size() &&
-           std::wstring_view(rendered.data(),content.size())==content &&
-           !mygh::patch_text::hasBidiControl(message) && !mygh::patch_text::hasBidiControl(details))
+        auto count=send(h,control,EM_GETTEXTEX,WPARAM(&get),LPARAM(rendered.data()));
+        if(interactive && messageEnd && !stream.dwError && !input.remaining && size_t(count)==content.size() &&
+           std::wstring_view(rendered.data(),content.size())==content)
             links=mygh::issueReferences(std::wstring_view(content).substr(0,messageEnd),repo);
-        send(h,LOG_MESSAGE,EM_SETSEL,0,0);
-        send(h,LOG_MESSAGE,WM_VSCROLL,SB_TOP);
+        send(h,control,EM_SETSEL,0,0);
+        send(h,control,WM_VSCROLL,SB_TOP);
         format(h);
-        send(h,LOG_MESSAGE,EM_EMPTYUNDOBUFFER);
-        send(h,LOG_MESSAGE,EM_SETREADONLY,TRUE);
-        if(shown)send(h,LOG_MESSAGE,WM_SETREDRAW,TRUE);
+        send(h,control,EM_EMPTYUNDOBUFFER);
+        send(h,control,EM_SETREADONLY,TRUE);
+        if(shown)send(h,control,WM_SETREDRAW,TRUE);
         InvalidateRect(item,nullptr,TRUE);
     }
     int hit(HWND item,POINT pt) const {
@@ -163,21 +119,21 @@ struct CommitLinks {
         return -1;
     }
     void open(HWND h,int index) const {
-        if(size_t(index)>=links.size())return;
+        if(size_t(index)>=links.size() || !IsWindowVisible(GetDlgItem(h,control)))return;
         auto url=links[index].url;
         if(!browser(h,url))set(h,STATUS,L"无法打开默认浏览器");
     }
     bool hasSelection(HWND h) const {
         CHARRANGE range{};
-        send(h,LOG_MESSAGE,EM_EXGETSEL,0,LPARAM(&range));
+        send(h,control,EM_EXGETSEL,0,LPARAM(&range));
         return range.cpMax>range.cpMin;
     }
     void editAction(HWND h,int command) {
-        auto item=GetDlgItem(h,LOG_MESSAGE);
+        auto item=GetDlgItem(h,control);
         if(!localMode || !localLog || !IsWindowVisible(item) || content.empty())return;
         SetFocus(item);
-        if(command==LOG_SELECT_MESSAGE)send(h,LOG_MESSAGE,EM_SETSEL,0,-1);
-        else if(command==LOG_COPY_MESSAGE && hasSelection(h))send(h,LOG_MESSAGE,WM_COPY);
+        if(command==LOG_SELECT_MESSAGE)send(h,control,EM_SETSEL,0,-1);
+        else if(command==LOG_COPY_MESSAGE && hasSelection(h))send(h,control,WM_COPY);
     }
     bool input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
         if((msg==WM_GETDLGCODE || msg==WM_KEYDOWN || msg==WM_CHAR) &&
@@ -215,7 +171,7 @@ struct CommitLinks {
         if(msg==WM_CHAR && w==VK_RETURN)return true;
         if((msg!=WM_GETDLGCODE && msg!=WM_KEYDOWN) || (w!=VK_F8 && w!=VK_RETURN))return false;
         if(msg==WM_GETDLGCODE || (l&(1L<<30)))return true;
-        CHARRANGE range{};send(h,LOG_MESSAGE,EM_EXGETSEL,0,LPARAM(&range));
+        CHARRANGE range{};send(h,control,EM_EXGETSEL,0,LPARAM(&range));
         if(w==VK_RETURN) {
             for(int i=0;i<int(links.size());++i)
                 if(links[i].start==size_t(range.cpMin) && links[i].end==size_t(range.cpMax)){open(h,i);break;}
@@ -226,11 +182,86 @@ struct CommitLinks {
         if(reverse) {
             for(auto& link:links)if(link.end<=size_t(range.cpMin))next=&link;
         } else for(auto& link:links)if(link.start>=size_t(range.cpMax)){next=&link;break;}
-        send(h,LOG_MESSAGE,EM_SETSEL,next->start,next->end);
-        send(h,LOG_MESSAGE,EM_SCROLLCARET);
+        send(h,control,EM_SETSEL,next->start,next->end);
+        send(h,control,EM_SCROLLCARET);
         previousStatus=text(h,STATUS);
         hint=L"按 Enter 打开    "+wide(next->url);
         set(h,STATUS,hint);
         return true;
+    }
+};
+
+struct CommitLinks : CommitText {
+    CommitLinks():CommitText(LOG_MESSAGE){}
+    CommitText subject{LOG_SUBJECT};
+    std::wstring message,details;
+    std::string repo,email;
+    bool single=false;
+    CommitText& field(int id) {
+        if(id==LOG_SUBJECT)return subject;
+        return *this;
+    }
+    void format(HWND h) const {
+        CommitText::format(h);
+        subject.format(h);
+    }
+    void load(HWND h,const Json& row,std::wstring raw,std::string address,std::string repository) {
+        auto info=creditDetails(row,address);
+        if(single && raw==message && info==details && repo==repository && email==address)return;
+        message=std::move(raw);details=std::move(info);
+        repo=std::move(repository);email=std::move(address);
+        single=true;
+        render(h);
+    }
+    void refreshCredits(HWND h,const Json& row) {
+        if(!single)return;
+        auto info=creditDetails(row,email);
+        if(details==info)return;
+        details=std::move(info);
+        if(full)render(h);
+    }
+    void syncMode(HWND h) {
+        if(single && full!=localView.readingCommit())render(h);
+    }
+    void render(HWND h) {
+        full=localView.readingCommit();
+        // Use the original first line. libgit2's summary can join several
+        // lines, duplicating text already shown in the preview.
+        auto begin=message.find_first_not_of(L"\r \t");
+        auto first=begin==message.npos?message.npos:message.find(L'\r',begin);
+        auto start=full?0:first==message.npos?message.npos:message.find_first_not_of(L'\r',first);
+        std::wstring next=start==message.npos?std::wstring{}:message.substr(start);
+        while(!next.empty() && next.back()==L'\r')next.pop_back();
+        auto length=next.size();
+        // Hidden text must not be able to reorder a visible reference.
+        bool safe=!mygh::patch_text::hasBidiControl(message) && !mygh::patch_text::hasBidiControl(details);
+        if(full || begin==message.npos) {
+            if(!subject.content.empty())subject.replace(h,{});
+        } else {
+            auto previous=message.rfind(L'\r',begin);
+            auto offset=previous==message.npos?0:previous+1;
+            auto title=message.substr(offset,first-offset);
+            auto size=title.size();
+            subject.replace(h,std::move(title),size,repo,safe);
+        }
+        if(full) {
+            if(!next.empty())next+=L"\r\r";
+            next+=details;
+        }
+        replace(h,std::move(next),length,repo,safe);
+    }
+    void display(HWND h,std::wstring list) {
+        // Range summaries and a pending selection have no interactive links.
+        size_t n=0;
+        for(size_t i=0;i<list.size();++i) {
+            if(list[i]==L'\r' && i+1<list.size() && list[i+1]==L'\n')continue;
+            list[n++]=list[i]==L'\n'?L'\r':list[i];
+        }
+        list.resize(n);
+        if(!single && list==content)return;
+        single=full=false;
+        repo.clear();message.clear();details.clear();email.clear();
+        if(!subject.content.empty())subject.replace(h,{});
+        replace(h,std::move(list));
     }
 } commitLinks;

@@ -170,13 +170,13 @@ void localRow(HWND h,const DRAWITEMSTRUCT& d,const Json* preview=nullptr) {
                 fill(dc,rect,accent);
             label(dc,{right,r.top,r.right-u(4),r.bottom},L"压缩",uiFonts(h).compactBold,accent,DT_CENTER);
         }
-        label(dc,{u(10),r.top+u(4),right,mid},wide(row.value("title","")),uiFonts(h).compactBold,fg);
+        label(dc,{u(10),r.top+u(4),right,mid},historySubject(row),uiFonts(h).compactBold,fg);
         int left=drawPeople(h,dc,u(10),mid+u(2),right,commitPeople(row),author,
             combine?highlight:selected?blue:picked?highlight:hot?canvas:surface,hot && !moving);
-        auto when=relativeTime(row);
+        auto when=historyTime(row);
         int room=right-left;
         auto stamp=L" · "+when;
-        if(labelWidth(dc,stamp,uiFonts(h).smallFont)>room-u(42))stamp=L" · "+commitTime(row,false);
+        if(labelWidth(dc,stamp,uiFonts(h).smallFont)>room-u(42))stamp=L" · "+historyDate(row);
         int split=right-labelWidth(dc,stamp,uiFonts(h).smallFont);
         if(split>=left+u(27)) {
             split=std::min(split,left+labelWidth(dc,author,uiFonts(h).smallFont));
@@ -265,7 +265,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         }
         auto& summary=localView.summary;
         if(IsWindowVisible(GetDlgItem(h,LOG_MESSAGE)))
-            fill(dc,{split+u(11),bar+u(35),r.right-u(11),bottom-u(33)},canvas);
+            fill(dc,{split+u(11),bar+u(35)+localView.subjectExtra,r.right-u(11),bottom-u(33)},canvas);
         if(!summary.sha.empty() && !localView.commits.multiple()) {
             int right=r.right-u(15)-localView.tagWidth-(localView.tagWidth?u(5):0);
             lineCounts(h,dc,{split+u(115)+localView.peopleWidth+u(6),bottom-u(30),right,bottom-u(8)},summary.totals);

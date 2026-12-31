@@ -70,6 +70,7 @@ void fonts(HWND h,bool systemChanged=true) {
         send(h,id,WM_SETFONT,(WPARAM)f.compactFont,TRUE);
         send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
     }
+    send(h,LOG_SUBJECT,WM_SETFONT,(WPARAM)f.compactBold,TRUE);
     send(h,LOG_MESSAGE,WM_SETFONT,(WPARAM)f.compactFont,TRUE);
     commitLinks.format(h);
     send(h,DETAIL,EM_SETZOOM,workspaceZoom.percent,100);

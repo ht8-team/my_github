@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.151 Windows 历史标题 · implemented
+
+- windows/commit_links.inc 与 windows/layout.inc 让收起状态的标题支持换行、选字、复制和打开 GitHub 引用。标题和正文各自响应 F8、Shift+F8、Enter 和编辑菜单。
+- windows/formatting.inc 统一历史列表、右侧摘要和提交查找的作者日期及空说明显示。F1 和展开视图可核对两个日期。
+- tests/windows_history_subject.inc 和 tests/windows_commit_links.inc 使用 Git 提交和原生窗口覆盖空消息、窄窗、双向控制符、复制和切换提交时的引用清理。
+
 ### v0.150 Windows 待发布标签 · implemented
 
 - windows/pending_tags.inc、windows/repositories.hpp 和 core/remote.cpp 支持按账号、工作树和 origin 持久记录本应用创建的标签，历史列表显示待发布标记。仓库菜单提供跨提交的标签选择和单独发布。抓取可按远端直接对象 ID 消除提醒。
@@ -872,6 +878,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.151.0 Windows 支持直接复制历史标题、打开引用和核对作者日期。
 - 2026-12-31 v0.150.0 Windows 增加待发布标签标记、逐个发布入口和抓取后的状态核对。
 - 2026-12-31 v0.149.0 Windows 支持在当前历史和分支比较中查找并定位提交。
 - 2026-12-31 v0.148.0 Windows 工作树列表支持查看本地改动、搜索提交号、复制分支名和 SHA。

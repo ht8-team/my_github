@@ -11,6 +11,12 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+### Windows 历史标题
+
+标题与正文共用系统 Rich Edit 的只读纯文本显示逻辑。收起时显示原文首个非空行，后续行进入正文。展开后使用同一份原始消息，保留核心现有的 256 KiB 上限。只有控件读回的 UTF-16 与输入完全一致，且已读取的整段消息与署名不含双向控制符，才可点击该区域内已识别的 GitHub 议题和 PR 简写。切换提交时先清除旧引用。仅在确认打开时调用默认浏览器。
+
+历史行、摘要及查找结果优先取 Git 作者时间，缺失或超出支持范围时使用提交时间。占位文案只用于展示。原始 Git 消息、历史顺序、查找匹配和复制的提交 ID 均保持不变。
+
 ### Windows 待发布标签
 
 [仓库列表](../windows/repositories.hpp) 由 DPAPI 按账号保护，新增可选的 `pendingTags` 记录，绑定本机工作树目录、Git 管理目录和当前 GitHub origin。无法稳定识别目录或缺少受支持的 origin 时，仍可创建本地标签。重新克隆、路径迁移和改换 origin 会清除对应提醒。不同工作树共用 Git 引用，各自保存提醒。该列表不随账号 ZIP 或 WebDAV 迁移。

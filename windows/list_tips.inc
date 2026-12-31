@@ -31,9 +31,9 @@ struct ListTips {
         const auto& data=id==ITEMS?rows:localView.files;
         if(size_t(source)>=data.size())return {};
         const auto& row=data.at(source);
-        auto value=previewName(row);
+        auto value=id==ITEMS && localLog?historySubject(row):previewName(row);
         if(id==ITEMS && localLog) {
-            value+=L"\r\n"+creditTip(row)+L"\r\n"+commitTime(row)+L"    "+wide(row.value("sha",""));
+            value+=L"\r\n"+creditTip(row)+L"\r\n提交时间    "+commitTime(row)+L"    "+wide(row.value("sha",""));
             if(row.contains("onOrigin"))value+=row.at("onOrigin").get<bool>()?
                 L"\r\n已包含在 origin 跟踪分支中":L"\r\n未包含在 origin 跟踪分支中，请先抓取或推送";
             if(auto tags=localView.commitTags(row)) {

@@ -151,7 +151,13 @@ void commitReadingWindows(HWND h) {
         arrange(h);
     };
     show(L"仅有标题 #3\r");
-    check(!visible(LOG_MESSAGE) && commitLinks.links.empty() && visible(PATCH_VIEW),__LINE__);
+    check(!visible(LOG_MESSAGE) && commitLinks.links.empty() && visible(PATCH_VIEW) &&
+          visible(LOG_SUBJECT) && commitLinks.subject.links.size()==1 && text(h,LOG_SUBJECT)==L"仅有标题 #3",__LINE__);
+    show(L"\r\r标题 #6\r第二行 #9");
+    check(text(h,LOG_SUBJECT)==L"标题 #6" && text(h,LOG_MESSAGE)==L"第二行 #9" &&
+          commitLinks.subject.links.size()==1 && commitLinks.links.size()==1,__LINE__);
+    show(L"标题 #6\r\r参考 #8\u202e");
+    check(commitLinks.links.empty() && commitLinks.subject.links.empty(),__LINE__);
     show(L"标题\u202e\r\r参考 #8");
     check(visible(LOG_MESSAGE) && commitLinks.links.empty(),__LINE__);
     std::wstring longNote=L"标题 #15\r\r";

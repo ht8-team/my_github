@@ -8,7 +8,7 @@ struct CommitJump {
         std::wstring sha,title,date,credit;
         std::vector<std::wstring> tags,people;
         explicit Entry(const Json& row):sha(wide(row.value("sha",""))),title(wide(row.value("title",""))),
-            date(commitTime(row,false)),credit(creditCaption(row)) {
+            date(historyDate(row)),credit(creditCaption(row)) {
             if(auto group=localView.commitTags(row))
                 for(const auto& tag:*group)tags.push_back(wide(tag.value("name","")));
             for(const auto& person:commitPeople(row))people.push_back(personIdentity(person));
@@ -82,7 +82,7 @@ struct CommitJump {
             auto& hit=hits[i];
             if(hit.index==before)focus=i;
             auto& entry=entries[hit.index];
-            auto name=entry.title+L"    "+entry.sha+L"    "+entry.credit;
+            auto name=subjectLabel(entry.title)+L"    "+entry.sha+L"    "+entry.credit;
             if(hit.tag>=0)name+=L"    "+entry.tags[hit.tag];
             if(send(h,ITEMS,LB_ADDSTRING,0,(LPARAM)name.c_str())!=i){hits.resize(i);break;}
         }
@@ -111,7 +111,7 @@ struct CommitJump {
         auto when=hit.index==current?std::wstring(L"当前位置"):entry.date;
         int edge=right-labelWidth(dc,when,smallFont);
         label(dc,{edge,r.top+u(3),right,mid},when,smallFont,!focus && hit.index==current?accent:detail);
-        label(dc,{left,r.top+u(3),edge-u(10),mid},entry.title,compactBold,focus?white:ink);
+        label(dc,{left,r.top+u(3),edge-u(10),mid},subjectLabel(entry.title),compactBold,focus?white:ink);
         if(!entry.tags.empty()) {
             const auto& tag=entry.tags[hit.tag<0?0:hit.tag];
             int width=std::min((right-left)/2,labelWidth(dc,tag,compactFont));

@@ -110,7 +110,7 @@ struct RangeDetails {
             label(dc,{edge,r.top+u(3),right,mid},L"额外计入",smallFont,accent);
             right=edge-u(12);
         }
-        label(dc,{left,r.top+u(3),right,mid},e.title,compactBold,ink);
+        label(dc,{left,r.top+u(3),right,mid},subjectLabel(e.title),compactBold,ink);
         label(dc,{left,mid,r.right-u(12),r.bottom-u(3)},e.sha.substr(0,8)+L"    "+e.author,compactFont,muted);
         if(!picked)fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
         if(d.itemState&ODS_FOCUS)DrawFocusRect(dc,&r);

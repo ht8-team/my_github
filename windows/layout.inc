@@ -134,7 +134,7 @@ void arrange(HWND h) {
         !localView.merging() && !localView.suggestions.empty() && !localView.suggestions.front().compareUrl.empty();
     if(!showChoices)ShowWindow(GetDlgItem(h,EMPTY_PR_MORE),SW_HIDE);
     if(!localMode || cloning.job)ShowWindow(GetDlgItem(h,BRANCH_BADGE),SW_HIDE);
-    if(cloning.job){cloning.layout(h);return;}
+    if(cloning.job){ShowWindow(GetDlgItem(h,LOG_SUBJECT),SW_HIDE);cloning.layout(h);return;}
     titleBar.layout(h);
     RECT r{};GetClientRect(h,&r);
     auto u=[&](int n){return px(h,n);};
@@ -183,7 +183,7 @@ void arrange(HWND h) {
     if(!localMode || !localLog || rows.empty() || localView.tagTitle.empty())hide(LOG_TAGS);
     fileDivider={};
     if(!localMode || !localLog || rows.empty()) {
-        hide(LOG_ACTIONS);hide(LOG_EXPAND);hide(LOG_MESSAGE);hide(LOG_PEOPLE);
+        hide(LOG_ACTIONS);hide(LOG_EXPAND);hide(LOG_SUBJECT);hide(LOG_MESSAGE);hide(LOG_PEOPLE);
     }
     if(!localMode || !localLog || !localView.more || choosing)hide(LOG_MORE);
     for(int id:{STASH_VIEW,STASH_RESTORE,STASH_DROP,STASH_PREV,STASH_NEXT})hide(id);
@@ -360,10 +360,23 @@ void arrange(HWND h) {
             }
             if(!choosing && localView.more)place(LOG_MORE,u(6),bottom-mergeHeight-u(32),split-u(12),u(26));
             commitLinks.syncMode(h);
-            patchTop=bar+u(64);
+            localView.subjectExtra=0;
             if(!rows.empty() && !localView.commits.multiple() && !localView.summary.sha.empty())
                 set(h,HEADING,expandedCommit?L"提交详情":localView.summary.title);
-            place(HEADING,split+u(12),bar+u(6),width-split-u(208),u(22));
+            int titleX=split+u(12),titleY=bar+u(6),titleRoom=std::max(1,width-split-u(208));
+            if(!rows.empty() && !localView.commits.multiple() && !expandedCommit &&
+               commitLinks.single && !commitLinks.subject.content.empty()) {
+                auto item=GetDlgItem(h,LOG_SUBJECT);
+                RECT prior{};GetWindowRect(item,&prior);
+                if(prior.right-prior.left!=titleRoom)MoveWindow(item,titleX,titleY,titleRoom,u(62),FALSE);
+                int height=commitLinks.subject.previewHeight(h);
+                localView.subjectExtra=height-u(22);
+                place(LOG_SUBJECT,titleX,titleY,titleRoom,height);
+            } else {
+                hide(LOG_SUBJECT);
+                place(HEADING,titleX,titleY,titleRoom,u(22));
+            }
+            patchTop=bar+u(64)+localView.subjectExtra;
             if(!rows.empty()) {
                 set(h,LOG_EXPAND,localView.commits.multiple()?(localView.expanded?L"收起列表":L"提交列表"):
                     localView.expanded?L"收起说明":L"展开说明");
@@ -371,7 +384,7 @@ void arrange(HWND h) {
                 place(LOG_EXPAND,width-u(184),bar+u(5),u(75),u(25));
                 place(LOG_ACTIONS,width-u(103),bar+u(5),u(92),u(25));
                 if(localView.expanded || (commitLinks.single && !commitLinks.content.empty())) {
-                    int x=split+u(18),y=bar+u(40),room=width-split-u(36);
+                    int x=split+u(18),y=bar+u(40)+localView.subjectExtra,room=width-split-u(36);
                     if(expandedCommit)patchTop=bottom;
                     else if(localView.expanded)patchTop=bar+u(169); // Multi-selection list above the range diff.
                     else {

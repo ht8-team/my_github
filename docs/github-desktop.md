@@ -4,6 +4,7 @@
 
 | 官方模块 | MyGitHub 的对应实现 | 当前差异 |
 | --- | --- | --- |
+| [可展开的提交摘要](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx) 和[历史行](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list-item.tsx) | [只读标题与正文](../windows/commit_links.inc)、[窗口回归](../tests/windows_history_subject.inc) | 标题可选中、复制和点击议题引用。时间优先取作者日期，空消息有占位。原版按字符数折叠长标题，Win32 按实际栏宽换行，标题和正文分开滚动。 |
 | [历史列表](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx) 与分支比较 | [原生查找](../windows/commit_jump.inc)、[窗口测试](../tests/windows_commit_jump.inc) | 在左侧比较框旁增加查找入口。Ctrl+J、按页查找和复制完整 SHA 是 MyGitHub 的扩展。展开分支选择器时，输入框使用整行宽度。 |
 | [差异标题](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/diff-header.tsx)与[文件路径](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/lib/path-label.tsx) | [共用标题栏](../windows/diff_header.inc)、[文件操作](../windows/file_menu.inc)、[原生测试](../tests/windows_diff_header.inc) | 文件状态图标放在路径左侧，重命名两端分别省略。标题增加复制、完整路径提示和右键菜单。工作区保留暂存操作与勾选行数。 |
 | [选择框](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/styles/ui/_select.scss) | [原生组合框](../windows/choices.inc)、[账号目录](../windows/directory.inc)、[窗口测试](../tests/windows_choices.inc) | 收起时与输入框对齐，展开时按主题显示选中行。弹出位置与键盘行为由 Windows 管理。多账号分组与代理筛选为本项目扩展。 |

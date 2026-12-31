@@ -66,7 +66,7 @@ void rangeSummary(HWND h) const {
         const auto& row=rows.at(i);
         auto id=row.value("sha","");
         if(excluded.contains(id))detail+=L"[不在范围内]  ";
-        detail+=wide(id.substr(0,8))+L"    "+creditCaption(row)+L"    "+wide(row.value("title",""))+L"\r\n";
+        detail+=wide(id.substr(0,8))+L"    "+creditCaption(row)+L"    "+historySubject(row)+L"\r\n";
     }
     commitLinks.display(h,std::move(detail));
     InvalidateRect(GetDlgItem(h,LOG_COPY),nullptr,FALSE);

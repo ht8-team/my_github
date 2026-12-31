@@ -359,6 +359,22 @@ jobs:
             git -c commit.gpgsign=false commit -q -m "添加工作区文档和源码"
             git rev-parse HEAD > .git/prior-head
           )
+          (
+            git init -b main subject-desktop
+            cd subject-desktop
+            git config user.name "Lin Chen"
+            git config user.email "fixture@example.invalid"
+            git config core.autocrlf false
+            git remote add origin https://github.com/octo-lab/desktop.git
+            echo "Recent repositories" > workspace.txt
+            git add workspace.txt
+            git commit -q --allow-empty-message -m ''
+            echo "Pinned repositories" >> workspace.txt
+            GIT_AUTHOR_DATE="1700000000 +0000" GIT_COMMITTER_DATE="1700864000 +0000" git commit -qam \
+              "修复 📌 #128 与 octo-lab/tools#9 的排序问题，保留工作区置顶仓库的原有顺序，并按最近访问时间排列其余仓库，切换分支或重新打开窗口时恢复上次选中的文件和滚动位置，详见 #314" \
+              -m "更新工作区列表时保留当前选择。关联 #15。"
+            git rev-parse HEAD > .git/prior-head
+          )
           git init -b main long-history
           for i in {1..205}; do
             title="Revision $i"
@@ -1477,6 +1493,9 @@ jobs:
             test -z "$(git -C preview-desktop status --porcelain)"
             test "$(git -C preview-desktop branch --show-current)" = feature/navigation
             test "$(git -C preview-desktop rev-parse HEAD)" = "$(git -C preview-desktop rev-parse origin/feature/navigation)"
+            test "$(git -C subject-desktop rev-parse HEAD)" = "$(cat subject-desktop/.git/prior-head)"
+            test -z "$(git -C subject-desktop status --porcelain)"
+            test ! -e subject-desktop/.git/FETCH_HEAD
             test "$(git -C long-history rev-list --count HEAD)" = 205
             test "$(git -C long-history show page-two:review.txt)" = review
             test "$(git -C long-history tag --list)" = page-two

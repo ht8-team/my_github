@@ -48,8 +48,14 @@ struct BranchPullDriver {
             check(picker.pulls.size()==1 && picker.pulls[0].data.at("number")=="73",__LINE__);
             checks();
             check(snapshot(h,L"branch-pulls-filter"),__LINE__);
+            set(h,QUERY,L"#99");
+            check(IsWindowVisible(GetDlgItem(h,PICKER_CLEAR)) && picker.emptyAction()==Picker::Empty::clear,__LINE__);
+            send(h,PICKER_CLEAR,BM_CLICK);
+            check(!IsWindowVisible(GetDlgItem(h,PICKER_CLEAR)) && picker.scopeRef==ref && picker.selectedRow(h)==0 &&
+                !picker.pullTask.valid() && IsWindowVisible(GetDlgItem(h,PULL_SCOPE_CLEAR)),__LINE__);
             send(h,PICKER_BRANCHES,BM_CLICK);
-            check(text(h,QUERY)==L"review-new" && !IsWindowVisible(GetDlgItem(h,PULL_SCOPE_CLEAR)),__LINE__);
+            check(text(h,QUERY)==L"review-new" && IsWindowVisible(GetDlgItem(h,PICKER_CLEAR)) &&
+                  !IsWindowVisible(GetDlgItem(h,PULL_SCOPE_CLEAR)),__LINE__);
             send(h,QUERY,WM_KEYDOWN,VK_F1);
             check(picker.repoTips.visible && picker.repoTips.content.find(L"#73")!=std::wstring::npos,__LINE__);
             send(h,QUERY,WM_KEYDOWN,VK_ESCAPE);

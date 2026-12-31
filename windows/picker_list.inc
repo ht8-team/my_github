@@ -1,12 +1,14 @@
 // These helpers are part of Picker. Headers occupy the top of the first
 // list item in a group and have no independent keyboard selection.
 struct Item {
+    enum class Match { Title,Remote,Folder };
     std::wstring group,folded,description;
     std::wstring title,sortName,remote,remoteKey,context;
     bool alias=false;
     std::wstring worktreePath;
     std::string branchHead;
     bool unavailable=false;
+    Match match=Match::Title;
 };
 std::vector<Item> items;
 std::vector<int> order,lastUsed;
@@ -183,6 +185,7 @@ void prepare() {
         append(remote,L"远程分支 · origin");
     }
 }
+#include "picker_search.inc"
 void layout(HWND h) const {
     auto u=[&](int n){return px(h,n);};
     auto parent=GetParent(h);
@@ -232,7 +235,8 @@ void layout(HWND h) const {
     }
     ShowWindow(GetDlgItem(h,PULL_MORE),SW_HIDE);
     int add=u(repository()?66:trees()?102:88),edge=r.right-u(10)-add;
-    place(QUERY,u(36),top+u(16),edge-u(51),u(18));
+    send(h,QUERY,WM_SETFONT,(WPARAM)uiFonts(h).compactFont,TRUE);
+    layoutSearch(h,true);
     place(PICKER_ADD,edge,top+u(10),add,u(29));
     int bottom=r.bottom-(directories() || (branchPanel() && !canCreate())?0:u(49));
     int offset=scopeHeight(h);
@@ -251,7 +255,6 @@ void layout(HWND h) const {
         int center=(top+u(49)+bottom)/2;
         place(INFO,u(12),center-u(7),r.right-u(24),u(22));
         place(IDOK,u(30),center+u(28),r.right-u(60),u(29));
-        send(h,QUERY,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
         return;
     } else if(anchor==PR_BASE || deleting)ShowWindow(GetDlgItem(h,PICKER_EXTRA),SW_HIDE);
     else if(pullTab) {
@@ -259,13 +262,12 @@ void layout(HWND h) const {
         place(PULL_MORE,u(134),bottom+u(10),u(87),u(28));
     } else place(PICKER_EXTRA,u(10),bottom+u(10),r.right-u(117),u(28));
     place(IDOK,r.right-u(98),bottom+u(10),u(88),u(28));
-    send(h,QUERY,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
 }
 void background(HWND h,HDC dc) const {
     auto u=[&](int n){return px(h,n);};
     RECT r{};GetClientRect(h,&r);fill(dc,r,surface);
     int top=tabHeight(h);
-    inputFrame(h,dc,{u(10),top+u(10),r.right-u(repository()?84:trees()?120:106),top+u(39)},GetFocus()==GetDlgItem(h,QUERY));
+    inputFrame(h,dc,searchFrame(h),GetFocus()==GetDlgItem(h,QUERY) || GetFocus()==GetDlgItem(h,PICKER_CLEAR));
     glyph(dc,QUERY,u(18),top+u(17),u(15),muted);
     fill(dc,{0,top+u(49)-1,r.right,top+u(49)},border());
     if(trees()) {
@@ -278,13 +280,7 @@ void background(HWND h,HDC dc) const {
         return;
     }
     if(repository()) {
-        if(headings.empty()) {
-            int center=(r.bottom+u(49))/2;
-            glyph(dc,REPOSITORY,r.right/2-u(13),center-u(53),u(26),muted);
-            label(dc,{0,center-u(18),r.right,center+u(6)},entries.empty()?L"尚未添加本地仓库":L"找不到匹配的仓库",uiFonts(h).compactBold,ink,DT_CENTER);
-            label(dc,{0,center+u(9),r.right,center+u(31)},L"添加本地仓库   Ctrl+O",uiFonts(h).compactFont,muted,DT_CENTER);
-            label(dc,{0,center+u(30),r.right,center+u(52)},L"克隆仓库   Ctrl+Shift+O",uiFonts(h).compactFont,muted,DT_CENTER);
-        }
+        if(headings.empty())emptyRepositories(h,dc,r);
         return;
     }
     if(scopeHeight(h)) {
@@ -325,14 +321,19 @@ void background(HWND h,HDC dc) const {
 }
 void filter(HWND h) {
     repoTips.clear();
+    layoutSearch(h);
     search.query=ChangeList::fold(text(h,anchor==LOG_COMPARE?COMPARE_QUERY:QUERY));
     if(pullTab){filterPulls(h);return;}
     std::vector<std::pair<int,int>> matches;
     for(auto i:order) {
-        auto score=items[i].folded==search.query?70000:search.rank(items[i].folded);
+        auto& item=items[i];
+        item.match=Item::Match::Title;
+        auto score=item.folded==search.query?70000:search.rank(item.folded);
         if(directories() && !search.query.empty()) {
-            auto& item=items[i];
-            score=std::max({score,search.rank(item.sortName),search.rank(item.remoteKey)});
+            int name=search.rank(item.sortName),remote=search.rank(item.remoteKey);
+            if(repository() && std::max(remote,score)>name)
+                item.match=remote>=score?Item::Match::Remote:Item::Match::Folder;
+            score=std::max({score,name,remote});
             if(trees() && search.query.size()>=4 && wide(item.branchHead).starts_with(search.query))
                 score=std::max(score,60000);
         }
@@ -361,7 +362,7 @@ void filter(HWND h) {
         headings.push_back(header?section:L"");
         group=section;
         send(h,PICKER_LIST,LB_SETITEMDATA,pos,i);
-        if(!merge)send(h,PICKER_LIST,LB_SETITEMHEIGHT,pos,rowHeight(h)+(header?headerHeight(h):0));
+        if(!merge)send(h,PICKER_LIST,LB_SETITEMHEIGHT,pos,rowHeight(h)+matchHeight(h,items[i])+(header?headerHeight(h):0));
         if(i==current && search.query.empty())selection=int(pos);
     };
     if(search.query.empty())for(int i:lastUsed)insert(i,L"最近使用");
@@ -414,6 +415,13 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     bool checked=int(d.itemData)==current;
     auto fg=active?white:ink,secondary=active?white:muted;
     fill(dc,r,active?blue:picked?highlight:int(d.itemID)==hot?canvas:surface);
+    if(auto height=matchHeight(h,item)) {
+        auto subtitle=r;
+        r.bottom-=height;
+        subtitle.left+=u(31);subtitle.right-=u(10);
+        subtitle.top=r.bottom-u(5);subtitle.bottom-=u(3);
+        drawMatch(h,dc,subtitle,int(d.itemData),active);
+    }
     int mid=(r.top+r.bottom)/2;
     int icon=checked?PICKER_LIST:(trees() || !item.worktreePath.empty())?WORKTREE_PICK:!repository()?BRANCH_PICK:item.remote.empty()?LOCAL_OPEN:REPOSITORY;
     if(trees() && item.unavailable)icon=FETCH_NOTICE;

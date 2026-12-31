@@ -140,6 +140,27 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     if(!state)return DefSubclassProc(item,msg,w,l);
     bool search=GetDlgCtrlID(item)==QUERY;
     bool list=GetDlgCtrlID(item)==PICKER_LIST;
+    bool clear=GetDlgCtrlID(item)==PICKER_CLEAR;
+    if(search && (msg==WM_IME_STARTCOMPOSITION || msg==WM_IME_ENDCOMPOSITION || msg==WM_KILLFOCUS))
+        state->composing=msg==WM_IME_STARTCOMPOSITION;
+    if(search && state->composing && (w==VK_ESCAPE || w==VK_RETURN || w==VK_DOWN || w==VK_UP)) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(msg==WM_KEYDOWN)return DefSubclassProc(item,msg,w,l);
+    }
+    if(clear && trackButtonHover(item,msg))return TRUE;
+    if((msg==WM_GETDLGCODE || msg==WM_KEYDOWN) && GetKeyState(VK_CONTROL)>=0 &&
+       GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0 && !state->composing) {
+        bool escape=w==VK_ESCAPE && (search || list || clear) && !state->repoTips.visible && state->quick.index<0 &&
+            IsWindowVisible(GetDlgItem(dialog,PICKER_CLEAR));
+        bool add=state->repository() && GetDlgCtrlID(item)==PICKER_ADD && w==VK_DOWN;
+        bool blank=search && state->repository() && w==VK_RETURN &&
+            state->search.query.find_first_not_of(L" \t\r\n")==std::wstring::npos;
+        if(escape || add || blank || (clear && w==VK_RETURN)) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            if(!(l&(1L<<30)) && !blank)SendMessageW(dialog,WM_COMMAND,add?PICKER_ADD:PICKER_CLEAR,0);
+            return 0;
+        }
+    }
     // A keyboard action in the repository list belongs to the filtered row.
     // Clicking a different toolbar button still changes panels for the active checkout.
     if(state->repository() && (search || list) && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN) &&
@@ -389,6 +410,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 state->repoTips.init(h);
                 if(!state->toolbar())SetWindowSubclass(GetDlgItem(h,PICKER_ADD),pickerKeys,1,0);
             }
+            SetWindowSubclass(GetDlgItem(h,PICKER_CLEAR),pickerKeys,1,0);
             state->layout(h);
             SetWindowSubclass(GetDlgItem(h,QUERY),darkCue,1,0);
             if(state->trees())enabled(h,PICKER_ADD,canAddWorktree());
@@ -449,21 +471,23 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg==WM_TIMER && w==3){state->pollChecks(h);return TRUE;}
     if(msg==WM_TIMER && w==2 && state->tabs()){state->pollPulls(h);return TRUE;}
     if(msg==WM_TIMER && state->merge){state->preview(h);return TRUE;}
+    if(msg==WM_DRAWITEM && w==PICKER_CLEAR) {
+        state->drawClear(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
+    }
     if(msg==WM_DRAWITEM && w==PICKER_LIST) {
         state->draw(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
     }
     if(!state->merge) {
         if(msg==WM_ERASEBKGND || msg==WM_PRINTCLIENT){state->background(h,(HDC)w);return TRUE;}
         if(msg==WM_LBUTTONDOWN) {
-            RECT frame{};GetClientRect(h,&frame);
-            int top=state->tabHeight(h);
-            frame={px(h,10),top+px(h,10),frame.right-px(h,state->repository()?84:state->trees()?120:106),top+px(h,39)};
+            auto frame=state->searchFrame(h);
             if(PtInRect(&frame,POINT{short(LOWORD(l)),short(HIWORD(l))})){SetFocus(GetDlgItem(h,QUERY));return TRUE;}
         }
         if(msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE && IsWindowVisible(h)){EndDialog(h,IDCANCEL);return TRUE;}
     }
     if(msg!=WM_COMMAND)return FALSE;
     int id=LOWORD(w);
+    if(id==PICKER_CLEAR){state->clearSearch(h);return TRUE;}
     if(id==QUERY && HIWORD(w)==EN_CHANGE){if(!state->settingQuery)state->filter(h);return TRUE;}
     if(id==PICKER_BRANCHES || id==PICKER_PULLS){state->switchTab(h,id==PICKER_PULLS);return TRUE;}
     if(state->pullTab) {
@@ -472,7 +496,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(!IsWindowEnabled(GetDlgItem(h,id)) || !IsWindowVisible(GetDlgItem(h,id)))return TRUE;
             switch(state->emptyAction()) {
                 case Picker::Empty::all:state->scopePulls(h,{});break;
-                case Picker::Empty::clear:set(h,QUERY,L"");SetFocus(GetDlgItem(h,QUERY));break;
+                case Picker::Empty::clear:state->clearSearch(h);break;
                 case Picker::Empty::branch:EndDialog(h,PICKER_ADD);break;
                 case Picker::Empty::compare:EndDialog(h,PULL_COMPARE);break;
                 case Picker::Empty::web:EndDialog(h,PICKER_PULLS);break;

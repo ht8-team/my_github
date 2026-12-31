@@ -35,6 +35,9 @@ struct WorktreeDriver {
             set(dlg,QUERY,L"not-a-registered-folder");
             require(!IsWindowEnabled(GetDlgItem(dlg,IDOK)) && !IsWindowVisible(GetDlgItem(dlg,PICKER_LIST)) &&
                 snapshot(dlg,L"worktrees-empty"),__LINE__);
+            send(dlg,QUERY,WM_KEYDOWN,VK_ESCAPE);
+            require(IsWindowVisible(dlg) && GetFocus()==GetDlgItem(dlg,QUERY) && text(dlg,QUERY).empty() &&
+                picker->current==picker->selectedRow(dlg) && !IsWindowVisible(GetDlgItem(dlg,PICKER_CLEAR)),__LINE__);
             set(dlg,QUERY,L"offline-");
             require(send(dlg,PICKER_LIST,LB_GETCOUNT)==1,__LINE__);
             SendMessageW(dlg,WM_COMMAND,IDOK,0);

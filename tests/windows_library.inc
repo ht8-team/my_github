@@ -60,17 +60,62 @@ bool libraryWindows(HWND h) {
     auto chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);
     if(!chooser || !snapshot(chooser,L"repositories-alias"))return false;
     desktop.origin=std::move(original);
+    auto check=[](bool ok,int line) {
+        if(!ok){std::cerr<<"Repository search failed at "<<line<<std::endl;std::exit(452);}
+    };
+    auto clear=GetDlgItem(chooser,PICKER_CLEAR),field=GetDlgItem(chooser,QUERY);
+    RECT initial{},filtered{},button{};
+    SetActiveWindow(chooser);SetFocus(field);
+    check(clear && !IsWindowVisible(clear) && GetWindowRect(field,&initial),__LINE__);
+    send(chooser,QUERY,WM_KEYDOWN,VK_RETURN);
+    check(picker.choice==-1 && IsWindowVisible(chooser),__LINE__);
+    check((send(chooser,PICKER_ADD,WM_GETDLGCODE,VK_DOWN)&DLGC_WANTMESSAGE)!=0,__LINE__);
     set(chooser,QUERY,L"desk");
     if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=2 || !snapshot(chooser,L"repositories-filter"))return false;
+    check(IsWindowVisible(clear) && text(chooser,PICKER_CLEAR)==L"清空筛选" &&
+          GetWindowRect(field,&filtered) && GetWindowRect(clear,&button) && filtered.right<=button.left &&
+          button.right<=initial.right+px(chooser,8) && filtered.left==initial.left,__LINE__);
+    check(picker.items[1].match==Picker::Item::Match::Title,__LINE__);
     for(auto term:{L"preview",L"labs/desktop",L"archive"}) {
         set(chooser,QUERY,term);
         if(picker.selectedRow(chooser)!=1 || send(chooser,PICKER_LIST,LB_GETCOUNT)!=1)return false;
+        if(term==std::wstring_view(L"preview"))continue;
+        bool remote=term==std::wstring_view(L"labs/desktop");
+        check(picker.items[1].match==(remote?Picker::Item::Match::Remote:Picker::Item::Match::Folder),__LINE__);
+        RECT row{};
+        check(send(chooser,PICKER_LIST,LB_GETITEMRECT,0,LPARAM(&row))!=LB_ERR &&
+            row.bottom-row.top>picker.headerHeight(chooser)+picker.rowHeight(chooser) &&
+            picker.hitRow(chooser,MAKELPARAM(20,row.bottom-3))==0 &&
+            snapshot(chooser,remote?L"repositories-match-origin":L"repositories-match-folder"),__LINE__);
     }
     send(chooser,QUERY,WM_KEYDOWN,VK_F1);
     if(!picker.repoTips.visible || picker.repoTips.content.find(wide(target))==std::wstring::npos)return false;
+    send(chooser,QUERY,WM_KEYDOWN,VK_ESCAPE);
+    check(!picker.repoTips.visible && text(chooser,QUERY)==L"archive" && IsWindowVisible(clear),__LINE__);
+    SetFocus(GetDlgItem(chooser,PICKER_LIST));
+    check((send(chooser,PICKER_LIST,WM_GETDLGCODE,VK_ESCAPE)&DLGC_WANTMESSAGE)!=0,__LINE__);
+    send(chooser,PICKER_LIST,WM_KEYDOWN,VK_ESCAPE);
+    check(!IsWindowVisible(clear) && text(chooser,QUERY).empty() && GetFocus()==field &&
+        picker.current==picker.selectedRow(chooser) && picker.items[1].match==Picker::Item::Match::Title &&
+        GetWindowRect(field,&filtered) && EqualRect(&initial,&filtered),__LINE__);
     set(chooser,QUERY,L"no-results");
     if(picker.repoTips.visible || !snapshot(chooser,L"repositories-empty"))return false;
+    SetFocus(clear);
+    send(chooser,PICKER_CLEAR,WM_KEYDOWN,VK_RETURN);
+    check(GetFocus()==field && !IsWindowVisible(clear) && send(chooser,PICKER_LIST,LB_GETCOUNT)==3 &&
+        picker.choice==-1 && picker.selectedRow(chooser)==0,__LINE__);
     DestroyWindow(chooser);
+    Picker longPaths{REPOSITORY,{
+        L"C:\\dev\\projects\\old\\archive\\project-2026\\client\\desktop",
+        L"D:\\dev\\workspace\\other-team\\archive\\project-2025\\libraries\\mobile"}};
+    chooser=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&longPaths);
+    check(chooser!=nullptr,__LINE__);
+    set(chooser,QUERY,L"archive");
+    check(send(chooser,PICKER_LIST,LB_GETCOUNT)==2 && snapshot(chooser,L"repositories-deep-match"),__LINE__);
+    send(chooser,PICKER_CLEAR,BM_CLICK);
+    check(text(chooser,QUERY).empty() && longPaths.choice==-1,__LINE__);
+    DestroyWindow(chooser);
+    std::cout<<"PASS repository search: matched paths and remotes, clear, keyboard, blank Enter and detail focus"<<std::endl;
     auto before=repoLibrary.paths;
     repoLibrary.rememberLocation("D:\\Code\\desktop");
     repositoryCommand(h,LIB_CLEAR,path);

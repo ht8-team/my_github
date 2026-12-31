@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.156 Windows 仓库与分支筛选 · implemented
+
+- windows/picker_search.inc 提供清空按钮、自绘的仓库无结果插图和快捷键提示。目录或远程名称优先匹配时，在别名下方显示匹配位置。
+- windows/picker.inc 区分关闭详情、清空关键词和关闭面板，保留来源分支范围和其他标签的输入。仓库搜索框为空时按回车不会打开仓库。
+- tests/windows_library.inc、windows_picker.inc、windows_worktrees.inc 和 windows_branch_pulls.inc 覆盖原生焦点、按钮边界、长路径、列表命中和分支范围。
+
 ### v0.155 Windows 复制 GitHub 行链接 · implemented
 
 - core/local.cpp 记录实际比较的提交与原路径，core/views.cpp 生成固定到提交和行号的文件链接。
@@ -902,6 +908,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.156.0 Windows 仓库列表可显示命中的路径或远程名称，工具栏面板增加清空筛选按钮和分层 Esc 操作。
 - 2026-12-31 v0.155.0 Windows 差异正文可右键或按 Ctrl+Shift+Insert 复制 GitHub 行链接，支持修改前后版本和连续多行。
 - 2026-12-31 v0.154.0 Windows 变更页可单独清空路径，空结果时可按预计条数放宽一项筛选。
 - 2026-12-31 v0.153.0 Windows 差异支持选中代码定位查找，按 Ctrl+F3 或 Ctrl+Shift+F3 跳转。

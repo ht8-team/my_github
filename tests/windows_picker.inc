@@ -93,6 +93,10 @@ int pickerWindows(HWND h) {
     if(fixture.selectedRow(chooser)!=4)return fail(__LINE__);
     set(chooser,QUERY,L"feature/ReviewPanel");
     if(!IsWindowVisible(GetDlgItem(chooser,IDOK)) || !snapshot(h,L"foldout-create"))return fail(__LINE__);
+    if(!IsWindowVisible(GetDlgItem(chooser,PICKER_CLEAR)))return fail(__LINE__);
+    send(chooser,PICKER_CLEAR,BM_CLICK);
+    if(!text(chooser,QUERY).empty() || IsWindowVisible(GetDlgItem(chooser,IDOK)) ||
+       fixture.selectedRow(chooser)!=fixture.current || !fixture.proposed.empty() || GetFocus()!=search)return fail(__LINE__);
     auto shade=fixture.foldout.right;
     DestroyWindow(chooser);
     if(tip.card || IsWindow(shade) || GetPropW(GetDlgItem(h,BRANCH_PICK),L"MyGitHub.Foldout"))return fail(__LINE__);

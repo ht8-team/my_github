@@ -170,6 +170,8 @@
 
 参照 [Desktop 分支按钮悬停](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L289)和[分支落点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx#L466)。[原生面板](../windows/drop_branches.inc)由历史列表保留鼠标捕获，按 DPI 计算分支行与滚动位置。默认留在来源分支，按住 Shift 松开可在完成后切换。普通历史排除当前分支，比较历史允许将对方独有的提交拣选到当前分支。
 
+对照 [Desktop 新建分支落点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx#L301-L345)，Win32 在本地分支页顶部固定「新建分支…」。松开后打开[名称与起点选择](../windows/pick_destination.inc)。普通历史允许从最早所选提交的父提交开始，比较历史选择本地分支。输入和预览阶段均可取消。切换到 PR 页时清除新建行的悬停状态。
+
 拖放与菜单共用[目标筛选和请求构造](../windows/desktop.inc)。[窗口测试](../tests/windows_drop.inc)从有标签的历史跳选提交，检查高亮、取消和最终工作区，也覆盖只有一条记录的比较来源。不直接写入远程分支。
 
 ### 拖到拉取请求

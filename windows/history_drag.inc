@@ -29,6 +29,9 @@ struct HistoryDrag {
         bool poll();
     } pulls;
     const Json& targets() const {return pulls.active?pulls.items:destinations;}
+    // Creating a branch is a pinned command, never a synthetic Git ref.
+    bool offerNew=false,overNew=false;
+    int rowsTop(HWND h) const;
     int rowHeight(HWND h) const;
     void resizePanel(HWND h);
     bool pickPull(HWND h,const Json& pr,Json& q,bool changeBranch);
@@ -44,7 +47,7 @@ struct HistoryDrag {
         }
         if(pulls.task.valid())jobs.push_back({0,std::move(pulls.task)});
         pulls=PullTab{};
-        destinations=nullptr;over=-1;top=visible=wheel=0;
+        offerNew=overNew=false;destinations=nullptr;over=-1;top=visible=wheel=0;
     }
     bool hoverBranch(HWND h,POINT pt);
     void scrollPanel(HWND h,int delta);

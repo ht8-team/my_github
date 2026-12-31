@@ -72,25 +72,33 @@ void HistoryDrag::finish(HWND h) {
     auto indices=source;
     int gap=slot,onto=target;
     bool pr=panel && pulls.active;
+    bool create=panel && !pr && overNew && offerNew;
     Json branch=panel && over>=0?targets().at(over):Json(nullptr);
+    bool picking=create || branch.is_object();
     bool changeBranch=GetKeyState(VK_SHIFT)<0;
     bool valid=opened==generation && !desktop.busy() && !indices.empty() && size_t(*indices.rbegin())<rows.size() &&
-        (branch.is_object()?canPick() && (!pr || pulls.current()):allowed() && (gap>=0 || onto>=0));
+        (picking?canPick() && (!pr || pulls.current()):allowed() && (gap>=0 || onto>=0));
     cancel(h);
     if(!valid)return;
     Json request={{"version",desktop.version},{"author",desktop.author},{"email",desktop.email},{"selection",Json::array()}};
-    if(branch.is_object()) {
+    if(picking) {
+        auto folder=desktop.path,owner=recentOwner();
         request=desktop.replayRequest(true,indices);
         if(!request.is_object())return;
-        if(pr) {
+        if(create) {
+            request["targets"]=desktop.pickTargets();
+            if(!pickDestination(h,request,true,changeBranch))return;
+            request.erase("targets");
+        } else if(pr) {
             if(!pickPull(h,branch,request,changeBranch))return;
         } else {
             request["target"]=branch.at("name");request["targetHead"]=branch.at("tip");
             request["switch"]=branch.at("name")!=desktop.version.at("branch") && changeBranch;
         }
-        if(request.value("parents",0)>1 &&
+        if(!create && request.value("parents",0)>1 &&
            DialogBoxParamW(app,MAKEINTRESOURCEW(REVERT_PARENT_DIALOG),h,revertParentProc,(LPARAM)&request)!=IDOK)return;
-        if(opened!=generation || desktop.busy() || !canPick() || request.at("version")!=desktop.version)return;
+        if(opened!=generation || desktop.busy() || !canPick() || folder!=desktop.path ||
+           owner!=recentOwner() || request.at("version")!=desktop.version)return;
     } else if(onto>=0) {
         indices.insert(onto);
         if(indices.size()<2)return;
@@ -103,7 +111,7 @@ void HistoryDrag::finish(HWND h) {
         }
         request.update({{"op","reorderPreview"},{"action","reorder"},{"before",gap?rows.at(gap-1).value("sha",""):""}});
     }
-    if(!branch.is_object())for(int i:indices)request["selection"].push_back(rows.at(i).at("sha"));
+    if(!picking)for(int i:indices)request["selection"].push_back(rows.at(i).at("sha"));
     if(desktop.task.valid()) {
         desktop.dropGeneration=generation;desktop.queuedDrop=std::move(request);
     } else {
@@ -171,7 +179,7 @@ bool HistoryDrag::input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
             if(pulls.poll() && pulls.active){resizePanel(h);move(h,pointer);}
             if(!panel)return true;
             POINT pt=pointer;MapWindowPoints(item,panel,&pt,1);
-            int y=pt.y-px(h,46),height=visible*rowHeight(h);
+            int y=pt.y-rowsTop(h),height=visible*rowHeight(h);
             if(y>=0 && y<height && (y<px(h,8) || y>=height-px(h,8)) &&
                (y<px(h,8) || pulls.error.empty() || top+visible<int(targets().size())))
                 scrollPanel(h,y<px(h,8)?-1:1);

@@ -707,6 +707,14 @@ jobs:
               git update-ref refs/mygithub/pulls/42 incoming
             )
             (
+              git clone -c core.autocrlf=false --no-local --single-branch --no-tags -b main "drop-$theme" "drop-solo-$theme"
+              cd "drop-solo-$theme"
+              git remote remove origin
+              git config user.name "Review Fixture"
+              git config user.email "review@example.invalid"
+              git tag original-main
+            )
+            (
               git init -b main "series-$theme"
               cd "series-$theme"
               git config user.name "Review Fixture"
@@ -1898,6 +1906,18 @@ jobs:
               test -z "$(git for-each-ref --format='%(upstream)' refs/heads/pr-42)"
               test -f draft.txt && test ! -e fix.txt
               test -z "$(git status --porcelain)"
+            )
+            (
+              cd "drop-solo-$theme"
+              test "$(git branch --show-current)" = main
+              test "$(git rev-parse HEAD)" = "$(git rev-parse original-main)"
+              test "$(git rev-list --count backport/selected)" = 3
+              test "$(git rev-parse backport/selected~2)" = "$(git rev-parse main~3)"
+              test "$(git log -1 --format='%an|%s' backport/selected~1)" = 'Alice|支持按名称搜索'
+              test "$(git log -1 --format='%an|%s' backport/selected)" = 'Bob|调整历史记录布局'
+              test "$(git ls-tree -r --name-only backport/selected)" = $'layout.txt\nsearch.txt'
+              test -z "$(git remote)"
+              test -f draft.txt && test -z "$(git status --porcelain)"
             )
             (
               cd "series-$theme"

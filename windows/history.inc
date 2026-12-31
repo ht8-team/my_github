@@ -104,7 +104,7 @@ INT_PTR CALLBACK undoProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     return FALSE;
 }
-bool pickDestination(HWND h,Json& q);
+bool pickDestination(HWND h,Json& q,bool create=false,bool switchAfter=true);
 std::wstring parentCaption(int position) {
     return L"第 "+std::to_wstring(position)+L" 个父提交";
 }

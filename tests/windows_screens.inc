@@ -397,8 +397,10 @@ bool snapshot(HWND window,const wchar_t* name) {
             std::cerr<<"Repository drop should have a primary action"<<std::endl;ok=false;
         }
     }
-    if(ok && (screen==L"drop-target" || screen==L"drop-current" || screen==L"drop-pull-target")) {
-        POINT p{px(window,6),px(window,46)+(historyDrag.over-historyDrag.top)*historyDrag.rowHeight(window)+px(window,16)};
+    if(ok && (screen==L"drop-target" || screen==L"drop-current" || screen==L"drop-pull-target" ||
+              screen==L"drop-create" || screen==L"drop-create-only")) {
+        int y=historyDrag.overNew?px(window,46):historyDrag.rowsTop(window)+(historyDrag.over-historyDrag.top)*historyDrag.rowHeight(window);
+        POINT p{px(window,6),y+px(window,16)};
         MapWindowPoints(historyDrag.panel,window,&p,1);
         if(GetPixel(target,p.x,p.y)!=blue) {
             std::cerr<<"Missing branch highlight at "<<p.x<<","<<p.y<<std::endl;

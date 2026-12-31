@@ -12,7 +12,7 @@ void drawPickStart(HWND h,const Picker& view,const DRAWITEMSTRUCT& row) {
     bool active=selected && row.hwndItem==GetFocus();
     bool parent=row.itemID>=view.entries.size();
     bool here=int(row.itemID)==view.current;
-    auto title=parent?std::wstring(L"所选提交的父提交"):view.entries[row.itemID];
+    auto title=parent?std::wstring(view.request.contains("picks")?L"最早所选提交的父提交":L"所选提交的父提交"):view.entries[row.itemID];
     auto detail=parent?std::wstring():wide(view.request.at("targets").at(row.itemID).value("tip","").substr(0,8));
     if(here)detail=L"当前分支   "+detail;
     auto secondary=active?white:muted;
@@ -104,7 +104,7 @@ INT_PTR CALLBACK destinationProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(view->current>=0)start=view->current;
         if(!q.contains("compare") && q.value("parents",0)>0)
-            send(h,PICK_START,LB_ADDSTRING,0,(LPARAM)L"所选提交的父提交");
+            send(h,PICK_START,LB_ADDSTRING,0,LPARAM(q.contains("picks")?L"最早所选提交的父提交":L"所选提交的父提交"));
         send(h,PICK_START,LB_SETCURSEL,start);
         for(int id:{QUERY,PICKER_LIST})SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
         int parents=q.value("parents",0);
@@ -120,7 +120,7 @@ INT_PTR CALLBACK destinationProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             MapDialogRect(h,&r);
             MoveWindow(GetDlgItem(h,PICKER_LIST),r.left,r.top,r.right-r.left,r.bottom-r.top,TRUE);
         }
-        CheckDlgButton(h,PICK_SWITCH,BST_CHECKED);
+        CheckDlgButton(h,PICK_SWITCH,view->switchAfterPick?BST_CHECKED:BST_UNCHECKED);
         view->filter(h);updatePickDestination(h,*view);
         SetFocus(GetDlgItem(h,QUERY));return FALSE;
     }
@@ -167,8 +167,9 @@ INT_PTR CALLBACK destinationProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     EndDialog(h,IDOK);return TRUE;
 }
-bool pickDestination(HWND h,Json& q) {
+bool pickDestination(HWND h,Json& q,bool create,bool switchAfter) {
     Picker view{LOG_PICK};
+    view.newPick=create;view.switchAfterPick=switchAfter;
     view.request=std::move(q);
     if(DialogBoxParamW(app,MAKEINTRESOURCEW(PICK_COMMIT_DIALOG),h,destinationProc,(LPARAM)&view)!=IDOK)return false;
     q=std::move(view.request);

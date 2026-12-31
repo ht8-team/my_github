@@ -45,17 +45,20 @@ bool HistoryDrag::pickPull(HWND h,const Json& pr,Json& q,bool changeBranch) {
     if(!desktop.branchTips.contains(form.name))q["createBase"]="";
     return true;
 }
+int HistoryDrag::rowsTop(HWND h) const {
+    return px(h,46)+(offerNew && !pulls.active?rowHeight(h):0);
+}
 int HistoryDrag::rowHeight(HWND h) const {return px(h,pulls.active?46:34);}
 void HistoryDrag::resizePanel(HWND h) {
     RECT area{},bounds{};
     GetClientRect(h,&area);GetWindowRect(panel,&bounds);
     POINT start{bounds.left,bounds.top};ScreenToClient(h,&start);
-    int room=area.bottom-start.y-px(h,32)-px(h,46)-px(h,36);
+    int room=area.bottom-start.y-px(h,32)-rowsTop(h)-px(h,36);
     int available=std::clamp(room/rowHeight(h),1,pulls.active?8:10);
     visible=std::min(available,int(targets().size()));
     top=std::clamp(top,0,int(targets().size())-visible);
-    int slots=visible?visible:std::min(available,3);
-    SetWindowPos(panel,HWND_TOP,0,0,bounds.right-bounds.left,px(h,46)+slots*rowHeight(h)+px(h,36),
+    int slots=visible || (offerNew && !pulls.active)?visible:std::min(available,3);
+    SetWindowPos(panel,HWND_TOP,0,0,bounds.right-bounds.left,rowsTop(h)+slots*rowHeight(h)+px(h,36),
         SWP_NOACTIVATE|SWP_NOMOVE|SWP_SHOWWINDOW);
     InvalidateRect(panel,nullptr,FALSE);
 }

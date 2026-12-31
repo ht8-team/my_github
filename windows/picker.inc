@@ -22,7 +22,7 @@ struct Picker {
     std::vector<std::wstring> entries;
     int current=-1,choice=-1;
     bool hasRemote=false,merge=false,squash=false,deleting=false;
-    bool newPick=false,rebase=false;
+    bool newPick=false,rebase=false,switchAfterPick=true;
     std::vector<std::string> sources;
     size_t localCount=0;
     int requested=-1,running=-1;

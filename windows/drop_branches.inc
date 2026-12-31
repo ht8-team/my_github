@@ -4,7 +4,7 @@
 bool HistoryDrag::canPick() const {
     return localMode && localLog && !localView.detached && !localView.choosing &&
         localView.amendSha.empty() && !rows.empty() &&
-        ((localView.incoming?localView.comparing():desktop.branches.size()>1) ||
+        ((localView.incoming?localView.comparing():desktop.branches.size()>1 || rows.front().value("parents",0)>0) ||
          (desktop.origin.contains("repo") && (selected<0 || !accounts.at(selected).contains("sshRepo"))));
 }
 std::wstring HistoryDrag::hint() const {
@@ -31,7 +31,17 @@ void HistoryDrag::drawPanel(HWND h,const DRAWITEMSTRUCT& d) const {
         countTab(h,dc,{middle,1,width,head},title,count,uiFonts(h).compactBold,pulls.active?accent:muted);
         fill(dc,{pulls.active?middle:1,head-u(2),pulls.active?width:middle,head},blue);
     }
-    if(!visible) {
+    if(offerNew && !pulls.active) {
+        int bottom=rowsTop(h),mid=(head+bottom)/2;
+        auto color=overNew?white:accent;
+        fill(dc,{1,head,width,bottom},overNew?blue:surface);
+        fill(dc,{u(15),mid-u(1),u(29),mid+u(1)},color);
+        fill(dc,{u(21),mid-u(7),u(23),mid+u(7)},color);
+        label(dc,{u(40),head,width-u(120),bottom},L"新建分支…",uiFonts(h).compactBold,color);
+        label(dc,{width-u(120),head,width-u(16),bottom},L"选择起点",uiFonts(h).smallFont,overNew?white:muted,DT_RIGHT);
+        fill(dc,{1,bottom-1,width,bottom},border());
+        head=bottom;
+    } else if(!visible) {
         auto message=!pulls.active?L"没有其他本地分支":pulls.task.valid()?L"正在加载拉取请求…":
             !pulls.error.empty()?pulls.error.c_str():L"暂无开放的拉取请求";
         int mid=(head+end)/2;
@@ -82,7 +92,7 @@ void HistoryDrag::drawPanel(HWND h,const DRAWITEMSTRUCT& d) const {
         else if(pulls.task.valid())note=L"正在加载更多拉取请求…";
         else if(pulls.more && top+visible==int(pulls.items.size()))note=L"向下滚动加载更多拉取请求";
     }
-    if(!pulls.active && !visible)note=L"悬停「拉取请求」查看其他目标";
+    if(overNew || (!pulls.active && offerNew && !visible))note=L"松开填写分支名    ·    确认拣选后创建";
     label(dc,{u(14),end,width-u(12),r.bottom},note,uiFonts(h).smallFont,muted);
 }
 bool HistoryDrag::hoverBranch(HWND h,POINT pt) {
@@ -93,12 +103,14 @@ bool HistoryDrag::hoverBranch(HWND h,POINT pt) {
     bool onButton=PtInRect(&button,pt);
     if(!panel && onButton) {
         destinations=desktop.pickTargets();
+        offerNew=!destinations.empty() || (!localView.incoming && !source.empty() &&
+            size_t(*source.rbegin())<rows.size() && rows.at(*source.rbegin()).value("parents",0)>0);
         if(selected<0 || !accounts.at(selected).contains("sshRepo")) {
             pulls.repo=desktop.contributionRepo();pulls.path=desktop.path;
             pulls.version=desktop.version;pulls.parent=desktop.forkParent();
             if(selected>=0)pulls.account=accounts.at(selected).value("id","");
         }
-        if(destinations.empty() && pulls.repo.empty()){closePanel();return false;}
+        if(!offerNew && pulls.repo.empty()){closePanel();return false;}
         RECT client{};GetClientRect(h,&client);
         auto u=[&](int n){return px(h,n);};
         int width=std::min(int(client.right),std::max(u(344),int(button.right-button.left)));
@@ -106,7 +118,7 @@ bool HistoryDrag::hoverBranch(HWND h,POINT pt) {
         panel=CreateWindowExW(0,L"STATIC",L"拣选目标",WS_CHILD|SS_OWNERDRAW,left,button.bottom,
             width,u(46),h,(HMENU)DROP_BRANCHES,app,nullptr);
         if(!panel){closePanel();return false;}
-        if(destinations.empty()){pulls.active=true;pulls.load();}
+        if(!offerNew){pulls.active=true;pulls.load();}
         InvalidateRect(GetDlgItem(h,BRANCH_PICK),nullptr,FALSE);
         resizePanel(h);
     }
@@ -125,12 +137,16 @@ bool HistoryDrag::hoverBranch(HWND h,POINT pt) {
         }
     }
     int height=rowHeight(h);
-    if(!onButton && pt.x>0 && pt.x<area.right-1 && y>=0 && y<visible*height)next=top+y/height;
+    bool inside=!onButton && pt.x>0 && pt.x<area.right-1;
+    bool create=inside && y>=0 && pt.y<rowsTop(h);
+    y=pt.y-rowsTop(h);
+    if(inside && y>=0 && y<visible*height)next=top+y/height;
     bool same=next>=0 && pulls.active && pulls.items.at(next).at("sha")==desktop.version.at("head");
     if(same)next=-1;
-    if(next!=over){over=next;InvalidateRect(panel,nullptr,FALSE);}
-    SetCursor(LoadCursorW(nullptr,same?IDC_NO:over>=0?IDC_HAND:IDC_ARROW));
-    if(same)set(h,STATUS,L"此拉取请求已在当前提交，不能作为拣选目标");
+    if(next!=over || create!=overNew){over=next;overNew=create;InvalidateRect(panel,nullptr,FALSE);}
+    SetCursor(LoadCursorW(nullptr,same?IDC_NO:over>=0 || overNew?IDC_HAND:IDC_ARROW));
+    if(overNew)set(h,STATUS,L"松开新建分支并拣选 "+displayCount(source.size())+L" 个提交    ·    Shift 默认切换到新分支    ·    Esc 取消");
+    else if(same)set(h,STATUS,L"此拉取请求已在当前提交，不能作为拣选目标");
     else if(over>=0 && pulls.active)set(h,STATUS,L"松开核对 "+wide(pulls.repo)+L" #"+wide(pulls.items.at(over).value("number",""))+L"    ·    不会推送");
     else if(over>=0)set(h,STATUS,L"松开预览拣选到 "+wide(destinations.at(over).value("name",""))+L"    ·    Esc 取消");
     else set(h,STATUS,pulls.active?L"拖到拉取请求上松开    ·    Shift 拣选后切换    ·    Esc 取消":

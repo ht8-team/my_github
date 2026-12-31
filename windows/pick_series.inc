@@ -73,7 +73,7 @@ INT_PTR CALLBACK seriesProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,INFO,rebase?L"将改写当前分支并更新工作区，不会推送。可在分支菜单中撤销。":reorder?L"只改写本地历史。文件和暂存区保持不变，可在最新提交的菜单中撤销。":
             q->at("target")==branch?L"更新当前分支和工作区。不会推送。":
             q->value("switch",true)?L"完成后切换到目标分支。不会推送。":L"保留当前分支和工作区。不会推送。");
-        set(h,IDOK,rebase?L"确认变基":reorder?L"确认重排":L"拣选 "+count+L" 个提交");
+        set(h,IDOK,rebase?L"确认变基":reorder?L"确认重排":(creating?L"新建并拣选 ":L"拣选 ")+count+L" 个提交");
         SetFocus(GetDlgItem(h,SERIES_LIST));return FALSE;
     }
     if(msg==WM_DRAWITEM) {

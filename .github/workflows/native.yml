@@ -536,6 +536,28 @@ jobs:
               git rev-parse HEAD > "../switch-policy-$theme.head"
             )
             (
+              git init -b main "checkout-progress-$theme"
+              cd "checkout-progress-$theme"
+              git config user.name "Checkout Fixture"
+              git config user.email "checkout@example.invalid"
+              git config core.autocrlf false
+              git remote add origin https://github.com/octo-lab/desktop.git
+              echo base > notes.txt
+              git add notes.txt
+              git commit -m '添加项目笔记'
+              git update-ref refs/remotes/origin/main HEAD
+              git branch --set-upstream-to=origin/main main
+              git switch -c feature/toolbar
+              mkdir panels
+              for i in {01..32}; do echo "panel-$i" > "panels/$i.txt"; done
+              git add panels
+              git commit -m '更新工具栏面板'
+              git update-ref refs/remotes/origin/feature/toolbar HEAD
+              git branch --set-upstream-to=origin/feature/toolbar feature/toolbar
+              git switch main
+              echo working > notes.txt
+            )
+            (
               git init -b main "atlas-$theme"
               cd "atlas-$theme"
               git config user.name "Review Fixture"
@@ -1838,6 +1860,21 @@ jobs:
               test -z "$(git stash list)"
               test -z "$(git ls-files --unmerged)"
               git reflog --format=%gs HEAD | grep -Fx 'checkout: moving from topic to main'
+            )
+            (
+              cd "checkout-progress-$theme"
+              test "$(git branch --show-current)" = feature/toolbar
+              test "$(git rev-parse HEAD)" = "$(git rev-parse origin/feature/toolbar)"
+              test "$(git rev-parse HEAD^)" = "$(git rev-parse origin/main)"
+              test "$(git rev-parse main)" = "$(git rev-parse origin/main)"
+              test "$(git show :notes.txt)" = base
+              test "$(cat notes.txt)" = working
+              test "$(git status --porcelain)" = ' M notes.txt'
+              test "$(git ls-files panels | wc -l)" -eq 32
+              test -z "$(git stash list)"
+              test ! -e .git/HEAD.lock && test ! -e .git/index.lock
+              git reflog --format=%gs HEAD | grep -Fx "checkout: moving from feature/toolbar to $(git rev-parse main)"
+              git reflog --format=%gs HEAD | grep -Fx "checkout: moving from $(git rev-parse main) to feature/toolbar"
             )
             (
               cd "external-rebase-$theme"

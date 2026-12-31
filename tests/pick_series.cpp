@@ -17,8 +17,8 @@ int main() {
         fs::path path;
         ~Cleanup(){std::error_code ec;fs::remove_all(path,ec);}
     } cleanup{folder};
-    auto call=[&](Json q,bool ok=true) {
-        auto result=local(folder.string(),q);
+    auto call=[&](Json q,bool ok=true,const CheckoutProgress* progress=nullptr) {
+        auto result=local(folder.string(),q,nullptr,nullptr,nullptr,progress);
         if(result.value("ok",false)!=ok) {
             std::cerr<<q.dump()<<" returned "<<result.dump()<<std::endl;
             throw std::runtime_error("unexpected cherry-pick result");
@@ -88,7 +88,13 @@ int main() {
     check(git_config_set_bool(config,"commit.gpgsign",0));
     if(status().at("branchTips").contains("renamed") || status().at("branchTips").contains("release"))return 2;
     std::ofstream(folder/"work")<<"untracked";
-    auto result=call(apply);
+    using Phase=CheckoutPhase;
+    std::vector<Phase> phases;
+    CheckoutProgress watch=[&](Phase phase,size_t,size_t) {
+        if(phases.empty() || phases.back()!=phase)phases.push_back(phase);
+    };
+    auto result=call(apply,true,&watch);
+    if(!phases.empty())return 19;
     if(!result.value("createdBranch",false) || result.at("picked")!=2 || status().at("version")!=version ||
        !fs::exists(folder/"work") || !fs::exists(folder/"skipped"))return 3;
     call(apply,false);
@@ -125,19 +131,43 @@ int main() {
         cleanupOptions.flags=GIT_WORKTREE_PRUNE_VALID|GIT_WORKTREE_PRUNE_WORKING_TREE;
         check(git_worktree_prune(tree,&cleanupOptions));
     }
-    auto removed=call(receipt);
+    auto removed=call(receipt,true,&watch);
+    if(!phases.empty())return 20;
     if(removed.at("deleted")!="release" || removed.at("commit")!=two || status().at("version")!=version ||
        status().at("branchTips").contains("release") || !fs::exists(folder/"work"))return 12;
     call(receipt,false);
     fs::remove(folder/"work");
     {
         auto switching=q;switching["switch"]=true;
-        auto switched=call(confirm(switching,call(switching)));
+        auto plan=call(switching,true,&watch);
+        if(!phases.empty())return 21;
+        auto switched=call(confirm(switching,plan),true,&watch);
+        std::vector<Phase> moved{Phase::Checking,Phase::CheckingOut,Phase::UpdatingHead};
+        if(phases!=moved)return 22;
+        phases.clear();
         if(status().at("version").at("branch")!="release" || fs::exists(folder/"skipped"))return 17;
-        auto back=call(undo(switched));
+        auto back=call(undo(switched),true,&watch);
+        if(phases!=moved)return 23;
         if(back.at("commit")!=two || status().at("version").at("branch")!="source" ||
            !fs::exists(folder/"skipped") || !status().at("rows").empty() || status().at("branchTips").contains("release"))return 18;
         receipt["version"]=status().at("version");
+    }
+    {
+        // New work can arrive between committing the pick and checking out
+        // its target. Stop at the strategy prompt without auto-stashing.
+        auto switching=q;switching["switch"]=true;switching["version"]=status().at("version");
+        phases.clear();
+        CheckoutProgress edit=[&](Phase phase,size_t done,size_t total) {
+            watch(phase,done,total);
+            if(phase==Phase::Checking)std::ofstream(folder/"late")<<"preserve";
+        };
+        auto blocked=call(confirm(switching,call(switching)),true,&edit);
+        if(!blocked.contains("warning") || phases!=std::vector<Phase>{Phase::Checking} ||
+           status().at("version").at("branch")!="source" || status().at("branchTips").at("release")!=blocked.at("commit") ||
+           !status().at("stashes").empty() || !fs::exists(folder/"late"))return 25;
+        call(undo(blocked));
+        if(!fs::exists(folder/"late") || status().at("branchTips").contains("release"))return 26;
+        fs::remove(folder/"late");
     }
     // Recreate the same name at exactly the old oid, outside the application.
     // A stale receipt cannot remove this new branch, even if it has no log.
@@ -179,7 +209,9 @@ int main() {
     fs::remove(folder/".git/refs/heads/source.lock");
     std::ofstream(folder/"work")<<"keep";call(apply,false);fs::remove(folder/"work");
     if(status().at("version")!=version || !status().at("rows").empty())return 8;
-    auto updated=call(apply);
+    phases.clear();
+    auto updated=call(apply,true,&watch);
+    if(!phases.empty())return 24;
     std::string value;std::ifstream(folder/"file")>>value;
     history=call({{"op","history"}}).at("rows");
     if(value!="combined" || fs::exists(folder/"skipped") || history.size()!=4 ||

@@ -67,7 +67,7 @@ Json nameFirstBranch(git_repository* repo,const std::string& folder,const Json& 
 }
 
 Json branchFromBase(git_repository* repo,const std::string& folder,git_commit* head,const Json& version,
-                    const Json& q,size_t changes) {
+                    const Json& q,size_t changes,const CheckoutProgress* progress) {
     if(!head || version.value("detached",false) || q.value("op","")!="checkout" || q.contains("startPoint") ||
        q.contains("remoteTip") || q.contains("pullTip") || q.contains("expectedTip"))
         throw std::runtime_error("请在本地分支上选择一个新分支起点");
@@ -99,21 +99,23 @@ Json branchFromBase(git_repository* repo,const std::string& folder,git_commit* h
     check(git_transaction_set_symbolic_target(tx,"HEAD",target.c_str(),nullptr,message.c_str()));
     bool leave=move && changes && strategy=="leave";
     if(leave) {
+        reportCheckout(progress,CheckoutPhase::Stashing);
         stashAll(repo,branch);
         verify(repo,folder,version,name,base,true);
     }
     git_checkout_options opts=GIT_CHECKOUT_OPTIONS_INIT;
     opts.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
-    LfsSwitch lfs(q);
+    LfsSwitch lfs(q,progress);
     if(move && lfs.checkout(repo,dest,opts)<0)
         throw std::runtime_error(leave?"切换失败，更改已搁置在原分支":"本地文件阻止切换，请先提交或搁置更改");
     // Publish the branch before pointing HEAD at it. Do not delete a branch
     // after releasing its lock, as a different worktree may already be using it.
-    if(git_transaction_commit(creation)<0 || git_transaction_commit(tx)<0) {
-        Tree baseline;
-        if(move && (git_commit_tree(baseline.out(),dest)<0 ||
-           (opts.baseline=baseline,git_checkout_tree(repo,reinterpret_cast<git_object*>(head),&opts)<0)))
+    reportCheckout(progress,CheckoutPhase::UpdatingHead);
+    bool created=git_transaction_commit(creation)==0;
+    if(!created || git_transaction_commit(tx)<0) {
+        if(move && lfs.restore(repo,head,current,dest,opts)<0)
             throw std::runtime_error("切换与文件恢复未完成，请核对分支、暂存区和工作区");
+        if(created)throw std::runtime_error("已创建分支，但未能切换 HEAD。请刷新核对分支和搁置记录");
         throw std::runtime_error("切换未完成，请刷新核对新分支和搁置记录");
     }
     Json result={{"created",name},{"stashed",leave}};

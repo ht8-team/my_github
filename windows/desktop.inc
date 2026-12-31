@@ -181,14 +181,15 @@ struct LocalResult {
     mygh::DiffContext context;
 };
 std::future<LocalResult> readLocalAsync(const std::string& folder,Json request,
-                                        std::optional<mygh::CommitSigner> signer=std::nullopt) {
+                                        std::optional<mygh::CommitSigner> signer=std::nullopt,
+                                        mygh::CheckoutProgress progress={}) {
     if(!preferences.autoLfs)request["autoLfs"]=false;
     if(!signer && request.contains("signingKey") && request.value("op","")!="newRepository")
         signer=signing::bindKey(settingsOwner(),gitSettings().key);
-    return std::async(std::launch::async,[folder,q=std::move(request),signer=std::move(signer)]{
+    return std::async(std::launch::async,[folder,q=std::move(request),signer=std::move(signer),progress=std::move(progress)]{
         mygh::ImageDiff raw;
         LocalResult result;
-        result.data=mygh::local(folder,q,&raw,&result.context,signer?&*signer:nullptr);
+        result.data=mygh::local(folder,q,&raw,&result.context,signer?&*signer:nullptr,progress?&progress:nullptr);
         if(!raw.lfsIssue.empty() && !result.data.contains("lineKeys"))
             result.data["text"]=raw.lfsIssue+"\n\n"+result.data.value("text","");
         if(raw.oversized)result.data["text"]="图片文件超过 16 MiB，已跳过预览。";
@@ -1155,6 +1156,7 @@ struct Desktop {
         if(fetchNotice.visible())for(int id:{FETCH_ACTION,FETCH_HELP})enabled(h,id,!task.valid());
         if(historyNotice.visible())enabled(h,HISTORY_UNDO,!task.valid() && historyNotice.canUndo(historyNotice.action));
         enabled(h,BRANCH_PICK,ready);enabled(h,BRANCH_BADGE,ready);enabled(h,WORKTREE_PICK,ready);
+        branchProgress.focus(h);
         if(localView.detached)for(int id:{LOCAL_SUMMARY,LOCAL_BODY})enabled(h,id,false);
         for(int id:{EMPTY_ACTION,EMPTY_PR_MORE,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
         enabled(h,ITEMS,ready);
@@ -1248,7 +1250,8 @@ struct Desktop {
             L"正在恢复搁置记录…":L"正在读取本地仓库…");
         if(!pendingPath.empty() && !restoring && (operation=="changes" || operation=="history"))
             request["rememberCheckout"]=true;
-        task=readLocalAsync(pendingPath.empty()?path:pendingPath,std::move(request));
+        auto progress=branchProgress.begin(h,request);
+        task=readLocalAsync(pendingPath.empty()?path:pendingPath,std::move(request),std::nullopt,std::move(progress));
         controls(h);
     }
     void preview(HWND h) {
@@ -1466,8 +1469,10 @@ struct Desktop {
     size_t changeCount=0;
     void poll(HWND h) {
         pollOlder(h);
-        if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
+        if(!task.valid())return;
+        if(task.wait_for(0s)!=std::future_status::ready){branchProgress.tick(h);return;}
         auto [result,pictures,context]=task.get();
+        branchProgress.complete(h,result,notice);
         auto jump=std::exchange(sectionJump,std::nullopt);
         if(jump && !jump->current(h,*this))jump.reset();
         const bool newRepository=std::exchange(openingCreatedRepository,false);
@@ -1610,6 +1615,7 @@ struct Desktop {
             return;
         }
         if(operation=="checkout" && result.contains("branchWorktree")) {
+            set(h,STATUS,L"目标分支已在其他工作树中登记");
             auto& tree=result.at("branchWorktree");
             controls(h);
             if(!localView.amendSha.empty() || localView.merging()) {
@@ -1623,6 +1629,7 @@ struct Desktop {
             return;
         }
         if((operation=="checkout" || operation=="checkoutCommit") && result.value("chooseStrategy",false)) {
+            set(h,STATUS,L"请选择如何处理当前工作区的更改");
             auto answer=chooseSwitch(h);
             if(answer==SWITCH_LEAVE || answer==SWITCH_BRING) {
                 auto request=pendingCheckout;request["strategy"]=answer==SWITCH_LEAVE?"leave":"bring";
@@ -1640,7 +1647,7 @@ struct Desktop {
             revealStash=false;
             if(operation=="checkoutLfs" || operation=="checkoutLfsPreview" || operation=="stageLfs" || operation=="lfsPreview" || operation=="abortMerge" || operation=="mergeFilePreview" || operation=="resolveMergeFile" || operation=="finishMerge" ||
                operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
-               operation=="stashPreview" || operation=="checkout" || operation=="checkoutCommit" || operation=="merge" || operation=="rebase" || operation=="undoRebase" ||
+               operation=="stashPreview" || operation=="checkout" || operation=="checkoutCommit" || operation=="createBranch" || operation=="merge" || operation=="rebase" || operation=="undoRebase" ||
                operation=="renameBranch" || operation=="deleteBranch" || operation=="deleteBranchPreview" || operation=="reset" || operation=="undo" || operation=="replay" || operation=="undoPick" ||
                operation=="squash" || operation=="undoSquash" || operation=="reorder" || operation=="undoReorder") {
                 notice=wide(result.value("error","操作失败"));

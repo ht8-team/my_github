@@ -16,6 +16,7 @@
 #include <future>
 #include <optional>
 #include <memory>
+#include <mutex>
 #include <utility>
 #include <tuple>
 #include <map>
@@ -1073,6 +1074,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "sync.inc"
 #include "clone_progress.inc"
 #include "fetch_progress.inc"
+#include "branch_progress.inc"
 #include "history_notice.inc"
 #include "commit_links.inc"
 #include "layout.inc"
@@ -1102,6 +1104,7 @@ void manageCommitDictionary(HWND h);
 #include "fetch_notice.inc"
 #include "history_notice_view.inc"
 #include "fetch_progress_view.inc"
+#include "branch_progress_view.inc"
 #include "compare_search.inc"
 #include "completion.inc"
 #include "draft_edits.inc"
@@ -1360,6 +1363,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
     if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
+        if(branchProgress.visible() && ctrl && (w=='B' || w=='T'))return 0;
         bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
         if(ctrl && shift && (w=='U' || w=='Y') && GetKeyState(VK_MENU)>=0) {
             if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,w=='U' && localMode?BRANCH_UPDATE:APP_APPEARANCE,0);
@@ -1540,7 +1544,10 @@ bool overDivider(HWND h,const RECT& area=divider) {
 }
 
 INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
-    if(msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE || msg==WM_MOUSEHOVER)commitButton.hover(h,h,msg,w,l);
+    if(msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE || msg==WM_MOUSEHOVER) {
+        commitButton.hover(h,h,msg,w,l);
+        branchProgress.hover(h,msg,w,l);
+    }
     if(commitButton.until && (msg==WM_SIZE || msg==WM_DPICHANGED || msg==WM_CANCELMODE || msg==WM_LBUTTONDOWN ||
        msg==WM_RBUTTONDOWN || msg==WM_COMMAND || (msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE)))commitButton.close(h);
     cleanPull.outside(h,msg,w);
@@ -1781,6 +1788,8 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return FALSE;
     case WM_COMMAND: {
         int id=LOWORD(w);
+        if(branchProgress.visible() && (id==BRANCH_PICK || id==BRANCH_BADGE || id==REPOSITORY ||
+           id==WORKTREE_PICK || id==RETURN_BRANCH || id==NEW_BRANCH))return TRUE;
         if(id==FILE_COPY_FULL && HWND(l)==GetDlgItem(h,DIFF_COPY)) {
             headerAction(h,false,-1,true);return TRUE;
         }

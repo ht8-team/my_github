@@ -395,7 +395,7 @@ Json replaySeries(git_repository* repo,const Json& q,const git_oid* before,git_o
 }
 #include "pick_undo.inc"
 
-Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const Json& q) {
+Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const Json& q,const CheckoutProgress* progress) {
     const bool apply=q.at("op")=="replay",pick=q.at("action")=="pick";
     if(!pick && q.at("action")!="revert")throw std::runtime_error("未知的提交操作");
     if(apply && !q.value("confirmed",false))throw std::runtime_error("请先确认操作");
@@ -532,7 +532,7 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     }
     if(q.value("switch",true)) {
         auto switched=local(git_repository_workdir(repo),{{"op","checkout"},{"version",version},
-            {"target",name},{"expectedTip",oid(&created)},{"autoLfs",q.value("autoLfs",true)}});
+            {"target",name},{"expectedTip",oid(&created)},{"autoLfs",q.value("autoLfs",true)}},nullptr,nullptr,nullptr,progress);
         for(auto key:{"lfsRestored","lfsPending","lfsSkipped","lfsIncomplete"})
             if(switched.contains(key))result[key]=switched.at(key);
         if(!switched.value("ok",false))result["warning"]="拣选已提交到 "+name+"，但切换失败，请检查工作区。无需重复拣选";

@@ -63,8 +63,8 @@ int main() {
         fs::path path;
         ~Cleanup(){std::error_code ec;fs::remove_all(path,ec);}
     } cleanup{folder};
-    auto call=[&](Json q,bool ok=true) {
-        auto result=local(folder.string(),q);
+    auto call=[&](Json q,bool ok=true,const CheckoutProgress* progress=nullptr) {
+        auto result=local(folder.string(),q,nullptr,nullptr,nullptr,progress);
         if(result.value("ok",false)!=ok) {
             std::cerr<<q.dump()<<" returned "<<result.dump()<<std::endl;
             throw std::runtime_error("unexpected history result");
@@ -517,7 +517,15 @@ int main() {
     visit["strategy"]="bring";call(visit,false);
     if(read()!="work in progress" || status().at("version")!=visit.at("version"))return 68;
     visit["strategy"]="leave";
-    if(!call(visit).value("stashed",false))return 69;
+    using Phase=CheckoutPhase;
+    std::vector<Phase> phases;
+    bool copied=false;
+    CheckoutProgress watch=[&](Phase phase,size_t done,size_t total) {
+        if(phases.empty() || phases.back()!=phase)phases.push_back(phase);
+        if(phase==Phase::CheckingOut && done && done==total)copied=true;
+    };
+    if(!call(visit,true,&watch).value("stashed",false) || !copied ||
+       phases!=std::vector<Phase>{Phase::Checking,Phase::Stashing,Phase::CheckingOut,Phase::UpdatingHead})return 69;
     auto oldView=active();
     if(!oldView.at("version").value("detached",false) || oldView.at("version").at("head")!=one ||
        oldView.at("branchTips").at("main")!=two || oldView.value("returnBranch","")!="main" ||
@@ -532,14 +540,18 @@ int main() {
     write("portable.txt","keep local file");
     if(!call(back,false).value("chooseStrategy",false))return 72;
     back["strategy"]="leave";call(back,false);
-    back["strategy"]="bring";call(back);
+    phases.clear();copied=false;
+    back["strategy"]="bring";call(back,true,&watch);
+    if(!copied || phases!=std::vector<Phase>{Phase::Checking,Phase::CheckingOut,Phase::UpdatingHead})return 107;
     if(status().at("version").at("branch")!="main" || !fs::exists(folder/"portable.txt") ||
        status().at("stashes").size()!=2 || read()!="current branch version")return 73;
     fs::remove(folder/"portable.txt");
     call(inspect(one));
     write("file.txt","edit at old revision");
     auto fork=Json{{"op","createBranch"},{"target","review/old"},{"version",status().at("version")}};
-    call(fork,false);fork["confirmed"]=true;call(fork);
+    phases.clear();
+    call(fork,false);fork["confirmed"]=true;call(fork,true,&watch);
+    if(phases!=std::vector<Phase>{Phase::Checking,Phase::UpdatingHead})return 108;
     auto continued=active();
     if(continued.at("version").at("branch")!="review/old" || continued.at("version").at("head")!=one ||
        continued.at("branchTips").at("main")!=two || continued.contains("returnBranch") ||

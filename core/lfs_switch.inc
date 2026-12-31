@@ -87,6 +87,7 @@ int LfsSwitch::checkout(git_repository* repo,git_commit* dest,git_checkout_optio
         if(ordinaryMode(delta->new_file.mode))updates.emplace_back(delta->new_file.path,delta->new_file.id);
     }
     if(comparison.ptr)options.baseline_index=comparison;
+    observe(options,CheckoutPhase::CheckingOut);
     return git_checkout_tree(repo,reinterpret_cast<git_object*>(dest),&options);
 }
 
@@ -127,6 +128,7 @@ void LfsSwitch::complete(git_repository* repo,Json& result,bool newTree) {
                 !git_index_has_conflicts(index) && git_repository_state(repo)==GIT_REPOSITORY_STATE_NONE,
                 "检出后仓库已变化");
         Json refreshed=Json::array();
+        if(!files.empty())reportCheckout(progress,CheckoutPhase::Lfs);
         for(const auto& file:files) {
             try {restoreObject(repo,index,file);}
             catch(const std::exception&){++pending;continue;}

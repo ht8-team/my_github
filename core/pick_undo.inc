@@ -34,7 +34,7 @@ void checkPickDeletion(git_repository* repo,const std::string& name,const Json& 
 }
 }
 
-Json undoPick(git_repository* repo,const Json& version,const Json& q) {
+Json undoPick(git_repository* repo,const Json& version,const Json& q,const CheckoutProgress* progress) {
     auto target=q.value("target",""),source=q.value("source",""),current=version.value("branch","");
     auto ref="refs/heads/"+target,from="refs/heads/"+source;
     bool created=q.at("created").get<bool>(),same=target==source;
@@ -106,6 +106,7 @@ Json undoPick(git_repository* repo,const Json& version,const Json& q) {
                         [&](git_transaction*) {verify(current);});
         return result;
     }
+    if(current==target)reportCheckout(progress,CheckoutPhase::Checking);
     // A libgit2 transaction can write multiple refs in arbitrary order. Keep
     // both branch locks while switching HEAD first, so HEAD can never point
     // at a branch that has already been removed or moved to its old tip.
@@ -155,8 +156,9 @@ Json undoPick(git_repository* repo,const Json& version,const Json& q) {
         check(git_commit_lookup(original.out(),repo,&sourceHead));
         git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
         options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
-        LfsSwitch lfs(q);
+        LfsSwitch lfs(q,progress);
         check(lfs.checkout(repo,original,options),"本地文件阻止切回原分支，请检查工作区");
+        reportCheckout(progress,CheckoutPhase::UpdatingHead);
         check(git_transaction_commit(headLock),"已检出文件，但未能切回原分支，请检查工作区和磁盘");
         try {
             lock(returnedHead,"HEAD");

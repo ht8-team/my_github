@@ -10,8 +10,8 @@ int main() {
     auto folder=fs::temp_directory_path()/("mygh-files-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(folder);
     struct Cleanup {fs::path dir;~Cleanup(){std::error_code ec;fs::remove_all(dir,ec);}} cleanup{folder};
-    auto call=[&](Json request,bool ok=true,ImageDiff* images=nullptr) {
-        auto r=local(folder.string(),request,images);
+    auto call=[&](Json request,bool ok=true,ImageDiff* images=nullptr,const CheckoutProgress* progress=nullptr) {
+        auto r=local(folder.string(),request,images,nullptr,nullptr,progress);
         if(r.value("ok",false)!=ok)throw std::runtime_error(request.dump()+" => "+r.dump());
         return r;
     };
@@ -200,8 +200,19 @@ int main() {
     action("stage","sample.png");action("commit","");
     auto designTip=state().at("version").at("head");
     auto move=[&](const std::string& name,bool automatic=true,bool ok=true){
-        return call({{"op","checkout"},{"target",name},{"strategy","bring"},{"autoLfs",automatic},
-                     {"version",state().at("version")}},ok);
+        bool head=false,lfs=false,invalid=false;
+        CheckoutProgress report=[&](CheckoutPhase phase,size_t done,size_t total) {
+            if(phase==CheckoutPhase::UpdatingHead)head=true;
+            if(phase==CheckoutPhase::Lfs) {
+                if(lfs || !head || done || total)invalid=true;
+                lfs=true;
+            }
+        };
+        auto result=call({{"op","checkout"},{"target",name},{"strategy","bring"},{"autoLfs",automatic},
+                          {"version",state().at("version")}},ok,nullptr,&report);
+        if(invalid || (lfs && (!ok || !automatic || result.contains("lfsSkipped"))) || (!lfs && result.contains("lfsRestored")))
+            throw std::runtime_error("unexpected LFS progress: "+result.dump());
+        return result;
     };
     auto expectOriginal=[&](const Json& r,const std::string& originalBytes,int line) {
         if(r.value("lfsIncomplete",false) || r.value("lfsRestored",0)!=1 || contents(folder/"sample.png")!=originalBytes ||

@@ -397,6 +397,15 @@ bool snapshot(HWND window,const wchar_t* name) {
             std::cerr<<"Repository drop should have a primary action"<<std::endl;ok=false;
         }
     }
+    if(ok && screen==L"checkout-progress") {
+        auto button=GetDlgItem(window,BRANCH_PICK);
+        RECT box{};GetClientRect(button,&box);
+        int edge=1+(box.right-2)*branchProgress.percent/100;
+        POINT mark{edge,box.bottom-1};MapWindowPoints(button,window,&mark,1);
+        if(GetPixel(target,mark.x-3,mark.y)!=RGB(111,190,255) || GetPixel(target,mark.x+3,mark.y)!=toolbar) {
+            std::cerr<<"Missing checkout progress strip at "<<branchProgress.percent<<"%"<<std::endl;ok=false;
+        }
+    }
     if(ok && (screen==L"drop-target" || screen==L"drop-current" || screen==L"drop-pull-target" ||
               screen==L"drop-create" || screen==L"drop-create-only")) {
         int y=historyDrag.overNew?px(window,46):historyDrag.rowsTop(window)+(historyDrag.over-historyDrag.top)*historyDrag.rowHeight(window);
@@ -651,6 +660,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_fullscreen.inc"
 #include "windows_zoom.inc"
 #include "windows_branch_badge.inc"
+#include "windows_checkout_progress.inc"
 #include "windows_clean_pull.inc"
 #include "windows_recent_commit.inc"
 #include "windows_proxy_assignment.inc"
@@ -1175,6 +1185,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!archiveTreeWindows(h,settle))return 420;
     if(!branchTreeWindows(h,settle))return 421;
     switchPolicyWindows(h,night,settle);
+    if(!checkoutProgressWindows(h,night,settle))return 505;
     if(!branchActionsWindows(h,night,settle))return 422;
     if(!branchPullWindows(h))return 423;
     if(!createTreeWindows(h,night,settle))return 417;

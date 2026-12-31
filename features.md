@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.170 Windows 分支切换进度 · implemented
+
+- 工具栏在切换期间显示目标分支或提交、操作阶段和文件检出进度。悬停查看完整名称。切换期间隐藏旧 PR 标记，刷新后按实际工作区恢复。
+- windows/branch_progress_view.inc 读取 core/local.hpp 的单次操作进度。跨分支拣选与撤销只在真正切换时显示进度。写入 HEAD 失败时先核对原引用和仓库状态，再尝试恢复文件。
+- tests/windows_checkout_progress.inc 覆盖取消、携带更改、目标失效、分离 HEAD 和恢复搁置。tests/branch_start.cpp、tests/history.cpp、tests/large_files.cpp 和 tests/pick_series.cpp 核对实际步骤与失败路径。
+
 ### v0.169 Windows 历史操作结果与拣选撤销 · implemented
 
 - 拣选、压缩和重排后显示可撤销横幅。提示关闭后仍可通过分支菜单撤销上次拣选，确认窗口说明目标、数量及本地分支去留。
@@ -990,6 +996,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2027-01-01 v0.170.0 Windows 工具栏显示检出目标和进度，切换结束后核对当前分支，修复 HEAD 写入失败时的文件恢复。
 - 2027-01-01 v0.169.0 Windows 为拣选、压缩、重排增加结果横幅，支持确认后撤销整批拣选。
 - 2026-12-31 v0.168.0 Windows 支持将历史提交直接拖到新分支，选择起点并预览后创建。
 - 2026-12-31 v0.167.0 Windows 可一次编辑多个档案的提交姓名和邮箱，支持按档案填入隐私邮箱和定位无效输入。

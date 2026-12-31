@@ -11,6 +11,12 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+### Windows 分支切换进度
+
+[共享接口](../core/local.hpp) 按请求接收可选观察者。[检出回调](../core/large_files.hpp) 仅传递阶段和 libgit2 的已完成步数、总步数，忽略文件名，不传输凭据。观察者异常不会穿过 C 回调。[Win32 工具栏](../windows/branch_progress_view.inc) 按 UI 定时器取最新快照，后台线程不访问窗口。只有检出和回滚在总数已知时显示百分比。其余阶段只显示文字。动画遵循 Windows 的系统设置。
+
+普通分支切换和按起点创建分支若已检出文件但未能更新 HEAD，先核对旧引用、提交和仓库状态，再以刚检出的目标树为基准尝试安全恢复。已创建的分支会保留。窗口重新读取工作区，读取失败时清除旧的 PR 标记并提示刷新。这项功能沿用 libgit2、Win32 和 GDI+，未增加依赖。
+
 ### Windows 搜索结果中的长文本
 
 [匹配文字绘制](../windows/match_label.inc) 使用同一字体和 [DrawTextW](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-drawtextw) 测量及绘制最终字符串。省略号占用的宽度计入布局。优先保留相邻的多段命中，空间有限时先保留首段。单段本身超过可用宽度时才截短该段。截取边界避开 UTF-16 代理对中间的位置。

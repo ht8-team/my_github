@@ -624,8 +624,12 @@ std::string previewText(const char* raw) {
     while(n && (static_cast<unsigned char>(value[n])&0xc0)==0x80)--n;
     return std::string(value.substr(0,n))+"…";
 }
-Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* context,const CommitSigner* signer) {
+Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* context,const CommitSigner* signer,
+         const CheckoutProgress* progress) {
     ensureGit();
+    auto op=q.value("op","changes");
+    if(op=="checkout" || op=="checkoutCommit" || op=="createBranch")
+        reportCheckout(progress,CheckoutPhase::Checking);
     if(q.value("op","")=="inspectRepository" || q.value("op","")=="droppedFolder") {
         try {return q.at("op")=="droppedFolder"?droppedFolder(folder):inspectRepository(folder);}
         catch(const std::filesystem::filesystem_error&) {throw std::runtime_error("无法访问本地目录，请检查路径和权限");}
@@ -681,7 +685,6 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         branch=git_reference_symbolic_target(head);
         if(branch.starts_with("refs/heads/"))branch.erase(0,11);
     }
-    auto op=q.value("op","changes");
     auto version=Json{{"branch",branch},{"head",sha},{"index",oid(git_index_checksum(index))}};
     if(detached)version["detached"]=true;
     if(op=="worktreeSource" || op=="repositoryAccount") {
@@ -854,6 +857,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         }
         if(detached && !q.value("confirmed",false))throw std::runtime_error("请确认从当前提交新建分支");
         check(git_branch_create(created.out(),repo,name.c_str(),tip,0),"请检查分支名是否有效或已存在");
+        reportCheckout(progress,CheckoutPhase::UpdatingHead);
         check(git_repository_set_head(repo,git_reference_name(created)),"已创建分支，但切换失败，请刷新");
         return Json::object();
     }
@@ -1028,13 +1032,13 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     if(op=="undoPick") {
         if(unborn || (count && q.value("target","")==branch))
             throw std::runtime_error("撤销拣选前请先提交或搁置工作区更改");
-        return undoPick(repo,version,q);
+        return undoPick(repo,version,q,progress);
     }
     if(op=="replayPreview" || op=="replay") {
         bool touchesWorktree=q.value("action","")!="pick" || q.value("target","")==branch || q.value("switch",true);
         if(unborn || (count && touchesWorktree))
             throw std::runtime_error("请先完成首次提交，并在更新工作区前提交或搁置当前更改");
-        return replayCommit(repo,tip,version,q);
+        return replayCommit(repo,tip,version,q,progress);
     }
     if(rebasing) {
         if(count || unborn)throw std::runtime_error("变基需要干净的工作区，请先提交或搁置所有更改");
@@ -1053,7 +1057,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         return {{"stash",stashAll(repo,branch)}};
     }
     if(q.contains("branchBase") && (op=="checkout" || op=="checkoutCommit"))
-        return branchFromBase(repo,folder,tip,version,q,count);
+        return branchFromBase(repo,folder,tip,version,q,count,progress);
     if(op=="checkout" || op=="checkoutCommit") {
         bool historical=op=="checkoutCommit";
         if(unborn)throw std::runtime_error("首次提交后才能切换分支");
@@ -1134,6 +1138,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         }
         if(count && strategy=="leave") {
             try {
+                reportCheckout(progress,CheckoutPhase::Stashing);
                 stashAll(repo,branch);
                 Handle<git_status_list,git_status_list_free> remaining;
                 check(git_status_list_new(remaining.out(),repo,&opts));
@@ -1170,7 +1175,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         }
         git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
         options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
-        LfsSwitch lfs(q);
+        LfsSwitch lfs(q,progress);
         try {
             check(lfs.checkout(repo,dest,options),count && strategy=="leave"?"切换失败，更改已搁置在原分支":
                 "本地文件阻止切换分支，请先提交或搁置后再试");
@@ -1178,9 +1183,11 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             if(creating)git_branch_delete(target);
             throw;
         }
+        reportCheckout(progress,CheckoutPhase::UpdatingHead);
         if((tx.ptr?git_transaction_commit(tx):git_repository_set_head(repo,git_reference_name(target)))<0) {
-            if(git_checkout_tree(repo,reinterpret_cast<git_object*>(tip.ptr),&options)<0)
+            if(lfs.restore(repo,tip,git_reference_name(head),dest,options)<0)
                 throw std::runtime_error("更新 HEAD 和恢复文件均未完成，请核对工作区及暂存区");
+            if(creating)throw std::runtime_error("已创建分支，切换 HEAD 失败，已恢复检出的文件。请刷新核对分支和搁置记录");
             throw std::runtime_error("无法切换 HEAD，请检查工作区");
         }
         Json result=Json::object();
@@ -1296,7 +1303,8 @@ bool validBranchName(const std::string& name) {
     return !name.empty() && name.front()!='-' && name!="HEAD" && name.find('\0')==std::string::npos &&
         git_branch_name_is_valid(&valid,name.c_str())==0 && valid;
 }
-Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffContext* context,const CommitSigner* signer) {
+Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffContext* context,const CommitSigner* signer,
+           const CheckoutProgress* progress) {
     if(context)context->clear();
     if(images)*images={};
     try {
@@ -1344,7 +1352,7 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
                          !checkout.is_object() || checkout!=request.at("restoreCheckout")))
             throw std::runtime_error("上次打开的工作区已变化");
 #endif
-        auto result=run(folder,request,images,context,signer);
+        auto result=run(folder,request,images,context,signer,progress);
 #ifdef _WIN32
         if(opening && checkout.is_object() && checkout==gitdetail::checkoutReference(folder))result["checkoutReference"]=std::move(checkout);
         else if(restoring)throw std::runtime_error("工作区在读取期间已变化");

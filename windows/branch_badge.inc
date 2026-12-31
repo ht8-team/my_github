@@ -57,7 +57,7 @@ void layoutBranchBadge(HWND h) {
     auto item=GetDlgItem(h,BRANCH_BADGE),branch=GetDlgItem(h,BRANCH_PICK);
     auto b=branchPulls.current();
     RECT box{};
-    if(b && !cloning.job) {
+    if(b && !cloning.job && !branchProgress.visible()) {
         RECT anchor{};GetWindowRect(branch,&anchor);
         MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&anchor),2);
         auto dc=GetDC(h);
@@ -113,8 +113,10 @@ bool branchBadgeInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     if(!badge && (msg==WM_MOUSELEAVE || (msg==WM_MOUSEMOVE && hovered!=item)))
         InvalidateRect(GetDlgItem(h,BRANCH_BADGE),nullptr,FALSE);
     if(msg==WM_MOUSELEAVE || msg==WM_KILLFOCUS || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN ||
-       msg==WM_SIZE || msg==WM_SHOWWINDOW || msg==WM_ENABLE || msg==WM_DESTROY || msg==WM_SETTEXT)
+       msg==WM_SIZE || msg==WM_SHOWWINDOW || msg==WM_ENABLE || msg==WM_DESTROY ||
+       (msg==WM_SETTEXT && (badge || !branchProgress.visible())))
         pullBadge::clearTip(item);
+    if(branchProgress.visible())return false;
     if(msg==WM_MOUSEMOVE && hovered!=item) {
         TRACKMOUSEEVENT track{sizeof track,TME_HOVER|TME_LEAVE,item,500};
         TrackMouseEvent(&track);

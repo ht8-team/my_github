@@ -1,4 +1,5 @@
 #pragma once
+#include "local.hpp"
 #include "signing.hpp"
 #include <git2.h>
 #include <vector>
@@ -16,5 +17,5 @@ Json resetCommit(git_repository* repo,git_commit* tip,git_index* index,const Jso
 Json undoCommit(git_repository* repo,git_commit* tip,git_index* index,const Json& version,const Json& request);
 void commitWithLock(git_oid& updated,git_repository* repo,git_commit* tip,git_tree* tree,
     git_signature* committer,const Json& version,const Json& request,const CommitSigner* signer);
-Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const Json& request);
+Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const Json& request,const CheckoutProgress* progress);
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "github.hpp"
+#include <functional>
 #include <vector>
 #include <set>
 #include <string_view>
@@ -25,8 +26,11 @@ struct DiffGap {
     bool missingFinalLF=false;
 };
 using DiffContext=std::vector<DiffGap>;
+// Synchronous, per request. Only file transitions have libgit2 step counts.
+enum class CheckoutPhase {Checking,Stashing,CheckingOut,UpdatingHead,Lfs,Restoring};
+using CheckoutProgress=std::function<void(CheckoutPhase,size_t,size_t)>;
 Json local(const std::string& folder,const Json& request,ImageDiff* images=nullptr,DiffContext* context=nullptr,
-           const CommitSigner* signer=nullptr);
+           const CommitSigner* signer=nullptr,const CheckoutProgress* progress=nullptr);
 std::string historyUrl(const std::string& repository,const Json& row,const std::string& gitPath={});
 struct HistoryReference {
     size_t start,end;

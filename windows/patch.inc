@@ -206,6 +206,7 @@ struct PatchView {
     }
     void load(HWND h,const std::string& raw,int hunks=0,const Json& keys=Json::array(),std::string_view path={},bool plain=false,const mygh::DiffContext& context={},const Json& conversion=nullptr) {
         transition.finish(h);
+        lineSource={};
         checkout=conversion;
         endLineDrag(GetDlgItem(h,PATCH_VIEW));
         total=checked=0;anchor=-1;

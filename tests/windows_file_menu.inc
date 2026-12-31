@@ -13,7 +13,7 @@ bool historyLinkChecks(HWND h,bool published) {
         }
         DestroyMenu(menu);
     }
-    if(!ok)return false;
+    if(!ok || patchView.currentSource(h)!=published)return false;
     auto hint=ListTips::describe(ITEMS,0);
     if(!published)return target.web.empty() && hint.find(L"未包含在 origin")!=hint.npos &&
         snapshot(h,L"history-outgoing");
@@ -36,6 +36,27 @@ bool historyLinkChecks(HWND h,bool published) {
         CloseClipboard();
         return same;
     };
+    CodeDriver driver{h,patchView};
+    int added=driver.find(L"incoming",L'+'),removed=driver.find(L"base",L'-');
+    int row=patchView.rowOf[added];
+    auto link=patchView.lineLink(row,patchView.split());
+    auto prior=patchView.lineLink(patchView.rowOf[removed],false);
+    auto prefix=std::string("https://github.com/octo-lab/desktop/blob/");
+    if(link.url!=prefix+rows.front().value("sha","")+"/file.txt#L1" || !prior.before ||
+       prior.url!=prefix+patchView.lineSource.base+"/file.txt#L1" || prior.url==link.url)return false;
+    auto popup=patchView.patchMenu({},added,-1,false,&link);
+    bool enabledLink=GetMenuState(popup,PatchView::CopyLineLink,MF_BYCOMMAND)==MF_ENABLED;
+    DestroyMenu(popup);
+    if(!enabledLink)return false;
+    auto sequence=GetClipboardSequenceNumber();
+    send(h,LOG_FILES,LB_SETCURSEL,-1);
+    patchView.copyLineLink(h,row,patchView.split(),link.url);
+    send(h,LOG_FILES,LB_SETCURSEL,0);
+    patchView.copyLineLink(h,row,patchView.split(),prior.url);
+    if(sequence!=GetClipboardSequenceNumber())return false;
+    patchView.copyLineLink(h,row,patchView.split(),link.url);
+    if(!matches(link.url) || !snapshot(h,L"history-line-link"))return false;
+    std::cout<<"PASS published history line links: both revisions, menu, clipboard and stale targets"<<std::endl;
     SendMessageW(h,WM_COMMAND,LOG_COPY_WEB,0);
     if(!matches(url))return false;
     target.perform(h,LOG_COPY_WEB);

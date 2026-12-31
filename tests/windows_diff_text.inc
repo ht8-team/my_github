@@ -53,6 +53,14 @@ struct CodeDriver {
         key(VK_CONTROL,'C');
         clipboard(L"Panel::refresh(int id) {\r\n    repositories.clear();\r\n    loadPinned");
         check(snapshot(h,L"preview-code-selection") && !patchView.hasTextSelection(),__LINE__);
+        auto status=text(h,INFO);
+        auto selection=view.selectedCode();
+        key(VK_CONTROL,VK_INSERT,true);
+        clipboard(wide("https://github.com/octo-lab/desktop/blob/"+desktop.version.value("head","")+
+                       "/src/workspace.cpp#L3-L5"));
+        check(view.selectedCode()==selection && !patchView.hasTextSelection() &&
+              text(h,INFO).find(L"修改后第 3–5 行")!=std::wstring::npos && snapshot(h,L"preview-line-link"),__LINE__);
+        set(h,INFO,status);
         key(VK_CONTROL,'A');
         auto all=view.selectedCode();
         check(all.find(L"Workspace::")==all.npos && all.find(L"Panel::")!=all.npos &&

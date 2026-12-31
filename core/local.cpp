@@ -184,6 +184,20 @@ std::string patch(git_repository* repo,git_tree* base,git_index* index,const Jso
            (delta->status==GIT_DELTA_RENAMED || delta->status==GIT_DELTA_COPIED) &&
            delta->new_file.mode==delta->old_file.mode)return "隐藏空白变更后没有可显示的差异";
         rc=git_patch_print(item,Patch::append,&result);
+        // Only identify regular files in the two actual trees used by Git.
+        // A worktree path or a branch name cannot identify a historical line.
+        if(!rc && !q.contains("range") && git_patch_num_hunks(item)) {
+            auto regular=[](const git_diff_file& file) {
+                return file.mode==GIT_FILEMODE_BLOB || file.mode==GIT_FILEMODE_BLOB_EXECUTABLE;
+            };
+            Json source={{"tip",oid(git_commit_id(commit))},{"path",delta->new_file.path},
+                         {"after",regular(delta->new_file)}};
+            if(parent.ptr && regular(delta->old_file)) {
+                source["base"]=oid(git_commit_id(parent));
+                source["oldPath"]=delta->old_file.path;
+            }
+            metadata["lineSource"]=std::move(source);
+        }
         if(!rc && context)readDiffContext(*context,repo,item,true);
     } else if(!q.contains("sha") && git_diff_num_deltas(diff)==1) {
         auto delta=git_diff_get_delta(diff,0);

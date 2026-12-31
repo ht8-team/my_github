@@ -228,6 +228,7 @@ struct PullPreview {
         pictures.pair=std::move(result.pictures);
         InvalidateRect(GetDlgItem(h,PIC_VIEW),nullptr,FALSE);
         patch.load(h,data.value("text",""),0,Json::array(),size_t(index)<files.size()?files.at(index).value("title",""):"",false,result.context);
+        patch.bindLines(data,repo,publishedTip);
         auto merge=summary.value("merge","");
         if(syncing) {
             message=merge=="empty"?(incoming?L"没有待拉取的提交":L"没有待推送的提交"):L"这些提交没有产生文件差异";

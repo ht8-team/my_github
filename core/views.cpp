@@ -66,6 +66,15 @@ std::string snapshotUrl(const std::string& repository,const std::string& sha,con
     } catch(const std::runtime_error&){return {};}
 }
 
+std::string snapshotLines(const std::string& repository,const std::string& sha,const std::string& gitPath,int first,int last) {
+    if(first<1 || last<first)return {};
+    auto url=snapshotUrl(repository,sha,gitPath);
+    if(url.empty())return {};
+    url+="#L"+std::to_string(first);
+    if(last!=first)url+="-L"+std::to_string(last);
+    return url;
+}
+
 std::string encode(const std::string& input) {
     const char hex[] = "0123456789ABCDEF";
     std::string output;

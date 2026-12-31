@@ -88,6 +88,8 @@ int main() {
         query["ignoreWhitespace"]=filter;
         DiffContext context;
         auto item=call(query,&context);
+        if(item.at("lineSource")!=Json{{"tip",head},{"path","workspace.cpp"},{"after",true},
+                                       {"base",base},{"oldPath","panel.cpp"}})return 27;
         if(item.at("files")!=files || item.at("totals")!=view.at("totals") ||
            item.at("added")!=1 || item.at("removed")!=1 || context.size()!=2 ||
            item.value("text","").find("+new workspace value")==std::string::npos)return 7;

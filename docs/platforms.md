@@ -11,6 +11,10 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+### Windows 差异行链接
+
+[本地 Git 读取](../core/local.cpp) 从 libgit2 实际比较的两个提交和文件路径记录文本来源，仅支持普通文件。[原生菜单](../windows/diff_links.inc) 按对应侧的原始行号检查连续性，允许跳过分栏的对齐空位。复制前复核当前窗口、已发布的提交和文件。[链接构造](../core/views.cpp) 校验 GitHub 仓库名、完整 SHA、路径和行号。只写入 Windows Unicode 剪贴板，无需联网或新增依赖。远程引用可能过期，程序不检查网页可达性。
+
 ### Windows 提交摘要栏
 
 [摘要布局](../windows/history_meta.inc) 只测量当前本地提交的展示字段。按钮沿用 Win32 原生焦点和可访问名称，隐藏或切换选中项时清除提示。复制 ID 读取当前选中的完整 Git 对象 ID。变更统计来自整次提交相对第一父提交的差异，切换文件不会改变统计。无增删或统计不可用时省略数字。

@@ -130,6 +130,33 @@ int main(int argc,char** argv) {
         view.language=Language::Plain;view.styleLines();
         if(!view.spans.empty() || view.lines.front().spanCount)return failure(69);
     }
+    {
+        PatchView view;
+        view.independent=true;
+        const std::string tip(40,'a'),base(40,'b'),root="https://github.com/team/app/blob/";
+        view.lineSource={"team/app",tip,"new file.cpp",base,"old#.cpp",true};
+        view.lines={{7,7,L' ',L"abc"},{8,0,L'-',L"old"},{0,8,L'+',L"new"},{0,9,L'+',L"next"},
+                    {9,10,L' ',L"end"},{0,0,L'@',L"@@"},{15,16,L' ',L"more"}};
+        view.alignRows();
+        auto link=[&]{return view.lineLink(0,false).url;};
+        view.textStart={1,2};view.textEnd={0,1};
+        if(link()!=root+base+"/old%23.cpp#L7-L8")return failure(180);
+        view.textStart={2,1};
+        if(!link().empty())return failure(181);
+        view.textStart={2,1};view.textEnd={4,0};
+        if(link()!=root+tip+"/new%20file.cpp#L8-L9")return failure(182);
+        view.textEnd={6,2};
+        if(!link().empty())return failure(183);
+        view.sideBySide=true;view.alignRows();
+        view.textStart={3,2};view.textEnd={0,0};
+        if(link()!=root+base+"/old%23.cpp#L7-L9")return failure(184);
+        view.textRight=true;
+        if(link()!=root+tip+"/new%20file.cpp#L7-L10")return failure(185);
+        view.lines[4].newLine=13;
+        if(!link().empty())return failure(186);
+        view.bindLines(Json{{"lineSource",{{"tip",tip}}}},"team/app",base);
+        if(!view.lineSource.repo.empty())return failure(187);
+    }
     accounts={Json{{"id","101"},{"login","alice"}},Json{{"id","102"},{"login","bob"}}};
     places["101"]={{"id","101"},{"pins",Json::array({"org/sample"})},{"recent",Json::array()}};
     if(!pinned(accounts[0],"ORG/sample") || pinned(accounts[1],"org/sample") ||

@@ -416,6 +416,13 @@ int main() {
             if(!snapshotUrl("sample/project",mergedId,path).empty())return 87;
         if(!snapshotUrl("sample/project?x",mergedId,"abc").empty() ||
            !snapshotUrl("sample/project","main","abc").empty())return 88;
+        auto blob="https://github.com/sample/project/blob/"+mergedId+"/docs/%E6%96%87%20%23%25.md";
+        if(snapshotLines("sample/project",mergedId,"docs/文 #%.md",4,4)!=blob+"#L4" ||
+           snapshotLines("sample/project",mergedId,"docs/文 #%.md",4,17)!=blob+"#L4-L17" ||
+           !snapshotLines("sample/project",mergedId,"a",0,1).empty() ||
+           !snapshotLines("sample/project",mergedId,"a",2,1).empty() ||
+           !snapshotLines("sample/project",mergedId,"a/../b",1,1).empty() ||
+           complete.contains("lineSource"))return 126;
         auto bad=pushed.front();bad["sha"]="short";
         if(!historyUrl("sample/project",bad).empty())return 85;
         check(git_reference_delete(publishedMerge));

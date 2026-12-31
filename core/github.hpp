@@ -17,6 +17,7 @@ Json download(const Json& profile,const Json& asset,FILE* destination,const std:
 // Accept owner/repo or a GitHub HTTPS URL. Never accept embedded credentials.
 std::string githubRepository(std::string input);
 std::string snapshotUrl(const std::string& repository,const std::string& sha,const std::string& gitPath);
+std::string snapshotLines(const std::string& repository,const std::string& sha,const std::string& gitPath,int first,int last);
 std::string blobId(const std::string& contents);
 std::string encode(const std::string& text);
 Json reviewLines(const Json& request,const Json& files);

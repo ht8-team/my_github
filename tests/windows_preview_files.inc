@@ -13,6 +13,16 @@ void previewFileWindows(HWND h,PullPreview& view,bool published) {
     view.verifying=true;
     require(!view.fileAt(0).valid(),__LINE__);
     view.verifying=false;
+    require(view.patch.currentSource(h)==published,__LINE__);
+    if(published) {
+        int removed=CodeDriver{h,view.patch}.find(L"Workspace::refresh",L'-');
+        auto link=view.patch.lineLink(view.patch.rowOf[removed],false);
+        require(link.before && link.url=="https://github.com/octo-lab/desktop/blob/"+
+                view.summary.value("common","")+"/src/workspace.cpp#L3",__LINE__);
+        view.verifying=true;
+        require(!view.patch.currentSource(h),__LINE__);
+        view.verifying=false;
+    }
     auto menu=target.menu();
     auto enabledItem=[&](int id) {
         auto value=GetMenuState(menu,id,MF_BYCOMMAND);

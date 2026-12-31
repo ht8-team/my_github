@@ -1565,6 +1565,8 @@ struct Desktop {
             if(!localLog && size_t(cursor)<rows.size())sourcePath=rows.at(cursor).value("path","");
             patchView.load(h,result.value("text",result.value("error","")),result.value("hunks",0),localView.merging()?Json::array():result.value("lineKeys",Json::array()),sourcePath,
                 localView.merging() && size_t(cursor)<rows.size() && rows.at(cursor).value("conflict",false),context,result.value("checkoutEndings",Json(nullptr)));
+            if(localLog && !localView.commits.multiple() && size_t(cursor)<rows.size() && rows.at(cursor).value("onOrigin",false))
+                patchView.bindLines(result,origin.value("repo",""),rows.at(cursor).value("sha",""));
             if(!localView.ignoreWhitespace() && !localLog && size_t(cursor)<rows.size()) {
                 const auto& row=rows.at(cursor);
                 bool forCommit=localView.selectable(row);
@@ -2532,6 +2534,22 @@ void branchFromHistory(HWND h,const Json& row) {
 #include "default_update.inc"
 #include "pick_destination.inc"
 #include "pull_preview.inc"
+bool PatchView::currentSource(HWND h) const {
+    if(lineSource.repo.empty() || !IsWindowVisible(GetDlgItem(h,PATCH_VIEW)))return false;
+    int row=int(send(h,LOG_FILES,LB_GETCURSEL));
+    if(row<0)return false;
+    if(independent) {
+        auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));
+        return view && &view->patch==this && row==view->index && !view->task.valid() && !view->pending.is_object() &&
+            view->repo==lineSource.repo && view->publishedTip==lineSource.tip && view->fileAt(row).gitPath()==lineSource.path;
+    }
+    if(this!=&patchView || desktop.task.valid() || !localLog || localView.stash || localView.commits.multiple() ||
+       desktop.fileIndex!=row || desktop.origin.value("repo","")!=lineSource.repo ||
+       size_t(desktop.cursor)>=rows.size() || localView.summary.sha!=lineSource.tip)return false;
+    const auto& commit=rows.at(desktop.cursor);
+    return commit.value("onOrigin",false) && commit.value("sha","")==lineSource.tip &&
+           fileTarget(LOG_FILES,row).gitPath()==lineSource.path;
+}
 #include "repository_account_picker.inc"
 #include "new_repository.inc"
 #include "publish.inc"

@@ -190,6 +190,13 @@ bool textInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
             }
             return true;
         }
+        if(ctrl && shift && w==VK_INSERT && currentSource(h)) {
+            if(press && !textDrag && !(l&(1L<<30))) {
+                int row=int(send(h,PATCH_VIEW,LB_GETCURSEL));
+                copyLineLink(h,row,rightSide,lineLink(row,rightSide).url);
+            }
+            return true;
+        }
         if(ctrl && !shift && (w=='C' || w==VK_INSERT)) {
             if(press)copyCode(h);
             return true;

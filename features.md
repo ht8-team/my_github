@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.155 Windows 复制 GitHub 行链接 · implemented
+
+- core/local.cpp 记录实际比较的提交与原路径，core/views.cpp 生成固定到提交和行号的文件链接。
+- windows/diff_links.inc 和 diff_menu.inc 支持从历史、已同步的 PR 预览及待拉取预览复制单行或连续多行。分栏区分前后版本，复制前复核当前文件。
+- tests/preview_files.cpp、windows_reader.cpp、windows_file_menu.inc 和 windows_diff_text.inc 覆盖重命名、反向选择、混合版本、旧菜单目标与原生剪贴板。
+
 ### v0.154 Windows 变更筛选和无匹配提示 · implemented
 
 - windows/change_filter.inc 和 desktop.inc 分开处理清空路径和重置所有条件。无匹配时计算只取消一项条件能显示的条数，保留其他条件、勾选和提交草稿。
@@ -896,6 +902,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.155.0 Windows 差异正文可右键或按 Ctrl+Shift+Insert 复制 GitHub 行链接，支持修改前后版本和连续多行。
 - 2026-12-31 v0.154.0 Windows 变更页可单独清空路径，空结果时可按预计条数放宽一项筛选。
 - 2026-12-31 v0.153.0 Windows 差异支持选中代码定位查找，按 Ctrl+F3 或 Ctrl+Shift+F3 跳转。
 - 2026-12-31 v0.152.0 Windows 历史摘要支持自适应分行、按钮提示及展开后复制统计和标签。

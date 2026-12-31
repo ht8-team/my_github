@@ -1945,6 +1945,7 @@ struct Desktop {
                 historyNotice.stage(h,operation,result);
                 notice=L"已撤销对 "+wide(result.value("target",""))+L" 的拣选    ·    "+
                     displayCount(result.value("count",1))+L" 个提交";
+                if(result.contains("warning"))notice=wide(result.value("warning",""));
             }
             if(operation=="undo" || operation=="reset" || operation=="replay") {
                 localView.clearCompare();cursor=0;

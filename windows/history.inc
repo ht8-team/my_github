@@ -34,7 +34,7 @@ INT_PTR CALLBACK historyMoveProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             auto source=plan.value("source",""),target=plan.value("target","");
             bool returning=source!=target && version.at("branch")==target;
             SetWindowTextW(h,L"撤销拣选");
-            set(h,HEADING,L"撤销拣选到 "+wide(target)+L" 的 "+std::to_wstring(plan.value("count",0))+L" 个提交？");
+            set(h,HEADING,L"撤销 "+std::to_wstring(plan.value("count",0))+L" 个提交的拣选？    "+wide(target));
             set(h,ROUTE_TITLE,wide(plan.value("commit","").substr(0,8))+
                 (created?L"    ·    本次拣选新建的分支":L"    →    "+wide(plan.value("previous","").substr(0,8))));
             send(h,RESET_RANGE,WM_SETFONT,(WPARAM)compactBold,TRUE);

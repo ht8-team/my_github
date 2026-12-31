@@ -9,8 +9,8 @@ bool HistoryNotice::current() const {
        branch!=desktop.version.value("branch","") || head!=desktop.version.value("head",""))return false;
     if(!pick.is_object())return true;
     auto source=pick.value("source",""),target=pick.value("target","");
-    return (branch==source || branch==target) && desktop.branchTips.value(target,"")==pick.at("commit") &&
-        (source==target || desktop.branchTips.value(source,"")==pick.at("sourceHead"));
+    return (branch==source || branch==target) && desktop.branchTips.value(target,"")==pick.value("commit","") &&
+        (source==target || desktop.branchTips.value(source,"")==pick.value("sourceHead",""));
 }
 bool HistoryNotice::canUndo(int command) const {
     if(!current() || fetching.job || cloning.job || !localView.amendSha.empty())return false;

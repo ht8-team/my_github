@@ -16,7 +16,7 @@ std::string pickLog(git_repository* repo,const Json& q) {
     return "MyGitHub: cherry-pick "+pickHex(digest);
 }
 void checkPickDeletion(git_repository* repo,const std::string& name,const Json& state) {
-    if(name=="main" || name=="master" || name==state.at("defaultBranch") || !branchStashes(repo,name).empty())
+    if(name=="main" || name=="master" || name==state.value("defaultBranch","") || !branchStashes(repo,name).empty())
         throw std::runtime_error("不能删除默认分支或含有搁置记录的分支");
     Handle<git_config,git_config_free> config;
     Handle<git_config_iterator,git_config_iterator_free> it;
@@ -123,15 +123,30 @@ Json undoPick(git_repository* repo,const Json& version,const Json& q) {
         throw std::runtime_error("工作区已变化，已停止撤销拣选");
     verify(current);
     if(created)checkPickDeletion(repo,target,now);
+    // Keep the evidence intact until the ref deletion succeeds. libgit2 can
+    // leave a reflog after transactional remove. Lock the name again before
+    // cleaning it so a new branch or its log cannot be deleted by mistake.
+    auto cleanCreationLog=[&] {
+        Transaction cleanup;
+        Ref existing;
+        if(git_transaction_new(cleanup.out(),repo)<0 || git_transaction_lock_ref(cleanup,ref.c_str())<0 ||
+           git_reference_lookup(existing.out(),repo,ref.c_str())!=GIT_ENOTFOUND)return false;
+        if(git_reference_has_log(repo,ref.c_str())==0)return true;
+        Handle<git_reflog,git_reflog_free> log;
+        if(git_reflog_read(log.out(),repo,ref.c_str())<0 || git_reflog_entrycount(log)!=1)return false;
+        auto entry=git_reflog_entry_byindex(log,0);
+        return entry && git_reflog_entry_message(entry) && message==git_reflog_entry_message(entry) &&
+            git_oid_is_zero(git_reflog_entry_id_old(entry)) && git_oid_equal(git_reflog_entry_id_new(entry),&commit) &&
+            git_reflog_delete(repo,ref.c_str())==0;
+    };
     auto finish=[&] {
-        if(created) {
-            check(git_transaction_remove(targetLock,ref.c_str()));
-            // Transactional remove alone leaves the old reflog in libgit2.
-            // Consume only our single creation entry while the ref is locked.
-            check(git_reflog_delete(repo,ref.c_str()),"无法清理本次拣选的分支记录");
-            result["deleted"]=target;
-        } else check(git_transaction_set_target(targetLock,ref.c_str(),&previous,nullptr,"MyGitHub: undo cherry-pick"));
+        if(created)check(git_transaction_remove(targetLock,ref.c_str()));
+        else check(git_transaction_set_target(targetLock,ref.c_str(),&previous,nullptr,"MyGitHub: undo cherry-pick"));
         check(git_transaction_commit(targetLock),"未能恢复拣选前的目标分支，请刷新并检查仓库");
+        if(created) {
+            result["deleted"]=target;
+            if(!cleanCreationLog())result["warning"]="已撤销拣选，但未能安全清理原分支日志，请刷新核对。";
+        }
     };
     if(current==target) {
         auto checkout="checkout: moving from "+target+" to "+source;

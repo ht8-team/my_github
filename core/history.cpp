@@ -1,5 +1,4 @@
 #include "history.hpp"
-#include "patch_text.hpp"
 #include "git_handles.hpp"
 #include "local.hpp"
 #include <openssl/sha.h>
@@ -8,45 +7,6 @@
 #include <string_view>
 
 namespace mygh {
-// Offsets refer to the exact display string. Never turn an arbitrary URL
-// from a commit message into a shell command or resolve a ref over the network.
-std::vector<IssueReference> issueReferences(std::wstring_view text,const std::string& repository) {
-    std::vector<IssueReference> found;
-    if(patch_text::hasBidiControl(text))return found;
-    auto valid=[](const std::string& repo) {
-        if(repo.empty() || repo.size()>140)return false;
-        try {return githubRepository(repo)==repo;}
-        catch(const std::runtime_error&){return false;}
-    };
-    bool local=valid(repository);
-    constexpr std::wstring_view slug=L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./";
-    constexpr std::wstring_view left=L" \r\n\t([{'\"（【，。：、";
-    constexpr std::wstring_view right=L" \r\n\t)]}'\".,:;!?，。：、！？；）】";
-    for(size_t pos=0;found.size()<128;) {
-        auto hash=text.find(L'#',pos);
-        if(hash==text.npos)break;
-        pos=hash+1;
-        if(pos==text.size() || text[pos]<L'1' || text[pos]>L'9')continue;
-        auto end=pos;
-        while(end<text.size() && text[end]>=L'0' && text[end]<=L'9')++end;
-        if(end-pos>20 || (end<text.size() && right.find(text[end])==right.npos))continue;
-        auto start=hash;
-        while(start && hash-start<140 && slug.find(text[start-1])!=slug.npos)--start;
-        if(start && left.find(text[start-1])==left.npos)continue;
-        std::string repo;
-        if(start==hash) {
-            if(!local)continue;
-            repo=repository;
-        } else {
-            repo.assign(text.begin()+start,text.begin()+hash);
-            if(!valid(repo))continue;
-        }
-        std::string number(text.begin()+pos,text.begin()+end);
-        found.push_back({start,end,"https://github.com/"+repo+"/issues/"+number});
-        pos=end;
-    }
-    return found;
-}
 std::string historyUrl(const std::string& repository,const Json& row,const std::string& gitPath) {
     if(repository.empty() || !row.value("onOrigin",false))return {};
     auto sha=row.value("sha","");

@@ -18,6 +18,7 @@ struct CommitHint {
 };
 const std::vector<CommitHint>& commitEmoji();
 std::vector<size_t> rankCommitHints(const std::vector<CommitHint>& items,std::wstring query);
+bool validGitHubLogin(std::wstring_view login);
 std::wstring creditAddress(const CommitHint& user);
 // Only compare known GitHub.com noreply formats. No match is proof of ownership.
 enum class EmailConflict { none, differentId, differentLogin };

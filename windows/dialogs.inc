@@ -61,7 +61,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool drop=id==REPO_RECENT || id==REPO_ACCOUNT_PATH || id==TREE_BRANCHES || id==PICK_PARENT || id==TOOL_CHOICE || id==OPT_SHELL || addRepository || id==CLONE_ACCOUNT || id==OPT_ADD || id==OPT_WIDTH || (id>=OPT_DATE && id<=OPT_NUMBER) || id==OPT_ACCOUNT || id==REPO_PROFILE || id==REPO_IGNORE || id==REPO_LICENSE || id==PUBLISH_ACCOUNT || id==PUBLISH_ORG;
     bool resetting=GetDlgItem(GetParent(item),RESET_RANGE)!=nullptr;
     bool branchDelete=GetDlgItem(GetParent(item),BRANCH_IMPACT)!=nullptr;
-    bool review=GetDlgItem(GetParent(item),SYNC_FROM) || branchDelete || resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
+    bool review=GetDlgItem(GetParent(item),REFERENCE_URL) || GetDlgItem(GetParent(item),SYNC_FROM) || branchDelete || resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
     bool discard=review && id==IDOK && (branchDelete || (resetting && !forwardOnly) || caption==L"中止合并" || caption.starts_with(L"丢弃"));
     if(GetDlgItem(GetParent(item),LFS_HASH) || GetDlgItem(GetParent(item),LFS_FILES))review=true;
     if(GetDlgItem(GetParent(item),LARGE_LIST)) {
@@ -177,7 +177,7 @@ void styleDialog(HWND h,bool forwardOnly=false) {
     BOOL useDark=dark;
     DwmSetWindowAttribute(h,20,&useDark,sizeof useDark);
     SetWindowSubclass(h,dialogColors,1,0);
-    bool decorate=GetDlgItem(h,POOL_PORT) || GetDlgItem(h,IDENTITY_LOCAL) || GetDlgItem(h,AUTH_TARGET) || (GetDlgItem(h,MERGE_NOTE) && GetDlgItem(h,BODY_INPUT)) || GetDlgItem(h,DISCARD_LIST) || GetDlgItem(h,IGNORE_RULES) || GetDlgItem(h,CREDIT_COUNT) || (GetDlgItem(h,CF_REVIEW) && GetDlgItem(h,AUTHOR_NAME)) || GetDlgItem(h,LIB_TITLE) || GetDlgItem(h,ACCOUNT_MORE) || GetDlgItem(h,CLONE_TARGET) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
+    bool decorate=GetDlgItem(h,REFERENCE_URL) || GetDlgItem(h,POOL_PORT) || GetDlgItem(h,IDENTITY_LOCAL) || GetDlgItem(h,AUTH_TARGET) || (GetDlgItem(h,MERGE_NOTE) && GetDlgItem(h,BODY_INPUT)) || GetDlgItem(h,DISCARD_LIST) || GetDlgItem(h,IGNORE_RULES) || GetDlgItem(h,CREDIT_COUNT) || (GetDlgItem(h,CF_REVIEW) && GetDlgItem(h,AUTHOR_NAME)) || GetDlgItem(h,LIB_TITLE) || GetDlgItem(h,ACCOUNT_MORE) || GetDlgItem(h,CLONE_TARGET) || GetDlgItem(h,OPT_NAV) || GetDlgItem(h,AUTH_WEB) || GetDlgItem(h,FILTER_GROUP) || GetDlgItem(h,ROUTE_NAME) || GetDlgItem(h,VERIFY_CODE) ||
         GetDlgItem(h,NEW_BRANCH) || GetDlgItem(h,REPO_NAME) || (GetDlgItem(h,PICKER_LIST) && GetDlgItem(h,HEADING));
     decorate=decorate || GetDlgItem(h,RANGE_COUNT) || GetDlgItem(h,FILE_JUMP_COUNT) || GetDlgItem(h,SYNC_FROM) || GetDlgItem(h,REPO_ACCOUNT_ROUTE) || GetDlgItem(h,SERIES_LIST) || GetDlgItem(h,LFS_HASH) || GetDlgItem(h,PEOPLE_IDENTITY) || GetDlgItem(h,SIGN_FINGERPRINT);
     decorate=decorate || GetDlgItem(h,TAG_CHOICE) || GetDlgItem(h,TAG_NAME) || GetDlgItem(h,DAV_UPLOAD) ||

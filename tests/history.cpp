@@ -33,6 +33,30 @@ int main() {
         for(int i=0;i<300;++i)many+=L"#9 ";
         if(issueReferences(many,"x/y").size()!=128)return 83;
     }
+    {
+        std::wstring body=L"修复 📌 @lin-demo，参见 #128 与 (https://docs.example.org/guide_(v2)?view=all&mode=read#example)。\r\nteam-A/tools#9";
+        auto refs=historyReferences(body,"octo-lab/desktop");
+        if(refs.size()!=4 || refs[0].url!="https://github.com/lin-demo" || !refs[0].host.empty() ||
+           refs[1].url!="https://github.com/octo-lab/desktop/issues/128" ||
+           refs[2].url!="https://docs.example.org/guide_(v2)?view=all&mode=read#example" ||
+           refs[2].host!="docs.example.org" || refs[3].url!="https://github.com/team-A/tools/issues/9")return 92;
+        auto original=[&](size_t i){return body.substr(refs[i].start,refs[i].end-refs[i].start);};
+        if(original(0)!=L"@lin-demo" || original(1)!=L"#128" || original(3)!=L"team-A/tools#9" ||
+           original(2)!=L"https://docs.example.org/guide_(v2)?view=all&mode=read#example")return 93;
+        auto external=historyReferences(L"@someone #1 <https://example.org/path#23> team/tools#9","");
+        if(external.size()!=2 || external[0].url!="https://example.org/path#23" ||
+           external[1].url!="https://github.com/team/tools/issues/9")return 94;
+        if(!historyReferences(L"dev@example.org @foo.bar @team/alice @-bad @a--b @a_1 @user- @en@dev","a/b").empty() ||
+           !historyReferences(L"@"+std::wstring(40,L'a'),"a/b").empty() ||
+           !historyReferences(body+L"\u202e","a/b").empty())return 95;
+        if(!historyReferences(L"http://example.org https://localhost https://127.0.0.1 https://name@example.org "
+            L"https://example.org:8443 https://a..org https://-a.org https://example.org/a)b "
+            L"https://example.org/(a https://example.org\\path https://example.org/路径","a/b").empty() ||
+           !historyReferences(L"https://example.org/"+std::wstring(2048,L'x'),"a/b").empty())return 96;
+        std::wstring many;
+        for(int i=0;i<50;++i)many+=L"@one #2 https://example.org/ ";
+        if(historyReferences(many,"a/b").size()!=128)return 97;
+    }
     auto folder=fs::temp_directory_path()/("mygh-history-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(folder);
     struct Cleanup {

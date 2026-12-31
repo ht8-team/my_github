@@ -2632,6 +2632,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(WM_UNDO,L"撤销\tCtrl+Z",input);separator();add(WM_CUT,L"剪切\tCtrl+X",input);
             if(note)add(LOG_COPY_MESSAGE,L"复制\tCtrl+C",field.hasSelection(h));
             else add(diff?DIFF_COPY_TEXT:WM_COPY,L"复制\tCtrl+C",diff?patchView.hasTextSelection():input);
+            if(note)add(LOG_COPY_REFERENCE,L"复制链接地址",field.selectedLink(h)>=0);
             add(WM_PASTE,L"粘贴\tCtrl+V",input);
             if(note)add(LOG_SELECT_MESSAGE,title?L"全选提交标题\tCtrl+A":L"全选提交说明\tCtrl+A",!field.content.empty());
             else if(diff)add(DIFF_SELECT_TEXT,patchView.split()?L"全选此栏代码":L"全选差异代码",
@@ -2758,7 +2759,7 @@ void menuCommand(HWND h,int choice) {
     else if(choice>=PANE_SHRINK && choice<=PANE_RESET)
         panes.step(h,panes.active(panes.lastControl),choice==PANE_RESET?0:choice==PANE_EXPAND?5:-5);
     else if(choice==NEW_BRANCH)createBranch(h);
-    else if(choice==LOG_COPY_MESSAGE || choice==LOG_SELECT_MESSAGE) {
+    else if(choice==LOG_COPY_MESSAGE || choice==LOG_SELECT_MESSAGE || choice==LOG_COPY_REFERENCE) {
         auto id=GetDlgCtrlID(GetFocus());
         if(id==LOG_SUBJECT || id==LOG_MESSAGE)commitLinks.field(id).editAction(h,choice);
     }

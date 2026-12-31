@@ -18,7 +18,7 @@
 | [提交头像的邮箱提醒](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/commit-message.tsx#L1106-L1175) | [本地比对](../core/completion.cpp)、[身份窗口](../windows/commit_message.inc)、[原生回归](../tests/windows_commit_address.inc) | 在提交头像、身份卡、确认窗口和 Git 选项提示隐私邮箱不匹配。可单次填入或按账号保存。只比对本机已有的公开字段，普通邮箱及远程仓库规则未核验。 |
 | [二进制文件](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/binary-file.tsx) | [文件信息](../core/preview_files.cpp)、[原生预览](../windows/binary_preview.inc)、[窗口回归](../tests/windows_binary.inc) | 变更页可在资源管理器定位当前文件。另显示两侧大小、体积变化，支持复制路径。历史、搁置及分支比较不定位快照。 |
 | [提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/prompts.tsx) | [选项](../windows/preferences.inc)、[分支列表](../windows/picker.inc)、[切换测试](../tests/windows_prompts.inc) | 按账号设置每次询问、携带或搁置，以及摘要超过 50 个字符的提醒。自动策略只用于普通分支列表切换。保留丢弃与历史操作的确认。 |
-| [辅助功能](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/accessibility.tsx) | [原生示例](../windows/accessibility.inc)、[提交引用](../windows/commit_links.inc)、[分组栏](../windows/diff_groups.inc) | 可切换链接下划线、行号和分组勾选标记。提交说明只解析 GitHub 议题和 PR 的简写，支持 F8 选择及回车打开。Markdown 预览沿用文字展示。 |
+| [辅助功能](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/preferences/accessibility.tsx) | [原生示例](../windows/accessibility.inc)、[提交引用](../windows/commit_links.inc)、[分组栏](../windows/diff_groups.inc) | 可切换链接下划线、行号和分组勾选标记。提交说明支持议题、PR、用户及明文 HTTPS 链接，支持 F8 选择、回车打开和 Shift+F10 复制地址。Markdown 预览沿用文字展示。 |
 | [文件切换和慢加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/diff/seamless-diff-switcher.tsx) | [原生过渡绘制](../windows/diff_transition.inc)、[差异列表](../windows/patch.inc)、[窗口测试](../tests/windows_diff_transition.inc) | 切换时立即清除可操作的行和选区，短暂保留同一视图的可见代码。约 150 毫秒后用居中提示替换旧画面。没有渐变动画。 |
 | [历史列表位置](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/commit-list.tsx#L442-L450) | [位置记录](../windows/history_position.inc)、[历史读取](../core/local.cpp) | 按 SHA 恢复选中项和顶部行，保留单个提交内的文件和说明。仅在当前工作区有效，最多重读最近 2,000 条。 |
 | [切回窗口时刷新](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/index.tsx#L367-L379) | [后台读取](../windows/focus_refresh.inc)、[原生窗口回归](../tests/windows_focus_refresh.inc) | 从其他应用返回时合并短时间内的重复通知，只读本地数据。保留文件、草稿和分页内的历史提交，跳过搁置预览。定时抓取独立调度。 |
@@ -105,6 +105,8 @@
 [Windows Actions](../.github/workflows/native.yml) 用 MSVC dumpbin 检查 EXE 的直接 DLL 导入，要求 USER32、GDI32、GDI+，并排查 Electron、WebView2、Qt、CLR 和动态 VC 运行库。检查范围限于直接导入。构建工具和自动化测试脚本不随客户端分发。
 
 对照官方的[滚动加载](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/compare.tsx)和[可展开说明](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/expandable-commit-summary.tsx)，原生列表接近末尾时在后台读取下一页，也可手动加载。继续读取时核对分支、HEAD、比较对象和上一页末尾的提交。保留列表选中项，切换仓库或账号时丢弃旧结果。分页还核对比较方向和本地或远程引用类型。深分页会重新遍历已经过的提交。说明预览最多 256 KiB。
+
+对照官方[文本识别](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/text-token-parser.ts)和[富文本交互](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/lib/rich-text.tsx)，[Win32 提交说明](../windows/commit_links.inc)保留原始文字和选区，提供用户、议题与链接操作。明文网址只支持受限的 HTTPS 格式，打开前核对域名和完整网址。Ctrl+C 复制原文，右键菜单可复制目标地址。
 
 ## 双向比较与合并预检
 

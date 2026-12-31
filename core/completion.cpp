@@ -85,32 +85,33 @@ namespace {
 bool validId(std::wstring_view id) {
     return !id.empty() && id.front()!=L'0' && id.size()<=10 && id.find_first_not_of(L"0123456789")==id.npos;
 }
-bool validLogin(std::wstring_view login) {
+}
+
+bool validGitHubLogin(std::wstring_view login) {
     return !login.empty() && login.size()<=39 && login.front()!=L'-' && login.back()!=L'-' &&
         login.find(L"--")==login.npos &&
         login.find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")==login.npos;
 }
-}
 std::wstring creditAddress(const CommitHint& user) {
     auto& id=user.userId;
     auto& login=user.key;
-    if(!validId(id) || !validLogin(login))return {};
+    if(!validId(id) || !validGitHubLogin(login))return {};
     return id+L"+"+login+L"@users.noreply.github.com";
 }
 
 EmailConflict creditConflict(const CommitHint& user,std::wstring_view email) {
     constexpr std::wstring_view domain=L"@users.noreply.github.com";
-    if(!validId(user.userId) || !validLogin(user.key) || email.size()<=domain.size() ||
+    if(!validId(user.userId) || !validGitHubLogin(user.key) || email.size()<=domain.size() ||
        email.size()>domain.size()+50 || fold(std::wstring(email.substr(email.size()-domain.size())))!=domain)
         return EmailConflict::none;
     auto address=email.substr(0,email.size()-domain.size());
     auto plus=address.find(L'+');
     if(plus==address.npos)
-        return validLogin(address) && fold(std::wstring(address))!=fold(user.key)?
+        return validGitHubLogin(address) && fold(std::wstring(address))!=fold(user.key)?
             EmailConflict::differentLogin:EmailConflict::none;
     // A GitHub rename can change the login while retaining the same ID.
     auto id=address.substr(0,plus);
-    return validId(id) && validLogin(address.substr(plus+1)) && id!=user.userId?
+    return validId(id) && validGitHubLogin(address.substr(plus+1)) && id!=user.userId?
         EmailConflict::differentId:EmailConflict::none;
 }
 

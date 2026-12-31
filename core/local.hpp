@@ -28,10 +28,14 @@ using DiffContext=std::vector<DiffGap>;
 Json local(const std::string& folder,const Json& request,ImageDiff* images=nullptr,DiffContext* context=nullptr,
            const CommitSigner* signer=nullptr);
 std::string historyUrl(const std::string& repository,const Json& row,const std::string& gitPath={});
-struct IssueReference {
+struct HistoryReference {
     size_t start,end;
     std::string url;
+    // Only explicit URLs from the message require a destination preview.
+    std::string host;
 };
+using IssueReference=HistoryReference;
+std::vector<HistoryReference> historyReferences(std::wstring_view text,const std::string& repository);
 std::vector<IssueReference> issueReferences(std::wstring_view text,const std::string& repository);
 std::vector<std::string> tagSuggestions(const std::set<std::string>& names,const std::string& query);
 bool validTagName(const std::string& name);

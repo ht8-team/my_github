@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.158 Windows 提交历史中的用户与网址 · implemented
+
+- core/history_references.cpp 按原文顺序识别用户、议题和明文 HTTPS 链接。windows/commit_links.inc 使用系统菜单复制网址，保留 Ctrl+C 复制原文，并在打开明文网址前核对目标。
+- tests/history.cpp 和 tests/windows_commit_links.inc 覆盖原文位置、非法地址、剪贴板、默认取消、确认和切换提交后放弃旧操作。
+
 ### v0.157.1 Windows 搜索结果的长文本 · implemented
 
 - windows/match_label.inc 统一搜索文字的测量和绘制，修复拉取请求长标题带表情符号时末尾关键词被再次省略的问题。windows/path_label.inc 在紧凑侧栏中保留原本隐藏的命中目录。
@@ -919,6 +924,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-31 v0.158.0 在 Windows 提交说明中查看用户、复制链接地址和核对 HTTPS 网址。
 
 - 2026-12-31 v0.157.1 修正长文本筛选时末尾命中被截短的问题，工作树和窄侧栏直接展示匹配内容。
 - 2026-12-31 v0.157.0 Windows 拉取请求可按命中字段查看高亮、连续预览和操作当前请求，列表显示目标仓库和本地化时间。

@@ -1,5 +1,31 @@
-// Keep Rich Edit's native text selection and clipboard. Only explicit, parsed
-// references are interactive. Git text never goes through an RTF or URL parser.
+// The address comes from a local copy. A message pump during the dialog
+// may replace the selection or the backing commit altogether.
+INT_PTR CALLBACK referenceProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
+    if(msg==WM_INITDIALOG) {
+        auto link=reinterpret_cast<const mygh::HistoryReference*>(l);
+        SetWindowLongPtrW(h,DWLP_USER,l);
+        styleDialog(h);
+        set(h,HEADING,wide(link->host));
+        send(h,HEADING,WM_SETFONT,WPARAM(heading),TRUE);
+        set(h,REFERENCE_URL,wide(link->url));
+        send(h,REFERENCE_URL,EM_SETSEL,0,0);
+        SetFocus(GetDlgItem(h,IDCANCEL));
+        return FALSE;
+    }
+    if(msg!=WM_COMMAND)return FALSE;
+    int id=LOWORD(w);
+    if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if(id!=IDOK && id!=LOG_COPY_REFERENCE)return FALSE;
+    auto link=reinterpret_cast<const mygh::HistoryReference*>(GetWindowLongPtrW(h,DWLP_USER));
+    if(!link || text(h,REFERENCE_URL)!=wide(link->url) || text(h,HEADING)!=wide(link->host)) {
+        EndDialog(h,IDCANCEL);return TRUE;
+    }
+    if(id==IDOK)EndDialog(h,IDOK);
+    else set(h,INFO,Reader::copyUnicode(h,wide(link->url))?L"已复制链接地址":L"无法写入剪贴板，请重试");
+    return TRUE;
+}
+
+// Keep Rich Edit's native selection and clipboard. Never interpret Git text as RTF.
 struct CommitText {
     const int control;
     explicit CommitText(int id):control(id){}
@@ -35,7 +61,8 @@ struct CommitText {
         }
         return std::clamp(prior-first+tallest+px(h,4),low,high);
     }
-    std::vector<mygh::IssueReference> links;
+    std::vector<mygh::HistoryReference> links;
+    uint64_t revision=0;
     int pressed=-1;
     std::wstring hint,previousStatus;
     void dismiss(HWND h) {
@@ -83,7 +110,7 @@ struct CommitText {
     void replace(HWND h,std::wstring next,size_t bodyLength=0,const std::string& repo={},bool interactive=false) {
         dismiss(h);
         content=std::move(next);messageEnd=bodyLength;
-        pressed=-1;links.clear();
+        ++revision;pressed=-1;links.clear();
         auto item=GetDlgItem(h,control);
         bool shown=(GetWindowLongPtrW(item,GWL_STYLE)&WS_VISIBLE)!=0;
         if(shown)send(h,control,WM_SETREDRAW,FALSE);
@@ -96,7 +123,7 @@ struct CommitText {
         auto count=send(h,control,EM_GETTEXTEX,WPARAM(&get),LPARAM(rendered.data()));
         if(interactive && messageEnd && !stream.dwError && !input.remaining && size_t(count)==content.size() &&
            std::wstring_view(rendered.data(),content.size())==content)
-            links=mygh::issueReferences(std::wstring_view(content).substr(0,messageEnd),repo);
+            links=mygh::historyReferences(std::wstring_view(content).substr(0,messageEnd),repo);
         send(h,control,EM_SETSEL,0,0);
         send(h,control,WM_VSCROLL,SB_TOP);
         format(h);
@@ -111,7 +138,7 @@ struct CommitText {
         POINTL p{pt.x,pt.y};
         auto at=SendMessageW(item,EM_CHARFROMPOS,0,LPARAM(&p));
         if(at<0 || size_t(at)>content.size())return -1;
-        // The nearest insertion point can be just past the last digit.
+        // The nearest insertion point can be just past the last character.
         for(int i=0;i<int(links.size());++i) {
             auto& link=links[i];
             if(size_t(at)<link.start || size_t(at)>link.end)continue;
@@ -126,10 +153,58 @@ struct CommitText {
         }
         return -1;
     }
-    void open(HWND h,int index) const {
-        if(size_t(index)>=links.size() || !IsWindowVisible(GetDlgItem(h,control)))return;
-        auto url=links[index].url;
-        if(!browser(h,url))set(h,STATUS,L"无法打开默认浏览器");
+    int selectedLink(HWND h) const {
+        CHARRANGE range{};send(h,control,EM_EXGETSEL,0,LPARAM(&range));
+        for(int i=0;i<int(links.size());++i)
+            if(links[i].start==size_t(range.cpMin) && links[i].end==size_t(range.cpMax))return i;
+        return -1;
+    }
+    bool current(HWND h,int index,uint64_t expected) const {
+        return expected==revision && size_t(index)<links.size() && localMode && localLog &&
+            IsWindow(h) && IsWindowVisible(GetDlgItem(h,control));
+    }
+    void referenceAction(HWND h,int index,uint64_t expected,int action) {
+        if(!current(h,index,expected))return;
+        auto link=links[index];
+        if(action==LOG_COPY_REFERENCE) {
+            dismiss(h);
+            set(h,STATUS,Reader::copyUnicode(h,wide(link.url))?L"已复制链接地址":L"无法写入剪贴板，请重试");
+        } else if(action==LOG_OPEN_REFERENCE) {
+            if(!link.host.empty() && DialogBoxParamW(app,MAKEINTRESOURCEW(REFERENCE_DIALOG),h,
+                referenceProc,LPARAM(&link))!=IDOK)return;
+            if(current(h,index,expected) && !browser(h,link.url))set(h,STATUS,L"无法打开默认浏览器");
+        }
+    }
+    HMENU referenceMenu(HWND h,int index) const {
+        auto menu=CreatePopupMenu();
+        if(size_t(index)<links.size()) {
+            AppendMenuW(menu,MF_STRING,LOG_OPEN_REFERENCE,links[index].host.empty()?L"在 GitHub 查看":L"核对并打开网址…");
+            AppendMenuW(menu,MF_STRING,LOG_COPY_REFERENCE,L"复制链接地址");
+            AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+        }
+        AppendMenuW(menu,MF_STRING|(hasSelection(h)?0:MF_GRAYED),LOG_COPY_MESSAGE,L"复制所选文字\tCtrl+C");
+        AppendMenuW(menu,MF_STRING,LOG_SELECT_MESSAGE,L"全选\tCtrl+A");
+        return menu;
+    }
+    void contextMenu(HWND h,HWND item,LPARAM l) {
+        SetFocus(item);
+        POINT point{short(LOWORD(l)),short(HIWORD(l))};
+        int index;
+        if(l==-1) {
+            index=selectedLink(h);
+            GetCaretPos(&point);point.y+=px(h,18);
+            ClientToScreen(item,&point);
+        } else {
+            auto at=point;ScreenToClient(item,&at);
+            index=hit(item,at);
+        }
+        auto expected=revision;
+        auto menu=referenceMenu(h,index);
+        auto id=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,point.x,point.y,0,h,nullptr);
+        DestroyMenu(menu);
+        if(!id || !IsWindow(item) || expected!=revision)return;
+        if(id==LOG_COPY_MESSAGE || id==LOG_SELECT_MESSAGE)editAction(h,id);
+        else referenceAction(h,index,expected,id);
     }
     bool hasSelection(HWND h) const {
         CHARRANGE range{};
@@ -140,7 +215,8 @@ struct CommitText {
         auto item=GetDlgItem(h,control);
         if(!localMode || !localLog || !IsWindowVisible(item) || content.empty())return;
         SetFocus(item);
-        if(command==LOG_SELECT_MESSAGE)send(h,control,EM_SETSEL,0,-1);
+        if(command==LOG_COPY_REFERENCE)referenceAction(h,selectedLink(h),revision,command);
+        else if(command==LOG_SELECT_MESSAGE)send(h,control,EM_SETSEL,0,-1);
         else if(command==LOG_COPY_MESSAGE && hasSelection(h))send(h,control,WM_COPY);
     }
     bool input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
@@ -156,7 +232,9 @@ struct CommitText {
            msg==WM_RBUTTONDOWN || msg==WM_CANCELMODE || msg==EM_SETSEL ||
            (msg==WM_KEYDOWN && w!=VK_RETURN && w!=VK_F8 && w!=VK_SHIFT && w!=VK_CONTROL))
             dismiss(h);
-        if(links.empty() || !localMode || !localLog || !IsWindowVisible(item))return false;
+        if(!localMode || !localLog || !IsWindowVisible(item))return false;
+        if(msg==WM_CONTEXTMENU && !content.empty()){contextMenu(h,item,l);return true;}
+        if(links.empty())return false;
         if(msg==WM_SETCURSOR && LOWORD(l)==HTCLIENT) {
             POINT pt{};GetCursorPos(&pt);ScreenToClient(item,&pt);
             if(hit(item,pt)>=0){SetCursor(LoadCursorW(nullptr,IDC_HAND));return true;}
@@ -171,20 +249,20 @@ struct CommitText {
         if(msg==WM_LBUTTONUP && pressed>=0) {
             int clicked=std::exchange(pressed,-1);
             bool same=hit(item,pt)==clicked;
+            auto expected=revision;
             DefSubclassProc(item,msg,w,l);
-            if(same)open(h,clicked);
+            if(same)referenceAction(h,clicked,expected,LOG_OPEN_REFERENCE);
             return true;
         }
         if(GetKeyState(VK_CONTROL)<0 || GetKeyState(VK_MENU)<0)return false;
         if(msg==WM_CHAR && w==VK_RETURN)return true;
         if((msg!=WM_GETDLGCODE && msg!=WM_KEYDOWN) || (w!=VK_F8 && w!=VK_RETURN))return false;
         if(msg==WM_GETDLGCODE || (l&(1L<<30)))return true;
-        CHARRANGE range{};send(h,control,EM_EXGETSEL,0,LPARAM(&range));
         if(w==VK_RETURN) {
-            for(int i=0;i<int(links.size());++i)
-                if(links[i].start==size_t(range.cpMin) && links[i].end==size_t(range.cpMax)){open(h,i);break;}
+            referenceAction(h,selectedLink(h),revision,LOG_OPEN_REFERENCE);
             return true;
         }
+        CHARRANGE range{};send(h,control,EM_EXGETSEL,0,LPARAM(&range));
         bool reverse=GetKeyState(VK_SHIFT)<0;
         auto next=reverse?&links.back():&links.front();
         if(reverse) {
@@ -193,7 +271,7 @@ struct CommitText {
         send(h,control,EM_SETSEL,next->start,next->end);
         send(h,control,EM_SCROLLCARET);
         previousStatus=text(h,STATUS);
-        hint=L"按 Enter 打开    "+wide(next->url);
+        hint=next->host.empty()?L"按 Enter 打开    "+wide(next->url):L"按 Enter 核对网址    "+wide(next->host);
         set(h,STATUS,hint);
         return true;
     }

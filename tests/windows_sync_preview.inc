@@ -3,6 +3,7 @@
 struct SyncPreviewDriver {
     bool incoming,diverged;
     int step=0;
+    bool locating=false;
     std::string reviewed;
     ULONGLONG deadline=GetTickCount64()+15000;
     static void require(bool ok,int line) {
@@ -12,6 +13,9 @@ struct SyncPreviewDriver {
         auto self=reinterpret_cast<SyncPreviewDriver*>(GetPropW(owner,L"SyncPreview"));
         if(!self)return;
         require(GetTickCount64()<self->deadline,__LINE__);
+        // The nested file locator pumps this timer too. Its popup has neither
+        // the preview controls nor the final transport confirmation.
+        if(self->locating)return;
         auto h=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!h || h==owner || !IsWindowVisible(h) || !IsWindowEnabled(h))return;
         auto& step=self->step;
@@ -69,7 +73,9 @@ struct SyncPreviewDriver {
         }
         if(step==2) {
             ++step;
-            FileJumpDriver{L"tests/",L"jump-sync",2,incoming}.run(h);return;
+            self->locating=true;
+            FileJumpDriver{L"tests/",L"jump-sync",2,incoming}.run(h);
+            self->locating=false;return;
         }
         require(step==3 && view->index==2 && view->files.at(2).at("title")=="tests/workspace.cpp" &&
             view->syncCommand()==(incoming?GIT_PULL:GIT_PUSH),__LINE__);

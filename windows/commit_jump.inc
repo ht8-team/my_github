@@ -176,6 +176,14 @@ void jumpToCommit(HWND h) {
     int index=picker.choice;
     if(!picker.valid() || size_t(index)>=rows.size() || size_t(index)>=picker.entries.size() ||
        picker.current!=send(h,ITEMS,LB_GETCURSEL) || wide(rows.at(index).value("sha",""))!=picker.entries[index].sha)return;
-    SetFocus(GetDlgItem(h,ITEMS));
-    if(localView.commits.multiple() || index!=picker.current)desktop.selectCommits(h,index,{},index);
+    auto list=GetDlgItem(h,ITEMS);
+    SetFocus(list);
+    if(!localView.commits.multiple() && index==picker.current)return;
+    RECT client{};GetClientRect(list,&client);
+    int top=int(send(h,ITEMS,LB_GETTOPINDEX));
+    int page=std::max(1,int(client.bottom)/std::max(1,int(send(h,ITEMS,LB_GETITEMHEIGHT))));
+    desktop.selectCommits(h,index,{},index);
+    // Preserve the viewport for nearby results. Distant jumps need context
+    // on both sides of the target, especially when comparing branches.
+    if(index<top || index>=top+page)send(h,ITEMS,LB_SETTOPINDEX,std::max(0,index-page/2));
 }

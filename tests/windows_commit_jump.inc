@@ -92,6 +92,9 @@ struct CommitJumpDriver {
         } else {
             check(wait() && !localView.commits.multiple() && desktop.cursor==105 &&
                 localView.summary.sha==rows.at(105).value("sha","") && localView.files.size()==2,__LINE__);
+            RECT area{},target{};GetClientRect(GetDlgItem(h,ITEMS),&area);
+            check(send(h,ITEMS,LB_GETITEMRECT,105,(LPARAM)&target)!=LB_ERR &&
+                target.top>0 && target.bottom<area.bottom,__LINE__);
             check(snapshot(h,action==Compare?L"commit-jump-ahead":L"commit-jump-selected"),__LINE__);
             desktop.selectCommits(h,0,{},0);check(wait(),__LINE__);
         }

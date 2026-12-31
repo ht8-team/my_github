@@ -99,6 +99,31 @@ void pathWindows(HWND h,Settle settle) {
     set(h,CF_QUERY,L"cpp");
     check(settle() && changeList.indices.size()==3,__LINE__);
     panes.resize(h,Pane::sidebar,sidebar);
+    // Visit both versions of the partially staged path in a filtered list.
+    SetActiveWindow(h);SetFocus(GetDlgItem(h,ITEMS));
+    int versions=0;
+    for(int index=0;index<3;++index) {
+        auto source=changeList.source(index);
+        if(!rows.at(source).value("partial",false))continue;
+        send(h,ITEMS,LB_SETCURSEL,index);
+        SendMessageW(h,WM_COMMAND,MAKEWPARAM(ITEMS,LBN_SELCHANGE),0);
+        check(settle() && desktop.cursor==source,__LINE__);
+        auto position=desktop.changePosition(h);
+        auto side=rows.at(source).value("staged",false);
+        auto projected=Json{{"version",desktop.version},{"rows",rows}};
+        check(position && position->find(desktop.path,projected)==source,__LINE__);
+        projected["rows"].erase(size_t(source));
+        check(position->find(desktop.path,projected)==-1,__LINE__);
+        projected["rows"]=rows;
+        projected["version"]["branch"]="other-branch";
+        check(position->find(desktop.path,projected)==-1,__LINE__);
+        check(sectionKey(h,'2') && settle() && localLog && sectionKey(h,'1') && settle() &&
+              !localLog && desktop.cursor==source && send(h,ITEMS,LB_GETCURSEL)==index &&
+              rows.at(source).value("staged",false)==side && changeList.query==L"cpp",__LINE__);
+        ++versions;
+    }
+    check(versions==2,__LINE__);
+    std::cout<<"PASS section navigation restores both filtered versions of a partially staged file"<<std::endl;
     selectVisibleChanges(h);
     check(changeList.marked.size()==3 && FileBatch::current().targets.size()==2 &&
           !IsWindowVisible(GetDlgItem(h,DIFF_COPY)),__LINE__);

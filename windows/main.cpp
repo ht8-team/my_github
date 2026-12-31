@@ -1222,6 +1222,14 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN || msg==WM_GETDLGCODE || msg==WM_SETFOCUS)
             return DefSubclassProc(item,msg,w,l);
     }
+    if(localMode && msg==WM_CHAR && w==7 && !completion.composing)return 0;
+    if(localMode && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN) && !completion.composing &&
+       (w=='1' || w=='2' || w=='G') && GetKeyState(VK_CONTROL)<0 &&
+       GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(!(l&(1L<<30)))desktop.navigateSection(h,w=='G'?LOCAL_SUMMARY:w=='1'?LOCAL_CHANGES:LOCAL_HISTORY);
+        return 0;
+    }
     if(fetchNotice.visible() && FetchNotice::button(id) && (w==VK_RETURN || w==VK_ESCAPE)) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(msg==WM_KEYDOWN) {
@@ -1445,7 +1453,6 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             if(ctrl && (w=='H' || (shift && w=='S'))){
                 PostMessageW(h,WM_COMMAND,w=='H'?STASH_VIEW:STASH_SAVE,0);return 0;
             }
-            if(ctrl && w=='G' && !localLog){SetFocus(GetDlgItem(h,LOCAL_SUMMARY));return 0;}
             if(ctrl && w=='N' && (GetKeyState(VK_SHIFT)&0x8000) && !desktop.task.valid()){
                 createBranch(h);return 0;
             }
@@ -1455,7 +1462,7 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
                 else PostMessageW(h,WM_COMMAND,LOCAL_COMMIT,0);
                 return 0;
             }
-            int action=ctrl && w=='1'?LOCAL_CHANGES:ctrl && w=='2'?LOCAL_HISTORY:ctrl && w=='B'?BRANCH_PICK:
+            int action=ctrl && w=='B'?BRANCH_PICK:
                 ctrl && w=='T'?REPOSITORY:
                 !localLog && id==ITEMS && w==VK_SPACE?LOCAL_TOGGLE:0;
             if(action){PostMessageW(h,WM_COMMAND,action,0);return 0;}

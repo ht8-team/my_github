@@ -250,6 +250,10 @@
 - Ctrl+Shift+Backspace 仅在有变更的普通分支工作区发起核对，保留默认取消和写入前复核。编辑框、合并、分离 HEAD、搁置和历史视图不响应此快捷键。
 - [快捷键窗口测试](../tests/windows_shortcuts.inc)、[分支操作测试](../tests/windows_branch_actions.inc)和[丢弃确认测试](../tests/windows_discard.inc)检查键盘、剪贴板、不同名上游、跟踪引用缺失、筛选外文件及取消。未使用真实浏览器账号测试。
 
+## 工作区键盘导航
+
+对照 Desktop 的[提交摘要跳转](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/app.tsx#L655-L658)和[切页后的列表焦点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/repository.tsx#L691-L699)，[Win32 工作区导航](../windows/section_navigation.inc)让视图菜单与 `Ctrl+1`、`Ctrl+2`、`Ctrl+G` 共用焦点处理。切页后的变更列表按路径、暂存状态和原来的可见行偏移恢复。历史页继续沿用 MyGitHub 的提交、文件和分支比较位置记忆。[窗口测试](../tests/windows_section_navigation.inc)覆盖真实菜单和快捷键、异步切页、用户移开焦点、草稿选区和返回位置。
+
 ## 展开主菜单
 
 参照 Desktop 的[变更文件复制](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/changes/filter-changes-list.tsx#L615-L665)和[历史文件操作](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/history/selected-commits.tsx#L398-L428)，[编辑菜单](../windows/edit_selection.inc)按焦点提供复制路径、复制提交 ID、全选已加载的提交和查找所选代码。MyGitHub 额外提供 `Ctrl+Alt+C`，从文件列表或差异标题复制完整路径。[文件回归](../tests/windows_paths.inc)和[历史回归](../tests/windows_history_range.inc)核对菜单实际写入剪贴板的内容及顺序。

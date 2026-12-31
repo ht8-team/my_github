@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.164 Windows 工作区切页和摘要导航 · implemented
+
+- windows/section_navigation.inc 和 windows/desktop.inc 为视图菜单及 Ctrl+1、Ctrl+2、Ctrl+G 定位列表或摘要。跨页读取前后核对来源，返回变更页时区分同一路径的暂存版与工作区版。
+- tests/windows_section_navigation.inc、tests/windows_paths.inc 和 tests/windows_screens.inc 覆盖草稿选区、菜单分发、读取期间改焦点、搁置往返、筛选后路径匹配与分支变化。
+
 ### v0.163 Windows 文件和提交的编辑菜单 · implemented
 
 - windows/edit_selection.inc 和 windows/menu_pane.inc 根据焦点提供复制路径、复制提交 ID 和全选已加载提交。执行前复核选择。文件列表及差异标题支持 Ctrl+Alt+C 复制完整路径，编辑菜单也可查找所选代码。
@@ -954,6 +959,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-31 v0.164.0 Windows 支持从历史或搁置直接回到提交摘要，切页时恢复变更文件及列表焦点。
 
 - 2026-12-31 v0.163.1 Windows 重开编辑菜单时按最终行高判断是否需要滚动条，修复历史菜单的命令文字被截断。
 

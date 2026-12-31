@@ -487,6 +487,7 @@ struct Desktop {
     std::string defaultBranch;
     int staged=0,cursor=0,deferred=0,fileIndex=0;
     #include "history_position.inc"
+    #include "section_navigation.inc"
     Json pendingCheckout,pendingMerge,updateSource,trackingNames=Json::array();
     struct SwitchChoice {
         std::string owner,path;
@@ -1461,6 +1462,8 @@ struct Desktop {
         pollOlder(h);
         if(!task.valid() || task.wait_for(0s)!=std::future_status::ready)return;
         auto [result,pictures,context]=task.get();
+        auto jump=std::exchange(sectionJump,std::nullopt);
+        if(jump && !jump->current(h,*this))jump.reset();
         const bool newRepository=std::exchange(openingCreatedRepository,false);
         auto recovered=std::exchange(recloned,std::nullopt);
         if(recovered && (!recovered->matches(repoLibrary,pendingPath) || !result.value("ok",false) ||
@@ -1499,6 +1502,14 @@ struct Desktop {
         if(operation=="discardPreview"){controls(h);return;}
         if(operation=="diff") {
             if(!localMode){patchView.transition.finish(h);previewQueued=false;queuedTag.reset();deferred=0;queuedComparison=nullptr;queuedDrop=nullptr;return;}
+            if(deferred==afterDiffNavigation) {
+                deferred=0;
+                if(jump) {
+                    previewQueued=false;
+                    navigateSection(h,jump->target);
+                    if(task.valid())return;
+                }
+            }
             if(deferred==COMPARE_ACCEPT) {
                 deferred=0;previewQueued=false;
                 start(h,std::exchange(queuedComparison,Json(nullptr)));return;
@@ -1893,9 +1904,23 @@ struct Desktop {
                 }
             }
             auto position=std::exchange(pendingHistory,std::nullopt);
-            if((operation=="history")!=localLog || (operation=="history" && localView.commits.multiple()))cursor=0;
-            render(h,result,operation=="history",position);
+            bool log=operation=="history";
+            if(opened)savedChange.reset();
+            else if(log && !localLog)savedChange=changePosition(h);
+            if(log!=localLog || (log && localView.commits.multiple()))cursor=0;
+            int restored=-1,offset=0;
+            if(!log && savedChange) {
+                if(localLog && !revealStash)restored=savedChange->find(path,result);
+                if(restored>=0){cursor=restored;offset=savedChange->offset;}
+                savedChange.reset();
+            }
+            render(h,result,log,position);
+            if(restored>=0 && restored==cursor && changeList.visible(restored)) {
+                int index=int(send(h,ITEMS,LB_GETCURSEL));
+                if(index>=0)send(h,ITEMS,LB_SETTOPINDEX,std::max(0,index-offset));
+            }
             if(fromRecent)SetFocus(GetDlgItem(h,ITEMS));
+            else if(jump && !opened && jump->branch==version.value("branch",""))focusSection(h,jump->target);
 #ifdef MYGH_SCREEN_FIXTURE
             if(switching)rememberAccount(h,selected);
 #else
@@ -2680,7 +2705,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id,EditSelection* opened=nullptr) 
             separator();
             add(REPOSITORY,L"仓库列表…");add(BRANCH_PICK,L"分支列表…",!desktop.branches.empty());
             add(WORKTREE_PICK,L"工作树列表…");
-            add(LOCAL_SUMMARY,L"转到提交摘要",!localLog);
+            add(LOCAL_SUMMARY,L"转到提交摘要",desktop.canFocusSummary());
             add(LOCAL_CHANGES,L"变更");add(LOCAL_HISTORY,L"历史记录");
             add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改":L"显示已搁置的更改",!localView.stashes.empty());
             add(VIEW_FULLSCREEN,fullScreen.active?L"退出全屏":L"进入全屏");
@@ -2785,7 +2810,8 @@ void menuCommand(HWND h,int choice,const EditSelection* opened=nullptr) {
     else if(choice==LOCAL_INFO)repositoryCommand(h,LIB_REVEAL,desktop.path);
     else if(choice==MENU_HELP)browser(h,"https://github.com/ht8-team/my_github#readme");
     else if(choice==BRAND)MessageBoxW(h,L"MyGitHub\nWin32 · C++20 · libgit2\n独立开发的第三方 GitHub 客户端",L"关于 MyGitHub",MB_OK);
-    else if(choice==LOCAL_SUMMARY)SetFocus(GetDlgItem(h,LOCAL_SUMMARY));
+    else if(choice==LOCAL_SUMMARY || choice==LOCAL_CHANGES || choice==LOCAL_HISTORY)
+        desktop.navigateSection(h,choice);
     else if(choice>=PANE_SHRINK && choice<=PANE_RESET)
         panes.step(h,panes.active(panes.lastControl),choice==PANE_RESET?0:choice==PANE_EXPAND?5:-5);
     else if(choice==NEW_BRANCH)createBranch(h);

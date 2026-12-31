@@ -554,6 +554,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 }
 
 #include "windows_diff_header.inc"
+#include "windows_section_navigation.inc"
 #include "windows_file_jump.inc"
 #include "windows_history_range.inc"
 #include "windows_commit_jump.inc"
@@ -830,6 +831,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     SetFocus(GetDlgItem(h,ITEMS));
     if(!snapshot(h,L"changes"))return 29;
     diffTransitionWindows(h,settle);
+    sectionNavigationWindows(h,settle);
     if(!titleWindows(h,true) || !menuWindows(h))return 29;
     fullScreenWindows(h);
     zoomWindows(h);
@@ -892,7 +894,12 @@ int captureWindows(bool night,int rebasePhase=0) {
     send(h,STASH_VIEW,BM_CLICK);
     if(!settle() || !localView.stash || localView.files.size()!=4 || !IsWindowVisible(GetDlgItem(h,PATCH_VIEW)) ||
        patchView.lines.empty() || !snapshot(h,L"stash"))return 67;
-    if(!paneWindows(h))return 252;
+    SetActiveWindow(h);SetFocus(GetDlgItem(h,LOG_FILES));
+    auto stashDraft=desktop.draft(h);
+    if(!sectionKey(h,'G') || !settle() || localView.stash || !rows.empty() ||
+       GetFocus()!=GetDlgItem(h,LOCAL_SUMMARY) || desktop.draft(h)!=stashDraft || localView.stashes.size()!=1)return 482;
+    send(h,STASH_VIEW,BM_CLICK);
+    if(!settle() || !localView.stash || localView.files.size()!=4 || !paneWindows(h))return 252;
     FileJumpDriver{L"workspace.cpp",L"jump-stash",3,false}.run(h);
     if(!patchView.transition.frame || !patchView.lines.empty())return 68;
     if(!settle() || patchView.transition.deadline || desktop.fileIndex!=3 || text(h,DIFF_COPY).find(L"未跟踪")==std::wstring::npos)return 68;

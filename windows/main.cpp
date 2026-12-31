@@ -1274,7 +1274,9 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
     if(msg==WM_LBUTTONDBLCLK && fileList(id) && !(id==ITEMS && localView.merging())) {
         editClickedFile(h,id,w,l);return 0;
     }
-    if(localMode && (localLog || localView.stash) && fileJumpKey(h,id,msg,w,l))
+    if(localMode && localLog && !localView.choosing && locatorKey(h,id,msg,w,l,LOG_JUMP,'J'))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    if(localMode && (localLog || localView.stash) && locatorKey(h,id,msg,w,l,FILE_JUMP,'L'))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==ITEMS && fileList(id) && changeInput(h,item,msg,w,l))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
@@ -1775,6 +1777,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(localMode && (id==CREDIT_EDIT || id==COMMIT_OPTIONS || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}
+        if(id==LOG_JUMP){jumpToCommit(h);return TRUE;}
         if(id==FILE_JUMP) {
             if(fileList(LOG_FILES) && !desktop.busy()) {
                 if(localView.readingCommit() && !localView.files.empty())SendMessageW(h,WM_COMMAND,LOG_EXPAND,0);

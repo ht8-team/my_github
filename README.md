@@ -521,6 +521,12 @@ OAuth 登录请勾选「仓库读写和通知」。使用 Token 时需要建仓�
 
 [路径筛选](docs/screenshots/light-filter-path.png) · [模糊匹配](docs/screenshots/dark-filter-fuzzy.png) · [紧凑窗口](docs/screenshots/dark-filter-compact.png) · [无匹配文件](docs/screenshots/light-filter-empty.png) · [提交确认](docs/screenshots/dark-filter-confirm.png) · [复核已勾选的文件](docs/screenshots/light-filter-included.png)
 
+### 在历史记录中查找提交
+
+在 Windows 的「历史记录」页按 `Ctrl+J`，或点比较分支框右侧的放大镜。输入摘要片段、姓名、邮箱、标签名或 SHA 前缀，例如 `page-two`。查找不区分大小写，完整摘要、完整标签和 SHA 前缀优先。在分支比较中，只查当前选中的「领先」或「落后」一侧。
+
+窗口右上角显示匹配数和已加载数。还有更早的记录时，点「加载更多」再读一页，保留查询词。用 ↑ ↓ 选择，按回车或双击定位到文件差异。在结果列表按 `Ctrl+C` 可复制完整 SHA。按 `Esc` 返回，保留原来的选择和预览。查找只读取本地历史，不搜索提交正文或补丁内容。
+
 ### 在提交和预览中定位文件
 
 在历史记录、连续多条提交、搁置、PR 预览或同步预览中，按 `Ctrl+L` 或点文件数旁边的放大镜。输入 `workspace.cpp` 可找出不同目录中的同名文件，输入 `tests/wsp` 可进一步缩小范围。支持中文、大小写混合、正反斜杠和按顺序匹配的缩写。
@@ -866,6 +872,7 @@ Windows 默认在切换分支、检出历史提交、快进拉取和合并等操
 | 合并 / 压缩合并 | `Ctrl+Shift+M` / `Ctrl+Shift+H` |
 | 复制提交 ID 或文件相对路径，取决于焦点所在列表 | `Ctrl+C` |
 | 查看当前提交或文件提示 / 关闭提示 | `F1` / `Esc` |
+| 在历史或分支比较中查找提交 | `Ctrl+J` |
 | 显示或隐藏变更筛选栏，在历史、搁置和预览中定位文件 | `Ctrl+L` |
 | 在变更路径框中展开筛选条件 | `Alt+↓` |
 | 查找当前文件的差异 | `Ctrl+F` |

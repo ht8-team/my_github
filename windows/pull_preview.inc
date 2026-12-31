@@ -269,7 +269,7 @@ LRESULT CALLBACK previewKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD
             return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     }
     if((GetWindowLongPtrW(item,GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW && trackButtonHover(item,msg))return TRUE;
-    if(fileJumpKey(h,id,msg,w,l))
+    if(locatorKey(h,id,msg,w,l,FILE_JUMP,'L'))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(id==LOG_FILES || id==PR_FILE_ACTIONS) {
         auto view=reinterpret_cast<PullPreview*>(GetWindowLongPtrW(h,DWLP_USER));

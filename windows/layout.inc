@@ -109,7 +109,7 @@ int placeDiffSearch(HWND h,int left,int top,int right,bool context) {
 }
 RECT compareBounds(HWND h,int split) {
     auto top=contentTop(h)+px(h,6);
-    return {px(h,8),top,split-px(h,8),top+px(h,26)};
+    return {px(h,8),top,split-px(h,localView.choosing?8:39),top+px(h,26)};
 }
 std::wstring previewName(const Json& row) {
     auto name=wide(row.value("title",""));
@@ -342,8 +342,9 @@ void arrange(HWND h) {
             int edge=u(8),right=split-edge;
             auto field=compareBounds(h,split);
             int inset=inputInset(h,COMPARE_QUERY);
-            place(COMPARE_QUERY,field.left+u(28),field.top+inset,right-edge-u(comparing || choosing?56:36),u(26)-2*inset);
-            if(comparing || choosing)place(COMPARE_END,right-u(25),field.top+u(2),u(22),u(22));
+            place(COMPARE_QUERY,field.left+u(28),field.top+inset,field.right-field.left-u(comparing || choosing?56:36),u(26)-2*inset);
+            if(!choosing)place(LOG_JUMP,right-u(26),field.top,u(26),u(26));
+            if(comparing || choosing)place(COMPARE_END,field.right-u(25),field.top+u(2),u(22),u(22));
             sideTop=top+u(comparing?73:39);
             if(choosing) {
                 if(send(h,PICKER_LIST,LB_GETCOUNT)>0)place(PICKER_LIST,0,sideTop,split,bottom-sideTop);
@@ -469,6 +470,7 @@ void arrange(HWND h) {
             refreshDiffHeader(h);
         }
     } else {hide(LOCAL_CHANGES);hide(LOCAL_HISTORY);hide(PICK_ALL);}
+    if(!localMode || !localLog || choosing)hide(LOG_JUMP);
     if(!localMode || !localLog)for(int id:{COMPARE_QUERY,LOG_COPY})hide(id);
     if(!stash && (!localMode || !localLog))hide(LOG_FILES);
     if(localView.merging()) {

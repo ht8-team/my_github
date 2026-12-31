@@ -93,6 +93,7 @@ struct ShortcutGuide {
         {Diff,0,L"向上展开折叠的上下文",L"Shift+Enter"},
         {Diff,0,L"核对丢弃一行或整块变更",L"Delete"},
         {Diff,0,L"核对丢弃这组连续修改",L"Shift+Delete"},
+        {History,LOG_JUMP,L"查找并定位提交",L"Ctrl+J"},
         {History,FILE_JUMP,L"在历史或搁置中定位文件",L"Ctrl+L"},
         {History,0,L"在列表展开或收起单条提交说明",L"Enter"},
         {History,0,L"收起提交说明并返回列表",L"Esc"},

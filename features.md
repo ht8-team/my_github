@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.149 Windows 历史提交定位 · implemented
+
+- windows/commit_jump.inc 在历史和分支比较中按摘要、署名、标签或 SHA 前缀查找，支持 Ctrl+J、手动加载下一页、复制完整 SHA 和跳转到差异。
+- tests/windows_commit_jump.inc 在 205 条提交的仓库中覆盖多选取消、过期比较目标、菜单和键盘入口、第二页标签、双击、系统剪贴板及差异文件核对。
+
 ### v0.148 Windows 工作树详情与提交查找 · implemented
 
 - windows/worktree_details.inc 在原生列表中显示路径、分支、提交、锁定、缺失与本地改动，支持 F1 跟随选择、SHA 前缀筛选和分支名、提交号复制。windows/repository_status.inc 复用单个读取任务，core/local.cpp 在扫描前后核对工作树身份。
@@ -862,6 +867,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.149.0 Windows 支持在当前历史和分支比较中查找并定位提交。
 - 2026-12-31 v0.148.0 Windows 工作树列表支持查看本地改动、搜索提交号、复制分支名和 SHA。
 - 2026-12-31 v0.147.0 Windows 可从仓库右键菜单预选账号，核对署名和工作目录后切换。
 - 2026-12-31 v0.146.0 Windows 支持沿用已有标签名称，改进历史列表多标签提示和标签确认窗口。

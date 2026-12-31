@@ -156,7 +156,7 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
     } else if(id==PR_FILE_ACTIONS) {
         Gdiplus::SolidBrush dot(rgb(color));
         for(int x:{2,10,18})g.FillEllipse(&dot,x,10,4,4);
-    } else if(id==FILE_JUMP) {
+    } else if(id==FILE_JUMP || id==LOG_JUMP) {
         g.DrawEllipse(&p,3,3,13,13);line(14,14,21,21);
     } else if(id==CF_TOGGLE_BAR) {
         line(2,5,22,5);line(6,12,18,12);line(10,19,14,19);
@@ -403,7 +403,7 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     }
     if(diffSearchButton(h,d))return;
     if(id==DIFF_OPTIONS){diffButton(h,d,localView.ignoreWhitespace(),localLog || localView.stash?canvas:surface);return;}
-    if(id==FILE_JUMP){fileJumpButton(h,d);return;}
+    if(id==FILE_JUMP || id==LOG_JUMP){fileJumpButton(h,d);return;}
     if(id==PATCH_VIEW){patchView.draw(h,d);return;}
     if(id==DIFF_NOTICE){patchView.drawNotice(h,d);return;}
     if(id==DIFF_CHECKOUT){CheckoutNotice::draw(h,d,hot || hit);return;}

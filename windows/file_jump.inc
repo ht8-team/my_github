@@ -78,7 +78,7 @@ struct FileJump {
             focused?white:muted,compactBold,i,focused,search,previous);
         if(!picked)fill(dc,{r.left,r.bottom-1,r.right,r.bottom},border());
     }
-    static LRESULT CALLBACK keys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR) {
+    static LRESULT CALLBACK keys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR letter) {
         auto h=GetParent(item);
         bool field=GetDlgCtrlID(item)==QUERY;
         if(!field && (msg==WM_SETFOCUS || msg==WM_KILLFOCUS)) {
@@ -92,7 +92,12 @@ struct FileJump {
             send(h,ITEMS,LB_SETCURSEL,LOWORD(hit));
             SendMessageW(h,WM_COMMAND,IDOK,0);return 0;
         }
-        bool find=w=='L' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_MENU)>=0;
+        bool ctrl=GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0;
+        if(!field && letter=='J' && ctrl && w=='C') {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            if(msg==WM_KEYDOWN){SendMessageW(h,WM_COMMAND,RANGE_COPY,0);return 0;}
+        }
+        bool find=w==letter && ctrl;
         if((msg==WM_GETDLGCODE || msg==WM_KEYDOWN) && (find || (field && (w==VK_DOWN || w==VK_UP)))) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
             if(find){SetFocus(GetDlgItem(h,QUERY));send(h,QUERY,EM_SETSEL,0,-1);}
@@ -113,7 +118,7 @@ struct FileJump {
         if(msg==WM_INITDIALOG) {
             self=reinterpret_cast<FileJump*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
             styleDialog(h);
-            for(int id:{QUERY,ITEMS})SetWindowSubclass(GetDlgItem(h,id),keys,1,0);
+            for(int id:{QUERY,ITEMS})SetWindowSubclass(GetDlgItem(h,id),keys,1,'L');
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
             send(h,QUERY,WM_SETFONT,(WPARAM)bodyFont,TRUE);
             send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入文件名、新路径或原路径");
@@ -138,12 +143,12 @@ struct FileJump {
         return FALSE;
     }
 };
-bool fileJumpKey(HWND h,int id,UINT msg,WPARAM w,LPARAM l) {
-    if(msg==WM_CHAR && w==12)return true;
+bool locatorKey(HWND h,int id,UINT msg,WPARAM w,LPARAM l,int command,WPARAM letter) {
+    if(msg==WM_CHAR && w==letter-'A'+1)return true;
     if(msg!=WM_KEYDOWN && msg!=WM_GETDLGCODE)return false;
-    bool shortcut=w=='L' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0;
-    if(!shortcut && !(id==FILE_JUMP && w==VK_RETURN))return false;
-    if(msg==WM_KEYDOWN && !(l&(1L<<30)))SendMessageW(h,WM_COMMAND,FILE_JUMP,0);
+    bool shortcut=w==letter && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_SHIFT)>=0 && GetKeyState(VK_MENU)>=0;
+    if(!shortcut && !(id==command && w==VK_RETURN))return false;
+    if(msg==WM_KEYDOWN && !(l&(1L<<30)))SendMessageW(h,WM_COMMAND,command,0);
     return true;
 }
 bool canJumpToFile(HWND h) {

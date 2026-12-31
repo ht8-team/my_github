@@ -519,6 +519,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_diff_header.inc"
 #include "windows_file_jump.inc"
 #include "windows_history_range.inc"
+#include "windows_commit_jump.inc"
 #include "windows_tag_menu.inc"
 #include "windows_range_details.inc"
 #include "windows_move_preview.inc"
@@ -1442,7 +1443,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     historyPositionWindows(h,settle);
     send(h,LOG_MORE,BM_CLICK);
     SendMessageW(h,WM_COMMAND,LOG_COMPARE,0);
-    if(!waitOlder() || !compareSearch.picker || IsWindowVisible(GetDlgItem(h,ITEMS)) ||
+    if(!waitOlder() || !compareSearch.picker || IsWindowVisible(GetDlgItem(h,LOG_JUMP)) || IsWindowVisible(GetDlgItem(h,ITEMS)) ||
        !IsWindowVisible(GetDlgItem(h,PICKER_LIST)))return 274;
     if(!compareScrollWindows(h))return 277;
     send(h,COMPARE_QUERY,WM_KEYDOWN,VK_ESCAPE);
@@ -1451,6 +1452,8 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(localView.tagLabel(rows.at(105))!=L"page-two" || commitPeople(rows.at(105)).empty() ||
        commitPeople(rows.at(204)).empty())return 193;
     if(!historyGapsWindows(h,waitForGit))return 314;
+    for(auto action:{CommitJumpDriver::Cancel,CommitJumpDriver::Stale,CommitJumpDriver::Locate})
+        CommitJumpDriver{action}.run(h,waitForGit);
     localView.compare="base";send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit() || rows.size()!=100 || !localView.more || localView.commits.multiple())return 121;
     auto wrongSide=localView.historyRequest();
@@ -1461,7 +1464,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!settle() || !waitOlder() || !rows.empty() || !localView.incoming || localView.more)return 269;
     send(h,COMPARE_AHEAD,BM_CLICK);
     if(!waitForGit() || rows.size()!=100 || !localView.more)return 270;
-    send(h,LOG_MORE,BM_CLICK);
+    CommitJumpDriver{CommitJumpDriver::Compare}.run(h,waitForGit);
     if(!waitOlder() || rows.size()!=200 || localView.more || rows.back().at("title")!="Revision 6")return 122;
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!waitForGit())return 123;

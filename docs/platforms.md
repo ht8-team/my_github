@@ -11,6 +11,10 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+### Windows 历史记录查找
+
+[原生查找窗口](../windows/commit_jump.inc) 在已加载的历史中匹配摘要、标签、SHA 前缀及可用的作者、共同作者和提交者署名。范围受当前分支、比较方向和本地已读取的署名限制。点击「加载更多」沿用 [历史分页](../windows/desktop.inc) 和 [libgit2 读取](../core/local.cpp)，每次最多追加 100 条。失败后提示刷新。取消保留主列表选区，已加载的页仍可浏览。定位前复核账号、仓库、视图版本、比较目标和原行 SHA，沿用已有的异步预览。无网络查询和新增依赖。
+
 ### 本机代理分配
 
 - [本机接口适配](../core/local_proxy_api.cpp) 用已有 libcurl 直连 `127.0.0.1`，只接受用户指定的有效查询端口，禁用代理和重定向。单次读取超时 3.5 秒，响应上限 4 MiB。不发送账号、令牌、已用端口或订阅信息。仅将 `GET /api/proxies/available` 中已监听的 `multiPort` 入口作为候选。混合入口从同一记录读取 `http`、`socks5`、`port`、`listenerPort` 和出口 IP。分列协议记录通过 `/api/listeners` 按 `indexId` 核对。协议字符串接受本机地址或带协议的地址，容许大小写差异和两端空格。地址与监听端口必须一致。存在监听但均无法核对时单独提示。忽略远端主机和端口，不将 API 端口用作代理。

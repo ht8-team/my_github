@@ -1026,6 +1026,7 @@ struct Desktop {
     // Prefetch independently of file previews. A navigation invalidates the
     // result even when two repositories happen to have identical branch tips.
     Json nextPage;
+    bool historyPageFailed=false;
     unsigned pageGeneration=0;
     std::future<Json> older;
     void loadOlder(HWND h,bool manual) {
@@ -1058,7 +1059,7 @@ struct Desktop {
         if(!localMode || !localLog || generation!=pageGeneration || busy())return;
         if(!result.value("ok",false)) {
             set(h,STATUS,wide(result.value("error","无法加载更早的提交")));
-            nextPage=nullptr;localView.more=false;arrange(h);return;
+            historyPageFailed=true;nextPage=nullptr;localView.more=false;arrange(h);return;
         }
         // WM_SETREDRAW(TRUE) also makes a hidden list visible, including
         // when a page arrives behind the inline comparison search.
@@ -1130,6 +1131,7 @@ struct Desktop {
         enabled(h,ITEMS,ready);
         for(int id:{LOG_INCLUDED,LOG_EXCLUDED})enabled(h,id,!task.valid());
         enabled(h,LOG_FILES,ready);enabled(h,LOG_FILL,ready);enabled(h,DIFF_COPY,ready);
+        enabled(h,LOG_JUMP,ready && localLog && !rows.empty());
         enabled(h,FILE_JUMP,ready && !localView.files.empty());
         enabled(h,MERGE_OVERVIEW,ready && localView.canContinue());
         enabled(h,STASH_VIEW,ready && !localView.merging());
@@ -1309,6 +1311,7 @@ struct Desktop {
         }
         localView.mergeState=std::move(pending);
         changeList.resetMarks();
+        historyPageFailed=false;
         nextPage=result.value("page",Json(nullptr));
         localView.more=nextPage.is_object();
         localView.expanded=false;
@@ -2342,6 +2345,7 @@ HMENU commitMenu(size_t row,CommitTagMenu& tagMenu) {
 #include "file_menu.inc"
 #include "binary_preview.inc"
 #include "file_jump.inc"
+#include "commit_jump.inc"
 #include "merge_overview.inc"
 void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     if(!localLog || !localMode || desktop.busy() || rows.empty())return;
@@ -2570,6 +2574,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id) {
             add(LOCAL_TOGGLE,L"切换选中项的勾选状态",!localLog && !localView.stash && !localView.merging() && !changeList.indices.empty());
             add(PICK_ALL,L"切换全部可见文件",IsWindowEnabled(GetDlgItem(h,PICK_ALL)));break;
         case MENU_VIEW:
+            if(localLog)add(LOG_JUMP,L"查找提交…",canJumpToCommit());
             if(localLog || localView.stash)add(FILE_JUMP,L"定位变更文件…",canJumpToFile(h) ||
                 (localView.readingCommit() && !localView.files.empty() && !desktop.busy()));
             else add(CF_TOGGLE_BAR,changeList.open?L"隐藏变更筛选栏":L"显示变更筛选栏");

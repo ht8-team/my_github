@@ -1091,6 +1091,7 @@ void paintCommitCaption(HWND,HDC,RECT,COLORREF);
 void updateBodyScroll(HWND h,int id=LOCAL_BODY);
 #include "shortcuts.inc"
 void toggleCommitSpelling(HWND h);
+void manageCommitDictionary(HWND h);
 #include "desktop.inc"
 #include "clean_pull.inc"
 #include "sync_panel.inc"

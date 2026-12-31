@@ -5,10 +5,11 @@ struct CommitSpelling {
     struct Scope {
         unsigned revision;
         int account;
+        std::string owner;
         std::pair<std::string,std::string> draft;
         bool operator==(const Scope&) const=default;
     };
-    Scope scope() const {return {generation,selected,desktop.draftKey};}
+    Scope scope() const {return {generation,selected,settingsOwner(),desktop.draftKey};}
     Scope active{};
     ULONGLONG revision=0,requested=0,due=0;
     bool ready=false;
@@ -46,8 +47,9 @@ struct CommitSpelling {
         }
         if(!preferences.commitSpelling || ready || GetTickCount64()<due || !usable(h,LOCAL_SUMMARY))return;
         winspelling::Input input;
+        const auto& known=preferences.dictionary(active.owner);
         for(int id:{LOCAL_SUMMARY,LOCAL_BODY}) {
-            auto words=mygh::spelling::words(text(h,id));
+            auto words=mygh::spelling::words(text(h,id),known);
             if(!words.empty())input.emplace_back(id,std::move(words));
         }
         if(input.empty()){ready=true;result.language=L"-";return;}
@@ -149,7 +151,7 @@ struct CommitSpelling {
         }
         return {};
     }
-    enum {Undo=1,Cut,Copy,Paste,Clear,SelectAll,Ignore,Next,First=100};
+    enum {Undo=1,Cut,Copy,Paste,Clear,SelectAll,Ignore,Next,Learn,First=100};
     struct Context {
         int id;
         Scope scope;
@@ -170,7 +172,10 @@ struct CommitSpelling {
             int index=First;
             for(auto& choice:ctx.mark->choices)add(index++,menuText(choice).c_str());
             if(index==First)add(0,L"没有可用的拼写建议",false);
-            add(Ignore,L"忽略此处(&I)");line();
+            add(Ignore,L"忽略此处(&I)");
+            add(Learn,L"加入当前账号的词典(&L)",!optionsUnavailable &&
+                preferences.dictionary(ctx.scope.owner).size()<mygh::spelling::maxWords);
+            line();
         }
         bool selectedText=ctx.range.first!=ctx.range.last;
         add(Undo,L"撤销(&U)\tCtrl+Z",send(h,ctx.id,EM_CANUNDO)!=0);line();
@@ -182,7 +187,21 @@ struct CommitSpelling {
         add(CREDIT_EDIT,L"编辑共同作者…",IsWindowEnabled(GetDlgItem(h,CREDIT_EDIT)));
         add(Next,L"下一处拼写提示(&N)\tF7",preferences.commitSpelling);
         AppendMenuW(popup,MF_STRING|(preferences.commitSpelling?MF_CHECKED:0),COMMIT_SPELLING,L"检查英文拼写(&K)");
+        add(COMMIT_DICTIONARY,L"管理提交词典…");
         return popup;
+    }
+    bool saveDictionary(HWND h,const Scope& target,const mygh::spelling::Dictionary& words) {
+        if(optionsUnavailable || target!=scope())return false;
+        try {
+            auto next=preferences;
+            auto profile=next.forAccount(target.owner);
+            profile.dictionary=words;
+            next.update(target.owner,profile);
+            next.save(settingsFolder(),preferences);
+            preferences=std::move(next);
+        } catch(...) {return false;}
+        changed(h);
+        return true;
     }
     void apply(HWND h,const Context& ctx,int key) {
         int id=ctx.id;
@@ -196,6 +215,7 @@ struct CommitSpelling {
         case SelectAll:send(h,id,EM_SETSEL,0,-1);return;
         case CREDIT_EDIT:desktop.command(h,CREDIT_EDIT,BN_CLICKED);return;
         case COMMIT_SPELLING:toggleCommitSpelling(h);return;
+        case COMMIT_DICTIONARY:manageCommitDictionary(h);return;
         case Next:jump(h,id,false);return;
         }
         if(!ctx.mark || !preferences.commitSpelling || ctx.scope!=active)return;
@@ -205,6 +225,14 @@ struct CommitSpelling {
         if(key==Ignore) {
             std::erase_if(result.marks,[&](const Mark& m){return m.field==id && m.word.start==mark.word.start;});
             repaint(h);return;
+        }
+        if(key==Learn) {
+            auto words=preferences.dictionary(ctx.scope.owner);
+            auto value=mygh::spelling::wordKey(mark.word.value);
+            if(value.empty() || words.size()>=mygh::spelling::maxWords || !words.insert(value).second)return;
+            set(h,STATUS,saveDictionary(h,ctx.scope,words)?
+                L"已加入本机提交词典，可在「管理提交词典」中移除":L"无法保存词典，请检查本机选项或重新打开应用");
+            return;
         }
         if(size_t(key-First)>=mark.choices.size())return;
         auto& value=mark.choices[key-First];
@@ -236,6 +264,8 @@ struct CommitSpelling {
         apply(h,ctx,key);return true;
     }
 } spelling;
+
+#include "commit_dictionary.inc"
 
 void toggleCommitSpelling(HWND h) {
     auto next=preferences;

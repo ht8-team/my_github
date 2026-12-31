@@ -87,6 +87,7 @@ HMENU commitOptionsMenu(bool available=false,bool checked=false) {
         (localView.amendSha.empty()?0:MF_GRAYED),COMMIT_ALLOW_EMPTY,L"允许空提交（仅本次）(&E)");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING|(preferences.commitSpelling?MF_CHECKED:0),COMMIT_SPELLING,L"检查英文拼写(&K)");
+    AppendMenuW(menu,MF_STRING,COMMIT_DICTIONARY,L"管理提交词典…");
     return menu;
 }
 

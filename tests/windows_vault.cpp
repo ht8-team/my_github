@@ -213,6 +213,15 @@ int main(int argc,char** argv) {
     prior["zoom"]=126;prior["textSize"]=1000;prior["dateFormat"]="unknown";prior["timeFormat"]=false;prior["numberFormat"]=nullptr;
     save(prior,settingsDir);
     if(prefs::Settings::read(settingsDir)!=first)return 40;
+    prior["identities"]["10"]["dictionary"]=Json::array({"teamword","teamword","BAD","url.test",false,nullptr});
+    save(prior,settingsDir);
+    auto cleaned=prefs::Settings::read(settingsDir);
+    if(cleaned.dictionary("10")!=mygh::spelling::Dictionary{"teamword"} ||
+        !cleaned.dictionary("20").empty() || !cleaned.dictionary("0").empty())return 125;
+    cleaned.update("10",{});
+    if(cleaned!=first)return 126;
+    prior["identities"]["10"].erase("dictionary");
+    save(prior,settingsDir);
     auto configured=first;
     configured.editor="D:\\开发工具\\Editor.exe";configured.commandPrompt=true;
     configured.update("10",{"team/work","Fixture Alpha","a@example.invalid"});
@@ -221,6 +230,7 @@ int main(int argc,char** argv) {
     auto promptProfile=configured.forAccount("10");
     promptProfile.switchPolicy=prefs::SwitchPolicy::bring;
     promptProfile.warnLongSummary=false;
+    promptProfile.dictionary={"mygithub","privatevocabulary"};
     configured.update("10",promptProfile);
     promptProfile=configured.forAccount("20");
     promptProfile.switchPolicy=prefs::SwitchPolicy::leave;
@@ -246,11 +256,14 @@ int main(int argc,char** argv) {
     std::ifstream data(settingsDir/"0.dpapi",std::ios::binary);
     std::string raw{std::istreambuf_iterator<char>(data),std::istreambuf_iterator<char>()};
     data.close();
-    if(raw.empty() || raw.find("Fixture Alpha")!=raw.npos || raw.find("example.invalid")!=raw.npos)return 14;
+    if(raw.empty() || raw.find("Fixture Alpha")!=raw.npos || raw.find("example.invalid")!=raw.npos ||
+       raw.find("privatevocabulary")!=raw.npos || !restored.dictionary("20").empty())return 14;
     restored.update("10",{});
     restored.save(settingsDir,configured);
     if(prefs::Settings::read(settingsDir).forAccount("10").custom() ||
-       prefs::Settings::read(settingsDir).forAccount("20").name!="Fixture Beta")return 15;
+       prefs::Settings::read(settingsDir).forAccount("20").name!="Fixture Beta" ||
+       !prefs::Settings::read(settingsDir).dictionary("10").empty())return 15;
+    std::cout<<"PASS encrypted commit dictionary, account separation and removal"<<std::endl;
     std::ofstream(settingsDir/"0.dpapi",std::ios::trunc)<<"invalid";
     try {first.save(settingsDir,first);return 16;}catch(const std::runtime_error&){}
     std::string untouched;

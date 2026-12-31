@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,13 +15,29 @@ struct Word {
     }
 };
 inline bool letter(wchar_t c) {return (c>=L'a' && c<=L'z') || (c>=L'A' && c<=L'Z');}
+using Dictionary=std::set<std::string>;
+inline constexpr size_t maxWords=512;
+// The Windows checker receives only English tokens. Keep dictionary keys
+// locale independent, and never learn a substring of a pasted path or URL.
+inline std::string wordKey(std::wstring_view word) {
+    if(word.size()<3 || word.size()>48 || !letter(word.front()) || !letter(word.back()))return {};
+    std::string key;
+    for(auto c:word) {
+        if(!letter(c) && c!=L'\'')return {};
+        key+=char(c>=L'A' && c<=L'Z'?c+32:c);
+    }
+    return key;
+}
+inline bool validKey(const std::string& key) {
+    return !key.empty() && key.size()<=48 && wordKey(std::wstring(key.begin(),key.end()))==key;
+}
 inline bool suggestion(std::wstring_view s) {
     return !s.empty() && s.size()<=64 && letter(s.front()) && letter(s.back()) &&
         std::all_of(s.begin(),s.end(),[](wchar_t c){return letter(c) || c==L'\'' || c==L'-' || c==L' ';});
 }
 // Keep indices in the input's native code units (UTF-16 in a Win32 Edit).
 // Treat a code-like token as a whole, so "file.cpp" never submits "cpp".
-inline std::vector<Word> words(std::wstring_view draft) {
+inline std::vector<Word> words(std::wstring_view draft,const Dictionary& known={}) {
     std::vector<Word> result;
     constexpr std::wstring_view boundaries=L" \r\n\t,;!?()[]{}<>\"*|=";
     constexpr wchar_t tick=96;
@@ -51,7 +68,8 @@ inline std::vector<Word> words(std::wstring_view draft) {
         auto word=draft.substr(start,i-start);
         if(word.ends_with(L'.') || word.ends_with(L':'))word.remove_suffix(1);
         if(word.size()<3 || word.size()>48 || !letter(word.front()) || !letter(word.back()))continue;
-        if(std::all_of(word.begin()+1,word.end(),[](wchar_t c){return (c>=L'a' && c<=L'z') || c==L'\'';}))
+        if(std::all_of(word.begin()+1,word.end(),[](wchar_t c){return (c>=L'a' && c<=L'z') || c==L'\'';}) &&
+           (known.empty() || !known.contains(wordKey(word))))
             result.push_back({start,std::wstring(word)});
     }
     return result;

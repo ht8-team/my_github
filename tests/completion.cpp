@@ -19,6 +19,17 @@ int main() {
     std::wstring large;
     for(int i=0;i<300;++i)large+=L"word ";
     if(spelling::words(large).size()!=256 || !spelling::words(std::wstring(2000,L'a')).empty())return 21;
+    spelling::Dictionary known={"don't","mygithub"};
+    std::wstring custom=L"😀Mygithub don't Don't suspect mygithub";
+    auto remaining=spelling::words(custom,known);
+    if(remaining.size()!=1 || remaining[0].start!=custom.find(L"suspect") || !remaining[0].matches(custom) ||
+       spelling::wordKey(L"DON'T")!="don't" || spelling::wordKey(L"GitHub")!="github")return 30;
+    for(auto word:{L"",L"hi",L"'word",L"word'",L"app.exe",L"two words",L"公式",L"key/value",L"abc\n",L"abc123"})
+        if(!spelling::wordKey(word).empty())return 31;
+    if(!spelling::validKey(std::string(48,'a')) || spelling::validKey(std::string(49,'a')) ||
+       spelling::validKey("Initial") || spelling::validKey(std::string("abc\0def",7)))return 32;
+    auto last=spelling::words(large+L"unknown",{"word"});
+    if(last.size()!=1 || last[0].start!=large.size())return 33;
     auto token=[](std::wstring_view s){return commitToken(s,s.size());};
     if(token(L"修复 #导航").query!=L"导航" || token(L"fix\n@octo-lab").trigger!=L'@' ||
        token(L"（:rocket").query!=L"rocket" || token(L"#").trigger!=L'#')return 1;

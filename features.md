@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.161 Windows 账号提交词典 · implemented
+
+- windows/commit_spelling.inc 可从拼写建议直接收录单词，windows/commit_dictionary.inc 负责筛选、添加、移除和取消。windows/preferences.hpp 随本机账号选项加密保存词条。
+- core/commit_spelling.hpp 在调用系统词典前跳过收录词。tests/completion.cpp、tests/windows_spelling.inc 和 tests/windows_vault.cpp 覆盖原文位置、跨账号隔离、存储和窗口操作。
+
 ### v0.160 Windows 共同作者在线查找 · implemented
 
 - windows/credit_picker.inc 支持按完整用户名查找仓库候选之外的共同作者。用户主动查询后核对隐私邮箱，再选择是否添加。core/completion.cpp 限制查询字段并核对当前账号和返回用户。
@@ -939,6 +944,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2026-12-31 v0.161.0 Windows 提交区可记住当前账号常用的英文词，支持在本机词典中筛选、添加和移除。
 
 - 2026-12-31 v0.160.0 Windows 可按完整用户名在线查找共同作者，预览隐私邮箱后添加。
 - 2026-12-31 v0.159.1 改善差异区与提交补全列表中的组合表情显示，保留原文位置与复制结果。

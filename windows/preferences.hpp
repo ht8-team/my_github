@@ -4,6 +4,7 @@
 #include "signing_key.hpp"
 #include "appearance.hpp"
 #include "formatting.hpp"
+#include "commit_spelling.hpp"
 #include "integrations.hpp"
 #include "new_repository.hpp"
 #include <algorithm>
@@ -24,9 +25,13 @@ struct GitSettings {
     signing::Key key;
     SwitchPolicy switchPolicy=SwitchPolicy::ask;
     bool warnLongSummary=true;
+    mygh::spelling::Dictionary dictionary;
     bool operator==(const GitSettings&) const=default;
     bool custom() const {return !name.empty() || !email.empty();}
     void validate() const {
+        if(dictionary.size()>mygh::spelling::maxWords ||
+           !std::all_of(dictionary.begin(),dictionary.end(),mygh::spelling::validKey))
+            throw std::runtime_error("提交词典无效");
         mygh::gitdetail::initialBranch({{"initialBranch",branch}});
         if(key.empty()!=key.sealed.empty() || (sign && key.empty()) || key.sealed.size()>8192)
             throw std::runtime_error("提交签名设置不完整");
@@ -60,6 +65,11 @@ struct Settings {
         auto it=git.find(id);
         return it==git.end()?GitSettings{}:it->second;
     }
+    const mygh::spelling::Dictionary& dictionary(const std::string& id) const {
+        static const mygh::spelling::Dictionary empty;
+        auto it=git.find(id);
+        return it==git.end()?empty:it->second.dictionary;
+    }
     bool warnLongSummary(const std::string& id) const {
         auto it=git.find(id);
         return it==git.end() || it->second.warnLongSummary;
@@ -79,6 +89,7 @@ struct Settings {
             if(value.switchPolicy==SwitchPolicy::bring)profiles[key]["switchPolicy"]="bring";
             if(value.switchPolicy==SwitchPolicy::leave)profiles[key]["switchPolicy"]="leave";
             if(!value.warnLongSummary)profiles[key]["warnLongSummary"]=false;
+            if(!value.dictionary.empty())profiles[key]["dictionary"]=value.dictionary;
             if(!value.key.empty())profiles[key]["signing"]={{"enabled",value.sign},{"public",value.key.publicKey},{"sealed",value.key.sealed}};
         }
         return {{"id","0"},{"version",1},{"theme",int(theme)},{"style",style},{"tabs",tabs},{"zoom",zoom},{"textSize",textSize},{"proxyApiPort",proxyApiPort},{"split",split},
@@ -144,6 +155,13 @@ struct Settings {
             }
             if(auto warn=entry.find("warnLongSummary");warn!=entry.end() && warn->is_boolean())
                 profile.warnLongSummary=warn->get<bool>();
+            if(auto words=entry.find("dictionary");words!=entry.end() && words->is_array()) {
+                for(const auto& word:*words) {
+                    if(profile.dictionary.size()>=mygh::spelling::maxWords)break;
+                    if(word.is_string() && mygh::spelling::validKey(word.get_ref<const std::string&>()))
+                        profile.dictionary.insert(word.get_ref<const std::string&>());
+                }
+            }
             if(entry.contains("signing")) {
                 auto& record=entry.at("signing");
                 profile.sign=record.at("enabled").get<bool>();

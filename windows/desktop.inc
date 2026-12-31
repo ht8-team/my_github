@@ -2136,6 +2136,7 @@ struct Desktop {
     void toggleCommitOption(HWND h,int choice) {
         if(!localMode || localLog || localView.stash || localView.detached || localView.merging() || busy())return;
         if(choice==COMMIT_SPELLING){toggleCommitSpelling(h);return;}
+        if(choice==COMMIT_DICTIONARY){manageCommitDictionary(h);return;}
         if(choice==COMMIT_PUSH && canConfigurePush()) {
             auto enabled=!pushPreference();
             if(!editLibrary(h,[&](auto& list){list.setPushAfterCommit(path,origin.value("repo",""),checkout,enabled);}))return;

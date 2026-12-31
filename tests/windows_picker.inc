@@ -100,6 +100,19 @@ int pickerWindows(HWND h) {
     auto shade=fixture.foldout.right;
     DestroyWindow(chooser);
     if(tip.card || IsWindow(shade) || GetPropW(GetDlgItem(h,BRANCH_PICK),L"MyGitHub.Foldout"))return fail(__LINE__);
+    {
+        std::wstring path=L"feature/desktop/branch-picker/long-name-with-more-context/调整工具栏/定位末尾";
+        Picker names{BRANCH_PICK,{L"main",path},0};
+        names.localCount=2;
+        auto panel=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&names);
+        if(!panel)return fail(__LINE__);
+        set(panel,QUERY,L"定位末尾");
+        if(names.selectedRow(panel)!=1 || names.entries.at(1)!=path ||
+           !snapshot(panel,L"branches-match-tail"))return fail(__LINE__);
+        send(panel,QUERY,WM_KEYDOWN,VK_F1);
+        if(!names.repoTips.visible || names.repoTips.title!=path || names.choice!=-1)return fail(__LINE__);
+        DestroyWindow(panel);
+    }
     // A new panel may reuse index zero for a different branch. Never adopt
     // the result of the panel that closed with its read still in flight.
     for(int pass=0;pass<2;++pass) {

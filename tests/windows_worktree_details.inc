@@ -49,7 +49,16 @@ void inspectTreeDetails(HWND h,HWND dlg,Picker& picker,const auto& check) {
     check(!card.visible && !card.keyboard && IsWindowVisible(dlg),__LINE__);
     preferences.repositoryIndicators=previous;
     set(dlg,QUERY,sha.substr(0,12));
-    check(send(dlg,PICKER_LIST,LB_GETCOUNT)==3 && !card.visible,__LINE__);
+    check(send(dlg,PICKER_LIST,LB_GETCOUNT)==3 && !card.visible &&
+        picker.items.at(picker.selectedRow(dlg)).match==Picker::Item::Match::Commit &&
+        snapshot(dlg,L"worktrees-match-head"),__LINE__);
+    for(int i=0;i<3;++i) {
+        auto length=send(dlg,PICKER_LIST,LB_GETTEXTLEN,i);
+        check(length>0 && length<4096,__LINE__);
+        std::wstring name(size_t(length)+1,L'\0');
+        check(send(dlg,PICKER_LIST,LB_GETTEXT,i,LPARAM(name.data()))==length &&
+              name.find(sha)!=name.npos,__LINE__);
+    }
     set(dlg,QUERY,sha);
     check(send(dlg,PICKER_LIST,LB_GETCOUNT)==3 && !card.visible,__LINE__);
     set(dlg,QUERY,L"offline-");

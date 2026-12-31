@@ -134,6 +134,7 @@ int historyIndicators(HWND h,HDC dc,RECT row,const Json& commit,bool picked,bool
     return right-u(4);
 }
 #include "clean_view.inc"
+#include "match_label.inc"
 #include "path_label.inc"
 #include "move_preview.inc"
 // Return the remaining right edge so the path and metadata never overlap

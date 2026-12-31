@@ -1,7 +1,7 @@
 // These helpers are part of Picker. Headers occupy the top of the first
 // list item in a group and have no independent keyboard selection.
 struct Item {
-    enum class Match { Title,Remote,Folder };
+    enum class Match { Title,Remote,Folder,Commit };
     std::wstring group,folded,description;
     std::wstring title,sortName,remote,remoteKey,context;
     bool alias=false;
@@ -331,11 +331,13 @@ void filter(HWND h) {
         auto score=item.folded==search.query?70000:search.rank(item.folded);
         if(directories() && !search.query.empty()) {
             int name=search.rank(item.sortName),remote=search.rank(item.remoteKey);
-            if(repository() && std::max(remote,score)>name)
+            if(std::max(remote,score)>name)
                 item.match=remote>=score?Item::Match::Remote:Item::Match::Folder;
             score=std::max({score,name,remote});
-            if(trees() && search.query.size()>=4 && wide(item.branchHead).starts_with(search.query))
+            if(trees() && search.query.size()>=4 && wide(item.branchHead).starts_with(search.query)) {
+                if(score<60000)item.match=Item::Match::Commit;
                 score=std::max(score,60000);
+            }
         }
         if(score)matches.emplace_back(score,i);
     }
@@ -348,6 +350,7 @@ void filter(HWND h) {
     std::wstring group;
     auto insert=[&](int i,const std::wstring& section) {
         auto accessible=trees()?items[i].title+L"    "+items[i].description+L"    "+entries[i]:entries[i];
+        if(items[i].match==Item::Match::Commit)accessible+=L"    HEAD "+wide(items[i].branchHead);
         if(repository()) {
             auto& item=items[i];
             auto name=item.remote.empty()?item.title:item.remote;
@@ -461,7 +464,7 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
             r.right-=width+u(4);
         }
     }
-    if(!item.description.empty()) {
+    if(!item.description.empty() && !(trees() && item.match==Item::Match::Remote)) {
         int w=labelWidth(dc,item.description,uiFonts(h).smallFont);
         if(!item.worktreePath.empty()) {
             w=std::min(w,int(r.right-r.left)*2/5);
@@ -478,7 +481,11 @@ void draw(HWND h,const DRAWITEMSTRUCT& d) const {
     }
     ChangeList::Spans spans;
     auto font=item.alias?uiFonts(h).aliasFont:checked?uiFonts(h).compactBold:uiFonts(h).compactFont;
-    if(!search.query.empty() && labelWidth(dc,value,font)<=r.right-r.left && search.rank(directories()?item.sortName:item.folded,&spans)) {
+    if(!search.query.empty() && search.rank(directories()?item.sortName:item.folded,&spans)) {
+        if(labelWidth(dc,value,font)>r.right-r.left || checked || item.alias) {
+            drawHits(dc,r,value,font,fg,active,spans);
+            return;
+        }
         if(directories() || branchPanel() || anchor==LOG_COMPARE || anchor==LOG_PICK) {
             int start=0;
             auto segment=[&](int end,HFONT face) {

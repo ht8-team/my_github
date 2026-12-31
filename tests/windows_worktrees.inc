@@ -53,7 +53,14 @@ struct WorktreeDriver {
         set(dlg,QUERY,self->action==Linked?L"feature/sidebar":self->action==Detached?L"inspect-copy-":L"atlas-");
         require(send(dlg,PICKER_LIST,LB_GETCOUNT)==1 && picker->selectedRow(dlg)>=0,__LINE__);
         if(self->action==Linked) {
-            require(snapshot(dlg,L"worktrees-filter"),__LINE__);
+            auto index=picker->selectedRow(dlg);
+            auto& item=picker->items.at(index);
+            RECT row{};
+            require(item.match==Picker::Item::Match::Remote &&
+                    send(dlg,PICKER_LIST,LB_GETITEMRECT,0,LPARAM(&row))!=LB_ERR &&
+                    row.bottom-row.top==picker->rowHeight(dlg)+picker->headerHeight(dlg)+picker->matchHeight(dlg,item) &&
+                    picker->hitRow(dlg,MAKELPARAM(px(dlg,35),row.bottom-2))==0 &&
+                    snapshot(dlg,L"worktrees-filter"),__LINE__);
             send(dlg,QUERY,WM_KEYDOWN,VK_DOWN);
             require(GetFocus()==GetDlgItem(dlg,PICKER_LIST),__LINE__);
             send(dlg,PICKER_LIST,WM_KEYDOWN,VK_RETURN);

@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.157.1 Windows 搜索结果的长文本 · implemented
+
+- windows/match_label.inc 统一搜索文字的测量和绘制，修复拉取请求长标题带表情符号时末尾关键词被再次省略的问题。windows/path_label.inc 在紧凑侧栏中保留原本隐藏的命中目录。
+- windows/picker_list.inc 和 picker_search.inc 在工作树名称下显示匹配的分支、路径或提交号。长分支名和仓库别名按搜索词定位。
+- tests/windows_paths.inc、windows_picker.inc、windows_worktrees.inc 与 windows_worktree_details.inc 覆盖不同宽度、实际高亮像素、完整名称、选中行和辅助功能文字。
+
 ### v0.157 Windows 拉取请求浏览 · implemented
 
 - windows/pull_list.inc 显示实际目标仓库，分别匹配标题、作者、编号和两侧分支。长文本显示第一个命中位置。core/views.cpp 增加创建时间解析，供列表按日期偏好展示。
@@ -914,6 +920,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.157.1 修正长文本筛选时末尾命中被截短的问题，工作树和窄侧栏直接展示匹配内容。
 - 2026-12-31 v0.157.0 Windows 拉取请求可按命中字段查看高亮、连续预览和操作当前请求，列表显示目标仓库和本地化时间。
 - 2026-12-31 v0.156.0 Windows 仓库列表可显示命中的路径或远程名称，工具栏面板增加清空筛选按钮和分层 Esc 操作。
 - 2026-12-31 v0.155.0 Windows 差异正文可右键或按 Ctrl+Shift+Insert 复制 GitHub 行链接，支持修改前后版本和连续多行。

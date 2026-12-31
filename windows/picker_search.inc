@@ -8,57 +8,16 @@ int matchHeight(HWND h,const Item& item) const {
 // underneath. Keep the first hit in view even in a deep Windows path.
 void drawMatch(HWND h,HDC dc,RECT box,int index,bool active) const {
     const auto& item=items[index];
+    if(item.match==Item::Match::Commit) {
+        auto ref=L"HEAD  "+wide(item.branchHead);
+        drawHits(dc,box,ref,uiFonts(h).smallFont,active?white:muted,active,{{6,6+int(search.query.size())}});
+        return;
+    }
     bool remote=item.match==Item::Match::Remote;
     const auto& value=remote?item.remote:entries[index];
     ChangeList::Spans hits;
     if(!search.rank(remote?item.remoteKey:item.folded,&hits) || hits.empty())return;
     drawHits(dc,box,value,uiFonts(h).smallFont,active?white:muted,active,hits);
-}
-static void drawHits(HDC dc,RECT box,const std::wstring& value,HFONT font,COLORREF color,bool active,
-                     const ChangeList::Spans& hits) {
-    if(hits.empty()){label(dc,box,value,font,color);return;}
-    int room=box.right-box.left;
-    int dots=labelWidth(dc,L"…",font);
-    if(room<dots*3)return;
-    std::vector<int> ends(value.size());
-    auto old=SelectObject(dc,font);
-    SIZE size{};
-    bool ok=GetTextExtentExPointW(dc,value.data(),int(value.size()),INT_MAX,nullptr,ends.data(),&size);
-    SelectObject(dc,old);
-    if(!ok){label(dc,box,value,font,color);return;}
-    auto x=[&](int i){return i?ends.at(i-1):0;};
-    int first=0,last=int(value.size());
-    if(size.cx>room) {
-        auto [start,stop]=hits.front();
-        int offset=std::min(int(size.cx)-room+dots,std::max(0,x(start)-(room-2*dots-(x(stop)-x(start)))/2));
-        offset=std::min(offset,x(start));
-        first=int(std::upper_bound(ends.begin(),ends.end(),offset)-ends.begin());
-        if(first && first<last && IS_LOW_SURROGATE(value[first]))--first;
-        if(first) {
-            label(dc,{box.left,box.top,box.left+dots,box.bottom},L"…",font,color);
-            box.left+=dots;room-=dots;
-        }
-        if(size.cx-x(first)>room) {
-            last=int(std::upper_bound(ends.begin(),ends.end(),x(first)+room-dots)-ends.begin());
-            if(last && IS_HIGH_SURROGATE(value[last-1]))--last;
-            label(dc,{box.left+x(last)-x(first),box.top,box.right,box.bottom},L"…",font,color);
-        }
-    }
-    // Draw the same run for both the base and the emphasis to preserve
-    // shaping across the hit boundaries.
-    auto visible=value.substr(first,last-first);
-    label(dc,box,visible,font,color);
-    for(auto [a,b]:hits) {
-        a=std::max(a,first);b=std::min(b,last);
-        if(a>=b)continue;
-        RECT mark{box.left+x(a)-x(first),box.top,box.left+x(b)-x(first),box.bottom};
-        int saved=SaveDC(dc);
-        if(!saved)break;
-        IntersectClipRect(dc,mark.left,mark.top,mark.right,mark.bottom);
-        fill(dc,mark,active?RGB(8,70,145):dark?RGB(109,83,25):RGB(255,231,153));
-        label(dc,box,visible,font,active?white:ink);
-        RestoreDC(dc,saved);
-    }
 }
 int actionWidth() const {return repository()?66:trees()?102:pullTab?32:88;}
 RECT searchFrame(HWND h) const {

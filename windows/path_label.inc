@@ -39,6 +39,17 @@ void pathLabel(HDC dc,RECT box,const std::wstring& name,COLORREF fg,COLORREF sec
     if(h && !matches.query.empty() && size_t(index)<matches.paths.size()) {
         ChangeList::Spans hits;
         matches.rank(matches.paths[index],&hits);
+        // A compact path normally retains its basename. When that would
+        // hide a search hit, show the matching directory or filename span.
+        if(path.suffix>path.prefix && std::any_of(hits.begin(),hits.end(),[&](auto hit) {
+            return hit.first<path.suffix && hit.second>path.prefix;
+        }) && ChangeList::fold(name)==matches.paths[index]) {
+            auto display=name;
+            std::replace(display.begin(),display.end(),L'/',L'\\');
+            box.top+=px(h,5);box.bottom-=px(h,5);
+            drawHits(dc,box,display,font,fg,selected,hits);
+            return;
+        }
         auto bg=selected?RGB(8,70,145):dark?RGB(109,83,25):RGB(255,231,153);
         std::vector<int> ends(path.text.size());
         auto previous=SelectObject(dc,font);

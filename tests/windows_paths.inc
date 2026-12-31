@@ -20,6 +20,41 @@ void pathWindows(HWND h,Settle settle) {
         auto path=fitPath(dc,longFile,compactFont,i);
         check(labelWidth(dc,path.text,compactFont)<=i && wide(toUtf8(path.text))==path.text,__LINE__);
     }
+    // Measure and render with real Windows fonts. The last hit must remain
+    // visible even when the preceding emoji comes from a fallback font.
+    auto old=SelectObject(dc,compactBold);
+    std::wstring title=L"更新工具栏和仓库切换面板中的分支选择方式，同时保留展开区域中已有的输入与光标位置 🔎 精确命中";
+    int end=int(title.size()),start=end-4;
+    auto minimum=MatchLabel::width(dc,L"…精确命中");
+    for(int width=minimum;width<=minimum+px(h,260);width+=3) {
+        auto layout=MatchLabel::fit(dc,title,width,{{start,end}});
+        check(layout.text.ends_with(L"精确命中") && layout.last==end && layout.first<=start &&
+              layout.text.substr(layout.position(start))==L"精确命中" &&
+              wide(toUtf8(layout.text))==layout.text && MatchLabel::width(dc,layout.text)<=width,__LINE__);
+    }
+    auto middle=std::wstring(60,L'前')+L"😀入口/工作树😀"+std::wstring(60,L'后');
+    int room=MatchLabel::width(dc,L"…😀入口/工作树😀…")+px(h,5);
+    auto group=MatchLabel::fit(dc,middle,room,{{62,64},{65,68}});
+    check(group.text.starts_with(L"…") && group.text.ends_with(L"…") &&
+          group.text.substr(group.position(62),6)==L"入口/工作树" && wide(toUtf8(group.text))==group.text,__LINE__);
+    auto partial=MatchLabel::fit(dc,title,minimum,{{0,end}});
+    check(!partial.text.empty() && partial.text.ends_with(L"…") && partial.first==0 &&
+        MatchLabel::width(dc,partial.text)<=minimum,__LINE__);
+    auto separated=MatchLabel::fit(dc,title,minimum,{{0,2},{start,end}});
+    check(separated.text.starts_with(L"更新") && separated.text.ends_with(L"…"),__LINE__);
+    int width=px(h,278),height=px(h,24);
+    auto layout=MatchLabel::fit(dc,title,width,{{start,end}});
+    auto bitmap=CreateCompatibleBitmap(dc,width,height);
+    auto scratch=CreateCompatibleDC(dc);
+    auto before=SelectObject(scratch,bitmap);
+    RECT cell{0,0,width,height};
+    fill(scratch,cell,surface);
+    drawHits(scratch,cell,title,compactBold,ink,false,{{start,end}});
+    int marked=MatchLabel::width(dc,layout.text)-2;
+    check(marked>0 && marked<width &&
+          GetPixel(scratch,marked,0)==(dark?RGB(109,83,25):RGB(255,231,153)),__LINE__);
+    SelectObject(scratch,before);DeleteObject(bitmap);DeleteDC(scratch);
+    SelectObject(dc,old);
     ReleaseDC(h,dc);
     desktop.open(h,"path-layout");
     check(settle() && rows.size()==5 && localView.selection==1,__LINE__);
@@ -57,6 +92,12 @@ void pathWindows(HWND h,Settle settle) {
     panes.resize(h,Pane::sidebar,220);
     check(headingFits() && shown.starts_with(L"windows\\navigation\\") &&
         snapshot(h,L"changes-paths-compact"),__LINE__);
+    set(h,CF_QUERY,L"controls");
+    check(settle() && changeList.indices.size()==3 &&
+          ListTips::describe(ITEMS,0).find(L"controls/")!=std::wstring::npos &&
+          snapshot(h,L"changes-paths-match"),__LINE__);
+    set(h,CF_QUERY,L"cpp");
+    check(settle() && changeList.indices.size()==3,__LINE__);
     panes.resize(h,Pane::sidebar,sidebar);
     selectVisibleChanges(h);
     check(changeList.marked.size()==3 && FileBatch::current().targets.size()==2 &&

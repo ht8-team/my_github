@@ -154,6 +154,7 @@ void repositoryCommand(HWND h,int id,std::string path) {
             desktop.messages[desktop.draftKey]=desktop.draft(h);
             desktop.draftKey={};
             retireFetch(h);
+            forgetHistory(h);
             imageReview.replace(h);localMode=false;localLog=false;
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
             enabled(h,RELOAD,true);set(h,QUERY,L"");

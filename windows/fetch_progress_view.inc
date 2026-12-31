@@ -14,6 +14,7 @@ void FetchProgress::begin(HWND h,const GitJob& source) {
     ++desktop.revision;
     syncPanel.close(false);
     fetchNotice.dismiss(h);
+    historyNotice.dismiss(h);
     owner=recentOwner();retired=false;
     previousTarget=desktop.syncBranch();
     previousTip=desktop.trackingTips.value("origin/"+previousTarget,"");

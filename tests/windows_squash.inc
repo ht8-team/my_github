@@ -1,3 +1,20 @@
+// Exercise the actual buttons and layout, not just an in-memory receipt.
+bool historyBanner(HWND h,const wchar_t* label,bool undo=true) {
+    auto visible=[&](int id){return IsWindowVisible(GetDlgItem(h,id))!=FALSE;};
+    if(!historyNotice.visible() || !visible(HISTORY_NOTICE) || !visible(HISTORY_DISMISS) ||
+       visible(HISTORY_UNDO)!=undo || text(h,HISTORY_NOTICE).find(label)==std::wstring::npos)return false;
+    RECT action{},dismiss{},message{},toolbar{},tabs{},bounds{};
+    GetClientRect(h,&bounds);MapWindowPoints(h,nullptr,reinterpret_cast<POINT*>(&bounds),2);
+    if(!GetWindowRect(GetDlgItem(h,HISTORY_NOTICE),&message) || !GetWindowRect(GetDlgItem(h,HISTORY_DISMISS),&dismiss) ||
+       !GetWindowRect(GetDlgItem(h,RELOAD),&toolbar) || !GetWindowRect(GetDlgItem(h,LOCAL_HISTORY),&tabs) ||
+       IsRectEmpty(&message) || IsRectEmpty(&dismiss) || message.top!=toolbar.bottom || message.bottom>=tabs.top ||
+       message.right>=dismiss.left || dismiss.right>bounds.right || dismiss.top<message.top || dismiss.bottom>message.bottom)return false;
+    if(!undo)return text(h,HISTORY_NOTICE).starts_with(L"已撤销");
+    auto button=GetDlgItem(h,HISTORY_UNDO);
+    return IsWindowEnabled(button) && text(h,HISTORY_UNDO).starts_with(L"撤销") &&
+        GetWindowRect(button,&action) && !IsRectEmpty(&action) && message.right<action.left &&
+        action.right<dismiss.left && action.top>=message.top && action.bottom<=message.bottom;
+}
 struct SquashDriver {
     bool undo=false,cancel=false,seen=false;
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
@@ -47,10 +64,15 @@ bool squashWindows(HWND h,const auto& settle) {
     if(!invoke(false,true) || desktop.version!=original || !localView.commits.multiple())return fail(__LINE__);
     if(!invoke(false,false) || rows.size()!=3 || rows.front().at("title")!="更新历史记录布局" ||
        rows.front().at("author")!="Alice" || rows.at(1).at("title")!="实验功能" ||
-       !desktop.rewriteReceipt.is_object() || !snapshot(h,L"squash-result"))return fail(__LINE__);
+       !desktop.rewriteReceipt.is_object() || !historyBanner(h,L"压缩") || !snapshot(h,L"squash-result"))return fail(__LINE__);
     auto updated=desktop.version;
+    // Dismissing the temporary notification must not remove the menu action.
+    send(h,HISTORY_DISMISS,BM_CLICK);
+    if(historyNotice.visible() || IsWindowVisible(GetDlgItem(h,HISTORY_UNDO)) ||
+       !desktop.rewriteReceipt.is_object() || desktop.version!=updated)return fail(__LINE__);
     if(!invoke(true,true) || desktop.version!=updated)return fail(__LINE__);
-    if(!invoke(true,false) || desktop.version!=original || rows.size()!=4 || desktop.rewriteReceipt.is_object())
+    if(!invoke(true,false) || desktop.version!=original || rows.size()!=4 || desktop.rewriteReceipt.is_object() ||
+       !historyBanner(h,L"压缩",false))
         return fail(__LINE__);
     return true;
 }

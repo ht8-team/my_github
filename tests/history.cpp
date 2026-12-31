@@ -214,6 +214,11 @@ int main() {
     auto apply=[&](Json q,const Json& plan) {
         q["op"]="replay";q["confirmed"]=true;q["message"]=plan.at("message");return q;
     };
+    auto undoPick=[&](const Json& result) {
+        auto q=result.at("pickUndo");
+        q.update({{"op","undoPick"},{"confirmed",true},{"version",status().at("version")}});
+        return q;
+    };
     auto pick=replay(true,feature,"main");
     {
         auto fresh=pick;
@@ -228,7 +233,16 @@ int main() {
         auto created=call(create);
         if(!created.value("createdBranch",false) || status().at("version").at("branch")!="topic/replayed" ||
            read()!="topic" || status().at("branchTips").at("source")!=feature || status().at("branchTips").at("main")!=base)return 60;
-        action("checkout",{{"target","source"}});
+        auto receipt=undoPick(created);
+        if(receipt.at("count")!=1 || receipt.at("sourceHead")!=feature || receipt.at("previous")!=base ||
+           receipt.at("commit")!=created.at("commit") || !receipt.at("created").get<bool>())return 101;
+        write("extra.txt","keep");call(receipt,false);
+        if(!fs::exists(folder/"extra.txt") || status().at("version").at("branch")!="topic/replayed")return 102;
+        fs::remove(folder/"extra.txt");
+        auto back=call(receipt);
+        if(back.at("deleted")!="topic/replayed" || back.at("commit")!=feature || read()!="topic" ||
+           status().at("version").at("branch")!="source" || status().at("branchTips").contains("topic/replayed"))return 103;
+        call(undoPick(created),false);
         pick=replay(true,feature,"main");
     }
     auto plan=call(pick);
@@ -237,7 +251,22 @@ int main() {
     auto bad=submit;bad["confirmed"]=false;call(bad,false);
     bad=submit;bad["targetHead"]=feature;call(bad,false);
     write("extra.txt","local");call(submit,false);fs::remove(folder/"extra.txt");
-    auto picked=call(submit).at("commit").get<std::string>();
+    auto pickResult=call(submit);
+    {
+        auto receipt=undoPick(pickResult);
+        auto blocked=receipt;blocked["created"]=true;call(blocked,false);
+        std::ofstream(folder/".git/refs/heads/source.lock")<<"locked";call(receipt,false);
+        fs::remove(folder/".git/refs/heads/source.lock");
+        if(status().at("version").at("branch")!="main" || status().at("branchTips").at("main")!=pickResult.at("commit"))return 104;
+        auto back=call(receipt);
+        if(back.value("created",true) || back.at("source")!="source" || back.at("commit")!=feature ||
+           status().at("version").at("branch")!="source" || status().at("branchTips").at("main")!=base ||
+           read()!="topic" || !status().at("rows").empty())return 105;
+        pick=replay(true,feature,"main");
+        pickResult=call(apply(pick,call(pick)));
+        receipt["version"]=status().at("version");call(receipt,false);
+    }
+    auto picked=pickResult.at("commit").get<std::string>();
     if(read()!="topic" || status().at("version").at("branch")!="main" ||
        status().at("branchTips").at("source")!=feature || !status().at("rows").empty())return 8;
     {
@@ -250,7 +279,9 @@ int main() {
     }
     auto revert=replay(false,picked,"main");
     auto reversed=call(apply(revert,call(revert)));
-    if(read()!="base" || status().at("version").at("head")!=reversed.at("commit") || !status().at("rows").empty())return 10;
+    if(read()!="base" || status().at("version").at("head")!=reversed.at("commit") || !status().at("rows").empty() ||
+       reversed.contains("pickUndo"))return 10;
+    call(undoPick(pickResult),false);
     call(replay(false,picked,"main"),false);
     auto later=commit("later");
     auto conflict=replay(false,picked,"main");
@@ -265,9 +296,15 @@ int main() {
     write("extra.txt","keep");
     auto selected=apply(cross,call(cross));
     selected["answers"]["file.txt"]={{"choice","theirs"}};
-    call(selected);
+    auto crossResult=call(selected);
     if(status().at("version").at("branch")!="main" || read()!="combined" ||
        !fs::exists(folder/"extra.txt") || status().at("branchTips").at("source")==feature)return 13;
+    auto preserved=status().at("version");
+    auto restored=call(undoPick(crossResult));
+    if(restored.at("commit")!=preserved.at("head") || status().at("version")!=preserved ||
+       status().at("branchTips").at("source")!=feature || !fs::exists(folder/"extra.txt") || read()!="combined")return 106;
+    call(undoPick(crossResult),false);
+    call(selected);
     // A message-only amendment keeps both the staged blob and the newer worktree copy.
     write("file.txt","staged");action("stage",{{"path","file.txt"}});
     write("file.txt","unstaged");

@@ -815,8 +815,10 @@ void rememberAccount(HWND h,int i,const Json& checkout=nullptr) {
     catch(...) {MessageBoxW(h,L"无法记住本次选择。请检查本机存储。",L"MyGitHub",MB_ICONWARNING);}
 }
 void retireFetch(HWND h);
+void forgetHistory(HWND h);
 void selectAccount(HWND h,int i,bool persist=true,const Json& reopening=nullptr) {
     retireFetch(h);
+    forgetHistory(h);
     clearBranchPulls();
     imageReview.replace(h);
     localMode=false;selected=i;
@@ -1071,6 +1073,7 @@ int tagWidth(HWND h,HDC dc,const std::wstring& value);
 #include "sync.inc"
 #include "clone_progress.inc"
 #include "fetch_progress.inc"
+#include "history_notice.inc"
 #include "commit_links.inc"
 #include "layout.inc"
 #include "list_tips.inc"
@@ -1097,6 +1100,7 @@ void manageCommitDictionary(HWND h);
 #include "clean_pull.inc"
 #include "sync_panel.inc"
 #include "fetch_notice.inc"
+#include "history_notice_view.inc"
 #include "fetch_progress_view.inc"
 #include "compare_search.inc"
 #include "completion.inc"
@@ -1231,6 +1235,13 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(!(l&(1L<<30)))desktop.navigateSection(h,w=='G'?LOCAL_SUMMARY:w=='1'?LOCAL_CHANGES:LOCAL_HISTORY);
         return 0;
+    }
+    if(historyNotice.visible() && HistoryNotice::button(id) && (w==VK_RETURN || w==VK_ESCAPE)) {
+        if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+        if(msg==WM_KEYDOWN) {
+            if(!(l&(1L<<30)))historyNotice.invoke(h,w==VK_ESCAPE?HISTORY_DISMISS:id);
+            return 0;
+        }
     }
     if(fetchNotice.visible() && FetchNotice::button(id) && (w==VK_RETURN || w==VK_ESCAPE)) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
@@ -1730,6 +1741,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     case WM_TIMER:
         desktop.poll(h);
+        historyNotice.tick(h,GetTickCount64());
         commitButton.tick(h);
         patchView.transition.tick(h);
         fetching.poll(h);
@@ -1781,6 +1793,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             if(HIWORD(w)==BN_CLICKED)cleanPull.toggle(h);
             return TRUE;
         }
+        if((HistoryNotice::button(id) || id==UNDO_PICK) && HIWORD(w)==BN_CLICKED){historyNotice.invoke(h,id);return TRUE;}
         if(FetchNotice::button(id) && HIWORD(w)==BN_CLICKED){fetchNotice.invoke(h,id);return TRUE;}
         if(id==SYNC_MORE && HIWORD(w)==BN_CLICKED) {
             if(fetching.visible())fetching.stop(h);else syncPanel.toggle(h);

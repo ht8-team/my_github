@@ -84,8 +84,12 @@ bool reorderWindows(HWND h,const auto& settle) {
     if(historyDrag.slot!=2 || historyDrag.source.size()!=2 || !snapshot(h,L"drag-reorder"))return fail(__LINE__);
     if(!invoke(false,false,[&]{send(h,ITEMS,WM_LBUTTONUP,0,point(1,true));}) || rows.size()!=4 ||
        rows.at(0).at("title")!="实验功能" || rows.at(1).at("author")!="Bob" || rows.at(2).at("author")!="Alice" ||
-       !desktop.rewriteReceipt.value("reorder",false) || !snapshot(h,L"reorder-result"))return fail(__LINE__);
-    if(!invoke(false,true,[&]{SendMessageW(h,WM_COMMAND,LOG_UNDO_REWRITE,0);}) ||
-       desktop.version!=original || desktop.rewriteReceipt.is_object())return fail(__LINE__);
+       !desktop.rewriteReceipt.value("reorder",false) || !historyBanner(h,L"重排") ||
+       !snapshot(h,L"reorder-result") || !snapshot(h,L"rewrite-success"))return fail(__LINE__);
+    auto undoMenu=commitMenu(0);
+    bool canUndo=GetMenuState(undoMenu,LOG_UNDO_REWRITE,MF_BYCOMMAND)==MF_ENABLED;
+    DestroyMenu(undoMenu);
+    if(!canUndo || !invoke(false,true,[&]{send(h,HISTORY_UNDO,BM_CLICK);}) ||
+       desktop.version!=original || desktop.rewriteReceipt.is_object() || !historyBanner(h,L"重排",false))return fail(__LINE__);
     return true;
 }

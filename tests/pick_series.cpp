@@ -26,6 +26,11 @@ int main() {
         return result;
     };
     auto status=[&]{return call({{"op","changes"}});};
+    auto undo=[&](const Json& result) {
+        auto q=result.at("pickUndo");
+        q.update({{"op","undoPick"},{"version",status().at("version")},{"confirmed",true}});
+        return q;
+    };
     auto action=[&](const char* op,Json q) {
         q["op"]=op;q["version"]=status().at("version");return call(q);
     };
@@ -87,7 +92,65 @@ int main() {
     if(!result.value("createdBranch",false) || result.at("picked")!=2 || status().at("version")!=version ||
        !fs::exists(folder/"work") || !fs::exists(folder/"skipped"))return 3;
     call(apply,false);
+    auto receipt=undo(result);
+    if(receipt.at("target")!="release" || receipt.at("source")!="source" || receipt.at("sourceHead")!=two ||
+       receipt.at("previous")!=base || receipt.at("count")!=2 || receipt.at("created")!=true)return 10;
+    bad=receipt;bad["confirmed"]=false;call(bad,false);
+    bad=receipt;bad["version"]["head"]=base;call(bad,false);
+    bad=receipt;bad["previous"]=skip;call(bad,false);
+    bad=receipt;bad["nonce"]="copied";call(bad,false);
+    bad=receipt;bad["count"]=1;call(bad,false);
+    bad=receipt;bad["created"]=false;call(bad,false);
+    bad=receipt;bad["sourceHead"]=skip;call(bad,false);
+    bad=receipt;bad["target"]="main";call(bad,false);
+#ifdef _WIN32
+    bad=receipt;bad["pickCheckout"]=Json::object();call(bad,false);
+    receipt["pickCheckout"]=call({{"op","changes"},{"rememberCheckout",true}}).at("checkoutReference");
+#endif
+    std::ofstream(folder/".git/refs/heads/release.lock")<<"locked";call(receipt,false);
+    fs::remove(folder/".git/refs/heads/release.lock");
+    check(git_config_set_string(config,"branch.release.description","keep me"));call(receipt,false);
+    check(git_config_delete_entry(config,"branch.release.description"));
+    {
+        Cleanup linked{folder.string()+"-linked"};
+        Ref branch;
+        check(git_branch_lookup(branch.out(),repo,"release",GIT_BRANCH_LOCAL));
+        git_worktree_add_options options=GIT_WORKTREE_ADD_OPTIONS_INIT;
+        options.ref=branch;
+        Handle<git_worktree,git_worktree_free> tree;
+        check(git_worktree_add(tree.out(),repo,"held",linked.path.string().c_str(),&options));
+        call(receipt,false);
+        if(!fs::exists(linked.path/"file") || status().at("branchTips").at("release")!=result.at("commit"))return 11;
+        git_worktree_prune_options cleanupOptions=GIT_WORKTREE_PRUNE_OPTIONS_INIT;
+        cleanupOptions.flags=GIT_WORKTREE_PRUNE_VALID|GIT_WORKTREE_PRUNE_WORKING_TREE;
+        check(git_worktree_prune(tree,&cleanupOptions));
+    }
+    auto removed=call(receipt);
+    if(removed.at("deleted")!="release" || removed.at("commit")!=two || status().at("version")!=version ||
+       status().at("branchTips").contains("release") || !fs::exists(folder/"work"))return 12;
+    call(receipt,false);
     fs::remove(folder/"work");
+    {
+        auto switching=q;switching["switch"]=true;
+        auto switched=call(confirm(switching,call(switching)));
+        if(status().at("version").at("branch")!="release" || fs::exists(folder/"skipped"))return 17;
+        auto back=call(undo(switched));
+        if(back.at("commit")!=two || status().at("version").at("branch")!="source" ||
+           !fs::exists(folder/"skipped") || !status().at("rows").empty() || status().at("branchTips").contains("release"))return 18;
+        receipt["version"]=status().at("version");
+    }
+    // Recreate the same name at exactly the old oid, outside the application.
+    // A stale receipt cannot remove this new branch, even if it has no log.
+    {
+        git_oid tip{};
+        check(git_oid_fromstr(&tip,result.value("commit","").c_str()));
+        Ref recreated;
+        check(git_reference_create(recreated.out(),repo,"refs/heads/release",&tip,0,"independent creation"));
+        call(receipt,false);
+        check(git_reflog_delete(repo,"refs/heads/release"));
+        call(receipt,false);
+        if(status().at("branchTips").at("release")!=result.at("commit"))return 13;
+    }
     action("checkout",{{"target","release"}});
     auto history=call({{"op","history"}}).at("rows");
     if(history.size()!=3 || history.front().at("author")!="Bob" || history.at(1).at("author")!="Alice" ||
@@ -122,5 +185,26 @@ int main() {
     if(value!="combined" || fs::exists(folder/"skipped") || history.size()!=4 ||
        history.front().at("sha")!=updated.at("commit") || history.at(2).at("sha")!=ours ||
        status().at("branchTips").at("source")!=two || !status().at("rows").empty())return 9;
-    std::cout<<"Ordered picks, skipped rows, two conflicts, dry runs, preservation, locks and stale previews passed\n";
+    auto rollback=undo(updated);
+    if(rollback.at("source")!="main" || rollback.at("sourceHead")!=ours || rollback.at("previous")!=ours ||
+       rollback.at("count")!=2 || rollback.at("created")!=false)return 14;
+    std::ofstream(folder/"file")<<"local edits\n";call(rollback,false);
+    std::getline(std::ifstream(folder/"file"),value);
+    if(value!="local edits" || status().at("version").at("head")!=updated.at("commit"))return 15;
+    std::ofstream(folder/"file",std::ios::binary)<<"combined\n";
+    {
+        git_oid earlier{};
+        check(git_oid_fromstr(&earlier,history.at(1).value("sha","").c_str()));
+        Ref tag,remote;
+        check(git_reference_create(tag.out(),repo,"refs/tags/protected",&earlier,0,nullptr));
+        call(rollback,false);check(git_reference_delete(tag));
+        check(git_reference_create(remote.out(),repo,"refs/remotes/origin/shared",&earlier,0,nullptr));
+        call(rollback,false);check(git_reference_delete(remote));
+    }
+    auto reverted=call(rollback);
+    std::ifstream(folder/"file")>>value;
+    if(reverted.at("commit")!=ours || reverted.at("count")!=2 || status().at("version").at("head")!=ours ||
+       value!="local" || !status().at("rows").empty() || status().at("branchTips").at("source")!=two)return 16;
+    call(undo(updated),false);
+    std::cout<<"Ordered picks, skipped rows, conflicts, undo receipts, worktrees, ref protection and stale previews passed\n";
 }

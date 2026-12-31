@@ -16,6 +16,7 @@ void validateCommit(Handle<git_signature,git_signature_free>& signature,git_repo
 // object backend that lives until the request releases the repository.
 std::string mergeability(git_repository* repo,git_commit* base,git_commit* head);
 Json replaySeries(git_repository* repo,const Json& request,const git_oid* before,git_oid& created);
+Json undoPick(git_repository* repo,const Json& version,const Json& request);
 void installWorktree(Json& result,git_repository* repo,const Json& request,const std::string& ref,const git_oid* updated,
     const char* log,git_reference* source,const std::function<void(git_transaction*)>& prepare={});
 Json branchRebase(git_repository* repo,git_commit* tip,const Json& version,const Json& request);

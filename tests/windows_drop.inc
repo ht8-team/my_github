@@ -1,13 +1,14 @@
 struct DropDriver {
-    bool series=false,seen=false;
+    bool series=false,seen=false,undoFixture=false;
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
         auto self=reinterpret_cast<DropDriver*>(GetPropW(owner,L"DropDriver"));
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!self || self->seen || !dlg || dlg==owner || !IsWindowVisible(dlg))return;
         if(self->series) {
             if(text(dlg,HEADING)!=L"拣选到  stable" || !text(dlg,INFO).starts_with(L"保留当前") ||
-               send(dlg,SERIES_LIST,LB_GETCOUNT)!=2 || !snapshot(dlg,L"drop-confirm"))std::exit(347);
-            set(dlg,AUTHOR_NAME,L"Review Fixture");set(dlg,AUTHOR_EMAIL,L"review@example.invalid");
+               send(dlg,SERIES_LIST,LB_GETCOUNT)!=2 || !snapshot(dlg,self->undoFixture?L"pick-review":L"drop-confirm"))std::exit(347);
+            set(dlg,AUTHOR_NAME,self->undoFixture?L"Undo Fixture":L"Review Fixture");
+            set(dlg,AUTHOR_EMAIL,self->undoFixture?L"undo@example.invalid":L"review@example.invalid");
         } else if(text(dlg,HEADING)!=L"拣选到  main" || !text(dlg,INFO).starts_with(L"将在当前分支") ||
                   !text(dlg,ROUTE_TITLE).starts_with(L"incoming") || !snapshot(dlg,L"drop-incoming"))std::exit(348);
         self->seen=true;
@@ -15,7 +16,7 @@ struct DropDriver {
     }
 };
 struct CreateDropDriver {
-    enum Flow { CancelName,CancelReview,Apply } flow;
+    enum Flow { CancelName,CancelReview,Apply,ApplyWithBases } flow;
     int step=0;
     ULONGLONG deadline=GetTickCount64()+12000;
     static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
@@ -45,16 +46,44 @@ struct CreateDropDriver {
                     snapshot(h,L"drop-create-start"),__LINE__);
                 send(h,IDCANCEL,BM_CLICK);return;
             }
-            check(send(h,PICK_START,LB_GETCOUNT)==1 && area.bottom==height &&
+            if(self->flow==ApplyWithBases) {
+                check(send(h,PICK_START,LB_GETCOUNT)==2 && send(h,PICK_START,LB_GETITEMDATA,1)==0 &&
+                    IsWindowVisible(GetDlgItem(h,PICKER_ADD)) && snapshot(h,L"pick-create-bases"),__LINE__);
+            } else check(send(h,PICK_START,LB_GETCOUNT)==1 && area.bottom==height &&
                 !IsWindowVisible(GetDlgItem(h,PICKER_ADD)) && snapshot(h,L"drop-create-parent"),__LINE__);
             send(h,IDOK,BM_CLICK);
         } else if(self->step==1) {
             ++self->step;
             check(text(h,HEADING)==L"新建并拣选到  backport/selected" && send(h,SERIES_LIST,LB_GETCOUNT)==2 &&
                 text(h,ROUTE_TITLE).find(L"父提交")!=std::wstring::npos && text(h,INFO).starts_with(L"保留当前") &&
-                snapshot(h,L"drop-create-confirm"),__LINE__);
+                snapshot(h,self->flow==ApplyWithBases?L"pick-create-review":L"drop-create-confirm"),__LINE__);
+            if(self->flow==ApplyWithBases) {
+                set(h,AUTHOR_NAME,L"Undo Fixture");set(h,AUTHOR_EMAIL,L"undo@example.invalid");
+            }
             send(h,self->flow==CancelReview?IDCANCEL:IDOK,BM_CLICK);
         }
+    }
+};
+struct PickUndoDriver {
+    const wchar_t* target;
+    bool cancel=false,seen=false;
+    ULONGLONG deadline=GetTickCount64()+12000;
+    static void CALLBACK tick(HWND owner,UINT,UINT_PTR,DWORD) {
+        auto self=reinterpret_cast<PickUndoDriver*>(GetPropW(owner,L"PickUndoDriver"));
+        if(!self || self->seen)return;
+        if(GetTickCount64()>=self->deadline)std::exit(499);
+        auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
+        if(!dlg || dlg==owner || !IsWindowVisible(dlg))return;
+        auto prompt=text(dlg,HEADING);
+        bool creating=std::wstring_view(self->target)==L"backport/selected";
+        if(!GetDlgItem(dlg,RESET_RANGE) || prompt.find(L"撤销")==std::wstring::npos ||
+           prompt.find(self->target)==std::wstring::npos || GetFocus()!=GetDlgItem(dlg,IDCANCEL) ||
+           text(dlg,RESET_RANGE).find(creating?L"删除":L"恢复")==std::wstring::npos ||
+           (!self->cancel && !snapshot(dlg,creating?L"pick-create-undo":L"pick-undo"))) {
+            std::cerr<<"Unexpected pick undo dialog or focus "<<GetDlgCtrlID(GetFocus())<<std::endl;std::exit(500);
+        }
+        self->seen=true;
+        send(dlg,self->cancel?IDCANCEL:IDOK,BM_CLICK);
     }
 };
 struct PullDropDriver {
@@ -118,7 +147,8 @@ bool dropWindows(HWND h,bool night,const auto& settle) {
         auto where=point(historyDrag.panel,80,63);
         send(h,ITEMS,WM_MOUSEMOVE,MK_LBUTTON,where);
         if(!historyDrag.overNew || historyDrag.over!=-1 || historyDrag.pulls.active ||
-           !snapshot(h,flow==CreateDropDriver::CancelName?L"drop-create":L"drop-create-only"))return false;
+           !snapshot(h,flow==CreateDropDriver::CancelName?L"drop-create":
+               flow==CreateDropDriver::ApplyWithBases?L"pick-create":L"drop-create-only"))return false;
         CreateDropDriver driver{flow};
         if(!SetPropW(h,L"CreateDropDriver",&driver) || !SetTimer(h,95,40,CreateDropDriver::tick))return false;
         BYTE saved[256]{},keys[256]{};
@@ -133,12 +163,27 @@ bool dropWindows(HWND h,bool night,const auto& settle) {
             !historyDrag.panel && !historyDrag.overNew && GetCapture()!=item;
     };
     auto drop=[&](bool series,LPARAM where) {
-        DropDriver driver{series};
+        DropDriver driver{series};driver.undoFixture=folder.starts_with("drop-undo-");
         if(!SetPropW(h,L"DropDriver",&driver) || !SetTimer(h,95,40,DropDriver::tick))return false;
         send(h,ITEMS,WM_LBUTTONUP,0,where);
         bool done=settle();
         KillTimer(h,95);RemovePropW(h,L"DropDriver");
         return done && driver.seen && !historyDrag.panel && GetCapture()!=item && desktop.version==original;
+    };
+    auto undoAvailable=[&] {
+        auto entries=menuEntries(h,MENU_BRANCH);
+        return std::any_of(entries.begin(),entries.end(),[](const MenuEntry& entry){
+            return entry.command==UNDO_PICK && entry.enabled;
+        });
+    };
+    auto undoPick=[&](const wchar_t* target,bool cancel,bool menu=false) {
+        PickUndoDriver driver{target,cancel};
+        if(!SetPropW(h,L"PickUndoDriver",&driver) || !SetTimer(h,95,40,PickUndoDriver::tick))return false;
+        if(menu)SendMessageW(h,WM_COMMAND,UNDO_PICK,0);
+        else send(h,HISTORY_UNDO,BM_CLICK);
+        bool done=settle();
+        KillTimer(h,95);RemovePropW(h,L"PickUndoDriver");
+        return done && driver.seen && desktop.version==original;
     };
     if(!open() || !snapshot(h,L"drop-branches"))return fail(__LINE__);
     send(h,ITEMS,WM_MOUSEWHEEL,MAKEWPARAM(0,-WHEEL_DELTA));
@@ -180,6 +225,19 @@ bool dropWindows(HWND h,bool night,const auto& settle) {
     auto state=mygh::local(folder,{{"op","changes"}});
     if(state.at("version")!=original || !state.at("rows").empty() ||
        state.at("branchTips").at("stable")==prior.at("stable"))return fail(__LINE__);
+    if(!historyBanner(h,L"stable") || text(h,HISTORY_NOTICE).find(L"2")==std::wstring::npos)return fail(__LINE__);
+    // Advance only the notice clock. Keyboard users must not lose the action.
+    SetFocus(GetDlgItem(h,HISTORY_UNDO));
+    auto expired=historyNotice.deadline+1;
+    historyNotice.tick(h,expired);
+    if(GetFocus()!=GetDlgItem(h,HISTORY_UNDO) || historyNotice.deadline!=expired+15000 ||
+       !historyBanner(h,L"stable"))return fail(__LINE__);
+    SetFocus(GetDlgItem(h,LOCAL_CHANGES));
+    historyNotice.tick(h,historyNotice.deadline-1);
+    if(!historyNotice.visible())return fail(__LINE__);
+    historyNotice.tick(h,historyNotice.deadline+1);
+    if(historyNotice.visible() || IsWindowVisible(GetDlgItem(h,HISTORY_UNDO)) || !undoAvailable() ||
+       !undoPick(L"stable",true,true) || desktop.branchTips!=state.at("branchTips"))return fail(__LINE__);
 
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!settle() || !localLog || desktop.contributionRepo()!="octo-lab/desktop" ||
@@ -264,5 +322,53 @@ bool dropWindows(HWND h,bool night,const auto& settle) {
            actual.at("branchTips").contains("backport/selected")!=(flow==CreateDropDriver::Apply))return fail(__LINE__);
     }
     std::cout<<"PASS create branch drop: pinned row, Shift, cancel, parent base and noncontiguous commits"<<std::endl;
+    // Keep the original drop repositories intact for independent Git checks.
+    folder=night?"drop-undo-dark":"drop-undo-light";
+    desktop.open(h,folder);
+    if(!settle() || localLog || desktop.branchTips.size()!=2 || undoAvailable() || historyNotice.visible())return fail(__LINE__);
+    original=desktop.version;prior=desktop.branchTips;
+    for(bool creating:{false,true}) {
+        auto target=creating?L"backport/selected":L"stable";
+        auto branch=creating?"backport/selected":"stable";
+        send(h,LOCAL_HISTORY,BM_CLICK);
+        if(!settle() || !localLog || rows.size()!=4 || !historyClick(h,2,MK_CONTROL) || !settle() ||
+           localView.commits.rows!=std::set<int>{0,2} || !open() || !historyDrag.offerNew ||
+           historyDrag.destinations.size()!=1 || historyDrag.destinations.front().at("name")!="stable")return fail(__LINE__);
+        if(creating) {
+            if(!create(CreateDropDriver::ApplyWithBases))return fail(__LINE__);
+        } else {
+            auto where=point(historyDrag.panel,80,97);
+            send(h,ITEMS,WM_MOUSEMOVE,MK_LBUTTON,where);
+            if(historyDrag.over!=0 || !drop(true,where))return fail(__LINE__);
+        }
+        auto applied=mygh::local(folder,{{"op","changes"}});
+        if(applied.at("version")!=original || !applied.at("rows").empty() || applied.at("branchTips")!=desktop.branchTips ||
+           !desktop.branchTips.contains(branch) || desktop.branchTips.at(branch)==prior.at("stable") ||
+           (creating && desktop.branchTips.at("stable")!=prior.at("stable")) ||
+           !historyBanner(h,target) || text(h,HISTORY_NOTICE).find(L"2")==std::wstring::npos ||
+           !undoAvailable() || !snapshot(h,creating?L"pick-create-success":L"pick-success"))return fail(__LINE__);
+        if(!undoPick(target,true) || !historyBanner(h,target) || !undoAvailable() ||
+           mygh::local(folder,{{"op","changes"}}).at("branchTips")!=applied.at("branchTips"))return fail(__LINE__);
+        if(creating) {
+            auto key=std::make_pair(desktop.draftKey.first,std::string(branch));
+            desktop.messages[key].title=L"尚未提交的草稿";
+            if(!historyNotice.hasDraft(h) || undoPick(target,true) ||
+               text(h,STATUS).find(L"草稿")==std::wstring::npos || !historyBanner(h,target) ||
+               desktop.messages.at(key).title!=L"尚未提交的草稿" || desktop.branchTips!=applied.at("branchTips"))return fail(__LINE__);
+            desktop.messages.erase(key);
+        }
+        if(!undoPick(target,false) || localLog || desktop.branchTips!=prior || undoAvailable() ||
+           !historyBanner(h,L"已撤销",false) || !snapshot(h,creating?L"pick-create-undone":L"pick-undone"))return fail(__LINE__);
+        auto restored=mygh::local(folder,{{"op","changes"}});
+        if(restored.at("version")!=original || restored.at("branchTips")!=prior || !restored.at("rows").empty())return fail(__LINE__);
+        SetFocus(GetDlgItem(h,LOCAL_CHANGES));
+        if(creating) {
+            SetFocus(GetDlgItem(h,HISTORY_DISMISS));
+            if(!(send(h,HISTORY_DISMISS,WM_GETDLGCODE,VK_ESCAPE)&DLGC_WANTMESSAGE))return fail(__LINE__);
+            send(h,HISTORY_DISMISS,WM_KEYDOWN,VK_ESCAPE);
+        } else historyNotice.tick(h,historyNotice.deadline+1);
+        if(historyNotice.visible() || IsWindowVisible(GetDlgItem(h,HISTORY_NOTICE)))return fail(__LINE__);
+    }
+    std::cout<<"PASS pick undo: focus, timeout, branch menu, cancel, restore existing and remove created branch"<<std::endl;
     return true;
 }

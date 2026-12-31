@@ -174,6 +174,12 @@
 
 拖放与菜单共用[目标筛选和请求构造](../windows/desktop.inc)。[窗口测试](../tests/windows_drop.inc)从有标签的历史跳选提交，检查高亮、取消和最终工作区，也覆盖只有一条记录的比较来源。不直接写入远程分支。
 
+### 历史操作完成与撤销
+
+对照 [Desktop 拣选成功提示](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/banners/successful-cherry-pick.tsx)和[撤销流程](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L11820-L11937)，[原生横幅](../windows/history_notice_view.inc)显示实际所在分支和短提交 ID。拣选、压缩、重排后可直接打开确认窗口，撤销结果短暂显示。横幅关闭后可从「分支」菜单撤销上一次拣选。
+
+[核心](../core/pick_undo.inc)根据拣选结果恢复已有分支，或删除这次新建且仍符合条件的本地分支。留在来源分支时无需改写工作区。已切到目标分支时先安全返回。[多提交回归](../tests/pick_series.cpp)覆盖同名分支重建、受保护的历史和其他工作树。[窗口回归](../tests/windows_drop.inc)检查取消、超时、草稿保护和实际分支恢复。
+
 ### 拖到拉取请求
 
 对照 Desktop 的[悬停切换标签](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx#L207)、[PR 落点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/pull-request-list.tsx#L261)和[目标分支解析](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/dispatcher/dispatcher.ts#L3411)。[原生标签](../windows/drop_pulls.inc)按需读取开放 PR，显示编号、作者、草稿状态和来源分支。切换标签可保留当次拖动的结果，关闭面板后丢弃。账户、仓库或版本变化时取消，当前提交不能作为 PR 目标。

@@ -331,9 +331,9 @@ void paintFrame(HWND h,HDC dc) {
     if(welcome()){welcomeFrame(h,dc,r);return;}
     fill(dc,{0,0,r.right,bar},toolbar);
     titleBar.draw(h,dc,r);
-    if(fetchNotice.visible()) {
+    if(noticeHeight(h)) {
         int end=bar+noticeHeight(h);
-        fill(dc,{0,bar,r.right,end-1},fetchNotice.background());
+        fill(dc,{0,bar,r.right,end-1},historyNotice.visible()?surface:fetchNotice.background());
         fill(dc,{0,end-1,r.right,end},border());
         bar=end;
     }
@@ -426,7 +426,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     if(id==MOVE_VIEW){drawMove(h,d,localView.files);return;}
     if(id==PIC_VIEW){paintPictures(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}
-    if(id==FETCH_NOTICE || FetchNotice::button(id))fetchNotice.draw(h,d,hot,hit,disabled);
+    if(id==HISTORY_NOTICE || HistoryNotice::button(id))historyNotice.draw(h,d,hot,hit,disabled);
+    else if(id==FETCH_NOTICE || FetchNotice::button(id))fetchNotice.draw(h,d,hot,hit,disabled);
     else if(localMode && (id==ITEMS || id==LOG_FILES))localRow(h,d);
     else if(id>=PIC_TWO && id<=PIC_DIFF) {
         bool active=id==imageReview.mode;

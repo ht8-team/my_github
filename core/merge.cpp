@@ -5,8 +5,12 @@
 #include "git_handles.hpp"
 #include "local.hpp"
 #include "fork.hpp"
+#include "stash.hpp"
+#include "worktrees.hpp"
 #include <git2/sys/mempack.h>
 #include <git2/sys/odb_backend.h>
+#include <openssl/rand.h>
+#include <openssl/sha.h>
 
 #include <string_view>
 #include <unordered_set>
@@ -389,6 +393,8 @@ Json replaySeries(git_repository* repo,const Json& q,const git_oid* before,git_o
     created=previous;
     return nullptr;
 }
+#include "pick_undo.inc"
+
 Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const Json& q) {
     const bool apply=q.at("op")=="replay",pick=q.at("action")=="pick";
     if(!pick && q.at("action")!="revert")throw std::runtime_error("未知的提交操作");
@@ -481,8 +487,17 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
     auto ref="refs/heads/"+name;
     Json result={{"commit",oid(&created)},{"target",name},{"action",pick?"pick":"revert"}};
     if(series)result["picked"]=q.at("picks").size();
+    std::string message="MyGitHub: revert commit";
+    if(pick) {
+        unsigned char nonce[16];
+        if(RAND_bytes(nonce,sizeof nonce)!=1)throw std::runtime_error("无法生成本次拣选的唯一标识");
+        result["pickUndo"]={{"target",name},{"commit",oid(&created)},{"previous",oid(before)},
+            {"source",current},{"sourceHead",oid(git_commit_id(tip))},{"count",series?q.at("picks").size():1},
+            {"created",creating},{"nonce",pickHex(nonce)}};
+        message=pickLog(repo,result.at("pickUndo"));
+    }
     if(name==current) {
-        installWorktree(result,repo,q,ref,&created,pick?"MyGitHub: cherry-pick":"MyGitHub: revert commit",comparison);
+        installWorktree(result,repo,q,ref,&created,message.c_str(),comparison);
         return result;
     }
     // Update just the chosen branch. Checkout happens separately so a blocked
@@ -501,16 +516,17 @@ Json replayCommit(git_repository* repo,git_commit* tip,const Json& version,const
            (!baseName.empty() && now.at("branchTips").value(baseName,"")!=oid(before)) ||
            (!creating && git_branch_is_checked_out(target)!=0) || git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)
             throw std::runtime_error("分支或工作区状态已变化，已停止拣选");
+        checkBranchEdit(repo,name);
         if(creating) {
-            // Create directly at the final commit. libgit2 checks absence while
-            // holding the destination lock, including packed refs and races.
-            Commit finalCommit;
-            check(git_commit_lookup(finalCommit.out(),repo,&created));
+            // Match an absent ref again under its lock and put the receipt
+            // on the creation entry itself. Never append it after creation.
+            git_oid absent{};
             Ref branch;
-            check(git_branch_create(branch.out(),repo,name.c_str(),finalCommit,0),"无法新建目标分支，请检查名称是否已占用");
+            check(git_reference_create_matching(branch.out(),repo,ref.c_str(),&created,0,&absent,message.c_str()),
+                  "无法新建目标分支，请检查名称是否已占用");
             result["createdBranch"]=true;
         } else {
-            check(git_transaction_set_target(tx,ref.c_str(),&created,nullptr,"MyGitHub: cherry-pick"));
+            check(git_transaction_set_target(tx,ref.c_str(),&created,nullptr,message.c_str()));
             check(git_transaction_commit(tx),"无法更新目标分支");
         }
     }

@@ -29,6 +29,22 @@ INT_PTR CALLBACK historyMoveProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         const auto& version=plan.at("version");
         styleDialog(h,plan.value("mode","")=="fastForward");
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
+        if(plan.value("op","")=="undoPick") {
+            bool created=plan.value("created",false);
+            auto source=plan.value("source",""),target=plan.value("target","");
+            bool returning=source!=target && version.at("branch")==target;
+            SetWindowTextW(h,L"撤销拣选");
+            set(h,HEADING,L"撤销拣选到 "+wide(target)+L" 的 "+std::to_wstring(plan.value("count",0))+L" 个提交？");
+            set(h,ROUTE_TITLE,wide(plan.value("commit","").substr(0,8))+
+                (created?L"    ·    本次拣选新建的分支":L"    →    "+wide(plan.value("previous","").substr(0,8))));
+            send(h,RESET_RANGE,WM_SETFONT,(WPARAM)compactBold,TRUE);
+            set(h,RESET_RANGE,created?L"将删除本次新建的本地分支。":L"将恢复目标分支在本次拣选前的位置。");
+            std::wstring effect=returning?L"将先切回 "+wide(source)+L"。":
+                source==target?L"将同步恢复当前工作区和暂存区。":L"当前工作区和暂存区保持不变。";
+            set(h,INFO,effect+L"\r\n操作仅在本机执行，不会推送。");
+            set(h,IDOK,L"撤销拣选");
+            SetFocus(GetDlgItem(h,IDCANCEL));return FALSE;
+        }
         if(plan.value("op","")=="undoRebase" || plan.value("mode","")=="fastForward") {
             bool undo=plan.value("op","")=="undoRebase";
             SetWindowTextW(h,undo?L"撤销变基":L"快进当前分支");

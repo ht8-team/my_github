@@ -765,7 +765,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     bool registration=op=="removeWorktree" || op=="restoreWorktree";
     bool checkoutObjects=op=="checkoutLfsPreview" || op=="checkoutLfs";
     bool write=checkoutObjects || op=="stageLfs" || op=="lfsPreview" || registration || op=="renameWorktree" || op=="addWorktree" || rebasing || rewriting || tag || op=="previewFiles" || op=="changeFiles" || op=="appendIgnore" || op=="saveIgnore" || op=="amend" || op=="undo" || op=="resetPreview" || op=="reset" || op=="replayPreview" || op=="replay" ||
-        op=="renameBranch" || op=="deleteBranch" || op=="deleteBranchPreview" || op=="merge" || op=="mergePreview" ||
+        op=="undoPick" || op=="renameBranch" || op=="deleteBranch" || op=="deleteBranchPreview" || op=="merge" || op=="mergePreview" ||
         op=="stash" || op=="restoreStash" || op=="dropStash" || op=="applyHunk" || op=="applyLines" || op=="commit" ||
         op=="stage" || op=="unstage" || op=="checkout" || op=="checkoutCommit" || op=="createBranch";
     if(write) {
@@ -1025,6 +1025,11 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     if(op=="previewFiles" || op=="changeFiles")return changeFiles(repo,index,base,list,folder,q);
     if(op=="appendIgnore")return appendIgnore(repo,index,base,list,folder,q);
 #endif
+    if(op=="undoPick") {
+        if(unborn || (count && q.value("target","")==branch))
+            throw std::runtime_error("撤销拣选前请先提交或搁置工作区更改");
+        return undoPick(repo,version,q);
+    }
     if(op=="replayPreview" || op=="replay") {
         bool touchesWorktree=q.value("action","")!="pick" || q.value("target","")==branch || q.value("switch",true);
         if(unborn || (count && touchesWorktree))
@@ -1329,6 +1334,9 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
         if(request.contains("commitCheckout") && (request.value("op","")!="commit" ||
            !request.at("commitCheckout").is_object() || gitdetail::checkoutReference(folder)!=request.at("commitCheckout")))
             throw std::runtime_error("提交前工作树已变化，请重新打开仓库");
+        if(request.contains("pickCheckout") && (request.value("op","")!="undoPick" ||
+           !request.at("pickCheckout").is_object() || gitdetail::checkoutReference(folder)!=request.at("pickCheckout")))
+            throw std::runtime_error("拣选后的工作树已变化，请重新打开仓库");
         bool restoring=request.contains("restoreCheckout");
         bool opening=request.value("rememberCheckout",false) || restoring;
         Json checkout=opening?gitdetail::checkoutReference(folder):Json(nullptr);

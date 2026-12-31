@@ -715,6 +715,16 @@ jobs:
               git tag original-main
             )
             (
+              git clone -c core.autocrlf=false --no-local --single-branch --no-tags -b main "drop-$theme" "drop-undo-$theme"
+              cd "drop-undo-$theme"
+              git remote remove origin
+              # Keep replayed commits distinct even within one Git timestamp.
+              git config user.name "Undo Fixture"
+              git config user.email "undo@example.invalid"
+              git tag original-main
+              git branch stable main~3
+            )
+            (
               git init -b main "series-$theme"
               cd "series-$theme"
               git config user.name "Review Fixture"
@@ -1918,6 +1928,22 @@ jobs:
               test "$(git ls-tree -r --name-only backport/selected)" = $'layout.txt\nsearch.txt'
               test -z "$(git remote)"
               test -f draft.txt && test -z "$(git status --porcelain)"
+            )
+            (
+              cd "drop-undo-$theme"
+              test "$(git branch --show-current)" = main
+              test "$(git rev-parse HEAD)" = "$(git rev-parse original-main)"
+              test "$(git rev-parse stable)" = "$(git rev-parse main~3)"
+              picked=$(git rev-parse 'stable@{1}')
+              test "$(git rev-parse "$picked~2")" = "$(git rev-parse stable)"
+              test "$(git log -1 --format='%an|%cn' "$picked~1")" = 'Alice|Undo Fixture'
+              test "$(git log -1 --format='%an|%cn' "$picked")" = 'Bob|Undo Fixture'
+              test "$(git ls-tree -r --name-only "$picked")" = $'layout.txt\nsearch.txt'
+              test "$(git for-each-ref --format='%(refname)' refs/heads)" = $'refs/heads/main\nrefs/heads/stable'
+              test ! -e .git/logs/refs/heads/backport/selected
+              test -z "$(git remote)"
+              test "$(cat draft.txt)" = draft
+              test -z "$(git status --porcelain)"
             )
             (
               cd "series-$theme"

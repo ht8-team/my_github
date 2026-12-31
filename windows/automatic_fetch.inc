@@ -24,7 +24,7 @@ struct AutomaticFetch {
             return;
         }
         if(!foreground || now<ready || !IsWindowVisible(h) || !FocusRefresh::available(h) ||
-           focusRefresh.pending || focusRefresh.worker.valid() || fetchNotice.visible() ||
+           focusRefresh.pending || focusRefresh.worker.valid() || fetchNotice.visible() || historyNotice.visible() ||
            localView.stash || localView.merging() || desktop.hasPausedRebase() || localView.detached ||
            !desktop.pendingPath.empty() || (localLog && rows.size()>mygh::historyRestoreLimit))return;
         auto deadline=fetching.nextAttempt.find(current);

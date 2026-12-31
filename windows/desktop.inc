@@ -1153,6 +1153,7 @@ struct Desktop {
             enabled(h,id,ready);
         if(fetching.visible())fetching.controls(h);
         if(fetchNotice.visible())for(int id:{FETCH_ACTION,FETCH_HELP})enabled(h,id,!task.valid());
+        if(historyNotice.visible())enabled(h,HISTORY_UNDO,!task.valid() && historyNotice.canUndo(historyNotice.action));
         enabled(h,BRANCH_PICK,ready);enabled(h,BRANCH_BADGE,ready);enabled(h,WORKTREE_PICK,ready);
         if(localView.detached)for(int id:{LOCAL_SUMMARY,LOCAL_BODY})enabled(h,id,false);
         for(int id:{EMPTY_ACTION,EMPTY_PR_MORE,TOOL_EDITOR,TOOL_SETTINGS,LOCAL_INFO,EMPTY_WEB})enabled(h,id,ready);
@@ -1197,7 +1198,10 @@ struct Desktop {
             if(pendingHistory && pendingHistory->matches(path,version,request))pendingHistory->extend(request);
             else pendingHistory.reset();
         }
-        if(!pendingPath.empty() && (pendingPath!=path || accountChange))retireFetch(h);
+        if(!pendingPath.empty() && (pendingPath!=path || accountChange)) {
+            retireFetch(h);
+            forgetHistory(h);
+        }
         operation=request.at("op").get<std::string>();
         if(localView.externalRebase() && localView.canContinue() &&
            (operation=="mergeFilePreview" || operation=="resolveMergeFile" || (operation=="diff" && request.value("conflict",false))))
@@ -1231,6 +1235,7 @@ struct Desktop {
         else if(operation=="rebasePreview") {
             pendingReplay=request;set(h,STATUS,L"正在检查变基范围并预览重放结果…");
         } else if(operation=="rebase" || operation=="undoRebase")set(h,STATUS,L"正在更新当前分支和工作区…");
+        else if(operation=="undoPick")set(h,STATUS,L"正在核对拣选记录并撤销…");
         else if(request.contains("picks"))set(h,STATUS,(operation=="replay"?L"正在拣选 ":L"正在预览 ")+
             displayCount(request.at("picks").size())+L" 个提交…");
         else if(operation=="squashPreview")set(h,STATUS,L"正在核对提交范围并预览压缩…");
@@ -1320,6 +1325,7 @@ struct Desktop {
         if(fetchNotice.visible() && !fetchNotice.current())fetchNotice.clear(h);
         localView.lastFetched=result.value("lastFetched",0LL);
         localView.undo=result.at("undo");
+        historyNotice.sync(h);
         if(!localView.undo.contains("message") || localView.undo.value("sha","")!=localView.amendSha)stopAmend(h);
         localView.canCompare=!version.value("head","").empty() && (!trackingNames.empty() ||
             branches.size()>(branchTips.contains(version.value("branch",""))?1u:0u));
@@ -1635,7 +1641,7 @@ struct Desktop {
             if(operation=="checkoutLfs" || operation=="checkoutLfsPreview" || operation=="stageLfs" || operation=="lfsPreview" || operation=="abortMerge" || operation=="mergeFilePreview" || operation=="resolveMergeFile" || operation=="finishMerge" ||
                operation=="changeFiles" || operation=="appendIgnore" || operation=="stash" || operation=="restoreStash" || operation=="dropStash" ||
                operation=="stashPreview" || operation=="checkout" || operation=="checkoutCommit" || operation=="merge" || operation=="rebase" || operation=="undoRebase" ||
-               operation=="renameBranch" || operation=="deleteBranch" || operation=="deleteBranchPreview" || operation=="reset" || operation=="undo" || operation=="replay" ||
+               operation=="renameBranch" || operation=="deleteBranch" || operation=="deleteBranchPreview" || operation=="reset" || operation=="undo" || operation=="replay" || operation=="undoPick" ||
                operation=="squash" || operation=="undoSquash" || operation=="reorder" || operation=="undoReorder") {
                 notice=wide(result.value("error","操作失败"));
                 if(operation=="checkout" && pendingCheckout.value("removedRegistration",false))
@@ -1831,6 +1837,7 @@ struct Desktop {
             set(h,STATUS,L"已取消压缩，原有提交保持不变");controls(h);return;
         }
         if(operation=="squash" || operation=="undoSquash" || operation=="reorder" || operation=="undoReorder") {
+            historyNotice.stage(h,operation,result);
             localView.clearCompare();cursor=0;
             if(operation=="squash" || operation=="reorder") {
                 rewriteReceipt=result;rewriteReceipt["path"]=path;rewriteReceipt["branch"]=version.at("branch");
@@ -1933,6 +1940,12 @@ struct Desktop {
                 else SendMessageW(h,WM_COMMAND,WORKTREE_PICK,0);
             }
         } else {
+            if(operation=="undoPick") {
+                localView.clearCompare();cursor=0;
+                historyNotice.stage(h,operation,result);
+                notice=L"已撤销对 "+wide(result.value("target",""))+L" 的拣选    ·    "+
+                    displayCount(result.value("count",1))+L" 个提交";
+            }
             if(operation=="undo" || operation=="reset" || operation=="replay") {
                 localView.clearCompare();cursor=0;
                 if(operation=="reset") {
@@ -1948,6 +1961,7 @@ struct Desktop {
                     notice=draft?L"提交已撤销，保留现有草稿":L"提交已撤销，已恢复提交说明";
                     if(result.value("keptIndex",false))notice+=L"    ·    已保留暂存区";
                 } else {
+                    if(result.contains("pickUndo"))historyNotice.stage(h,operation,result);
                     notice=(result.value("createdBranch",false)?L"已新建并拣选到 ":result.at("action")=="pick"?L"已拣选到 ":L"已还原更改到 ")+wide(result.value("target",""))+
                         L"    ·    "+wide(result.value("commit","").substr(0,8));
                     if(result.contains("picked"))notice+=L"    ·    共 "+displayCount(result.value("picked",0))+L" 个提交";
@@ -2798,6 +2812,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id,EditSelection* opened=nullptr) 
                 add(REBASE_FORGET,L"放弃变基草稿…");
             }
             if(desktop.canUndoRebase())add(UNDO_REBASE,L"撤销上次变基…");
+            if(historyNotice.canUndo(UNDO_PICK))add(UNDO_PICK,L"撤销上次拣选…");
             separator();
             add(DISCARD_ALL,L"丢弃全部变更…",!localView.detached && fileList(ITEMS) && !rows.empty());
             add(STASH_SAVE,L"搁置全部更改…",!localView.detached && desktop.changeCount && !desktop.version.value("head","").empty());break;

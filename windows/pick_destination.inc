@@ -3,6 +3,11 @@
 bool creatingPick(HWND h,const Picker& view) {
     return view.newPick || send(h,PICKER_LIST,LB_GETCOUNT)==0;
 }
+// Store a stable target index on each row. The optional parent entry is
+// shown first and uses one past the end of the actual branch array.
+const wchar_t* pickParentTitle(const Json& request) {
+    return request.contains("picks")?L"最早所选提交的父提交":L"所选提交的父提交";
+}
 void drawPickStart(HWND h,const Picker& view,const DRAWITEMSTRUCT& row) {
     if(row.itemID==UINT(-1))return;
     auto dc=row.hDC;
@@ -10,10 +15,12 @@ void drawPickStart(HWND h,const Picker& view,const DRAWITEMSTRUCT& row) {
     auto u=[&](int n){return px(h,n);};
     bool selected=(row.itemState&ODS_SELECTED)!=0;
     bool active=selected && row.hwndItem==GetFocus();
-    bool parent=row.itemID>=view.entries.size();
-    bool here=int(row.itemID)==view.current;
-    auto title=parent?std::wstring(view.request.contains("picks")?L"最早所选提交的父提交":L"所选提交的父提交"):view.entries[row.itemID];
-    auto detail=parent?std::wstring():wide(view.request.at("targets").at(row.itemID).value("tip","").substr(0,8));
+    auto index=size_t(row.itemData);
+    if(index>view.entries.size())return;
+    bool parent=index==view.entries.size();
+    bool here=int(index)==view.current;
+    auto title=parent?std::wstring(pickParentTitle(view.request)):view.entries[index];
+    auto detail=parent?std::wstring():wide(view.request.at("targets").at(index).value("tip","").substr(0,8));
     if(here)detail=L"当前分支   "+detail;
     auto secondary=active?white:muted;
     fill(dc,r,active?blue:selected?highlight:surface);
@@ -83,6 +90,10 @@ INT_PTR CALLBACK destinationProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         view->localCount=view->entries.size();
         view->prepare();
         if(view->current>=0)view->items[view->current].description=L"当前分支";
+        if(view->entries.empty()) {
+            RECT r{8,34,217,48};MapDialogRect(h,&r);
+            MoveWindow(GetDlgItem(h,QUERY),r.left,r.top,r.right-r.left,r.bottom-r.top,FALSE);
+        }
         styleDialog(h);
         send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
         send(h,PICK_START_LABEL,WM_SETFONT,(WPARAM)compactBold,TRUE);
@@ -96,16 +107,18 @@ INT_PTR CALLBACK destinationProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             set(h,ROUTE_TITLE,L"来源  "+wide(q.value("compare",current))+L"    ·    "+
                 wide(q.value("sha","").substr(0,8))+L" → "+wide(q.at("picks").back().get<std::string>().substr(0,8)));
         }
+        bool parent=!q.contains("compare") && q.value("parents",0)>0;
         int start=0;
+        auto addBase=[&](size_t index,const wchar_t* title) {
+            auto row=send(h,PICK_START,LB_ADDSTRING,0,LPARAM(title));
+            return row>=0 && send(h,PICK_START,LB_SETITEMDATA,row,index)!=LB_ERR;
+        };
+        if(parent && !addBase(view->entries.size(),pickParentTitle(q))){EndDialog(h,IDCANCEL);return TRUE;}
         for(int i=0;i<int(view->entries.size());++i) {
-            const auto& title=view->entries[i];
-            send(h,PICK_START,LB_ADDSTRING,0,(LPARAM)title.c_str());
-            if(q.at("targets").at(i).at("name")==desktop.displayDefault)start=i;
+            if(!addBase(i,view->entries[i].c_str())){EndDialog(h,IDCANCEL);return TRUE;}
+            if(q.at("targets").at(i).at("name")==desktop.displayDefault)start=i+int(parent);
         }
-        if(view->current>=0)start=view->current;
-        if(!q.contains("compare") && q.value("parents",0)>0)
-            send(h,PICK_START,LB_ADDSTRING,0,LPARAM(q.contains("picks")?L"最早所选提交的父提交":L"所选提交的父提交"));
-        send(h,PICK_START,LB_SETCURSEL,start);
+        if(view->current>=0)start=view->current+int(parent);
         for(int id:{QUERY,PICKER_LIST})SetWindowSubclass(GetDlgItem(h,id),pickerKeys,1,0);
         int parents=q.value("parents",0);
         if(parents>1) {
@@ -120,6 +133,23 @@ INT_PTR CALLBACK destinationProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
             MapDialogRect(h,&r);
             MoveWindow(GetDlgItem(h,PICKER_LIST),r.left,r.top,r.right-r.left,r.bottom-r.top,TRUE);
         }
+        // The branch picker shares vertical space with the start list.
+        // Only shrink the whole window when there is no other pane.
+        if(view->entries.empty())fitDialogRows(h,PICK_START,1);
+        else {
+            auto list=GetDlgItem(h,PICK_START);
+            RECT r{};GetClientRect(list,&r);
+            int height=int(send(h,PICK_START,LB_GETITEMHEIGHT));
+            if(height>0 && r.bottom>=height) {
+                int slots=r.bottom/height;
+                height=r.bottom/slots;
+                send(h,PICK_START,LB_SETITEMHEIGHT,0,height);
+                RECT frame{};GetWindowRect(list,&frame);
+                SetWindowPos(list,nullptr,0,0,frame.right-frame.left,frame.bottom-frame.top-r.bottom+slots*height,
+                    SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+            }
+        }
+        send(h,PICK_START,LB_SETCURSEL,start);
         CheckDlgButton(h,PICK_SWITCH,view->switchAfterPick?BST_CHECKED:BST_UNCHECKED);
         view->filter(h);updatePickDestination(h,*view);
         SetFocus(GetDlgItem(h,QUERY));return FALSE;
@@ -151,8 +181,10 @@ INT_PTR CALLBACK destinationProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
     if(q.value("parents",0)>1 && !q.contains("mainline"))return TRUE;
     if(creatingPick(h,*view)) {
-        int base=int(send(h,PICK_START,LB_GETCURSEL));
-        if(base<0)return TRUE;
+        auto row=send(h,PICK_START,LB_GETCURSEL);
+        if(row<0)return TRUE;
+        auto base=send(h,PICK_START,LB_GETITEMDATA,row);
+        if(base<0 || size_t(base)>q.at("targets").size())return TRUE;
         q["target"]=readField(h,QUERY);
         if(size_t(base)<q.at("targets").size()) {
             const auto& start=q.at("targets").at(base);

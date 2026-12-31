@@ -36,11 +36,16 @@ struct CreateDropDriver {
             check(!IsWindowEnabled(GetDlgItem(h,IDOK)),__LINE__);
             set(h,QUERY,L"backport/selected");
             check(IsWindowEnabled(GetDlgItem(h,IDOK)) && !historyDrag.panel && !historyDrag.active(),__LINE__);
+            RECT area{};GetClientRect(GetDlgItem(h,PICK_START),&area);
+            auto height=send(h,PICK_START,LB_GETITEMHEIGHT);
+            check(height>0 && area.bottom%height==0 && send(h,PICK_START,LB_GETCURSEL)==0 &&
+                send(h,PICK_START,LB_GETITEMDATA,0)==send(h,PICK_START,LB_GETCOUNT)-1,__LINE__);
             if(self->flow==CancelName) {
-                check(send(h,PICK_START,LB_GETCOUNT)>10 && snapshot(h,L"drop-create-start"),__LINE__);
+                check(send(h,PICK_START,LB_GETCOUNT)>10 && send(h,PICK_START,LB_GETITEMDATA,1)==0 &&
+                    snapshot(h,L"drop-create-start"),__LINE__);
                 send(h,IDCANCEL,BM_CLICK);return;
             }
-            check(send(h,PICK_START,LB_GETCOUNT)==1 && send(h,PICK_START,LB_GETCURSEL)==0 &&
+            check(send(h,PICK_START,LB_GETCOUNT)==1 && area.bottom==height &&
                 !IsWindowVisible(GetDlgItem(h,PICKER_ADD)) && snapshot(h,L"drop-create-parent"),__LINE__);
             send(h,IDOK,BM_CLICK);
         } else if(self->step==1) {

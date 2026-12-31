@@ -1296,6 +1296,17 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
     if(images)*images={};
     try {
 #ifdef _WIN32
+        if(request.value("op","")=="registrationCandidate") {
+            // Only accept the exact fixed-disk checkout recorded in the
+            // source library. Never promote a missing path to a parent.
+            auto identity=gitdetail::checkoutReference(folder);
+            if(!identity.is_object())throw std::runtime_error("无法核对本机工作区");
+            ensureGit();
+            auto info=droppedFolder(folder);
+            if(info.value("root","")!=folder || info.at("checkout")!=identity)
+                throw std::runtime_error("本机工作区已变化");
+            return {{"ok",true},{"checkout",identity},{"repo",info.at("origin").value("repo","")}};
+        }
         if(request.value("op","")=="repositorySettingsTarget") {
             auto target=gitdetail::checkoutReference(folder);
             if(!target.is_object())throw std::runtime_error("无法核对本机工作树，请先打开目标仓库");

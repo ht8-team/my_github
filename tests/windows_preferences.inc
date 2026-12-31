@@ -47,7 +47,8 @@ struct OptionsDriver {
         };
         require(form->page==0 && form->choice==0 && IsWindowVisible(GetDlgItem(h,OPT_ADD)),__LINE__);
         auto menu=OptionsForm::accountMenu(0);
-        require((GetMenuState(menu,OPT_SWITCH,MF_BYCOMMAND)&MF_GRAYED)!=0,__LINE__);
+        require((GetMenuState(menu,OPT_SWITCH,MF_BYCOMMAND)&MF_GRAYED)!=0 &&
+            GetMenuState(menu,ACCOUNT_REPOS,MF_BYCOMMAND)==MF_ENABLED,__LINE__);
         DestroyMenu(menu);
         auto checkFormat=[&](int id,int count,int command,const wchar_t* example) {
             auto field=form->format(id);

@@ -596,6 +596,7 @@ bool snapshot(HWND window,const wchar_t* name) {
 #include "windows_compare.inc"
 #include "windows_add_local.inc"
 #include "windows_repository_drop.inc"
+#include "windows_account_repositories.inc"
 #include "windows_diff_text.inc"
 #include "windows_patch_text.inc"
 #include "windows_preview_files.inc"
@@ -769,6 +770,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     selectAccount(h,0);
     preferencesWindows(h);
     proxyAssignmentWindows(h);
+    accountRepositoriesWindows(h);
     if(!snapshot(h,L"home"))return 25;
     Directory directory;
     auto picker=CreateDialogParamW(app,MAKEINTRESOURCEW(DIRECTORY_DIALOG),h,directoryProc,(LPARAM)&directory);

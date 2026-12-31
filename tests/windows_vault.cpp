@@ -1,5 +1,5 @@
 #include "../windows/preferences.hpp"
-#include "../windows/repositories.hpp"
+#include "../windows/membership.hpp"
 #include <iostream>
 #include "backup.hpp"
 int main(int argc,char** argv) {
@@ -92,6 +92,17 @@ int main(int argc,char** argv) {
         return 115;
     } catch(const std::runtime_error&) {}
     if(Library::read(storage,"51")!=dropped || Library::read(storage,"10")!=moved)return 116;
+    repositories::Membership membership;
+    membership.load(storage,"51","10",dropped.paths.front());
+    if(!membership.rows.front().locked() || membership.rows.at(1).locked())return 117;
+    membership.rows.front().chosen=false;
+    try {membership.save(storage,{});return 118;}catch(const std::runtime_error&){}
+    membership.rows.front().chosen=true;
+    membership.rows.at(2).chosen=true;
+    try {membership.save(storage,{});return 119;}catch(const std::runtime_error&){}
+    membership.source.aliases.clear();
+    try {membership.save(storage,membership.additions());return 120;}catch(const std::runtime_error&){}
+    if(Library::read(storage,"51")!=dropped || Library::read(storage,"10")!=moved)return 121;
     Json parent={{"id","200"},{"originId","100"},{"repo","studio/app"},{"branch","release/next"}};
     auto source=std::string("D:\\Code\\new");
     auto forked=Library::update(storage,"10",[&](Library& list){list.setParent(source,"octo/legacy",nullptr,parent);});

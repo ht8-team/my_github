@@ -1,4 +1,4 @@
-#include "repositories.hpp"
+#include "membership.hpp"
 #include "preferences.hpp"
 #include "ui.h"
 #include "backup.hpp"
@@ -1107,6 +1107,7 @@ void manageCommitDictionary(HWND h);
 #include "history_input.inc"
 #include "button_tips.inc"
 #include "line_input.inc"
+#include "account_repositories.inc"
 #include "preferences.inc"
 #include "repository_settings.inc"
 #include "fullscreen_view.inc"

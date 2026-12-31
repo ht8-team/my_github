@@ -124,6 +124,7 @@ bool loadGroups(HWND h,Directory& d) {
     return send(h,FILTER_GROUP,CB_SETCURSEL,0)==0;
 }
 
+void manageAccountRepositories(HWND,int);
 void filterDirectory(HWND h,Directory& d) {
     auto search=text(h,QUERY);
     auto row=send(h,ITEMS,LB_GETCURSEL);
@@ -155,6 +156,7 @@ void filterDirectory(HWND h,Directory& d) {
     }
     InvalidateRect(GetDlgItem(h,ITEMS),nullptr,TRUE);
     enabled(h,ASSIGN_PROXY,!d.visible.empty());
+    enabled(h,ACCOUNT_REPOS,!d.routes && !d.forAuthorization && !d.visible.empty());
     enabled(h,IDOK,!d.visible.empty());enabled(h,EDIT_ACCOUNT,!d.visible.empty());
     auto info=std::to_wstring(d.visible.size())+(d.routes?L" 个代理配置":L" 个账号");
     if(d.visible.empty() && (!search.empty() || group))
@@ -172,6 +174,7 @@ INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         send(h,ITEMS,LB_SETITEMHEIGHT,0,MulDiv(54,GetDpiForWindow(h),96));
         if(!d->routes) {
             set(h,NEW_ROUTE,L"添加账号");
+            ShowWindow(GetDlgItem(h,ACCOUNT_REPOS),SW_SHOWNA);
             ShowWindow(GetDlgItem(h,ASSIGN_PROXY),SW_SHOWNA);
         }
         ShowWindow(GetDlgItem(h,FILTER_GROUP),d->routes?SW_HIDE:SW_SHOW);
@@ -207,6 +210,11 @@ INT_PTR CALLBACK directoryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         return TRUE;
     }
     if(id==NEW_ROUTE && !d->routes){EndDialog(h,QUICK_LOGIN);return TRUE;}
+    if(id==ACCOUNT_REPOS && !d->routes && !d->forAuthorization) {
+        auto row=size_t(send(h,ITEMS,LB_GETCURSEL));
+        if(row<d->visible.size())manageAccountRepositories(h,d->visible[row]);
+        return TRUE;
+    }
     if(id==ITEMS && HIWORD(w)==LBN_DBLCLK)id=IDOK;
     if(id!=NEW_ROUTE && id!=EDIT_ACCOUNT && id!=IDOK)return FALSE;
     auto index=send(h,ITEMS,LB_GETCURSEL);

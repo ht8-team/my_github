@@ -65,6 +65,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool review=GetDlgItem(GetParent(item),REFERENCE_URL) || GetDlgItem(GetParent(item),SYNC_FROM) || branchDelete || resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
     bool discard=review && id==IDOK && (branchDelete || (resetting && !forwardOnly) || caption==L"中止合并" || caption.starts_with(L"丢弃"));
     if(GetDlgItem(GetParent(item),LIB_TITLE) && GetDlgItem(GetParent(item),ITEMS))review=true;
+    if(GetDlgItem(GetParent(item),MANAGED_SOURCE))review=true;
     if(GetDlgItem(GetParent(item),LFS_HASH) || GetDlgItem(GetParent(item),LFS_FILES))review=true;
     if(GetDlgItem(GetParent(item),LARGE_LIST)) {
         review=true;discard=id==IDOK && caption==L"仍要继续";
@@ -184,7 +185,7 @@ void styleDialog(HWND h,bool forwardOnly=false) {
     decorate=decorate || GetDlgItem(h,RANGE_COUNT) || GetDlgItem(h,FILE_JUMP_COUNT) || GetDlgItem(h,SYNC_FROM) || GetDlgItem(h,REPO_ACCOUNT_ROUTE) || GetDlgItem(h,SERIES_LIST) || GetDlgItem(h,LFS_HASH) || GetDlgItem(h,PEOPLE_IDENTITY) || GetDlgItem(h,SIGN_FINGERPRINT);
     decorate=decorate || GetDlgItem(h,TAG_CHOICE) || GetDlgItem(h,TAG_NAME) || GetDlgItem(h,DAV_UPLOAD) ||
         (GetDlgItem(h,ACCOUNTS) && GetDlgItem(h,PASS_INPUT));
-    if(decorate) {
+    if(decorate || GetDlgItem(h,MANAGED_SOURCE)) {
         SetWindowLongPtrW(h,GWL_STYLE,GetWindowLongPtrW(h,GWL_STYLE)|WS_CLIPCHILDREN);
         SetWindowSubclass(h,dialogFields,2,0);
     }

@@ -63,6 +63,7 @@ void choiceWindows(HWND owner) {
     check(directory.visible==std::vector<int>{7} && snapshot(h,L"group-long"),__LINE__);
     set(h,QUERY,L"missing");
     check(directory.visible.empty() && !IsWindowEnabled(GetDlgItem(h,ASSIGN_PROXY)) &&
+          !IsWindowEnabled(GetDlgItem(h,ACCOUNT_REPOS)) &&
           !IsWindowEnabled(GetDlgItem(h,IDOK)) && !IsWindowEnabled(GetDlgItem(h,EDIT_ACCOUNT)) &&
           text(h,INFO).starts_with(L"没有匹配") && selected==0,__LINE__);
     DestroyWindow(h);

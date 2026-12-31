@@ -93,6 +93,7 @@ struct OptionsForm {
     static HMENU accountMenu(int index) {
         auto menu=CreatePopupMenu();
         AppendMenuW(menu,MF_STRING|(index==selected?MF_GRAYED:0),OPT_SWITCH,L"切换到此账号");
+        AppendMenuW(menu,MF_STRING,ACCOUNT_REPOS,L"管理仓库…");
         AppendMenuW(menu,MF_STRING,EDIT_ACCOUNT,L"编辑账号与代理…");
         return menu;
     }
@@ -414,6 +415,9 @@ INT_PTR CALLBACK optionsProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     }
     if(msg!=WM_COMMAND && msg!=WM_CLOSE)return FALSE;
     int id=msg==WM_CLOSE?IDCANCEL:LOWORD(w);
+    if(id==ACCOUNT_REPOS && !form->page) {
+        manageAccountRepositories(h,form->choice);return TRUE;
+    }
     if(id==STORAGE_INFO) {
         try {
             auto folder=vault::root().parent_path();

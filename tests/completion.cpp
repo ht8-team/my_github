@@ -35,6 +35,30 @@ int main() {
     auto& emoji=commitEmoji();
     if(rankCommitHints(emoji,L"").size()!=25 || emoji.at(rankCommitHints(emoji,L"ROCKET").at(0)).label!=L"🚀")return 6;
     auto query=mentionQuery("owner/project");
+    auto exact=coauthorQuery("guest-1");
+    if(exact.at("variables")!=Json{{"login","guest-1"}} || exact.at("query").get<std::string>().find("guest-1")!=std::string::npos)return 22;
+    for(auto bad:{"","@guest","invalid--name","a/b","a b","-login","a@b.org","用户"}) {
+        try {coauthorQuery(bad);return 23;}catch(const std::runtime_error&){}
+    }
+    auto person=Json::parse(R"({"data":{"viewer":{"databaseId":8},"user":{"login":"Guest-1","name":null,"databaseId":42,"email":"secret"}}})");
+    auto found=coauthorResult(person,"guest-1","8").at("items");
+    if(found!=Json::array({{{"key","Guest-1"},{"label",""},{"userId","42"}}}))return 24;
+    auto rejects=[&](const Json& response,const std::string& login,const std::string& account) {
+        try {coauthorResult(response,login,account);return false;}catch(const std::exception&){return true;}
+    };
+    if(!rejects(person,"guest-2","8") || !rejects(person,"guest-1","9"))return 25;
+    auto& target=person["data"]["user"];
+    target["databaseId"]=8;
+    if(!coauthorResult(person,"guest-1","8").at("items").empty())return 26;
+    for(auto id:Json::array({0,-1,"42",nullptr,3.2,2147483648LL})) {
+        target["databaseId"]=id;
+        if(!rejects(person,"guest-1","8"))return 27;
+    }
+    target=nullptr;
+    person["errors"]=Json::array({{{"type","NOT_FOUND"},{"path",Json::array({"user"})}}});
+    if(!coauthorResult(person,"guest-1","8").at("items").empty())return 28;
+    person["errors"][0]["type"]="FORBIDDEN";
+    if(!rejects(person,"guest-1","8"))return 29;
     if(query.at("variables")!=Json{{"owner","owner"},{"name","project"}} || query.at("query").get<std::string>().find("owner/project")!=std::string::npos)return 7;
     auto people=Json::parse(R"({"data":{"repository":{"mentionableUsers":{"nodes":[
         null,{"login":"self"},{"login":"sam","name":"Sam\nLee","email":"hidden","databaseId":12345},{"login":"SAM"},

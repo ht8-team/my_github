@@ -65,7 +65,12 @@ struct CreditDriver {
         } else if(self->pass==7) {
             send(dlg,CREDIT_FIND,BM_CLICK);
             check(completion.mentions.task.valid() && !active(IDOK),__LINE__);
+            set(dlg,QUERY,L"outside");
+            send(dlg,CREDIT_LOOKUP,BM_CLICK);
+            auto picker=reinterpret_cast<CreditPicker*>(GetWindowLongPtrW(dlg,DWLP_USER));
+            check(picker->exact.valid(),__LINE__);
             selected=selected?0:1;
+            picker->simulated.set_value(Json{{"ok",true},{"items",Json::array()}});
             SendMessageW(dlg,WM_TIMER,7,0);
         } else if(self->pass<2) {
             check(IsWindowVisible(GetDlgItem(dlg,CREDIT_COUNT)),__LINE__);
@@ -105,6 +110,41 @@ struct CreditDriver {
                     trimCommitField(fallback)==L"@wei" && text(dlg,INFO).starts_with(L"wei <315+wei@users.noreply.github.com>"),__LINE__);
                 set(dlg,QUERY,L"@missing");
                 check(!active(IDOK) && !IsWindowVisible(GetDlgItem(dlg,ITEMS)),__LINE__);
+                auto picker=reinterpret_cast<CreditPicker*>(GetWindowLongPtrW(dlg,DWLP_USER));
+                check(active(CREDIT_LOOKUP) && !picker->exact.valid() && picker->sent.is_null(),__LINE__);
+                set(dlg,QUERY,L"Sam Lee");check(!active(CREDIT_LOOKUP),__LINE__);
+                set(dlg,QUERY,L"@SAM-LEE");check(!active(CREDIT_LOOKUP),__LINE__);
+                set(dlg,QUERY,L"@sam");check(active(CREDIT_LOOKUP) && active(IDOK),__LINE__);
+                send(dlg,CREDIT_LOOKUP,BM_CLICK);
+                check(!active(IDOK) && !active(CREDIT_LOOKUP) && picker->exact.valid() &&
+                    picker->sent==Json{{"op","commitCoauthor"},{"username","sam"}},__LINE__);
+                auto stale=std::move(picker->simulated);
+                set(dlg,QUERY,L"elsewhere");set(dlg,QUERY,L"@sam");
+                stale.set_value(Json{{"ok",true},{"items",Json::array()}});
+                SendMessageW(dlg,WM_TIMER,7,0);
+                check(!picker->exact.valid() && active(IDOK) && text(dlg,INFO).starts_with(L"Sam Lee"),__LINE__);
+                set(dlg,QUERY,L"@guest");
+                check(!active(IDOK) && snapshot(dlg,L"co-authors-lookup"),__LINE__);
+                auto finish=[&](Json answer) {
+                    send(dlg,CREDIT_LOOKUP,BM_CLICK);
+                    check(picker->exact.valid() && !active(IDOK),__LINE__);
+                    picker->simulated.set_value(std::move(answer));
+                    SendMessageW(dlg,WM_TIMER,7,0);
+                };
+                finish(Json{{"ok",false}});
+                check(active(CREDIT_LOOKUP) && text(dlg,OPT_EMPTY).find(L"失败")!=std::wstring::npos,__LINE__);
+                finish(Json{{"ok",true},{"items",Json::array()}});
+                check(active(CREDIT_LOOKUP) && !active(IDOK) && text(dlg,OPT_EMPTY).starts_with(L"未找到"),__LINE__);
+                finish(Json{{"ok",true},{"items",Json::array({{{"key","Guest"},{"label","Guest User"},{"userId","415"}}})}});
+                check(active(IDOK) && !active(CREDIT_LOOKUP) && picker->people.size()==1 &&
+                    text(dlg,INFO).starts_with(L"Guest User <415+Guest@users.noreply.github.com>") &&
+                    snapshot(dlg,L"co-authors-found"),__LINE__);
+                send(dlg,IDOK,BM_CLICK);
+                check(picker->people.size()==2 && picker->people.back().email==L"415+Guest@users.noreply.github.com",__LINE__);
+                send(dlg,CREDIT_REMOVE,BM_CLICK);
+                send(dlg,CREDIT_FIND,BM_CLICK);
+                check(picker->people.size()==1 && send(dlg,ITEMS,LB_GETCOUNT)==3 && directory.entries.size()==4,__LINE__);
+                std::cout<<"PASS explicit coauthor lookup, stale responses and private preview"<<std::endl;
                 set(dlg,QUERY,L"@sam");check(active(IDOK) && send(dlg,ITEMS,LB_GETCOUNT)==1,__LINE__);
                 set(dlg,QUERY,L"");send(dlg,QUERY,WM_KEYDOWN,VK_DOWN);
                 check(text(dlg,INFO).starts_with(L"Sam Lee <214+sam-lee@users.noreply.github.com>") &&
@@ -130,6 +170,15 @@ struct CreditDriver {
             } else {
                 send(dlg,CREDIT_REMOVE,BM_CLICK);
                 check(send(dlg,CREDIT_LIST,LB_GETCOUNT)==1,__LINE__);
+                send(dlg,CREDIT_FIND,BM_CLICK);
+                set(dlg,QUERY,L"guest");
+                send(dlg,CREDIT_LOOKUP,BM_CLICK);
+                auto picker=reinterpret_cast<CreditPicker*>(GetWindowLongPtrW(dlg,DWLP_USER));
+                picker->simulated.set_value(Json{{"ok",true},{"items",Json::array({
+                    {{"key","guest"},{"label","hidden\u202eXYZ"},{"userId","415"}}})}});
+                SendMessageW(dlg,WM_TIMER,7,0);
+                check(text(dlg,INFO).starts_with(L"guest <415+guest@users.noreply.github.com>"),__LINE__);
+                send(dlg,IDOK,BM_CLICK);
                 send(dlg,IDCANCEL,BM_CLICK);
             }
         } else if(self->pass==6) {

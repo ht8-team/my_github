@@ -123,6 +123,37 @@ Json mentionQuery(const std::string& repo) {
         {"variables",{{"owner",repo.substr(0,slash)},{"name",repo.substr(slash+1)}}}};
 }
 
+Json coauthorQuery(const std::string& login) {
+    if(login.size()>39 || !validGitHubLogin(std::wstring(login.begin(),login.end())))
+        throw std::runtime_error("请输入完整的 GitHub 用户名");
+    return {{"query","query CommitCoauthor($login:String!){viewer{databaseId} user(login:$login){login name databaseId}}"},
+            {"variables",{{"login",login}}}};
+}
+
+Json coauthorResult(const Json& response,const std::string& login,const std::string& accountId) {
+    auto userId=[](const Json& row) {
+        const auto& id=row.at("databaseId");
+        if(!id.is_number_integer() || id<=0 || id>2147483647)
+            throw std::runtime_error("无法核对 GitHub 用户 ID");
+        return id.dump();
+    };
+    const auto& data=response.at("data");
+    if(userId(data.at("viewer"))!=accountId)throw std::runtime_error("请重新验证当前账号");
+    const auto& user=data.at("user");
+    if(response.contains("errors")) {
+        const auto& errors=response.at("errors");
+        if(!user.is_null() || !errors.is_array() || errors.size()!=1 ||
+           errors[0].value("type","")!="NOT_FOUND" || errors[0].at("path")!=Json::array({"user"}))
+            throw std::runtime_error("无法查找共同作者");
+    }
+    if(user.is_null())return {{"items",Json::array()}};
+    auto key=user.at("login").get<std::string>();
+    if(fold(key)!=fold(login))throw std::runtime_error("返回的用户名不匹配");
+    auto id=userId(user);
+    if(id==accountId)return {{"items",Json::array()}};
+    return {{"items",Json::array({{{"key",key},{"label",caption(user,"name")},{"userId",id}}})}};
+}
+
 Json commitReferences(const Json& response,bool users,const std::string& self) {
     if(users && response.contains("errors"))throw std::runtime_error("无法读取可提及的用户");
     const auto& rows=users?response.at("data").at("repository").at("mentionableUsers").at("nodes"):response;

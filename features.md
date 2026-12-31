@@ -10,6 +10,11 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.160 Windows 共同作者在线查找 · implemented
+
+- windows/credit_picker.inc 支持按完整用户名查找仓库候选之外的共同作者。用户主动查询后核对隐私邮箱，再选择是否添加。core/completion.cpp 限制查询字段并核对当前账号和返回用户。
+- tests/completion.cpp、tests/proxies.py、tests/remote.cpp 和 tests/windows_commit.inc 覆盖请求参数、账号隔离、旧响应、重试、添加与取消。普通 @ 补全继续使用仓库目录。
+
 ### v0.159.1 Windows 差异与补全表情显示 · implemented
 
 - windows/emoji.inc 使用 DirectWrite、Direct2D 和 WIC 绘制系统彩色字形。windows/diff_directions.inc 和 core/patch_text.hpp 在视觉位置与源码偏移间转换，修复组合表情显示拥挤和后续字符定位问题。
@@ -935,6 +940,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2026-12-31 v0.160.0 Windows 可按完整用户名在线查找共同作者，预览隐私邮箱后添加。
 - 2026-12-31 v0.159.1 改善差异区与提交补全列表中的组合表情显示，保留原文位置与复制结果。
 
 - 2026-12-31 v0.159.0 优化差异代码的长行拖选、按词选择和常见组合字符复制。

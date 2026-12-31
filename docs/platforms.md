@@ -211,6 +211,8 @@ Windows 的提交后推送选项按 GitHub 账号、固定磁盘工作树身份�
 
 Windows 提交候选使用 GitHub [仓库议题 REST 接口](https://docs.github.com/en/rest/issues/issues#list-repository-issues)和 [Repository.mentionableUsers](https://docs.github.com/en/graphql/reference/objects#repository)。仅传仓库所有者和仓库名及固定的分页、排序参数。应用只保留编号、标题、是否为 PR、登录名、显示名和用户数字 ID，不查询用户邮箱，议题响应的正文不进入候选缓存。共同作者窗口与 @ 提及共享同一份仓库用户列表，缺少有效数字 ID 的记录仍可用于提及。候选在本机生成 ID 格式的隐私邮箱，用户确认的署名会随提交写入 Git 历史。每类候选在当前账号、仓库和贡献目标内复用 60 秒，失败后 15 秒再试或手动刷新。表情直接插入 Unicode，显示依赖系统字体。没有新增第三方依赖。
 
+Windows 共同作者的「在线查找」通过当前账号及代理调用 [GraphQL user(login:)](https://docs.github.com/en/graphql/reference/queries#user)。仅将用户明确提交的完整用户名作为变量，核对 viewer 数字 ID 与本地账号，以及返回的用户名和数字 ID，排除本人。只支持 1 至 39 个 ASCII 字母、数字及中间的单连字符，其他格式可手填署名。结果仅在当前窗口预览，不进入 @ 补全列表。编辑、刷新或离开后丢弃旧响应。隐私邮箱由 ID 和用户名生成，仍需本人核对。
+
 Windows 在新建分支时读取本地引用。origin 起点以最后抓取结果为准。选择直接上游时，通过当前账号的 Git HTTP 传输单独下载默认分支，按两个数字 ID 和分支名保存在 `refs/mygithub/parents/<originId>-<id>/heads/<branch>`。Git 对象与引用由同一工作区的账号共享，账号偏好和凭据分开保存。更换 origin 时归档这些引用，已发布的历史仍受保护。创建分支与切换 HEAD 依次写入，若磁盘写入失败可能留下新分支，请刷新检查。未增加依赖。
 
 Windows 的 Fork 目标保存在各账号独立的 DPAPI 仓库列表中。通过 GitHub [仓库信息接口](https://docs.github.com/en/rest/repos/repos#get-a-repository)读取直接上游，检查来源名称、两个数字 ID、上游名称和默认分支。只接受 github.com 的仓库名，忽略 API 返回的传输地址。检出上游 PR 时在传输前后重新核对关系，区分同号 PR 引用。跨仓库网页链接按 [GitHub Desktop 上游格式](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/stores/app-store.ts#L10713-L10753) 指定两端的所有者、仓库及分支。未新增依赖。

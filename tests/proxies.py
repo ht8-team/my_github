@@ -184,6 +184,12 @@ class Proxy(socketserver.BaseRequestHandler):
                     pr=dict(number=42,state="OPEN",headRepository=dict(nameWithOwner="Example/Testing"),headRefName="topic/nav",
                             headRefOid=head["oid"],commits=dict(nodes=[dict(commit=head)]))
                     body=json.dumps(dict(data=dict(repository=dict(pullRequest=pr)))).encode()
+                elif "CommitCoauthor" in query["query"]:
+                    assert query["variables"]==dict(login="guest")
+                    assert "viewer{databaseId}" in query["query"] and "user(login:$login)" in query["query"]
+                    assert not any(word in str(query) for word in ("private-draft","email","mutation","studio/parent"))
+                    body=json.dumps(dict(data=dict(viewer=dict(databaseId=i),
+                        user=dict(login="Guest",name="Guest User",databaseId=200+i)))).encode()
                 elif "CommitMentions" in query["query"]:
                     assert query["variables"]==dict(owner="studio",name="parent")
                     assert "mentionableUsers(first:100)" in query["query"] and "private-draft" not in str(query)

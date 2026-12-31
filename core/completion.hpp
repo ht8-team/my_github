@@ -24,5 +24,7 @@ std::wstring creditAddress(const CommitHint& user);
 enum class EmailConflict { none, differentId, differentLogin };
 EmailConflict creditConflict(const CommitHint& user,std::wstring_view email);
 Json mentionQuery(const std::string& repo);
+Json coauthorQuery(const std::string& login);
+Json coauthorResult(const Json& response,const std::string& login,const std::string& accountId);
 Json commitReferences(const Json& response,bool users,const std::string& self);
 }

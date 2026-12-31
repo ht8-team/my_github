@@ -140,7 +140,7 @@ Windows 版在「变更」页的提交头像上显示黄色感叹号时，点头
 - 按 `Ctrl+G` 聚焦摘要。只勾选一个文件时，输入框会[显示建议](docs/screenshots/light-commit-suggestion.png)，例如 `更新 workspace.cpp`。留空即可使用。手写摘要优先，切换勾选不会覆盖它。多文件提交需要填写摘要。
 - 提交按钮显示全部待提交文件数，包括筛选外已选中的文件。摘要超过 50 个字符时会出现[小灯泡提示](docs/screenshots/dark-commit-length.png)，仍可正常提交。可在「选项 → 提示」关闭提醒，原有草稿和勾选保持不变。
 - 点说明框底部的[添加共同作者](docs/screenshots/light-co-authors.png)，逐个填写姓名、邮箱，点「添加」，最后点「完成」。点击已有姓名可再次打开列表，选择要移除的人。**请先征得对方同意，邮箱会写入 Git 历史。** 可使用对方 GitHub 设置里的 `noreply` 邮箱。
-- 登录 OAuth 或 Token 账号且仓库有 GitHub HTTPS origin 时，在共同作者窗口点「从 GitHub 选择…」。输入用户名、`@用户名` 或姓名，用 ↑ ↓ 选择，核对隐私邮箱，再按回车或双击添加。点「返回」可手动填写，点「完成」才更新草稿。例如选择 `@sam-lee` 后可添加 `Sam Lee <214+sam-lee@users.noreply.github.com>`。此为虚构示例，具体邮箱请与本人核对，[早期账号的格式可能不同](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference#your-noreply-email-address)。
+- 登录 OAuth 或 Token 账号且仓库有 GitHub HTTPS origin 时，在共同作者窗口点「从 GitHub 选择…」。输入用户名、`@用户名` 或姓名，用 ↑ ↓ 选择，核对隐私邮箱，再按回车或双击添加。若名单中没有对方，输入完整用户名（如 `@guest`），点「在线查找」。只有这一步会把输入的用户名发给 GitHub，查到后仍需核对并添加。点「返回」可手动填写，点「完成」才更新草稿。例如选择 `@sam-lee` 后可添加 `Sam Lee <214+sam-lee@users.noreply.github.com>`。此为虚构示例，具体邮箱请与本人核对，[早期账号的格式可能不同](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference#your-noreply-email-address)。
 - 在[确认窗口](docs/screenshots/dark-co-authors-confirm.png)核对主作者、`Co-authored-by` 署名和文件。取消会保留草稿。提交成功后清除当前草稿。修改已有提交时，原有署名仍在说明文本中，可直接编辑。
 
 应用只在当前进程内按账号、仓库和分支保留草稿及共同作者。退出程序后不会恢复未提交的草稿。
@@ -184,7 +184,7 @@ Windows 版在「变更」页的提交头像上显示黄色感叹号时，点头
 
 按 ↑ 或 ↓ 选择，`F1` 看完整文字，`Tab`、回车或单击插入。`Esc` 关闭，`Ctrl+Z` 可撤销插入。没有匹配项时仍可手动填写。
 
-`#` 和 `@` 需要已登录的 OAuth 或 Token 账号和 GitHub HTTPS origin。输入后应用会通过当前账号及代理读取贡献目标的候选列表，默认在内存中复用一分钟。草稿和筛选词不会发送给 GitHub。网络失败时可在候选词末尾按 `Ctrl+空格` 重试，快捷键可能由系统输入法占用。
+`#` 和 `@` 需要已登录的 OAuth 或 Token 账号和 GitHub HTTPS origin。输入后应用会通过当前账号及代理读取贡献目标的候选列表，默认在内存中复用一分钟。普通补全的草稿和筛选词不会发送给 GitHub。网络失败时可在候选词末尾按 `Ctrl+空格` 重试，快捷键可能由系统输入法占用。
 
 ### 仓库设置
 

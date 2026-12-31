@@ -324,6 +324,14 @@ Json execute(const Json& p, const Json& q, const std::string& caFile) {
             return out;
         }
 #ifndef __ANDROID__
+        if(op=="commitCoauthor") {
+            if(id.empty())throw std::runtime_error("请先验证账号");
+            auto login=q.at("username").get<std::string>();
+            auto result=fetch(p,"/graphql",caFile,coauthorQuery(login).dump());
+            auto out=coauthorResult(result.data,login,id);
+            out["ok"]=true;
+            return out;
+        }
         if(op=="commitIssues" || op=="commitMentions") {
             if(id.empty())throw std::runtime_error("请先验证账号");
             auto repo=q.at("repo").get<std::string>();

@@ -147,6 +147,9 @@ int main(int argc,char** argv) {
         if(!names.value("ok",false) || names.at("items").size()!=1 ||
             names.at("items").at(0).value("key","")!="member-"+p.value("id","") ||
             names.at("items").at(0).value("userId","")!=(path==a?"101":"102"))return 53;
+        auto guest=execute(p,{{"op","commitCoauthor"},{"username","guest"},{"repo","studio/parent"},{"query","private-draft"}},argv[3]);
+        if(!guest.value("ok",false) || guest.at("items").size()!=1 ||
+            guest.at("items").at(0).value("userId","")!=(path==a?"201":"202"))return 54;
         auto listing=execute(p,{{"op","reviewPulls"},{"repo","example/testing"}},argv[3]);
         if(!listing.value("ok",false) || listing.at("more") || listing.at("pulls").size()!=1)return 16;
         auto pr=listing.at("pulls").at(0);

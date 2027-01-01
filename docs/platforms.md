@@ -11,6 +11,12 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+### Windows 从分支创建工作区
+
+[新建分支窗口](../windows/branch_start.inc)在内存中筛选同一份引用列表，显示行保存对应的起点索引。名称、来源与完整提交 ID 一同交给[核心](../core/branch_start.cpp)，在写入新分支前锁定来源并复核目标提交。查看列表和筛选不发起网络请求。选用 Fork 上游时仍需显式抓取。
+
+[工作树窗口](../windows/new_worktree.inc)保留原行的本地或远程标记。即使显示名都为 `origin/dual`，本地来源检出 `refs/heads/origin/dual`，远程来源从 `refs/remotes/origin/dual` 建立跟踪分支 `dual`。重新编辑分支名会重新匹配，修改目录只更新预览。两个窗口均使用已有的原生控件，无新增依赖。
+
 ### Windows 仓库置顶与分支选择
 
 [仓库记录](../windows/repositories.hpp)在原有 DPAPI 档案内按路径顺序保存可选的 `pinned` 数组。旧档案默认没有置顶项。移除仓库时清理置顶，重新定位和重新克隆时替换路径。恢复工作树时按原序号插入，超出当前列表时放到末尾。其他档案登记同一目录时独立设置，账号迁移 ZIP 不含本机仓库清单。

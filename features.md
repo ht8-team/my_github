@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.176 Windows 从所选分支新建与起点筛选 · implemented
+
+- windows/branch_actions.inc 和 windows/picker.inc 支持右键从此分支新建，在分支列表按 Ctrl+Shift+N 预选原行。windows/branch_start_search.inc 按分支名或提交 ID 前缀筛选，保留原始索引，支持 F1 详情与键盘选择。
+- windows/new_worktree.inc 传递本地或远程来源，修复同名分支创建工作树时预览选错提交的问题。起点列表和工作树预览均复用已读取的分支，分支确认前核对账号和仓库，写入时由核心核对引用。
+- tests/windows_branch_start.inc 和 tests/windows_worktree_source.inc 操作两套同名且提交不同的引用。Actions 核对创建出的分支、原引用、取消后的目录与草稿，并检查两种主题截图。
+
 ### v0.175 Windows 仓库置顶与分支选择 · implemented
 
 - windows/picker_list.inc 按档案显示置顶仓库，支持图钉、右键、Ctrl+D 和 Ctrl+Shift+上下键。筛选按路径去重，保留输入选区和原工作区。windows/repositories.hpp 在目录变更或工作树恢复时保留顺序。
@@ -1028,6 +1034,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2027-01-01 v0.176.0 Windows 新建分支可预选并筛选起点，修正同名本地和远程跟踪分支创建工作树时的来源。
 - 2027-01-01 v0.175.0 Windows 支持按账号置顶仓库和调整顺序，分支搜索显示来源，切换前保护修改中的提交说明。
 - 2027-01-01 v0.174.0 Windows 可跨当前分支的搁置记录查找文件，丢弃前显示整条记录涉及的更改。
 

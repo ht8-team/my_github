@@ -4,8 +4,13 @@ struct BranchStart {
     struct Choice {
         Json base;
         std::wstring title,role;
+        std::wstring folded=ChangeList::fold(title),sha=wide(base.value("tip",""));
     };
     std::vector<Choice> choices;
+    ChangeList search;
+    ListTips details;
+    bool composing=false,accepting=false;
+    std::string owner=recentOwner();
     std::string name,current=desktop.version.value("branch",""),path=desktop.path;
     Json version=desktop.version,parent=desktop.forkParent();
     std::string repo=desktop.origin.value("repo","");
@@ -36,14 +41,26 @@ struct BranchStart {
         for(const auto& [key,tip]:desktop.trackingTips.items())
             if(!remoteDefault || key!="origin/"+preferred)add(key,true);
     }
-    bool needsFetch() const {return choices.at(index).base.value("tip","").empty();}
+    bool selectSource(const std::string& source,bool tracking) {
+        auto title=wide(source);
+        for(int i=0;i<int(choices.size());++i)
+            if(choices[i].title==title && choices[i].base.at("kind")==(tracking?"origin":"local")) {
+                index=i;return true;
+            }
+        return false;
+    }
+    bool needsFetch() const {return size_t(index)<choices.size() && choices[index].base.at("kind")=="parent" && choices[index].sha.empty();}
     bool matches() const {
-        return localMode && !desktop.task.valid() && desktop.path==path && desktop.version==version &&
+        return localMode && !desktop.task.valid() && owner==recentOwner() && desktop.path==path && desktop.version==version &&
             desktop.origin.value("repo","")==repo && desktop.forkParent()==parent;
     }
     void update(HWND h) {
-        index=int(send(h,PICK_START,LB_GETCURSEL));
-        if(size_t(index)>=choices.size()){enabled(h,IDOK,false);return;}
+        int row=int(send(h,PICK_START,LB_GETCURSEL));
+        index=row<0?-1:int(send(h,PICK_START,LB_GETITEMDATA,row));
+        if(size_t(index)>=choices.size()) {
+            set(h,INFO,L"清空筛选可重新查看所有起点。");
+            set(h,IDOK,L"创建并切换");enabled(h,IDOK,false);return;
+        }
         name=readField(h,NEW_BRANCH);
         auto problem=branchNameProblem(name);
         bool fetch=needsFetch();
@@ -65,8 +82,9 @@ struct BranchStart {
         set(h,IDOK,fetch?L"抓取上游…":L"创建并切换");
         enabled(h,IDOK,fetch || !problem);
     }
+    #include "branch_start_search.inc"
     void fetch(HWND h) {
-        if(!matches())return;
+        if(!matches() || !needsFetch())return;
         GitJob job;
         if(selected>=0)job.account=accounts.at(selected);
         job.title=L"抓取上游默认分支";job.path=path;
@@ -76,13 +94,15 @@ struct BranchStart {
         if(!job.result.value("ok",false)) {
             set(h,INFO,wide(job.result.value("error","抓取失败，请重试或选择本地起点")));return;
         }
-        choices.front().base["tip"]=job.result.at("sha");
-        InvalidateRect(GetDlgItem(h,PICK_START),nullptr,FALSE);
-        update(h);SetFocus(GetDlgItem(h,NEW_BRANCH));
+        if(!matches()){set(h,INFO,L"账号或仓库已变化，请重新选择起点。");return;}
+        auto& choice=choices.at(index);
+        choice.base["tip"]=job.result.at("sha");
+        choice.sha=wide(choice.base.value("tip",""));
+        filter(h);SetFocus(GetDlgItem(h,NEW_BRANCH));
     }
     void draw(HWND h,const DRAWITEMSTRUCT& item) const {
-        if(item.itemID>=choices.size())return;
-        auto& choice=choices[item.itemID];
+        if(item.itemID==UINT(-1) || item.itemData>=choices.size())return;
+        auto& choice=choices[item.itemData];
         auto dc=item.hDC;
         auto r=item.rcItem;
         auto u=[&](int n){return px(h,n);};
@@ -91,12 +111,18 @@ struct BranchStart {
         fill(dc,r,active?blue:picked?highlight:surface);
         glyph(dc,picked?PICKER_LIST:BRANCH_PICK,u(17),(r.top+r.bottom)/2-u(8),u(16),picked && !active?accent:secondary);
         r.left=u(43);r.right-=u(17);
-        auto tip=wide(choice.base.value("tip","").substr(0,8));
-        auto detail=choice.role+L"    "+(tip.empty()?L"待抓取":tip);
-        int width=labelWidth(dc,detail,smallFont);
-        label(dc,{r.right-width,r.top,r.right,r.bottom},detail,smallFont,secondary,DT_RIGHT);
-        r.right-=width+u(10);
-        label(dc,r,choice.title,picked?compactBold:compactFont,active?white:ink);
+        auto tip=choice.sha.empty()?L"待抓取":choice.sha.substr(0,8);
+        int width=labelWidth(dc,tip,smallFont);
+        RECT hash{r.right-width,r.top,r.right,r.bottom};
+        if(hashMatch(choice))drawHits(dc,hash,tip,smallFont,secondary,active,{{0,std::min(8,int(search.query.size()))}});
+        else label(dc,hash,tip,smallFont,secondary,DT_RIGHT);
+        r.right=hash.left-u(16);
+        auto size=labelWidth(dc,choice.role,smallFont);
+        label(dc,{r.right-size,r.top,r.right,r.bottom},choice.role,smallFont,secondary,DT_RIGHT);
+        r.right-=size+u(12);
+        ChangeList::Spans hits;
+        if(!search.query.empty())search.rank(choice.folded,&hits);
+        drawHits(dc,r,choice.title,picked?compactBold:compactFont,active?white:ink,active,hits);
     }
 };
 INT_PTR CALLBACK branchStartProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
@@ -108,19 +134,23 @@ INT_PTR CALLBACK branchStartProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         view=reinterpret_cast<BranchStart*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
         styleDialog(h);
         for(int id:{HEADING,PICK_NEW_TITLE})send(h,id,WM_SETFONT,(WPARAM)compactBold,TRUE);
-        send(h,INFO,WM_SETFONT,(WPARAM)smallFont,TRUE);
+        for(int id:{INFO,RANGE_COUNT})send(h,id,WM_SETFONT,(WPARAM)smallFont,TRUE);
         set(h,HEADING,L"选择起点    ·    当前分支 "+wide(view->current));
         send(h,NEW_BRANCH,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 feature/navigation");
-        for(const auto& choice:view->choices) {
-            auto text=choice.title+L"    "+choice.role;
-            send(h,PICK_START,LB_ADDSTRING,0,(LPARAM)text.c_str());
-        }
+        send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"筛选分支名或提交 ID 前缀    Ctrl+F");
+        for(int id:{NEW_BRANCH,QUERY,PICK_START,PICKER_CLEAR})
+            SetWindowSubclass(GetDlgItem(h,id),BranchStart::input,1,(DWORD_PTR)view);
         fitDialogRows(h,PICK_START,view->choices.size());
-        send(h,PICK_START,LB_SETCURSEL,0);
-        if(!view->name.empty())set(h,NEW_BRANCH,wide(view->name));
+        RECT list{};GetWindowRect(GetDlgItem(h,PICK_START),&list);
+        MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&list),2);
+        MoveWindow(GetDlgItem(h,OPT_EMPTY),list.left,list.top,list.right-list.left,list.bottom-list.top,FALSE);
+        auto proposed=std::move(view->name);
+        view->filter(h);
+        if(!proposed.empty())set(h,NEW_BRANCH,wide(proposed));
         view->update(h);SetFocus(GetDlgItem(h,NEW_BRANCH));return FALSE;
     }
     if(!view)return FALSE;
+    if(msg==WM_DESTROY && view->details.window){DestroyWindow(view->details.window);view->details.window=nullptr;}
     if(msg==WM_DRAWITEM) {
         if(w!=PICK_START)return repositoryDivider(w,l);
         view->draw(h,*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
@@ -128,6 +158,8 @@ INT_PTR CALLBACK branchStartProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(msg!=WM_COMMAND)return FALSE;
     auto id=LOWORD(w);
     if(id==IDCANCEL){EndDialog(h,IDCANCEL);return TRUE;}
+    if(id==QUERY && HIWORD(w)==EN_CHANGE){view->filter(h);return TRUE;}
+    if(id==PICKER_CLEAR){view->clear(h);return TRUE;}
     if((id==NEW_BRANCH && HIWORD(w)==EN_CHANGE) || (id==PICK_START && HIWORD(w)==LBN_SELCHANGE)) {
         view->update(h);return TRUE;
     }
@@ -138,8 +170,11 @@ INT_PTR CALLBACK branchStartProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     else EndDialog(h,IDOK);
     return TRUE;
 }
-void chooseBranchStart(HWND h,std::string proposed) {
+void chooseBranchStart(HWND h,std::string proposed,const std::string& source={},bool tracking=false) {
     BranchStart view(std::move(proposed));
+    if(!source.empty() && !view.selectSource(source,tracking)) {
+        set(h,STATUS,L"起点分支已变化，请刷新仓库后重试");return;
+    }
     if(view.choices.empty() || DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_BASE_DIALOG),h,
         branchStartProc,(LPARAM)&view)!=IDOK)return;
     if(!view.matches()){set(h,STATUS,L"仓库已变化，请重新选择分支起点");return;}

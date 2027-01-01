@@ -1181,6 +1181,8 @@ jobs:
               git update-ref refs/remotes/origin/stable HEAD
               echo main > notes
               git commit -am main
+              git branch origin/stable
+              git branch design/navigation/desktop/preferences/panel/compact/buttons/界面布局
               git checkout -b work/topic
               echo work > notes
               git commit -am work
@@ -1371,7 +1373,9 @@ jobs:
             build/Release/windows_reader_tests.exe "--stale-$theme"
             git -C "rebase-$theme" update-ref refs/remotes/origin/integration integration
             build/Release/windows_reader_tests.exe "--$theme"
-            for screen in repositories-pinned repositories-pinned-filter branches-sources; do
+            for screen in repositories-pinned repositories-pinned-filter branches-sources \
+              branch-start-filter branch-start-empty branch-start-tail branch-start-id \
+              worktree-source-local worktree-source-remote; do
               test -s "screenshots/$theme-$screen.png"
             done
             (
@@ -1440,7 +1444,10 @@ jobs:
             (
               cd "base-$theme"
               test "$(git branch --show-current)" = feature/navigation
-              test "$(git rev-parse HEAD)" = "$(git rev-parse origin/stable)"
+              test "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/stable)"
+              test "$(git rev-parse refs/heads/origin/stable)" = "$(git rev-parse refs/heads/main)"
+              test "$(git rev-parse refs/heads/origin/stable)" != "$(git rev-parse HEAD)"
+              test -z "$(git branch --list cancelled-start)"
               test "$(git show work/topic:notes)" = work
               test "$(git show main:notes)" = main
               test "$(cat notes)" = stable
@@ -1469,6 +1476,7 @@ jobs:
               test -z "$(git branch --list main)"
               test ! -e ../cancel-tree
               test ! -e ../notes-dual
+              test ! -e ../notes-origin-dual
               test -z "$(git branch --list dual)"
               test "$(git rev-parse refs/heads/origin/dual)" != "$(git rev-parse refs/remotes/origin/dual)"
               test "$(git -C ../sidebar branch --show-current)" = preview/sidebar

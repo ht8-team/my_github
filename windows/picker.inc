@@ -200,13 +200,16 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         bool ctrl=GetKeyState(VK_CONTROL)<0,shift=GetKeyState(VK_SHIFT)<0;
         int target=ctrl && !shift && w=='W' && GetKeyState(VK_MENU)<0?WORKTREE_PICK:
             ctrl && !shift && w=='B'?BRANCH_PICK:ctrl && !shift && w=='T'?REPOSITORY:0;
-        bool create=state->canCreate() && ctrl && shift && w=='N' && !state->pullTab;
+        bool create=state->canCreate() && ctrl && shift && w=='N' && !state->pullTab &&
+            GetKeyState(VK_MENU)>=0 && !state->composing;
         bool addTree=ctrl && shift && w=='W' && GetKeyState(VK_MENU)>=0 && canAddWorktree();
         bool accept=(list || search) && w==VK_RETURN;
         if(target || create || addTree || accept) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
             if(!(l&(1L<<30))) {
                 if(target)SendMessageW(dialog,WM_APP+73,target,0);
+                else if(create && list && state->branchPanel() && state->selectedRow(dialog)>=0 &&
+                        !initialBranch() && !localView.detached)SendMessageW(dialog,WM_COMMAND,BRANCH_FROM,0);
                 else SendMessageW(dialog,WM_COMMAND,addTree?TREE_NEW:create?PICKER_ADD:IDOK,0);
             }
             return 0;
@@ -736,7 +739,11 @@ void pickLocal(HWND h,int id,std::string ref) {
         return;
     }
     if(answer==TREE_NEW) {
-        newWorktree(h,picker.branchPanel() && size_t(picker.choice)<picker.entries.size()?picker.entries[picker.choice]:L"");
+        if(picker.branchPanel() && size_t(picker.choice)<picker.entries.size()) {
+            auto target=picker.branchTarget(picker.choice);
+            if(!target.matches() || target.tip().empty()){set(h,STATUS,L"分支已变化，请刷新仓库后重试");return;}
+            newWorktreeFromBranch(h,picker.entries[picker.choice],target.tracking);
+        } else newWorktree(h);
         return;
     }
     if(picker.trees()) {

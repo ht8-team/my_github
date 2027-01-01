@@ -80,7 +80,8 @@ struct WorktreeForm : TreeDialog {
     }
     #include "worktree_completion.inc"
     void suggest(HWND h,std::wstring name) {
-        if(name.starts_with(L"origin/"))name.erase(0,7);
+        // origin/ is part of the name of a local branch such as origin/dual.
+        if(name.starts_with(L"origin/") && (hints.remoteChoice || !branchTips.contains(toUtf8(name))))name.erase(0,7);
         std::replace(name.begin(),name.end(),L'/',L'-');
         set(h,REPO_NAME,folderName(folder)+L"-"+name);
     }
@@ -273,10 +274,27 @@ void newListedWorktree(HWND h,const std::string& folder) {
     WorktreeForm form(folder);
     if(form.listed && form.matchesSource())showWorktreeForm(h,form);
 }
+bool readyForNewWorktree(HWND h) {
+    if(desktop.task.valid())return false;
+    if(canAddWorktree())return true;
+    set(h,STATUS,L"请先完成首次提交、修改提交或未完成的 Git 操作");return false;
+}
+void newWorktreeFromBranch(HWND h,const std::wstring& name,bool tracking) {
+    if(!readyForNewWorktree(h))return;
+    WorktreeForm form(desktop.path);
+    const auto& tips=tracking?form.trackingTips:form.branchTips;
+    if(name.empty() || (tracking && !name.starts_with(L"origin/")) || !tips.contains(toUtf8(name))) {
+        set(h,STATUS,L"分支已变化，请刷新仓库后重新选择。");return;
+    }
+    // The two rows can have identical display text. Preserve the selected
+    // source through preview, directory edits and reopening the suggestions.
+    form.initial=name;
+    form.hints.remoteChoice=tracking;
+    showWorktreeForm(h,form);
+}
 void newWorktree(HWND h,std::wstring initial={},Json pull=nullptr,std::string account={},
                  std::optional<RepositoryAccountChange> destination=std::nullopt) {
-    if(desktop.task.valid())return;
-    if(!canAddWorktree()){set(h,STATUS,L"请先完成首次提交、修改提交或未完成的 Git 操作");return;}
+    if(!readyForNewWorktree(h))return;
     WorktreeForm form(desktop.path);
     form.initial=std::move(initial);form.pull=std::move(pull);form.account=std::move(account);
     form.destination=std::move(destination);

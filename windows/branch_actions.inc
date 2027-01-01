@@ -1,6 +1,6 @@
 void pickLocal(HWND h,int id,std::string ref={});
 bool branchAction(int id) {
-    return id==BRANCH_COMPARE_LOCAL || id==BRANCH_COPY_TIP || id==BRANCH_COPY_NAME || id==BRANCH_RENAME || id==BRANCH_DELETE || id==BRANCH_WEB ||
+    return id==BRANCH_FROM || id==BRANCH_COMPARE_LOCAL || id==BRANCH_COPY_TIP || id==BRANCH_COPY_NAME || id==BRANCH_RENAME || id==BRANCH_DELETE || id==BRANCH_WEB ||
         id==BRANCH_COPY_WEB || id==BRANCH_COMPARE_WEB || id==BRANCH_COPY_COMPARE || id==BRANCH_PULLS || id==BRANCH_PULL_WEB || id==BRANCH_PULL_COPY;
 }
 // A local name may start with "origin/". Only the source group determines
@@ -57,6 +57,7 @@ struct BranchTarget {
         if(id==BRANCH_PULL_WEB || id==BRANCH_PULL_COPY)return !pullUrl().empty();
         if(id==BRANCH_COMPARE_LOCAL)return !current() && localView.canCompare && !localView.merging() &&
             localView.amendSha.empty() && !version.value("head","").empty() && !tip().empty();
+        if(id==BRANCH_FROM)return canNewBranch() && !initialBranch() && !localView.detached && !tip().empty();
         if(id==BRANCH_COPY_TIP)return !tip().empty();
         if(id==BRANCH_COPY_NAME)return !name.empty();
         if(id==BRANCH_RENAME)return editable();
@@ -72,6 +73,7 @@ struct BranchTarget {
         bool bound=occupied();
         if(!toolbar)add(IDOK,!bound?L"切换到此分支":unavailable?L"检查工作树记录…":L"切换到已有工作树",!current());
         if(!toolbar)add(BRANCH_COMPARE_LOCAL,L"与当前分支比较\tCtrl+Shift+B",allows(BRANCH_COMPARE_LOCAL));
+        add(BRANCH_FROM,toolbar?L"从当前分支新建…":L"从此分支新建…\tCtrl+Shift+N",allows(BRANCH_FROM));
         add(BRANCH_RENAME,toolbar?L"重命名…":L"重命名…\tF2",editable());
         add(BRANCH_COPY_NAME,toolbar?L"复制分支名":L"复制分支名\tCtrl+C",true);
         add(BRANCH_COPY_TIP,L"复制最新提交 ID",allows(BRANCH_COPY_TIP));
@@ -101,6 +103,10 @@ struct BranchTarget {
     void run(HWND h,int id) const {
         if(!matches()){set(h,STATUS,L"分支已变化，请刷新仓库后重试");return;}
         if(!allows(id))return;
+        if(id==BRANCH_FROM) {
+            if(desktop.canLeaveAmend(h))chooseBranchStart(h,{},name,tracking);
+            return;
+        }
         if(id==BRANCH_COMPARE_LOCAL){desktop.compareHistory(h,name,true,tracking,tip());return;}
         if(id==BRANCH_COPY_TIP) {
             set(h,STATUS,Reader::copyUnicode(h,wide(tip()))?L"已复制最新提交 ID":L"无法写入剪贴板，请重试");return;

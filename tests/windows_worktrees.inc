@@ -1,4 +1,5 @@
 #include "windows_worktree_details.inc"
+#include "windows_worktree_source.inc"
 struct WorktreeDriver {
     enum Action { Inspect,Linked,Detached,Main,Refresh,CopyBranch,CopyHead } action;
     bool seen=false;
@@ -289,6 +290,7 @@ bool createTreeWindows(HWND h,bool night,const auto& settle) {
         std::cerr<<"New checkout failed at "<<line<<" "<<toUtf8(text(h,STATUS))<<" "<<desktop.version.dump()<<std::endl;
         return false;
     };
+    worktreeSourceWindows(h,night,settle);
     auto main=std::filesystem::absolute(night?"grove-dark":"grove-light");
     auto copy=std::filesystem::absolute(night?L"布局预览-dark":L"布局预览-light");
     desktop.open(h,utfPath(main));

@@ -14,7 +14,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - 工具栏下方显示已核对的合并方向、默认分支更新、已是最新、变基和撤销结果。分支名独立加粗和省略，悬停或按 F1 可查看完整名称和提交号。
 - core/merge.cpp 和 core/rebase.cpp 返回实际来源。windows/history_notice_view.inc 按工作树、档案、分支和提交核对结果。无变化时保留之前的撤销记录。变基横幅与菜单共用确认和恢复检查。
-- tests/windows_default_update.inc、windows_merge_continue.inc、windows_rebase.inc、windows_drop.inc 和 windows_screens.inc 覆盖长名称、取消、草稿、外部合并、重复操作、快进及重放。Actions 用 Git 复核两次撤销前后的引用日志和文件。
+- tests/windows_paths.inc 以实际字形核对横幅和工具栏中的长分支名末尾。windows_default_update.inc、windows_merge_continue.inc、windows_rebase.inc、windows_drop.inc 和 windows_screens.inc 覆盖取消、草稿、外部合并、重复操作、同路径替换工作树、快进及重放。Actions 用 Git 复核两次撤销前后的引用日志和文件。
 
 ### v0.170 Windows 分支切换进度 · implemented
 

@@ -676,7 +676,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
                     value.resize(value.size()-7);
             }
         }
-        label(dc,caption,value,uiFonts(h).compactBold,fg);
+        if(localMode && id==BRANCH_PICK)branchLabel(dc,caption,value,uiFonts(h).compactBold,fg);
+        else label(dc,caption,value,uiFonts(h).compactBold,fg);
         if(id!=RELOAD && !disabled) {
             Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
             Gdiplus::SolidBrush arrow(rgb(fg));

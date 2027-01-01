@@ -159,9 +159,7 @@ void BranchProgress::draw(HWND h,HDC dc,RECT r) const {
     if(percent>=0 && labelWidth(dc,description,fonts.smallFont)>right-u(36))
         description=(title.starts_with(L"正在恢复")?L"恢复  ":L"检出  ")+std::to_wstring(percent)+L"%";
     label(dc,{u(36),u(4),right,mid},description,fonts.smallFont,RGB(195,205,217));
-    auto name=fitPath(dc,target,fonts.compactBold,right-u(36)).text;
-    std::replace(name.begin(),name.end(),L'\\',L'/');
-    label(dc,{u(36),mid-u(2),right,r.bottom-u(5)},name,fonts.compactBold,white);
+    branchLabel(dc,{u(36),mid-u(2),right,r.bottom-u(5)},target,fonts.compactBold,white);
     if(percent>0)fill(dc,{1,r.bottom-u(2),1+(r.right-2)*percent/100,r.bottom},tint);
 
     Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);

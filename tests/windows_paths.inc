@@ -44,7 +44,7 @@ void pathWindows(HWND h,Settle settle) {
     check(separated.text.starts_with(L"更新") && separated.text.ends_with(L"…"),__LINE__);
     int width=px(h,278),height=px(h,24);
     auto layout=MatchLabel::fit(dc,title,width,{{start,end}});
-    auto bitmap=CreateCompatibleBitmap(dc,width,height);
+    auto bitmap=CreateCompatibleBitmap(dc,width,height*3);
     auto scratch=CreateCompatibleDC(dc);
     auto before=SelectObject(scratch,bitmap);
     RECT cell{0,0,width,height};
@@ -53,6 +53,39 @@ void pathWindows(HWND h,Settle settle) {
     int marked=MatchLabel::width(dc,layout.text)-2;
     check(marked>0 && marked<width &&
           GetPixel(scratch,marked,0)==(dark?RGB(109,83,25):RGB(255,231,153)),__LINE__);
+    // Compare the actual banner and toolbar suffix pixels with a single
+    // unelided DrawText run. A correct string can still be elided at paint time.
+    auto face=uiFonts(h).compactBold;
+    auto originalFont=SelectObject(scratch,face);
+    const std::wstring ref=L"release/桌面😀/preview/navigation/keyboard/toolbar/accessibility/review-2027";
+    int suffix=MatchLabel::width(scratch,L"…/review-2027");
+    for(int available=0;available<=width;++available) {
+        auto fitted=fitBranchLabel(scratch,ref,available);
+        check(MatchLabel::width(scratch,fitted)<=available && wide(toUtf8(fitted))==fitted,__LINE__);
+        if(available>=suffix)check(fitted.ends_with(L"…/review-2027") &&
+            std::count(fitted.begin(),fitted.end(),L'…')==1,__LINE__);
+    }
+    auto shownRef=fitBranchLabel(scratch,ref,width);
+    int extent=MatchLabel::width(scratch,shownRef);
+    check(extent>suffix && extent<=width && fitBranchLabel(scratch,ref,MatchLabel::width(scratch,ref))==ref,__LINE__);
+    fill(scratch,{0,0,width,3*height},surface);
+    RECT sample{0,0,extent,height};
+    SetTextColor(scratch,ink);SetBkMode(scratch,TRANSPARENT);
+    DrawTextW(scratch,shownRef.data(),int(shownRef.size()),&sample,DT_SINGLELINE|DT_NOPREFIX|DT_VCENTER);
+    HistoryNotice::Caption caption{L"",ref};
+    caption.draw(h,scratch,{0,height,extent,2*height});
+    branchLabel(scratch,{0,2*height,extent,3*height},ref,face,ink);
+    bool visible=false;
+    int digits=MatchLabel::width(scratch,L"2027");
+    for(int x=extent-digits;x<extent;++x)for(int y=0;y<height;++y) {
+        auto expected=GetPixel(scratch,x,y);
+        visible|=expected!=surface;
+        check(expected!=CLR_INVALID && expected==GetPixel(scratch,x,y+height) &&
+              expected==GetPixel(scratch,x,y+2*height),__LINE__);
+    }
+    check(visible && caption.text()==ref,__LINE__);
+    SelectObject(scratch,originalFont);
+    std::cout<<"PASS branch suffix pixels in result banner and toolbar at exact width"<<std::endl;
     SelectObject(scratch,before);DeleteObject(bitmap);DeleteDC(scratch);
     SelectObject(dc,old);
     ReleaseDC(h,dc);

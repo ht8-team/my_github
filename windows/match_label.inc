@@ -11,6 +11,13 @@ struct MatchLabel {
         RECT bounds{};
         return DrawTextW(dc,value.data(),int(value.size()),&bounds,flags|DT_CALCRECT)?int(bounds.right):INT_MAX;
     }
+    static void paint(HDC dc,RECT box,std::wstring_view value,COLORREF color) {
+        // The fitted run already includes any ellipses. Applying
+        // DT_END_ELLIPSIS again can replace its final characters.
+        if(value.empty())return;
+        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,color);
+        DrawTextW(dc,value.data(),int(value.size()),&box,flags|DT_VCENTER);
+    }
     int position(int source) const {
         return std::clamp(source,first,last)-first+int(leading);
     }
@@ -58,16 +65,9 @@ void drawHits(HDC dc,RECT box,const std::wstring& value,HFONT font,COLORREF colo
     int saved=SaveDC(dc);
     if(!saved){label(dc,box,value,font,color);return;}
     SelectObject(dc,font);
-    SetBkMode(dc,TRANSPARENT);
     auto run=MatchLabel::fit(dc,value,int(box.right-box.left),hits);
     if(!run.text.empty()) {
-        auto paint=[&](COLORREF fg) {
-            SetTextColor(dc,fg);
-            // The layout already contains any ellipses. DT_END_ELLIPSIS
-            // here can replace the final characters of the actual hit.
-            DrawTextW(dc,run.text.data(),int(run.text.size()),&box,MatchLabel::flags|DT_VCENTER);
-        };
-        paint(color);
+        MatchLabel::paint(dc,box,run.text,color);
         auto x=[&](int index) {
             int width=MatchLabel::width(dc,std::wstring_view(run.text).substr(0,run.position(index)));
             return box.left+std::min(width,int(box.right-box.left));
@@ -80,7 +80,7 @@ void drawHits(HDC dc,RECT box,const std::wstring& value,HFONT font,COLORREF colo
             if(!clip)break;
             IntersectClipRect(dc,mark.left,mark.top,std::min(mark.right,box.right),mark.bottom);
             fill(dc,mark,active?RGB(8,70,145):dark?RGB(109,83,25):RGB(255,231,153));
-            paint(active?white:ink);
+            MatchLabel::paint(dc,box,run.text,active?white:ink);
             RestoreDC(dc,clip);
         }
     }

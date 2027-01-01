@@ -7,15 +7,15 @@ struct PathLabel {
         return source<prefix?source:source<suffix?-1:prefix+1+source-suffix;
     }
 };
-PathLabel fitPath(HDC dc,std::wstring name,HFONT font,int room) {
-    std::replace(name.begin(),name.end(),L'/',L'\\');
-    int count=int(name.size()),base=int(name.rfind(L'\\')+1);
+template<class Measure>
+PathLabel fitSeparatedLabel(std::wstring name,wchar_t separator,int room,Measure width) {
+    int count=int(name.size()),base=int(name.rfind(separator)+1);
     if(room<=0 || !count)return {};
-    if(labelWidth(dc,name,font)<=room)return {std::move(name),count,count,base};
-    if(labelWidth(dc,L"…",font)>room)return {};
+    if(width(name)<=room)return {std::move(name),count,count,base};
+    if(width(L"…")>room)return {};
     // Prefer an intact basename and the beginning of its directory. If the
     // basename is too wide, keep both ends so the extension stays visible.
-    bool directory=base && labelWidth(dc,L"…"+name.substr(base-1),font)<=room;
+    bool directory=base && width(L"…"+name.substr(base-1))<=room;
     auto candidate=[&](int keep) {
         int left=directory?keep:keep/2;
         int right=directory?base-1:count-(keep-left);
@@ -27,10 +27,29 @@ PathLabel fitPath(HDC dc,std::wstring name,HFONT font,int room) {
     int lo=0,hi=directory?base-1:count-1;
     while(lo<hi) {
         int mid=(lo+hi+1)/2;
-        if(labelWidth(dc,candidate(mid).text,font)<=room)lo=mid;
+        if(width(candidate(mid).text)<=room)lo=mid;
         else hi=mid-1;
     }
     return candidate(lo);
+}
+PathLabel fitPath(HDC dc,std::wstring name,HFONT font,int room) {
+    std::replace(name.begin(),name.end(),L'/',L'\\');
+    return fitSeparatedLabel(std::move(name),L'\\',room,[&](const std::wstring& value) {
+        return labelWidth(dc,value,font);
+    });
+}
+// Select the final font before fitting. Git refs retain their own slash
+// glyphs, which can be wider than Windows path separators.
+std::wstring fitBranchLabel(HDC dc,const std::wstring& name,int room) {
+    return fitSeparatedLabel(name,L'/',room,[&](std::wstring_view value) {
+        return MatchLabel::width(dc,value);
+    }).text;
+}
+void branchLabel(HDC dc,RECT box,const std::wstring& name,HFONT font,COLORREF fg) {
+    auto previous=SelectObject(dc,font);
+    auto shown=fitBranchLabel(dc,name,int(box.right-box.left));
+    MatchLabel::paint(dc,box,shown,fg);
+    SelectObject(dc,previous);
 }
 void pathLabel(HDC dc,RECT box,const std::wstring& name,COLORREF fg,COLORREF secondary,HFONT font,
                HWND h=nullptr,int index=-1,bool selected=false,const ChangeList& matches=changeList) {

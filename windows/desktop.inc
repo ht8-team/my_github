@@ -1921,6 +1921,9 @@ struct Desktop {
                 localView.clearCompare();localView.clearChoices();
                 changeList.open=false;changeList.clear(h);
                 localView.findDiff=false;set(h,DIFF_QUERY,L"");
+                // Reopening the same path can select another copy with the
+                // same branch, HEAD and reflogs. Its undo history is distinct.
+                if(target==path && (!reference.is_object() || reference!=checkout))forgetHistory(h);
                 checkout=std::move(reference);
                 path=std::move(target);cursor=0;savedHistory.reset();
             }

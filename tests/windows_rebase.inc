@@ -200,5 +200,24 @@ bool rebaseWindows(HWND h,bool night,const auto& settle,int phase=0) {
        !run(4,false,UNDO_REBASE) || desktop.canUndoRebase() || desktop.version.at("head")!=original.at("head") ||
        !historyBanner(h,L"已撤销变基",false))return fail(__LINE__);
     std::cout<<"PASS native rebase results, repeated base, fast-forward and both undo routes"<<std::endl;
+    // Exercise the same-path case on a disposable copy. Keep the original
+    // fixture and its reflogs intact for the independent Git checks.
+    auto copy=std::filesystem::absolute(night?"rebase-copy-dark":"rebase-copy-light");
+    auto prior=copy;prior+=L"-prior";
+    std::filesystem::copy(wide(desktop.path),copy,std::filesystem::copy_options::recursive);
+    desktop.open(h,utfPath(copy));
+    if(!settle() || !desktop.checkout.is_object() || desktop.version.at("head")!=original.at("head"))return fail(__LINE__);
+    desktop.compareHistory(h,"future",true,false);
+    if(!settle() || !run(3,false,COMPARE_REBASE) || !desktop.canUndoRebase())return fail(__LINE__);
+    auto identity=desktop.checkout,undo=desktop.rewriteReceipt;
+    desktop.open(h,utfPath(copy));
+    if(!settle() || desktop.checkout!=identity || !desktop.canUndoRebase() || desktop.rewriteReceipt!=undo)return fail(__LINE__);
+    std::filesystem::rename(copy,prior);
+    std::filesystem::copy(prior,copy,std::filesystem::copy_options::recursive);
+    desktop.open(h,utfPath(copy));
+    if(!settle() || !desktop.checkout.is_object() || desktop.checkout==identity ||
+       desktop.version.at("head")!=undo.at("commit") || desktop.canUndoRebase() ||
+       desktop.rewriteReceipt.is_object() || historyNotice.visible())return fail(__LINE__);
+    std::cout<<"PASS rebase undo survives reopening but never follows a replacement working tree"<<std::endl;
     return true;
 }

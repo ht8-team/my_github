@@ -177,25 +177,30 @@ bool HistoryNotice::input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
 void HistoryNotice::Caption::draw(HWND h,HDC dc,RECT r) const {
     const auto& fonts=uiFonts(h);
     auto normal=fonts.compactFont,bold=fonts.compactBold;
-    int fixed=labelWidth(dc,lead,normal)+labelWidth(dc,join,normal)+labelWidth(dc,tail,normal);
-    int room=std::max(0,int(r.right-r.left)-fixed);
-    if(room<px(h,52)){label(dc,r,text(),normal,ink);return;}
-    int a=labelWidth(dc,first,bold),b=labelWidth(dc,second,bold);
+    auto previous=SelectObject(dc,normal);
+    int room=int(r.right-r.left);
+    for(const auto* part:{&lead,&join,&tail}) {
+        room-=MatchLabel::width(dc,*part);
+        if(room<px(h,52)) {
+            SelectObject(dc,previous);
+            label(dc,r,text(),normal,ink);return;
+        }
+    }
+    SelectObject(dc,bold);
+    int a=MatchLabel::width(dc,first),b=MatchLabel::width(dc,second);
     // Allow a short name to give its remaining width to the longer one.
     int firstRoom=std::min(a,std::max(room/2,room-b));
     int secondRoom=std::min(b,room-firstRoom);
-    auto part=[&](std::wstring value,HFONT font,int width) {
+    auto part=[&](const std::wstring& value,HFONT font) {
         if(value.empty())return;
-        if(font==bold && labelWidth(dc,value,font)>width) {
-            value=fitPath(dc,std::move(value),font,width).text;
-            std::replace(value.begin(),value.end(),L'\\',L'/');
-        }
-        int span=std::min(width,labelWidth(dc,value,font));
-        label(dc,{r.left,r.top,r.left+span,r.bottom},value,font,ink);
-        r.left+=span;
+        SelectObject(dc,font);
+        MatchLabel::paint(dc,r,value,ink);
+        r.left+=MatchLabel::width(dc,value);
     };
-    part(lead,normal,fixed);part(first,bold,firstRoom);
-    part(join,normal,fixed);part(second,bold,secondRoom);part(tail,normal,fixed);
+    auto left=fitBranchLabel(dc,first,firstRoom),right=fitBranchLabel(dc,second,secondRoom);
+    part(lead,normal);part(left,bold);
+    part(join,normal);part(right,bold);part(tail,normal);
+    SelectObject(dc,previous);
 }
 void HistoryNotice::draw(HWND h,const DRAWITEMSTRUCT& d,bool hot,bool hit,bool disabled) const {
     auto dc=d.hDC;auto r=d.rcItem;auto id=int(d.CtlID);

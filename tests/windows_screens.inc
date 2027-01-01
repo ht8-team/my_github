@@ -664,6 +664,7 @@ bool mergeBanner(HWND h,std::wstring_view from,bool current=false) {
 #include "windows_signin.inc"
 #include "windows_preferences.inc"
 #include "windows_prompts.inc"
+#include "windows_stash_catalog.inc"
 #include "windows_tools.inc"
 #include "windows_panes.inc"
 #include "windows_commit.inc"
@@ -1221,6 +1222,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!archiveTreeWindows(h,settle))return 420;
     if(!branchTreeWindows(h,settle))return 421;
     switchPolicyWindows(h,night,settle);
+    stashCatalogWindows(h,night,settle);
     if(!checkoutProgressWindows(h,night,settle))return 505;
     if(!branchActionsWindows(h,night,settle))return 422;
     if(!branchPullWindows(h))return 423;

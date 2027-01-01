@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.174 Windows 跨搁置记录查找与丢弃确认 · implemented
+
+- windows/stash_catalog.inc 在变更和搁置页提供 Ctrl+Alt+H。按新旧路径和 ID 前缀搜索已加载的记录，直接打开匹配的文件层。丢弃前展示全部文件，默认取消，支持复制相对路径。
+- core/stash.cpp 每页读取 20 条，复用预览的三层文件清单。按分支内位置和有序对象 ID 复核选中项。windows/desktop.inc 仅在预览成功后更新位置与文件列表，避免读取失败时操作指向其他记录。
+- tests/stash.cpp 覆盖重复 ID、跨页、重命名、其他分支插入与过期请求。tests/windows_stash_catalog.inc 核对焦点、搜索、双向切换、草稿保留、复制、取消和确认。Actions 用 Git 独立核对外部记录、索引与工作区。
+
 ### v0.173 Windows 切换受阻、搁置重试与恢复预检 · implemented
 
 - core/checkout_conflicts.cpp 通过 libgit2 安全检出回调收集受阻路径。窗口仅显示可能被覆盖的文件，并单独说明搁置范围。选中一行可复制完整路径。回退到原分支后用 Ctrl+H 查看搁置。
@@ -1015,6 +1021,8 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 通过 GitHub Actions 验证核心、Linux 静态 CLI、Win32、Android ARM64 包及 x86_64 模拟器。版本标签触发 release.yml，复用同一提交验证成功的主分支构建。GitHub Releases 提供免登录固定下载地址，附上 Android 签名说明、依赖许可和 SHA-256 校验文件。
 
 ## 更新记录
+
+- 2027-01-01 v0.174.0 Windows 可跨当前分支的搁置记录查找文件，丢弃前显示整条记录涉及的更改。
 
 - 2027-01-01 v0.173.0 Windows 切换受阻时列出文件，支持复制相对路径和确认后搁置全部更改再继续。恢复预检受阻时保留当前搁置差异。
 - 2027-01-01 v0.172.0 Windows 增加外部拣选冲突详情与批量剩余队列。保存时重新核对预览对应的工作树与 Git 状态，冲突清零后提供继续命令。

@@ -538,6 +538,36 @@ jobs:
               git rev-parse HEAD > "../switch-policy-$theme.head"
             )
             (
+              git init -b main "stash-catalog-$theme"
+              cd "stash-catalog-$theme"
+              git config user.name "Lin Chen"
+              git config user.email "fixture@example.invalid"
+              git config core.autocrlf false
+              mkdir -p src docs
+              echo 'void loadSidebar();' > src/sidebar.cpp
+              echo 'void loadLayout();' > src/layout.cpp
+              echo '# 工作区' > docs/guide.md
+              git add src docs
+              now=$(date +%s)
+              GIT_COMMITTER_DATE="$((now-259200)) +0000" git commit -m '准备仓库侧栏和工作区'
+              git rev-parse HEAD > .git/catalog-head
+              echo '使用 Ctrl+H 查看已搁置的更改。' >> docs/guide.md
+              GIT_COMMITTER_DATE="$((now-172800)) +0000" git stash push -u -m 'MyGitHub [main]'
+              echo 'void restoreLayout();' >> src/layout.cpp
+              git add src/layout.cpp
+              printf '%s\n' '# 恢复工作区' '' '保留选中的文件，并恢复侧栏位置。' > docs/restore-notes.md
+              GIT_COMMITTER_DATE="$((now-10800)) +0000" git stash push -u -m 'MyGitHub [main]'
+              # Keep an unrelated stash between the target and the top of the reflog.
+              echo 'independent' > external.txt
+              GIT_COMMITTER_DATE="$((now-7200)) +0000" git stash push -u -m 'Outside MyGitHub'
+              echo 'void pinRepository();' >> src/sidebar.cpp
+              GIT_COMMITTER_DATE="$((now-900)) +0000" git stash push -u -m 'MyGitHub [main]'
+              git stash list --format=%H > .git/catalog-ids
+              test "$(wc -l < .git/catalog-ids)" -eq 4
+              test "$(git show 'stash@{2}^3:docs/restore-notes.md' | head -1)" = '# 恢复工作区'
+              test -z "$(git status --porcelain)"
+            )
+            (
               git init -b main "checkout-progress-$theme"
               cd "checkout-progress-$theme"
               git config user.name "Checkout Fixture"
@@ -1925,6 +1955,25 @@ jobs:
               test ! -e .git/index.lock
               test ! -e .git/refs/stash.lock
               echo "PASS $theme preserved index, worktree, ignored files and checkout history after blocked restore"
+            )
+            (
+              cd "stash-catalog-$theme"
+              for screen in stash-catalog stash-catalog-filter stash-drop stash-selected; do
+                test -s "../screenshots/$theme-$screen.png"
+              done
+              test "$(git branch --show-current)" = main
+              test "$(git rev-parse HEAD)" = "$(cat .git/catalog-head)"
+              test "$(git write-tree)" = "$(git rev-parse 'HEAD^{tree}')"
+              test -z "$(git status --porcelain --untracked-files=all)"
+              # The chosen row is second in the UI but third in Git's complete list.
+              git stash list --format=%H | cmp - <(sed '3d' .git/catalog-ids)
+              test "$(git rev-parse refs/stash)" = "$(head -1 .git/catalog-ids)"
+              test "$(git show 'stash@{0}:src/sidebar.cpp' | tail -1)" = 'void pinRepository();'
+              test "$(git show 'stash@{1}^3:external.txt')" = independent
+              test "$(git show 'stash@{2}:docs/guide.md' | tail -1)" = '使用 Ctrl+H 查看已搁置的更改。'
+              test ! -e .git/refs/stash.lock
+              test ! -e .git/index.lock
+              echo "PASS Git verified stash selection, unrelated records, clean index and worktree ($theme)"
             )
             (
               cd "checkout-progress-$theme"

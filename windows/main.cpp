@@ -1491,6 +1491,10 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
             if(ctrl && shift && (w=='M' || w=='H' || w=='B')) {
                 PostMessageW(h,WM_COMMAND,w=='M'?BRANCH_MERGE:w=='H'?BRANCH_SQUASH:LOG_COMPARE,0);return 0;
             }
+            if(ctrl && !shift && w=='H' && GetKeyState(VK_MENU)<0) {
+                if(!(l&(1L<<30)))PostMessageW(h,WM_COMMAND,STASH_CHOOSE,0);
+                return 0;
+            }
             if(ctrl && (w=='H' || (shift && w=='S'))){
                 PostMessageW(h,WM_COMMAND,w=='H'?STASH_VIEW:STASH_SAVE,0);return 0;
             }
@@ -1742,7 +1746,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     case WM_CTLCOLORSTATIC: {
         HDC dc=(HDC)w;int id=GetDlgCtrlID((HWND)l);
         const bool field=id!=LOG_MESSAGE && (id!=STATUS || welcome());
-        SetTextColor(dc,id==STATUS?muted:ink);
+        SetTextColor(dc,id==STATUS || id==STASH_HINT?muted:ink);
         SetBkColor(dc,field?surface:canvas);
         return (INT_PTR)(field?paper:rail);
     }
@@ -1922,7 +1926,7 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
            id==BRANCH_SQUASH || id==BRANCH_REBASE || id==UNDO_REBASE || id==STASH_SAVE || id==GIT_PULL || id==GIT_PUSH)) {
             set(h,STATUS,L"正在查看历史版本，请先切换或新建分支");return TRUE;
         }
-        if(localMode && id>=STASH_SAVE && id<=STASH_NEXT){desktop.stashCommand(h,id);return TRUE;}
+        if(localMode && ((id>=STASH_SAVE && id<=STASH_NEXT) || id==STASH_CHOOSE)){desktop.stashCommand(h,id);return TRUE;}
         if(id==COMPARE_QUERY) {
             if(HIWORD(w)==EN_SETFOCUS)compareSearch.begin(h);
             if(HIWORD(w)==EN_CHANGE)compareSearch.filter(h);

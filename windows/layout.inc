@@ -199,7 +199,7 @@ void arrange(HWND h) {
         hide(LOG_ACTIONS);hide(LOG_EXPAND);hide(LOG_SUBJECT);hide(LOG_MESSAGE);hide(LOG_PEOPLE);
     }
     if(!localMode || !localLog || !localView.more || choosing)hide(LOG_MORE);
-    for(int id:{STASH_VIEW,STASH_RESTORE,STASH_DROP,STASH_PREV,STASH_NEXT})hide(id);
+    for(int id:{STASH_VIEW,STASH_RESTORE,STASH_DROP,STASH_PREV,STASH_NEXT,STASH_CHOOSE,STASH_HINT})hide(id);
 
     for(int id:{BRAND,EDIT_ACCOUNT,EXPORT_ZIP,AUTHORIZE})hide(id);
     hide(RECENT_LOCAL);
@@ -482,11 +482,22 @@ void arrange(HWND h) {
             sideTop=head+u(29);
             if(stash) {
                 hide(LOCAL_STAGE);
-                place(HEADING,split+u(14),bar+u(9),width-split-u(303),u(23));
-                if(localView.stashes.size()>1) {
+                bool multipleStashes=localView.stashes.size()>1;
+                int left=split+u(12),right=width-u(multipleStashes?300:169);
+                auto dc=GetDC(h);
+                auto title=multipleStashes?STASH_CHOOSE:HEADING;
+                int need=labelWidth(dc,text(h,title),uiFonts(h).compactBold)+u(multipleStashes?38:4);
+                int hint=labelWidth(dc,text(h,STASH_HINT),uiFonts(h).smallFont)+u(4);
+                ReleaseDC(h,dc);
+                int span=std::min(need,right-left);
+                if(multipleStashes) {
+                    hide(HEADING);
+                    place(STASH_CHOOSE,left,bar+u(7),span,u(28));
                     place(STASH_PREV,width-u(288),bar+u(8),u(56),u(26));
                     place(STASH_NEXT,width-u(227),bar+u(8),u(56),u(26));
-                }
+                } else place(HEADING,left,bar+u(10),span,u(23));
+                if(left+span+u(15)+hint<=right)
+                    place(STASH_HINT,left+span+u(15),bar+u(6),hint,u(30));
                 place(STASH_DROP,width-u(157),bar+u(8),u(68),u(26));
                 place(STASH_RESTORE,width-u(82),bar+u(8),u(70),u(26));
                 patchTop=bar+u(73);

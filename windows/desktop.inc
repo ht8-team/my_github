@@ -206,6 +206,8 @@ std::future<LocalResult> readLocalAsync(const std::string& folder,Json request,
 }
 void archiveTree(HWND h,Json row,Json checkout=nullptr);
 bool reviewBranchDelete(HWND h,const Json& plan);
+void chooseStash(HWND h);
+bool confirmStashDrop(HWND h);
 // Serialize worktree operations and coalesce file selections during previews.
 // Read-only history prefetch runs separately and never receives an account.
 struct Desktop {
@@ -381,8 +383,11 @@ struct Desktop {
             suggest(REBASE_RESUME,BRANCH_PICK,L"继续变基到 "+wide(pausedRebase.value("target","")),
                 L"上次暂停于第 "+displayCount(pausedRebase.value("position",0))+L" 个提交，共 "+
                 displayCount(pausedRebase.value("total",0))+L" 个",L"继续变基…");
-        } else if(!localView.stashes.empty())
-            suggest(STASH_VIEW,REPOSITORY,L"查看此分支上搁置的更改",L"分支  ›  查看已搁置的更改    Ctrl+H",L"查看搁置");
+        } else if(localView.stashes.size()>1)
+            suggest(STASH_CHOOSE,REPOSITORY,L"此分支有 "+displayCount(localView.stashes.size())+L" 条搁置记录",
+                L"按文件名或搁置 ID 查找    Ctrl+Alt+H",L"选择搁置记录");
+        else if(!localView.stashes.empty())
+            suggest(STASH_VIEW,REPOSITORY,L"查看此分支上搁置的更改",L"视图  ›  查看已搁置的更改    Ctrl+H",L"查看搁置");
         else if(onBranch && origin.value("syncBlocked",false))
             suggest(GIT_FETCH,RELOAD,L"请检查跟踪分支设置",L"仅支持标准 origin 映射。仍可抓取远程提交。",L"抓取 origin");
         else if(onBranch && syncAction()==MERGE_ORIGIN)
@@ -837,11 +842,16 @@ struct Desktop {
         q.erase("targets");pendingReplay=q;start(h,std::move(q));
     }
     size_t stashPosition=0;
+    Json stashRequest(const char* op,size_t pos) const {
+        return {{"op",op},{"version",version},{"stashes",localView.stashes},
+                {"stashPosition",pos},{"stash",localView.stashes.at(pos).at("sha")}};
+    }
     void showStash(HWND h,size_t pos,int file=0) {
         if(task.valid() || pos>=localView.stashes.size())return;
         bool same=localView.stash && stashPosition==pos;
-        stashPosition=pos;fileIndex=file;
-        start(h,{{"op","stashPreview"},{"ignoreWhitespace",localView.filters[prefs::stashDiff]},{"stash",localView.stashes.at(pos).at("sha")},{"fileIndex",file}});
+        auto q=stashRequest("stashPreview",pos);
+        q["ignoreWhitespace"]=localView.filters[prefs::stashDiff];q["fileIndex"]=file;
+        start(h,std::move(q));
         if(localView.stash) {
             imageReview.replace(h);
             patchView.switchFile(h,same);
@@ -854,17 +864,24 @@ struct Desktop {
         if(stashPosition>=localView.stashes.size())return;
         auto& entry=localView.stashes.at(stashPosition);
         auto count=displayCount(localView.stashes.size());
-        set(h,HEADING,L"已搁置的更改    "+displayCount(stashPosition+1)+L" / "+count);
+        set(h,HEADING,L"已搁置的更改");
+        set(h,STASH_CHOOSE,L"搁置记录    "+displayCount(stashPosition+1)+L" / "+count);
+        set(h,STASH_HINT,!checkout.is_object()?L"无法核对工作树身份，已停用丢弃。":
+            rows.empty()?L"恢复后，文件会回到变更列表。":L"请先提交或搁置当前更改，再恢复。");
         set(h,STATUS,wide(version.value("branch",""))+L"    ·    "+relativeTime(Json{{"time",stashTime}})+L"    ·    "+
             wide(entry.value("sha","").substr(0,8))+L"    ·    Ctrl+H 返回变更");
     }
     void displayStash(HWND h,const Json& result,const mygh::DiffContext& context) {
+        // A failed preview must never direct a restore or drop at a different
+        // record from the files that remain on screen.
+        stashPosition=result.at("stashPosition").get<size_t>();
+        fileIndex=result.at("fileIndex").get<int>();
+        localView.files=result.at("files");
         localView.stash=true;
         changeList.resetMarks();
         send(h,ITEMS,LB_SETCURSEL,-1);
         stashTime=result.value("time",-1LL);
         stashLabels(h);
-        localView.files=result.at("files");
         send(h,LOG_FILES,LB_RESETCONTENT);
         for(auto& file:localView.files)send(h,LOG_FILES,LB_ADDSTRING,0,(LPARAM)previewName(file).c_str());
         send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
@@ -876,9 +893,10 @@ struct Desktop {
     void stashCommand(HWND h,int id) {
         if(localView.merging()){set(h,STATUS,L"请先完成当前 Git 操作");return;}
         if(task.valid()) {
-            if(operation=="diff" && (id==STASH_VIEW || id==STASH_SAVE))deferred=id;
+            if(operation=="diff" && (id==STASH_VIEW || id==STASH_SAVE || id==STASH_CHOOSE))deferred=id;
             return;
         }
+        if(id==STASH_CHOOSE){chooseStash(h);return;}
         if(id==STASH_SAVE) {
             if(version.value("head","").empty()){set(h,STATUS,L"首次提交后才能搁置更改");return;}
             if(!localLog && rows.empty()){set(h,STATUS,L"没有可搁置的更改");return;}
@@ -899,14 +917,12 @@ struct Desktop {
             if(id==STASH_NEXT || stashPosition)showStash(h,id==STASH_NEXT?stashPosition+1:stashPosition-1);
             return;
         }
-        auto& entry=localView.stashes.at(stashPosition);
         bool drop=id==STASH_DROP;
-        if(drop) {
-            auto message=L"永久丢弃 "+wide(version.value("branch",""))+L" 上的搁置记录 "+
-                wide(entry.value("sha","").substr(0,8))+L"？\n\n此操作无法在应用中撤销。";
-            if(MessageBoxW(h,message.c_str(),L"丢弃搁置记录",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return;
-        }
-        start(h,{{"op",drop?"dropStash":"restoreStash"},{"version",version},{"stash",entry.at("sha")},{"confirmed",drop}});
+        if(!drop && id!=STASH_RESTORE)return;
+        auto request=stashRequest(drop?"dropStash":"restoreStash",stashPosition);
+        if(drop && !confirmStashDrop(h))return;
+        request["confirmed"]=drop;
+        start(h,std::move(request));
     }
     bool revealStash=false;
     static constexpr auto markedHint=L"只有勾选的内容会提交。右键批量勾选或复制路径，按 Esc 返回单文件差异。";
@@ -1200,8 +1216,9 @@ struct Desktop {
         enabled(h,MERGE_OVERVIEW,ready && localView.canContinue());
         enabled(h,CONFLICT_REVIEW,ready && conflictNotice.active());
         enabled(h,STASH_VIEW,ready && !localView.merging());
+        enabled(h,STASH_CHOOSE,ready && !localView.merging() && !localLog && !localView.stashes.empty());
         enabled(h,STASH_RESTORE,ready && rows.empty());
-        enabled(h,STASH_DROP,ready);
+        enabled(h,STASH_DROP,ready && checkout.is_object());
         enabled(h,STASH_PREV,ready && stashPosition>0);
         enabled(h,STASH_NEXT,ready && stashPosition+1<localView.stashes.size());
         enabled(h,DIFF_OPTIONS,!task.valid());enabled(h,DIFF_REVEAL,!task.valid());
@@ -1249,7 +1266,7 @@ struct Desktop {
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
         if(checkout.is_object() && pendingPath.empty()) {
             if(historyNotice.pending && (operation=="history" || operation=="changes"))request["restoreCheckout"]=checkout;
-            if(((conflict || operation=="checkout" || operation=="checkoutCommit" || operation=="restoreStash" ||
+            if(((conflict || operation=="checkout" || operation=="checkoutCommit" || operation=="stashPreview" || operation=="restoreStash" ||
                  operation=="dropStash") && !request.contains("branchCheckout")) ||
                operation=="mergePreview" || operation=="merge" || operation=="finishMerge" ||
                operation=="rebasePreview" || operation=="rebase" || operation=="undoRebase")
@@ -1704,6 +1721,7 @@ struct Desktop {
         }
         if(!result.value("ok",false)) {
             // Never surface a deferred success on an unrelated later F5.
+            if(operation=="stashPreview" && localView.stash)send(h,LOG_FILES,LB_SETCURSEL,fileIndex);
             pendingConflict.reset();
             if(historyNotice.pending && (operation=="changes" || operation=="history"))historyNotice={};
             if(operation=="rebase")finishingRebase=nullptr;
@@ -2345,12 +2363,13 @@ struct Desktop {
             if(notification==LBN_SELCHANGE && !busy()) {
                 bool wasMultiple=changeList.multiple();
                 if(id==ITEMS)changeList.resetMarks();
-                fileIndex=id==LOG_FILES?std::max(0,int(send(h,LOG_FILES,LB_GETCURSEL))):0;
+                int selectedFile=id==LOG_FILES?std::max(0,int(send(h,LOG_FILES,LB_GETCURSEL))):0;
                 if(localView.stash) {
-                    if(id==LOG_FILES)showStash(h,stashPosition,fileIndex);
+                    if(id==LOG_FILES)showStash(h,stashPosition,selectedFile);
                     else {cursor=std::max(0,changeList.source(int(send(h,ITEMS,LB_GETCURSEL))));start(h,{{"op","changes"}});}
                     return true;
                 }
+                fileIndex=selectedFile;
                 if(id==ITEMS && localLog) {
                     historyDrag.cancel(h);queuedDrop=nullptr;queuedTag.reset();
                     if(deferred==LOG_REORDER || deferred==LOG_PICK || deferred==LOG_SQUASH || deferred==LOG_UNDO_REWRITE)deferred=0;
@@ -2537,6 +2556,7 @@ HMENU commitMenu(size_t row,CommitTagMenu& tagMenu) {
 #include "binary_preview.inc"
 #include "file_jump.inc"
 #include "commit_jump.inc"
+#include "stash_catalog.inc"
 #include "merge_overview.inc"
 void showCommitMenu(HWND h,LPARAM point,bool toolbar) {
     if(!localLog || !localMode || desktop.busy() || rows.empty())return;
@@ -2825,6 +2845,7 @@ std::vector<MenuEntry> menuEntries(HWND h,int id,EditSelection* opened=nullptr) 
             add(LOCAL_SUMMARY,L"转到提交摘要",desktop.canFocusSummary());
             add(LOCAL_CHANGES,L"变更");add(LOCAL_HISTORY,L"历史记录");
             add(STASH_VIEW,localView.stash?L"隐藏已搁置的更改":L"显示已搁置的更改",!localView.stashes.empty());
+            add(STASH_CHOOSE,L"查找搁置记录…",!localLog && !localView.stashes.empty() && !desktop.busy() && !localView.merging());
             add(VIEW_FULLSCREEN,fullScreen.active?L"退出全屏":L"进入全屏");
             separator();
             add(VIEW_ZOOM_RESET,L"重置缩放   "+workspaceZoom.caption());

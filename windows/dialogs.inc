@@ -63,6 +63,7 @@ LRESULT CALLBACK dialogButton(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
     bool resetting=GetDlgItem(GetParent(item),RESET_RANGE)!=nullptr;
     bool branchDelete=GetDlgItem(GetParent(item),BRANCH_IMPACT)!=nullptr;
     bool review=GetDlgItem(GetParent(item),REFERENCE_URL) || GetDlgItem(GetParent(item),SYNC_FROM) || branchDelete || resetting || GetDlgItem(GetParent(item),DISCARD_LIST)!=nullptr || GetDlgItem(GetParent(item),MERGE_FILES)!=nullptr;
+    if(GetDlgItem(GetParent(item),STASH_DROP_FILES))review=true;
     bool discard=review && id==IDOK && (branchDelete || (resetting && !forwardOnly) || caption==L"中止合并" || caption.starts_with(L"丢弃"));
     if(GetDlgItem(GetParent(item),LIB_TITLE) && GetDlgItem(GetParent(item),ITEMS))review=true;
     if(GetDlgItem(GetParent(item),MANAGED_SOURCE) || GetDlgItem(GetParent(item),PROFILE_HEADING))review=true;

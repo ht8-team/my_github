@@ -754,6 +754,14 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         result["text"]=patch(repo,base,index,view,result,nullptr,false,images,result.value("common",""),context);
         return result;
     }
+    if(op=="stashCatalog" || ((op=="stashPreview" || op=="restoreStash" || op=="dropStash") &&
+       (q.contains("stashes") || q.contains("stashPosition")))) {
+        if(unborn || detached || branch.empty() || !git_reference_is_branch(head))
+            throw std::runtime_error("请先切换到已有提交的本地分支，再查看搁置列表");
+        if(!q.contains("version") || q.at("version")!=version)
+            throw std::runtime_error("分支或暂存区已变化，请刷新后重新查看搁置列表");
+        if(op=="stashCatalog")return stashCatalog(repo,branch,q);
+    }
     if(op=="stashPreview")return stashPreview(repo,branch,q,images,context);
     if(op=="tagDetails")return tagDetails(repo,q);
 #ifdef _WIN32

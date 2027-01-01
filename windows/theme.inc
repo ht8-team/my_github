@@ -71,6 +71,7 @@ void fonts(HWND h,bool systemChanged=true) {
         send(h,id,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
     }
     send(h,LOG_SUBJECT,WM_SETFONT,(WPARAM)f.compactBold,TRUE);
+    send(h,STASH_HINT,WM_SETFONT,(WPARAM)f.smallFont,TRUE);
     send(h,LOG_MESSAGE,WM_SETFONT,(WPARAM)f.compactFont,TRUE);
     commitLinks.format(h);
     send(h,DETAIL,EM_SETZOOM,workspaceZoom.percent,100);
@@ -546,6 +547,19 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     } else if(id==LOG_TAGS) {
         fill(dc,r,surface);
         tagBadge(h,dc,r,text(h,id),false,hot || hit);
+    } else if(id==STASH_CHOOSE) {
+        auto fg=disabled?muted:hot?accent:ink;
+        fill(dc,r,surface);
+        auto brush=SelectObject(dc,GetStockObject(DC_BRUSH)),pen=SelectObject(dc,GetStockObject(DC_PEN));
+        SetDCPenColor(dc,hot?accent:border());SetDCBrushColor(dc,hit?highlight:hot?canvas:surface);
+        RoundRect(dc,0,0,r.right,r.bottom,u(9),u(9));
+        SelectObject(dc,pen);SelectObject(dc,brush);
+        label(dc,{u(9),0,r.right-u(25),r.bottom},text(h,id),uiFonts(h).compactBold,fg);
+        Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        Gdiplus::SolidBrush arrow(rgb(fg));
+        int x=r.right-u(13);
+        Gdiplus::Point triangle[]={{x-u(4),mid-u(2)},{x+u(4),mid-u(2)},{x,mid+u(2)}};
+        g.FillPolygon(&arrow,triangle,3);
     } else if(id==STASH_VIEW) {
         auto fg=localView.stash?white:ink;
         fill(dc,r,localView.stash?blue:hot?highlight:surface);

@@ -80,6 +80,7 @@ struct ShortcutGuide {
         {Changes,DISCARD_ALL,L"核对丢弃全部变更（含筛选外）",L"Ctrl+Shift+Backspace"},
         {Changes,STASH_SAVE,L"搁置全部更改",L"Ctrl+Shift+S"},
         {Changes,STASH_VIEW,L"显示或隐藏搁置记录",L"Ctrl+H"},
+        {Changes,STASH_CHOOSE,L"在变更页查找当前分支的搁置记录",L"Ctrl+Alt+H"},
         {Diff,0,L"逐处查看下一处修改",L"F7"},
         {Diff,0,L"逐处查看上一处修改",L"Shift+F7"},
         {Diff,0,L"在可勾选的修改组和折叠行间移动",L"Tab / Shift+Tab"},

@@ -24,10 +24,36 @@ struct Entries {
         } catch(...){return -1;}
     }
 };
+constexpr auto staleList="该分支的搁置记录已变化，请刷新后再试";
+// reflog positions are shared across branches. Compare only this branch's
+// ordered IDs, then use the current global positions for all Git operations.
+Json checkedStashes(git_repository* repo,const std::string& branch,const Json& q) {
+    if(!q.contains("stashes") || !q.at("stashes").is_array())throw std::runtime_error(staleList);
+    const auto& expected=q.at("stashes");
+    auto current=branchStashes(repo,branch);
+    if(current.size()!=expected.size())throw std::runtime_error(staleList);
+    for(size_t i=0;i<current.size();++i) {
+        const auto& row=expected.at(i);
+        if(!row.contains("sha") || row.at("sha")!=current.at(i).at("sha"))throw std::runtime_error(staleList);
+    }
+    return current;
+}
+size_t stashPosition(const Json& value,size_t limit) {
+    if(!value.is_number_integer() || value.get<uint64_t>()>=limit)
+        throw std::runtime_error("搁置位置无效，请刷新后重试");
+    return value.get<size_t>();
+}
 Json selected(git_repository* repo,const std::string& branch,const Json& q) {
+    if(q.contains("stashes") || q.contains("stashPosition")) {
+        auto entries=checkedStashes(repo,branch,q);
+        if(!q.contains("stashPosition") || !q.contains("stash"))throw std::runtime_error(staleList);
+        const auto& row=entries.at(stashPosition(q.at("stashPosition"),entries.size()));
+        if(row.at("sha")!=q.at("stash"))throw std::runtime_error(staleList);
+        return row;
+    }
     auto entries=branchStashes(repo,branch);
     for(const auto& entry:entries)if(entry.at("sha")==q.at("stash"))return entry;
-    throw std::runtime_error("该分支的搁置记录已变化，请刷新后再试");
+    throw std::runtime_error(staleList);
 }
 void parentTree(Tree& tree,git_commit* stash,unsigned n) {
     Commit parent;
@@ -134,8 +160,11 @@ std::string stashAll(git_repository* repo,const std::string& branch) {
         "无法搁置，可能没有可保存的变更。请检查工作区和搁置列表");
     return oid(&id);
 }
-Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,ImageDiff* images,DiffContext* context) {
-    auto entry=selected(repo,branch,q);
+namespace {
+// Catalog rows and the file picker must share the exact same three diffs,
+// including rename detection. Only a preview request renders a selected file.
+Json stashRecord(git_repository* repo,const Json& entry,const Json* preview=nullptr,
+                 ImageDiff* images=nullptr,DiffContext* context=nullptr) {
     git_oid id{};
     check(git_oid_fromstr(&id,entry.at("sha").get_ref<const std::string&>().c_str()));
     Commit saved;
@@ -147,23 +176,30 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
     Json files=Json::array();
     std::string text;
     Json module,binary;
-    auto selectedFile=q.value("fileIndex",0u);
+    auto selectedFile=preview?preview->value("fileIndex",0u):0u;
+    bool ignoreWhitespace=preview && preview->value("ignoreWhitespace",false);
     auto append=[&](git_tree* from,git_tree* to,const char* group) {
         Handle<git_diff,git_diff_free> diff;
         git_diff_options opts=GIT_DIFF_OPTIONS_INIT;
         opts.max_size=textDiffLimit;
-        if(q.value("ignoreWhitespace",false))opts.flags|=GIT_DIFF_IGNORE_WHITESPACE;
+        if(ignoreWhitespace)opts.flags|=GIT_DIFF_IGNORE_WHITESPACE;
         check(previewTreeDiff(diff.out(),repo,from,to,opts));
-        for(size_t i=0;i<git_diff_num_deltas(diff);++i) {
+        auto count=git_diff_num_deltas(diff);
+        if(!preview && count>10000-files.size())
+            throw std::runtime_error("单条搁置记录超过一万项文件变更，请在搁置预览中单独查看");
+        for(size_t i=0;i<count;++i) {
             auto d=git_diff_get_delta(diff,i);
-            if(files.size()==selectedFile)text=unchangedFileNote(d);
-            if(files.size()==selectedFile && gitlink(d))text=moduleText(module=moduleDiff(repo,d,false));
-            else if(files.size()==selectedFile && text.empty() && !readImageDiff(images,repo,d,false)) {
+            files.push_back(previewFile(d));
+            files.back()["group"]=group;
+            if(!preview || files.size()-1!=selectedFile)continue;
+            text=unchangedFileNote(d);
+            if(gitlink(d))text=moduleText(module=moduleDiff(repo,d,false));
+            else if(text.empty() && !readImageDiff(images,repo,d,false)) {
                 Handle<git_patch,git_patch_free> patch;
                 check(git_patch_from_diff(patch.out(),diff,i));
                 if(!patch.ptr || (git_patch_get_delta(patch)->flags&GIT_DIFF_FLAG_BINARY))
                     text=binaryPreview(binary,repo,d);
-                else if(q.value("ignoreWhitespace",false) && !git_patch_num_hunks(patch) &&
+                else if(ignoreWhitespace && !git_patch_num_hunks(patch) &&
                         (d->status==GIT_DELTA_RENAMED || d->status==GIT_DELTA_COPIED) &&
                         d->new_file.mode==d->old_file.mode)text="隐藏空白变更后没有可显示的差异";
                 else if(git_patch_size(patch,1,1,1)>256*1024)text="差异超过 256 KiB，已跳过预览";
@@ -175,18 +211,34 @@ Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,I
                     if(context)readDiffContext(*context,repo,patch,true);
                 }
             }
-            files.push_back(previewFile(d));
-            files.back()["group"]=group;
         }
     };
     append(base,staged,"已暂存");append(staged,work,"工作区");
     if(extra.ptr)append(nullptr,extra,"未跟踪");
+    if(!preview)return {{"sha",entry.at("sha")},{"time",git_commit_time(saved)},{"files",std::move(files)}};
     if(selectedFile>=files.size())throw std::runtime_error("该搁置记录没有可显示的文件");
-    if(text.empty() && q.value("ignoreWhitespace",false) && (!images || (images->before.empty() && images->after.empty())))
+    if(text.empty() && ignoreWhitespace && (!images || (images->before.empty() && images->after.empty())))
         text="隐藏空白变更后没有可显示的差异";
     Json result={{"files",std::move(files)},{"text",std::move(text)},{"time",git_commit_time(saved)}};
     if(binary.is_object())result["binary"]=std::move(binary);
     if(module.is_object())result["module"]=std::move(module);
+    return result;
+}
+}
+Json stashCatalog(git_repository* repo,const std::string& branch,const Json& q) {
+    auto current=checkedStashes(repo,branch,q);
+    size_t offset=q.contains("offset")?stashPosition(q.at("offset"),current.size()+1):0;
+    Json entries=Json::array();
+    while(offset<current.size() && entries.size()<20)
+        entries.push_back(stashRecord(repo,current.at(offset++)));
+    return {{"entries",std::move(entries)},{"next",offset<current.size()?Json(offset):Json(nullptr)}};
+}
+Json stashPreview(git_repository* repo,const std::string& branch,const Json& q,ImageDiff* images,DiffContext* context) {
+    auto result=stashRecord(repo,selected(repo,branch,q),&q,images,context);
+    if(q.contains("stashPosition")) {
+        result["stashPosition"]=q.at("stashPosition");
+        result["fileIndex"]=q.value("fileIndex",0u);
+    }
     return result;
 }
 Json consumeStash(git_repository* repo,const std::string& branch,const Json& q,bool restore) {

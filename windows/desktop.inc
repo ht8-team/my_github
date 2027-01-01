@@ -1211,6 +1211,12 @@ struct Desktop {
         if(operation!="diff"){patchView.transition.finish(h);++revision;historyDrag.cancel(h);queuedDrop=nullptr;queuedTag.reset();}
         if(operation!="diff")dismissCompareSearch(h);
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
+        if(checkout.is_object() && pendingPath.empty()) {
+            if(historyNotice.pending && (operation=="history" || operation=="changes"))request["restoreCheckout"]=checkout;
+            if(operation=="mergePreview" || operation=="merge" || operation=="finishMerge" ||
+               operation=="rebasePreview" || operation=="rebase" || operation=="undoRebase")
+                request["branchCheckout"]=checkout;
+        }
         if(operation=="changes")request["fileTimes"]=true;
         if(operation=="history") {
             request["attribution"]=true;
@@ -1641,6 +1647,8 @@ struct Desktop {
             return;
         }
         if(!result.value("ok",false)) {
+            // Never surface a deferred success on an unrelated later F5.
+            if(historyNotice.pending && (operation=="changes" || operation=="history"))historyNotice={};
             if(operation=="rebase")finishingRebase=nullptr;
             if(operation=="rebasePreview" || operation=="replayPreview" || operation=="squashPreview" || operation=="reorderPreview")pendingReplay=nullptr;
             searchAfterHistory=false;
@@ -1783,11 +1791,18 @@ struct Desktop {
             return;
         }
         if(operation=="resolveMergeFile" || operation=="finishMerge") {
+            if(operation=="finishMerge")historyNotice.stage(h,operation,result);
             notice=operation=="finishMerge"?wide(result.value("warning","已完成合并    ·    "+result.value("commit","").substr(0,8))):
                 L"已解决并暂存    ·    "+wide(result.value("path",""));
             cursor=0;start(h,{{"op","changes"}});return;
         }
         if(operation=="rebasePreview"){reviewRebase(h,std::move(pendingReplay),result);return;}
+        if((operation=="merge" || operation=="rebase") && result.value("mode","")=="current") {
+            // No commit was written. Keep any existing undo record, comparison
+            // and paused work instead of treating this as a completed rewrite.
+            if(operation=="rebase")finishingRebase=nullptr;
+            historyNotice.upToDate(h,result);controls(h);return;
+        }
         if(operation=="rebase" || operation=="undoRebase") {
             localView.clearCompare();cursor=0;
             if(operation=="undoRebase") {
@@ -1799,16 +1814,18 @@ struct Desktop {
                 notice+=L"    ·    可在「分支」菜单中撤销";
                 if(finishingRebase.is_object()) {
                     try {rebaseDraft::update(finishingRebase.at("scope"),finishingRebase.value("revision",""),nullptr);}
-                    catch(...) {notice+=L"    ·    未清除已变化或被占用的草稿";}
+                    catch(...) {result["warning"]="未清除已变化或被占用的草稿";}
                     finishingRebase=nullptr;
                 }
             }
+            if(result.contains("warning"))notice+=L"    ·    "+wide(result.value("warning",""));
+            historyNotice.stage(h,operation,result);
             appendLfsStatus(notice,result);
             start(h,{{"op","history"}});return;
         }
         if(operation=="mergePreview") {
             if(!sameUpdateContext())set(h,STATUS,L"仓库、账号或上游已变化，请重新预览");
-            else if(result.value("mode","")=="current")set(h,STATUS,L"当前分支已经包含 "+wide(pendingMerge.value("target",""))+L" 的所有提交");
+            else if(result.value("mode","")=="current")historyNotice.upToDate(h,result);
             else if(confirmMerge(h,pendingMerge,result)) {
                 if(sameUpdateContext()){start(h,std::move(pendingMerge));return;}
                 set(h,STATUS,L"仓库、账号或上游已变化，请重新预览");
@@ -1997,8 +2014,10 @@ struct Desktop {
             }
             if(operation=="merge") {
                 localView.clearCompare();cursor=0;
-                notice=result.value("mode","")=="current"?L"已是最新":L"合并完成    ·    "+wide(result.value("commit","").substr(0,8));
+                historyNotice.stage(h,operation,result);
+                notice=L"合并完成    ·    "+wide(result.value("commit","").substr(0,8));
                 if(result.contains("updatedFrom"))notice=L"已从 "+wide(result.value("updatedFrom",""))+L" 更新当前分支    ·    "+wide(result.value("commit","").substr(0,8));
+                if(result.contains("warning"))notice=wide(result.value("warning",""));
             }
             if(operation=="stash")notice=L"已搁置全部更改，按 Ctrl+H 查看";
             if(operation=="restoreStash")notice=wide(result.value("warning","已恢复工作区和暂存区"));

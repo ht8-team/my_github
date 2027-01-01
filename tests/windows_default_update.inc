@@ -33,11 +33,15 @@ struct DefaultUpdateDriver {
 };
 void defaultUpdateWindows(HWND h,bool night,auto& settle) {
     auto check=DefaultUpdateDriver::check;
-    desktop.open(h,night?"update-dark":"update-light");
+    desktop.open(h,utfPath(std::filesystem::absolute(night?"update-dark":"update-light")));
     check(settle() && localMode && !localLog && rows.empty() && desktop.version.at("branch")=="topic/navigation",__LINE__);
+    check(desktop.checkout.is_object(),__LINE__);
     auto before=desktop.version;
     auto tip=desktop.trackingTips.at("origin/trunk");
     set(h,LOCAL_SUMMARY,L"保留当前分支的草稿");
+    set(h,LOCAL_BODY,L"更新之后继续编辑这段说明。");
+    auto draft=desktop.draft(h);
+    auto source=night?L"origin/trunk":L"stable";
     auto run=[&](bool parent,bool cancel) {
         auto menu=menuEntries(h,MENU_BRANCH);
         check(std::any_of(menu.begin(),menu.end(),[&](const auto& e) {
@@ -49,8 +53,8 @@ void defaultUpdateWindows(HWND h,bool night,auto& settle) {
         SendMessageW(h,WM_COMMAND,BRANCH_UPDATE,0);
         check(settle(),__LINE__);
         KillTimer(h,208);RemovePropW(h,L"DefaultUpdate");
-        check(driver.seen && text(h,LOCAL_SUMMARY)==L"保留当前分支的草稿",__LINE__);
-        if(cancel)check(desktop.version==before && rows.empty(),__LINE__);
+        check(driver.seen && desktop.draft(h)==draft && text(h,LOCAL_SUMMARY)==L"保留当前分支的草稿",__LINE__);
+        if(cancel)check(desktop.version==before && rows.empty() && mergeBannerHidden(h),__LINE__);
     };
     Json parent={{"repo","studio/parent"},{"branch","trunk"},{"originId","101"},{"id","202"}};
     repoLibrary.setParent(desktop.path,"example/testing",nullptr,parent);
@@ -61,7 +65,35 @@ void defaultUpdateWindows(HWND h,bool night,auto& settle) {
     check(desktop.version.at("head")!=before.at("head") && desktop.version.at("branch")==before.at("branch") &&
           rows.empty() && desktop.trackingTips.at("origin/trunk")==tip,__LINE__);
     auto after=desktop.version;
+    check(mergeBanner(h,source) && snapshot(h,L"default-update-success"),__LINE__);
+    SetFocus(GetDlgItem(h,HISTORY_DISMISS));
+    check((send(h,HISTORY_DISMISS,WM_GETDLGCODE,VK_ESCAPE)&DLGC_WANTMESSAGE)!=0,__LINE__);
+    send(h,HISTORY_DISMISS,WM_KEYDOWN,VK_ESCAPE);
+    check(mergeBannerHidden(h) && desktop.draft(h)==draft && desktop.version==after,__LINE__);
     SendMessageW(h,WM_COMMAND,BRANCH_UPDATE,0);
-    check(settle() && desktop.version==after && text(h,STATUS).find(L"已经包含")!=std::wstring::npos,__LINE__);
-    set(h,LOCAL_SUMMARY,L"");
+    check(settle() && desktop.version==after && text(h,STATUS).find(L"已经包含")!=std::wstring::npos &&
+          desktop.draft(h)==draft && rows.empty() && desktop.trackingTips.at("origin/trunk")==tip &&
+          mergeBanner(h,source,true) && snapshot(h,L"branch-current"),__LINE__);
+    send(h,HISTORY_DISMISS,BM_CLICK);
+    check(mergeBannerHidden(h) && desktop.draft(h)==draft && desktop.version==after,__LINE__);
+    const std::string longRef="release/desktop/redesign/windows/preview/toolbar/keyboard-navigation-and-accessibility/review-2027";
+    auto invalid=desktop.checkout;invalid["directory"]="replaced";
+    auto blocked=mygh::local(desktop.path,{{"op","mergePreview"},{"target",longRef},{"version",after},{"branchCheckout",invalid}});
+    check(!blocked.value("ok",false) && blocked.value("error","").find("工作树已变化")!=std::string::npos,__LINE__);
+    desktop.start(h,{{"op","mergePreview"},{"target",longRef},{"version",after}});
+    check(settle() && mergeBanner(h,wide(longRef),true),__LINE__);
+    RECT rect{};GetWindowRect(h,&rect);
+    SetWindowPos(h,nullptr,0,0,840,560,SWP_NOMOVE|SWP_NOZORDER);
+    check(snapshot(h,L"branch-current-long"),__LINE__);
+    SetFocus(GetDlgItem(h,HISTORY_DISMISS));
+    check((send(h,HISTORY_DISMISS,WM_GETDLGCODE,VK_F1)&DLGC_WANTMESSAGE)!=0,__LINE__);
+    send(h,HISTORY_DISMISS,WM_KEYDOWN,VK_F1);
+    check(listTips.visible && listTips.list==GetDlgItem(h,HISTORY_NOTICE) &&
+          listTips.content.find(wide(longRef))!=std::wstring::npos &&
+          listTips.content.find(wide(after.value("head","")))!=std::wstring::npos,__LINE__);
+    send(h,HISTORY_DISMISS,WM_KEYDOWN,VK_ESCAPE);
+    check(!listTips.visible && mergeBannerHidden(h) && desktop.draft(h)==draft && desktop.version==after,__LINE__);
+    SetWindowPos(h,nullptr,0,0,rect.right-rect.left,rect.bottom-rect.top,SWP_NOMOVE|SWP_NOZORDER);
+    set(h,LOCAL_SUMMARY,L"");set(h,LOCAL_BODY,L"");
+    std::cout<<"PASS native default branch update, cancellation, current branch banner and draft preservation"<<std::endl;
 }

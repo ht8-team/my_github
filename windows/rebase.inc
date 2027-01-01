@@ -56,7 +56,7 @@ void reviewRebase(HWND h,Json q,Json& plan) {
     q["draftScope"]=scope;
     auto mode=plan.value("mode","");
     if(mode=="current") {
-        set(h,STATUS,L"当前分支已包含基底的所有提交，无需变基");controls(h);return;
+        historyNotice.upToDate(h,plan);controls(h);return;
     }
     q["targetHead"]=plan.at("targetHead");
     if(mode=="fastForward") {
@@ -75,16 +75,25 @@ void reviewRebase(HWND h,Json q,Json& plan) {
     controls(h);
 }
 bool canUndoRebase() const {
-    return rewriteReceipt.is_object() && rewriteReceipt.value("rebase",false) && !localView.detached &&
+    return localMode && rewriteReceipt.is_object() && rewriteReceipt.value("rebase",false) &&
+        !localView.detached && !localView.merging() && !fetching.job && !cloning.job &&
         localView.amendSha.empty() && rewriteReceipt.at("path")==path && rewriteReceipt.at("branch")==version.at("branch") &&
         rewriteReceipt.at("commit")==version.at("head");
 }
 void undoRebase(HWND h) {
     if(busy() || !canUndoRebase())return;
     if(task.valid()){deferred=UNDO_REBASE;return;}
-    auto q=rewriteReceipt;
+    auto receipt=rewriteReceipt;
+    auto owner=recentOwner();
+    auto reference=checkout;
+    auto q=receipt;
     q["version"]=version;q["op"]="undoRebase";
     if(DialogBoxParamW(app,MAKEINTRESOURCEW(RESET_DIALOG),h,historyMoveProc,(LPARAM)&q)==IDOK) {
+        if(task.valid() || !canUndoRebase() || rewriteReceipt!=receipt || q.at("version")!=version ||
+           owner!=recentOwner() || reference!=checkout) {
+            set(h,STATUS,L"工作树或变基记录已变化，请刷新后重新确认。");return;
+        }
+        historyNotice.dismiss(h);
         q["confirmed"]=true;start(h,std::move(q));
     }
 }

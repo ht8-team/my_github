@@ -11,6 +11,12 @@
 
 `mygh` 是自研的 C++20 静态库。GitHub 请求、代理、OAuth、SSH、备份和 WebDAV 都在 core。Windows 和 Linux 还编译本地 Git 模块。Windows 支持使用 libgit2 在拣选确认后创建新目标分支。Android 不直接操作本地工作树。Linux 当前提供只读工作树与 GitHub 查询。可选的 oauth-service 是独立部署的换码服务，未链接到客户端。
 
+### Windows 合并和变基结果
+
+[合并](../core/merge.cpp)与[变基](../core/rebase.cpp)分开返回写入结果和已包含来源的只读结果。Win32 在能识别本机工作树时校验目录身份，写入后重新读取工作树与提交，核对档案、分支和 HEAD 再显示[结果提示](../windows/history_notice_view.inc)。读取失败会丢弃待显示的提示。清理合并状态或草稿失败、LFS 原件待检出及检查不完整时保留状态栏警告。已有抓取错误的修复入口优先显示。
+
+变基的撤销记录仅在本次会话内有效。横幅和菜单都要求再次确认。界面核对确认前后的工作树、账号、分支和提交，核心库继续核对工作区、引用日志及 ORIG_HEAD。无变化时不替换记录，后台分支列表预览仅更新对话框。使用现有 Win32 控件、GDI+、系统提示窗口和 libgit2，无新增依赖。
+
 ### Windows 分支切换进度
 
 [共享接口](../core/local.hpp) 按请求接收可选观察者。[检出回调](../core/large_files.hpp) 仅传递阶段和 libgit2 的已完成步数、总步数，忽略文件名，不传输凭据。观察者异常不会穿过 C 回调。[Win32 工具栏](../windows/branch_progress_view.inc) 按 UI 定时器取最新快照，后台线程不访问窗口。只有检出和回滚在总数已知时显示百分比。其余阶段只显示文字。动画遵循 Windows 的系统设置。

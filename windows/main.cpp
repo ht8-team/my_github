@@ -1239,6 +1239,8 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(!(l&(1L<<30)))desktop.navigateSection(h,w=='G'?LOCAL_SUMMARY:w=='1'?LOCAL_CHANGES:LOCAL_HISTORY);
         return 0;
     }
+    if((id==HISTORY_NOTICE || HistoryNotice::button(id)) && historyNotice.input(h,item,msg,w,l))
+        return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
     if(historyNotice.visible() && HistoryNotice::button(id) && (w==VK_RETURN || w==VK_ESCAPE)) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(msg==WM_KEYDOWN) {

@@ -18,6 +18,7 @@ void FetchNotice::show(HWND h,const Json& result,bool changed) {
         title=L"有 "+displayCount(desktop.origin.value("behind",0))+L" 个待拉取的提交";
         detail=L"origin/"+wide(target)+L"  →  "+wide(branch)+L"    ·    "+context;
     } else {
+        historyNotice.dismiss(h);
         auto issue=result.value("fetchIssue","");
         bool refresh=issue=="configuration" || issue=="workspace" || issue=="references";
         action=refresh?RELOAD:GIT_FETCH;

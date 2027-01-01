@@ -82,7 +82,11 @@ int main() {
     bad["review"]["targetHead"]=base;call(bad,false);
     auto advanced=call(advance);
     if(version().at("head")!=onto || !fs::exists(folder/"new") || !status().at("rows").empty())return 2;
-    if(call(preview("upstream")).at("mode")!="current")return 3;
+    auto noChange=call(preview("upstream"));
+    if(noChange.at("mode")!="current" || noChange.at("branch")!="main" || noChange.at("head")!=onto ||
+       noChange.at("source")!="upstream" || noChange.contains("commit") || advanced.at("source")!="origin/main" ||
+       advanced.at("count")!=0 || call({{"op","rebase"},{"version",version()},{"target","upstream"},
+                                      {"targetHead",onto},{"confirmed",true}})!=noChange)return 3;
     call(undo(advanced));
     if(version().at("head")!=base || fs::exists(folder/"new"))return 4;
     auto one=commit("shared","first","Alice");

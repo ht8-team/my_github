@@ -99,11 +99,18 @@ bool continueWindows(HWND h,bool night,const auto& settle) {
     if(!settle() || !localView.canContinue() || localView.remaining()!=0 || desktop.staged!=3 ||
        text(h,LOCAL_COMMIT)!=L"继续合并…" || !snapshot(h,L"merge-continue-ready"))return fail(__LINE__);
     auto ready=desktop.version;
+    auto draft=desktop.draft(h);
     Json finish={{"op","finishMerge"},{"version",ready},{"mergeHead",head},{"confirmed",true},{"originalMessage","stale"}};
     if(!reject(finish,"原合并说明"))return fail(__LINE__);
-    if(!run(true,true) || desktop.version!=ready || !run(true,false) || desktop.version.at("head")==original.at("head") ||
-       localView.merging() || rows.size()!=2 || desktop.staged || !IsWindowVisible(GetDlgItem(h,LOCAL_SUMMARY)))
+    if(!run(true,true) || desktop.version!=ready || !mergeBannerHidden(h) || desktop.draft(h)!=draft ||
+       !run(true,false) || desktop.version.at("head")==original.at("head") ||
+       localView.merging() || rows.size()!=2 || desktop.staged || !IsWindowVisible(GetDlgItem(h,LOCAL_SUMMARY)) ||
+       desktop.draft(h)!=draft || !mergeBanner(h,L"") || historyNotice.title.find(L"incoming")!=std::wstring::npos ||
+       !snapshot(h,L"merge-continue-success"))
         return fail(__LINE__);
+    auto finished=desktop.version;
+    send(h,HISTORY_DISMISS,BM_CLICK);
+    if(!mergeBannerHidden(h) || desktop.version!=finished || desktop.draft(h)!=draft)return fail(__LINE__);
     std::cout<<"PASS external Git merge continuation"<<std::endl;
     return true;
 }

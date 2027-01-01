@@ -71,7 +71,7 @@ Json branchRebase(git_repository* repo,git_commit* tip,const Json& version,const
     check(git_merge_base(&fork,repo,head,onto),"两个分支没有共同历史，无法变基");
     if(git_oid_equal(&fork,onto)) {
         if(queue)throw std::runtime_error("无需变基，请重新预览");
-        return {{"mode","current"}};
+        return {{"mode","current"},{"source",name},{"head",oid(head)},{"branch",branch}};
     }
     auto chain=commitsUntil(repo,tip,&fork);
     if(queue) {
@@ -102,7 +102,8 @@ Json branchRebase(git_repository* repo,git_commit* tip,const Json& version,const
         }
     }
     auto log="MyGitHub: rebase onto "+oid(onto);
-    Json applied={{"commit",oid(&updated)},{"previous",oid(head)},{"base",oid(onto)},{"count",chain.size()},{"rebase",true}};
+    Json applied={{"commit",oid(&updated)},{"previous",oid(head)},{"base",oid(onto)},{"source",name},
+                  {"count",chain.size()},{"rebase",true}};
     installWorktree(applied,repo,q,ref,&updated,log.c_str(),target,[&](git_transaction* tx) {
         lockRecovery(tx);
         if(!chain.empty())checkRewriteRange(repo,chain);

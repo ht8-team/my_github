@@ -223,7 +223,7 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
     if(apply && !q.value("confirmed",false))throw std::runtime_error("请确认合并目标");
     size_t ahead=0,behind=0;
     check(git_graph_ahead_behind(&ahead,&behind,repo,dst,src));
-    if(!behind)return {{"mode","current"}};
+    if(!behind)return {{"mode","current"},{"source",name},{"head",oid(dst)},{"branch",version.at("branch")}};
     git_oid base{};
     check(git_merge_base(&base,repo,dst,src),"两个分支没有共同历史，无法合并");
     bool ff=!ahead && !squash;
@@ -255,6 +255,7 @@ Json branchMerge(git_repository* repo,git_commit* tip,const Json& version,const 
     }
     installWorktree(result,repo,q,"refs/heads/"+version.value("branch",""),&id,"MyGitHub: merge branch",target);
     result["commit"]=oid(&id);
+    result["source"]=name;
     if(q.contains("defaultUpdate"))result["updatedFrom"]=name;
     return result;
 }

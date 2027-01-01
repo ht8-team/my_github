@@ -585,6 +585,30 @@ bool snapshot(HWND window,const wchar_t* name) {
     return ok;
 }
 
+bool mergeBannerHidden(HWND h) {
+    return !historyNotice.visible() && !IsWindowVisible(GetDlgItem(h,HISTORY_NOTICE)) &&
+        !IsWindowVisible(GetDlgItem(h,HISTORY_UNDO)) && !IsWindowVisible(GetDlgItem(h,HISTORY_DISMISS));
+}
+bool mergeBanner(HWND h,std::wstring_view from,bool current=false) {
+    // A cleanup or LFS warning must never be obscured by a success message.
+    auto status=text(h,STATUS);
+    for(auto warning:{L"清理合并状态失败",L"未完成 LFS 检查",L"LFS 原件待检出"})
+        if(status.find(warning)!=status.npos)return false;
+    auto title=historyNotice.title,caption=text(h,HISTORY_NOTICE);
+    if(localView.merging() || !historyNotice.visible() || !historyNotice.current() || historyNotice.action ||
+       !IsWindowVisible(GetDlgItem(h,HISTORY_NOTICE)) || !IsWindowVisible(GetDlgItem(h,HISTORY_DISMISS)) ||
+       !IsWindowEnabled(GetDlgItem(h,HISTORY_DISMISS)) || IsWindowVisible(GetDlgItem(h,HISTORY_UNDO)) ||
+       !caption.starts_with(title) || (title.find(L"已是最新")!=title.npos)!=current)return false;
+    if(!from.empty()) {
+        auto source=title.find(from);
+        if(source==title.npos)return false;
+        // "main" within "origin/main" alone is not a destination label.
+        title.erase(source,from.size());
+    }
+    auto branch=wide(desktop.version.value("branch",""));
+    return !branch.empty() && title.find(branch)!=title.npos;
+}
+
 #include "windows_diff_header.inc"
 #include "windows_section_navigation.inc"
 #include "windows_file_jump.inc"
@@ -1129,7 +1153,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     send(h,COMPARE_MERGE,BM_CLICK);
     bool cancelled=settle();
     KillTimer(h,88);RemovePropW(h,L"MergeDriver");
-    if(!cancelled || cancelPreview.step!=2 || !localView.mergeOffer() ||
+    if(!cancelled || cancelPreview.step!=2 || !localView.mergeOffer() || !mergeBannerHidden(h) ||
        mygh::local(folder,{{"op","changes"}}).at("version")!=desktop.version)return 265;
     send(h,COMPARE_END,BM_CLICK);
     if(!waitForGit() || localView.comparing())return 266;
@@ -1139,7 +1163,9 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!SetPropW(h,L"MergeDriver",&dismiss) || !SetTimer(h,88,40,MergeDriver::tick))return 93;
     SendMessageW(h,WM_COMMAND,BRANCH_SQUASH,0);
     KillTimer(h,88);RemovePropW(h,L"MergeDriver");
-    if(!settle() || dismiss.step!=3 || desktop.version.at("head")!=oldHead || !rows.empty())return 94;
+    if(!settle() || dismiss.step!=3 || desktop.version.at("head")!=oldHead || !rows.empty() || !mergeBannerHidden(h))return 94;
+    set(h,LOCAL_SUMMARY,L"保留提交草稿");
+    auto mergeDraft=desktop.draft(h);
     for(bool cancel:{true,false}) {
         MergeDriver driver{cancel?-3:0,cancel,GetTickCount64()+10000};
         if(!SetPropW(h,L"MergeDriver",&driver) || !SetTimer(h,88,40,MergeDriver::tick))return 78;
@@ -1147,14 +1173,23 @@ int captureWindows(bool night,int rebasePhase=0) {
         else send(h,RELOAD,BM_CLICK);
         bool done=settle();
         KillTimer(h,88);RemovePropW(h,L"MergeDriver");
-        if(!done || driver.step!=2 || !rows.empty())return 79;
+        if(!done || driver.step!=2 || !rows.empty() || desktop.draft(h)!=mergeDraft)return 79;
         auto actual=mygh::local(folder,{{"op","changes"}});
         if(!actual.value("ok",false) || actual.at("version")!=desktop.version || !actual.at("rows").empty())return 80;
         std::ifstream file(folder+"/file.txt");
         std::string line;std::getline(file,line);
-        if(cancel && (line!="current" || desktop.version.at("head")!=oldHead))return 81;
+        if(cancel && (line!="current" || desktop.version.at("head")!=oldHead || !mergeBannerHidden(h)))return 81;
         if(!cancel && (line!="已合并两侧内容" || desktop.version.at("head")==oldHead || desktop.syncAction()!=GIT_PUSH))return 82;
     }
+    if(!mergeBanner(h,L"origin/main") || !snapshot(h,L"merge-success"))return 506;
+    auto merged=desktop.version;
+    send(h,HISTORY_DISMISS,BM_CLICK);
+    if(!mergeBannerHidden(h) || desktop.version!=merged || desktop.draft(h)!=mergeDraft)return 507;
+    SendMessageW(h,WM_COMMAND,MERGE_ORIGIN,0);
+    if(!settle() || desktop.version!=merged || desktop.draft(h)!=mergeDraft ||
+       !mergeBanner(h,L"origin/main",true))return 508;
+    send(h,HISTORY_DISMISS,BM_CLICK);
+    if(!mergeBannerHidden(h))return 509;
     BranchForm form{true,"main"};
     auto rename=CreateDialogParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&form);
     if(!rename || text(rename,NEW_BRANCH)!=L"main" || IsWindowEnabled(GetDlgItem(rename,IDOK)))return 83;
@@ -1166,7 +1201,6 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!IsWindowEnabled(GetDlgItem(rename,IDOK)) || !snapshot(rename,L"rename"))return 85;
     DestroyWindow(rename);
     auto mergedHead=desktop.version.at("head");
-    set(h,LOCAL_SUMMARY,L"保留提交草稿");
     desktop.start(h,{{"op","renameBranch"},{"target",form.name},{"version",desktop.version},{"confirmed",true}});
     if(!settle() || desktop.version.at("branch")!="feature/summary" || desktop.version.at("head")!=mergedHead ||
        text(h,LOCAL_SUMMARY)!=L"保留提交草稿" || desktop.branchTips.contains("main"))return 86;

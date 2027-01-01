@@ -5,7 +5,10 @@ bool welcome(){return !localMode && selected<0;}
 #include "fullscreen.inc"
 #include "title_bar.inc"
 int toolbarHeight(HWND h){return px(h,titleBar.visible()?78:50);}
-int noticeHeight(HWND h){return historyNotice.visible()?px(h,40):fetchNotice.visible()?px(h,46):0;}
+int noticeHeight(HWND h) {
+    if(historyNotice.visible())return std::max(px(h,32),uiFonts(h).metrics.compact+px(h,10));
+    return fetchNotice.visible()?px(h,46):0;
+}
 int contentTop(HWND h){return toolbarHeight(h)+noticeHeight(h)+px(h,localMode?29:44);}
 int footerTop(HWND h){RECT r{};GetClientRect(h,&r);return r.bottom-px(h,localMode?22:30);}
 struct WelcomeLayout {int split,left,top,width;};
@@ -257,7 +260,10 @@ void arrange(HWND h) {
     if(historyNotice.visible()) {
         int notice=noticeHeight(h),y=bar+(notice-u(26))/2,left=width-u(38);
         place(HISTORY_DISMISS,left,y,u(28),u(26));
-        if(historyNotice.action){left-=u(82);place(HISTORY_UNDO,left,y,u(74),u(26));}
+        if(historyNotice.action) {
+            int width=historyNotice.action==UNDO_REBASE?u(96):u(74);
+            left-=width+u(8);place(HISTORY_UNDO,left,y,width,u(26));
+        }
         else hide(HISTORY_UNDO);
         place(HISTORY_NOTICE,0,bar,left-u(8),notice-1);
         bar+=notice;

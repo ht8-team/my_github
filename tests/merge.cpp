@@ -145,8 +145,11 @@ int main() {
     std::ofstream(folder/"untracked.txt")<<"keep";
     call(decision,false);fs::remove(folder/"untracked.txt");
     action("createBranch",{{"target","fast"}});
-    call(merge("feature",ff));
-    if(content()!="feature version" || preview("feature").at("mode")!="current" ||
+    auto advanced=call(merge("feature",ff));
+    auto current=preview("feature");
+    if(content()!="feature version" || current.at("mode")!="current" || current.at("source")!="feature" ||
+       current.at("branch")!="fast" || current.at("head")!=feature || current.contains("commit") ||
+       advanced.at("source")!="feature" || advanced.at("commit")!=feature || call(merge("feature",ff))!=current ||
        changes().at("version").at("head").get<std::string>()!=feature)return 2;
     for(bool side:{true,false}) {
         auto same=call({{"op","history"},{"compare","feature"},{"incoming",side}});

@@ -8,12 +8,18 @@ struct RebaseDriver {
         if(GetTickCount64()>self->deadline){std::cerr<<"Rebase UI timeout at "<<self->step<<std::endl;std::exit(350);}
         auto dlg=GetWindow(owner,GW_ENABLEDPOPUP);
         if(!dlg || dlg==owner || !IsWindowEnabled(dlg) || !IsWindowVisible(dlg))return;
-        if(self->step==-2 && GetDlgItem(dlg,PICKER_LIST)) {
+        if((self->step==-2 || self->step==7) && GetDlgItem(dlg,PICKER_LIST)) {
             RECT area{};GetClientRect(GetDlgItem(dlg,PICKER_LIST),&area);
             int count=int(send(dlg,PICKER_LIST,LB_GETCOUNT));
             if(text(dlg,HEADING)!=L"为 main 选择新基底" || count!=3 ||
                area.bottom!=count*send(dlg,PICKER_LIST,LB_GETITEMHEIGHT))std::exit(351);
             set(dlg,QUERY,L"integration");++self->step;
+        } else if(self->step==8 && GetDlgItem(dlg,PICKER_LIST)) {
+            auto info=text(dlg,INFO);
+            if(info.starts_with(L"正在检查"))return;
+            if((info.find(L"已包含")==info.npos && info.find(L"已是最新")==info.npos) ||
+               IsWindowEnabled(GetDlgItem(dlg,IDOK)))std::exit(357);
+            self->step=2;send(dlg,IDCANCEL,BM_CLICK);
         } else if(self->step==-1 && GetDlgItem(dlg,PICKER_LIST) && IsWindowEnabled(GetDlgItem(dlg,IDOK))) {
             if(text(dlg,IDOK)!=L"处理冲突…" || !text(dlg,INFO).starts_with(L"将在新基底上重放 2") ||
                !snapshot(dlg,L"rebase-source"))std::exit(352);
@@ -76,6 +82,9 @@ struct RebaseDriver {
             ++self->step;send(dlg,self->cancel?IDCANCEL:IDOK,BM_CLICK);
         } else if((self->step==3 || self->step==4) && GetDlgItem(dlg,RESET_RANGE)) {
             bool fast=self->step==3;
+            if(!fast && (text(dlg,HEADING).find(L"main")==std::wstring::npos ||
+               !text(dlg,ROUTE_TITLE).starts_with(wide(desktop.version.value("head","").substr(0,8))) ||
+               !text(dlg,ROUTE_TITLE).ends_with(wide(desktop.rewriteReceipt.value("previous","").substr(0,8)))))std::exit(356);
             if(GetFocus()!=GetDlgItem(dlg,IDCANCEL) || text(dlg,IDOK)!=(fast?L"确认快进":L"撤销变基") ||
                !snapshot(dlg,fast?L"rebase-fast-forward":L"rebase-undo"))std::exit(356);
             self->step=2;send(dlg,self->cancel?IDCANCEL:IDOK,BM_CLICK);
@@ -89,7 +98,8 @@ bool rebaseWindows(HWND h,bool night,const auto& settle,int phase=0) {
     } restore;
     fixtureSettings=std::filesystem::absolute(night?L"rebase-settings-dark":L"rebase-settings-light");
     auto fail=[&](int line) {
-        std::cerr<<"Rebase failed at "<<line<<" "<<toUtf8(text(h,STATUS))<<std::endl;return false;
+        std::cerr<<"Rebase failed at "<<line<<" "<<toUtf8(text(h,STATUS))
+                 <<" banner "<<toUtf8(text(h,HISTORY_NOTICE))<<std::endl;return false;
     };
     desktop.open(h,night?"rebase-dark":"rebase-light");
     if(!settle() || localLog || !rows.empty())return fail(__LINE__);
@@ -97,7 +107,8 @@ bool rebaseWindows(HWND h,bool night,const auto& settle,int phase=0) {
     auto run=[&](int step,bool cancel,int command) {
         RebaseDriver driver{step,cancel};
         if(!SetPropW(h,L"RebaseDriver",&driver) || !SetTimer(h,96,40,RebaseDriver::tick))return false;
-        SendMessageW(h,WM_COMMAND,command,0);
+        if(command==HISTORY_UNDO)send(h,HISTORY_UNDO,BM_CLICK);
+        else SendMessageW(h,WM_COMMAND,command,0);
         bool done=settle();
         KillTimer(h,96);RemovePropW(h,L"RebaseDriver");
         return done && driver.step==2;
@@ -144,15 +155,50 @@ bool rebaseWindows(HWND h,bool night,const auto& settle,int phase=0) {
         std::string bytes((std::istreambuf_iterator<char>(file)),{});
         return (!bytes.empty() && bytes.find("保留这段编辑")==std::string::npos && rebaseDraft::read(key)==stored) || fail(__LINE__);
     }
+    auto success=[&] {
+        const auto& title=historyNotice.title;
+        return historyBanner(h,L"变基") && title.find(L"变基")!=title.npos &&
+            title.find(L"main")!=title.npos && title.find(L"integration")!=title.npos;
+    };
     if(!localLog ||
        !desktop.canUndoRebase() || localView.comparing() || rows.size()!=4 || rows.at(0).at("author")!="Bob" ||
        rows.at(1).at("author")!="Alice" || rows.at(2).at("sha")!=desktop.branchTips.at("integration") ||
-       !snapshot(h,L"rebase-result"))return fail(__LINE__);
+       !success() || !snapshot(h,L"rebase-success") || !snapshot(h,L"rebase-result"))return fail(__LINE__);
+    auto rebased=desktop.version,receipt=desktop.rewriteReceipt;
+    // Checking the same base again must leave both the result and undo intact.
+    if(!run(7,true,BRANCH_REBASE) || desktop.version!=rebased || desktop.rewriteReceipt!=receipt ||
+       !success())return fail(__LINE__);
     auto menu=commitMenu(0);
     bool available=GetMenuState(menu,UNDO_REBASE,MF_BYCOMMAND)==MF_ENABLED &&
         GetMenuState(menu,LOG_UNDO_REWRITE,MF_BYCOMMAND)==UINT(-1);
     DestroyMenu(menu);
-    if(!available || !run(4,true,UNDO_REBASE) || !desktop.canUndoRebase() || !run(4,false,UNDO_REBASE) ||
-       desktop.canUndoRebase() || desktop.version.at("head")!=original.at("head") || rows.size()!=3)return fail(__LINE__);
+    if(!available)return fail(__LINE__);
+    for(int command:{UNDO_REBASE,HISTORY_UNDO}) {
+        if(!run(4,true,command) || !desktop.canUndoRebase() || desktop.version!=rebased ||
+           desktop.rewriteReceipt!=receipt || !success())return fail(__LINE__);
+    }
+    if(!run(4,false,HISTORY_UNDO) || desktop.canUndoRebase() || desktop.rewriteReceipt.is_object() ||
+       desktop.version.at("head")!=original.at("head") || desktop.version.at("branch")!=original.at("branch") ||
+       !localLog || rows.size()!=3 || rows.front().at("sha")!=original.at("head") ||
+       !historyBanner(h,L"已撤销变基",false))return fail(__LINE__);
+    menu=commitMenu(0);
+    bool removed=GetMenuState(menu,UNDO_REBASE,MF_BYCOMMAND)==UINT(-1);
+    DestroyMenu(menu);
+    if(!removed || !snapshot(h,L"rebase-undone"))return fail(__LINE__);
+    send(h,HISTORY_DISMISS,BM_CLICK);
+    // A fast-forward is undoable even when it replayed zero local commits.
+    // A later no-op must not replace that receipt with an empty one.
+    desktop.compareHistory(h,"future",true,false);
+    if(!settle() || !localView.mergeOffer() || !run(3,false,COMPARE_REBASE) ||
+       !historyBanner(h,L"快进") || !desktop.canUndoRebase() || desktop.rewriteReceipt.at("count")!=0 ||
+       desktop.version.at("head")!=desktop.branchTips.at("future") || !snapshot(h,L"rebase-advanced"))return fail(__LINE__);
+    auto advanced=desktop.version,fastReceipt=desktop.rewriteReceipt;
+    desktop.start(h,{{"op","rebase"},{"target","future"},{"targetHead",advanced.at("head")},
+                     {"version",advanced},{"confirmed",true}});
+    if(!settle() || !mergeBanner(h,L"future",true) || !desktop.canUndoRebase() ||
+       desktop.rewriteReceipt!=fastReceipt || desktop.version!=advanced || !localLog ||
+       !run(4,false,UNDO_REBASE) || desktop.canUndoRebase() || desktop.version.at("head")!=original.at("head") ||
+       !historyBanner(h,L"已撤销变基",false))return fail(__LINE__);
+    std::cout<<"PASS native rebase results, repeated base, fast-forward and both undo routes"<<std::endl;
     return true;
 }

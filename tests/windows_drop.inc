@@ -238,6 +238,12 @@ bool dropWindows(HWND h,bool night,const auto& settle) {
     historyNotice.tick(h,historyNotice.deadline+1);
     if(historyNotice.visible() || IsWindowVisible(GetDlgItem(h,HISTORY_UNDO)) || !undoAvailable() ||
        !undoPick(L"stable",true,true) || desktop.branchTips!=state.at("branchTips"))return fail(__LINE__);
+    auto receipt=historyNotice.pick;
+    desktop.start(h,{{"op","mergePreview"},{"target","release/preview-01"},{"version",desktop.version}});
+    if(!settle() || !mergeBanner(h,L"release/preview-01",true) || historyNotice.pick!=receipt ||
+       !undoAvailable() || desktop.version!=original)return fail(__LINE__);
+    send(h,HISTORY_DISMISS,BM_CLICK);
+    if(!mergeBannerHidden(h) || !undoAvailable() || !undoPick(L"stable",true,true))return fail(__LINE__);
 
     send(h,LOCAL_HISTORY,BM_CLICK);
     if(!settle() || !localLog || desktop.contributionRepo()!="octo-lab/desktop" ||

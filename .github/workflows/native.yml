@@ -897,6 +897,7 @@ jobs:
               git add shared.txt
               git commit -m "建立共同起点"
               git branch topic/navigation
+              git branch release/desktop/redesign/windows/preview/toolbar/keyboard-navigation-and-accessibility/review-2027
               echo ready > default.txt
               git add default.txt
               git commit -m "更新默认分支"
@@ -1604,6 +1605,7 @@ jobs:
               cd "update-$theme"
               test "$(git branch --show-current)" = topic/navigation
               test "$(git rev-parse origin/trunk)" = "$(cat .git/default-tip)"
+              test "$(git rev-parse release/desktop/redesign/windows/preview/toolbar/keyboard-navigation-and-accessibility/review-2027)" = "$(git rev-parse origin/trunk^)"
               test "$(git rev-parse HEAD^1)" = "$(cat .git/before-update)"
               if [[ "$theme" == light ]]; then
                 test "$(git rev-parse HEAD)" = "$(git rev-parse stable)"
@@ -1919,7 +1921,9 @@ jobs:
               test "$(git rev-parse main)" = "$(git rev-parse future^)"
               test "$(git rev-parse ORIG_HEAD)" = "$(git rev-parse main)"
               test "$(git rev-parse 'main@{2}')" = "$(git rev-parse main)"
-              rebased=$(git rev-parse 'main@{1}')
+              test "$(git rev-parse 'main@{1}')" = "$(git rev-parse future)"
+              test "$(git rev-parse 'main@{4}')" = "$(git rev-parse main)"
+              rebased=$(git rev-parse 'main@{3}')
               test "$(git rev-parse "$rebased~2")" = "$(git rev-parse integration)"
               test "$(git rev-parse integration)" = "$(git rev-parse refs/remotes/origin/integration)"
               test "$(git log -1 --format='%an|%cn|%s' "$rebased~1")" = 'Alice|Review Fixture|新增布局选项'

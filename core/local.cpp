@@ -653,7 +653,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     check(opened,"无法读取本地仓库，请检查目录和权限");
     if(git_repository_is_bare(repo))throw std::runtime_error("裸仓库没有工作区");
     if(q.value("op","")=="repositorySummary" || q.value("op","")=="worktreeSource" || q.value("op","")=="repositoryAccount" ||
-       q.contains("restoreCheckout") || q.contains("settingsCheckout") || q.contains("worktreeCheckout")) {
+       q.contains("restoreCheckout") || q.contains("settingsCheckout") || q.contains("worktreeCheckout") ||
+       q.contains("branchCheckout")) {
         auto root=git_repository_workdir(repo);
         std::error_code ec;
         if(!root || !std::filesystem::equivalent(std::filesystem::u8path(folder),std::filesystem::u8path(root),ec))
@@ -1345,6 +1346,9 @@ Json local(const std::string& folder,const Json& request,ImageDiff* images,DiffC
         if(request.contains("pickCheckout") && (request.value("op","")!="undoPick" ||
            !request.at("pickCheckout").is_object() || gitdetail::checkoutReference(folder)!=request.at("pickCheckout")))
             throw std::runtime_error("拣选后的工作树已变化，请重新打开仓库");
+        if(request.contains("branchCheckout") && (!request.at("branchCheckout").is_object() ||
+           gitdetail::checkoutReference(folder)!=request.at("branchCheckout")))
+            throw std::runtime_error("分支操作对应的工作树已变化，请重新打开仓库");
         bool restoring=request.contains("restoreCheckout");
         bool opening=request.value("rememberCheckout",false) || restoring;
         Json checkout=opening?gitdetail::checkoutReference(folder):Json(nullptr);

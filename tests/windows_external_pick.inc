@@ -111,7 +111,7 @@ bool externalPickWindows(HWND h,bool night,const std::string& mode,const auto& s
     auto original=desktop.version,state=localView.mergeState,step=state.at("pickState");
     auto source=step.value("source","");
     auto menu=menuEntries(h,MENU_BRANCH);
-    if(source.size()!=40 || source!=state.at("head") || step.at("branch")!="main" || step.at("title")!="调整布局宽度" ||
+    if(source.size()!=40 || source!=state.value("head","") || step.at("branch")!="main" || step.at("title")!="调整布局宽度" ||
        step.at("total")!=(batch?2:1) || step.at("sequence")!=batch || menu.empty() || menu.front().command!=MERGE_OVERVIEW ||
        std::any_of(menu.begin(),menu.end(),[](auto& e){return e.command==MERGE_ABORT || e.command==UNDO_PICK;}) ||
        !run(Driver::Review,CONFLICT_REVIEW) || !run(Driver::Cancel,LOCAL_COMMIT) || desktop.version!=original ||
@@ -125,7 +125,9 @@ bool externalPickWindows(HWND h,bool night,const std::string& mode,const auto& s
     resolve["op"]="resolveMergeFile";resolve["digest"]=before.at("item").at("digest");
     resolve["confirmed"]=true;resolve["answer"]={{"choice","ours"}};
     auto diff=preview;diff["op"]="diff";diff["conflict"]=true;
-    if(call(diff).value("text","")!=before.at("item").at("content"))return fail(__LINE__);
+    auto shown=call(diff);
+    if(!shown.value("ok",false) || shown.at("text").get<std::string>()!=before.at("item").at("content").get<std::string>())
+        return fail(__LINE__);
     for(auto request:{preview,diff,resolve}) {
         request.erase("pickState");
         if(call(request).value("ok",false))return fail(__LINE__);

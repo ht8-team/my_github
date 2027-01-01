@@ -1,4 +1,5 @@
 #include "stash.hpp"
+#include "checkout_conflicts.hpp"
 #include "preview_files.hpp"
 #include "large_files.hpp"
 #include "worktrees.hpp"
@@ -35,7 +36,9 @@ void parentTree(Tree& tree,git_commit* stash,unsigned n) {
 }
 // libgit2 may check out untracked files and a conflicted index before
 // stash_apply returns. Check both saved layers against the clean HEAD first.
-void checkRestore(git_repository* repo,const std::string& sha,const Json& version) {
+Json checkRestore(git_repository* repo,const std::string& sha,const Json& version) {
+    BlockedFiles blocked;
+    bool conflicts=false,occupied=false;
     git_oid id{};
     check(git_oid_fromstr(&id,sha.c_str()));
     Commit saved,head;
@@ -54,8 +57,15 @@ void checkRestore(git_repository* repo,const std::string& sha,const Json& versio
         for(auto layer:{staged.ptr,work.ptr}) {
             Handle<git_index,git_index_free> preview;
             check(git_merge_trees(preview.out(),repo,base,current,layer,nullptr),"无法预检搁置记录");
-            if(git_index_has_conflicts(preview))
-                throw std::runtime_error("搁置内容与当前提交冲突，未写入文件。请先查看搁置差异");
+            if(!git_index_has_conflicts(preview))continue;
+            conflicts=true;
+            // Each conflicted stage carries a path. Keep all sides of a
+            // rename, but list a file only once across the two saved layers.
+            for(size_t i=0;i<git_index_entrycount(preview);++i) {
+                auto entry=git_index_get_byindex(preview,i);
+                if(!entry)throw std::runtime_error("无法核对搁置冲突，未写入文件。");
+                if(git_index_entry_stage(entry))blocked.add(entry->path);
+            }
         }
     }
     if(git_commit_parentcount(saved)>2) {
@@ -66,10 +76,19 @@ void checkRestore(git_repository* repo,const std::string& sha,const Json& versio
         for(size_t i=0;i<git_diff_num_deltas(files);++i) {
             auto path=git_diff_get_delta(files,i)->new_file.path;
             unsigned status=0;
-            if(git_status_file(&status,repo,path)!=GIT_ENOTFOUND)
-                throw std::runtime_error(std::string("无法安全恢复同名文件，已保留搁置记录：")+path);
+            int rc=git_status_file(&status,repo,path);
+            if(rc==GIT_ENOTFOUND)continue;
+            if(rc!=GIT_EAMBIGUOUS)check(rc,"无法核对同名文件，未写入文件。已保留搁置记录。");
+            occupied=true;
+            blocked.add(path);
         }
     }
+    if(!conflicts && !occupied)return nullptr;
+    auto reason=conflicts?(occupied?"当前提交与搁置内容冲突，另有同名文件。":"当前提交与搁置内容冲突，请先核对差异。"):
+        "本地已有同名文件，请先移走或重命名。";
+    Json result={{"stash",sha},{"error",std::string(reason)+"未写入工作区，已保留搁置记录。"}};
+    blocked.describe(result);
+    return result;
 }
 void removeEntry(git_transaction* tx,git_repository* repo,size_t pos,const std::string& expected) {
     // The reference stays locked from the ID check through application and removal.
@@ -180,7 +199,8 @@ Json consumeStash(git_repository* repo,const std::string& branch,const Json& q,b
         check(git_transaction_lock_ref(tx,"HEAD"),"无法锁定 HEAD，请稍后重试");
         auto ref="refs/heads/"+branch;
         check(git_transaction_lock_ref(tx,ref.c_str()),"当前分支正在被其他程序使用");
-        checkRestore(repo,entry.at("sha").get_ref<const std::string&>(),q.at("version"));
+        auto stopped=checkRestore(repo,entry.at("sha").get_ref<const std::string&>(),q.at("version"));
+        if(!stopped.is_null())return stopped;
         git_stash_apply_options opts=GIT_STASH_APPLY_OPTIONS_INIT;
         opts.flags=GIT_STASH_APPLY_REINSTATE_INDEX;
         opts.checkout_options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;

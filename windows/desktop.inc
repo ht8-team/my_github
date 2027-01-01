@@ -535,9 +535,9 @@ struct Desktop {
         if(!current()){controls(h);set(h,STATUS,L"工作区已变化，请重新选择分支");return;}
         bool retry=result.contains("stashRetry") && checkout.is_object() && !localView.merging() &&
             !localView.detached && localView.amendSha.empty() && !fetching.job;
-        BlockedCheckout form{request,result,retry};
+        BlockedFilesDialog form{result,&request,retry};
         set(h,STATUS,L"检出已停止，请核对可能被覆盖的文件");
-        auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(SWITCH_BLOCKED_DIALOG),h,BlockedCheckout::proc,(LPARAM)&form);
+        auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(SWITCH_BLOCKED_DIALOG),h,BlockedFilesDialog::proc,(LPARAM)&form);
         if(!current()){controls(h);set(h,STATUS,L"账号或工作区已变化，请重新选择分支");return;}
         if(answer==IDOK && retry && !fetching.job && !localView.merging() && localView.amendSha.empty()) {
             request["strategy"]="leave";
@@ -1249,7 +1249,8 @@ struct Desktop {
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
         if(checkout.is_object() && pendingPath.empty()) {
             if(historyNotice.pending && (operation=="history" || operation=="changes"))request["restoreCheckout"]=checkout;
-            if(((conflict || operation=="checkout" || operation=="checkoutCommit") && !request.contains("branchCheckout")) ||
+            if(((conflict || operation=="checkout" || operation=="checkoutCommit" || operation=="restoreStash" ||
+                 operation=="dropStash") && !request.contains("branchCheckout")) ||
                operation=="mergePreview" || operation=="merge" || operation=="finishMerge" ||
                operation=="rebasePreview" || operation=="rebase" || operation=="undoRebase")
                 request["branchCheckout"]=checkout;
@@ -1678,6 +1679,16 @@ struct Desktop {
         }
         if((operation=="checkout" || operation=="checkoutCommit") && result.contains("blockedFiles")) {
             reviewBlockedCheckout(h,result);return;
+        }
+        // Only the preflight can return paths. No apply has started, so the
+        // selected stash, file and diff can stay exactly where the user left them.
+        if(operation=="restoreStash" && result.contains("blockedFiles") && localMode && localView.stash &&
+           stashPosition<localView.stashes.size() && localView.stashes.at(stashPosition).at("sha")==result.at("stash")) {
+            BlockedFilesDialog form{result};
+            DialogBoxParamW(app,MAKEINTRESOURCEW(SWITCH_BLOCKED_DIALOG),h,BlockedFilesDialog::proc,(LPARAM)&form);
+            controls(h);
+            set(h,STATUS,wide(result.at("error").get<std::string>()));
+            return;
         }
         if((operation=="checkout" || operation=="checkoutCommit") && result.value("chooseStrategy",false)) {
             set(h,STATUS,L"请选择如何处理当前工作区的更改");

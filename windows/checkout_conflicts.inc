@@ -1,9 +1,9 @@
-// The dialog reviews only the paths supplied by libgit2. It cannot perform a
-// checkout itself, and never uses its abbreviated labels as file names.
-struct BlockedCheckout {
-    const Json& request;
+// A stash restore is always read-only here. Only a checkout can offer a
+// one-time switch to "leave changes on the source branch".
+struct BlockedFilesDialog {
     const Json& result;
-    bool canRetry;
+    const Json* checkout=nullptr;
+    bool canRetry=false;
     std::wstring description;
 
     void copy(HWND h) const {
@@ -31,28 +31,31 @@ struct BlockedCheckout {
         if(msg==WM_MEASUREITEM && w==SWITCH_BLOCKED_FILES) {
             reinterpret_cast<MEASUREITEMSTRUCT*>(l)->itemHeight=px(h,34);return TRUE;
         }
-        auto self=reinterpret_cast<BlockedCheckout*>(GetWindowLongPtrW(h,DWLP_USER));
+        auto self=reinterpret_cast<BlockedFilesDialog*>(GetWindowLongPtrW(h,DWLP_USER));
         if(msg==WM_INITDIALOG) {
-            self=reinterpret_cast<BlockedCheckout*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
+            self=reinterpret_cast<BlockedFilesDialog*>(l);SetWindowLongPtrW(h,DWLP_USER,l);
             const auto& paths=self->result.at("blockedFiles");
             fitDialogRows(h,SWITCH_BLOCKED_FILES,paths.size());styleDialog(h);
             const auto& fonts=uiFonts(h);
             send(h,HEADING,WM_SETFONT,(WPARAM)fonts.heading,TRUE);
             send(h,INFO,WM_SETFONT,(WPARAM)fonts.compactFont,TRUE);
-            auto target=wide(self->request.value("target",""));
-            bool commit=self->request.value("op","")=="checkoutCommit";
-            if(commit)target=target.substr(0,8);
-            std::wstring prefix=commit?L"无法检出提交  ":L"无法切换到  ";
+            bool restore=!self->checkout;
+            auto target=wide(restore?self->result.value("stash",""):self->checkout->value("target",""));
+            bool commit=!restore && self->checkout->value("op","")=="checkoutCommit";
+            if(commit || restore)target=target.substr(0,8);
+            if(restore)SetWindowTextW(h,L"无法恢复搁置");
+            std::wstring prefix=restore?L"无法恢复搁置  ":commit?L"无法检出提交  ":L"无法切换到  ";
             RECT bounds{};GetClientRect(GetDlgItem(h,HEADING),&bounds);
             auto dc=GetDC(h);auto old=SelectObject(dc,fonts.heading);
             auto shown=fitBranchLabel(dc,target,bounds.right-MatchLabel::width(dc,prefix)-px(h,4));
             SelectObject(dc,old);ReleaseDC(h,dc);
             set(h,HEADING,prefix+shown);
             if(shown!=target)SetWindowTextW(h,(prefix+target).c_str());
-            self->description=self->result.value("truncated",false)?L"切换可能覆盖本地文件，仅显示前一万项。":
-                L"继续切换会覆盖以下 "+displayCount(paths.size())+L" 个本地文件。";
+            self->description=self->result.value("truncated",false)?L"受阻文件较多，仅显示部分路径。":
+                restore?L"以下 "+displayCount(paths.size())+L" 个文件阻止了恢复。":
+                        L"继续切换会覆盖以下 "+displayCount(paths.size())+L" 个本地文件。";
             set(h,ROUTE_TITLE,self->description);
-            if(self->canRetry) {
+            if(!restore && self->canRetry) {
                 auto count=self->result.at("stashRetry").value("count",0);
                 set(h,INFO,L"将在原分支搁置全部 "+displayCount(count)+L" 个更改文件，包含未跟踪文件。\r\n切回原分支后，按 Ctrl+H 查看并恢复。");
             } else {
@@ -85,7 +88,7 @@ struct BlockedCheckout {
                 if(HIWORD(w)==LBN_SELCHANGE)set(h,ROUTE_TITLE,self->description);
                 return TRUE;
             case FILE_COPY_RELATIVE:self->copy(h);return TRUE;
-            case IDOK:if(self->canRetry)EndDialog(h,IDOK);return TRUE;
+            case IDOK:if(self->checkout && self->canRetry)EndDialog(h,IDOK);return TRUE;
             case IDCANCEL:EndDialog(h,IDCANCEL);return TRUE;
         }
         return FALSE;

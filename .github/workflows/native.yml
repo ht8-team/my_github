@@ -1904,6 +1904,8 @@ jobs:
             )
             (
               cd "switch-policy-$theme"
+              test -s "../screenshots/$theme-switch-blocked.png"
+              test -s "../screenshots/$theme-switch-restore-blocked.png"
               test "$(git branch --show-current)" = main
               test "$(git rev-parse HEAD)" = "$(cat "../switch-policy-$theme.head")"
               test "$(git rev-parse topic)" = "$(git rev-parse HEAD)"
@@ -1919,6 +1921,10 @@ jobs:
               test "$(git reflog --format=%gs HEAD | grep -Fxc 'checkout: moving from topic to collision')" = 1
               test "$(git reflog --format=%gs HEAD | grep -Fxc 'checkout: moving from collision to topic')" = 1
               git reflog --format=%gs HEAD | grep -Fx 'checkout: moving from topic to main'
+              test ! -e .git/HEAD.lock
+              test ! -e .git/index.lock
+              test ! -e .git/refs/stash.lock
+              echo "PASS $theme preserved index, worktree, ignored files and checkout history after blocked restore"
             )
             (
               cd "checkout-progress-$theme"

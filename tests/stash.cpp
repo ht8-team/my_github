@@ -40,8 +40,9 @@ int main() {
     check(git_config_set_string(config,"user.email","stash@example.invalid"));
     check(git_config_set_bool(config,"commit.gpgsign",0));
     write("tracked.txt","base");write(".gitignore","ignored.txt");
+    write("index-only.txt","base index");write("both.txt","base in both");
     action("stash",Json::object(),false);
-    for(auto file:{"tracked.txt",".gitignore"})action("stage",{{"path",file}});
+    for(auto file:{"tracked.txt",".gitignore","index-only.txt","both.txt"})action("stage",{{"path",file}});
     action("commit",{{"message","base"}});
     action("createBranch",{{"target","topic/one"}});
     write("ignored.txt","local");write("tracked.txt","index");action("stage",{{"path","tracked.txt"}});
@@ -93,7 +94,13 @@ int main() {
     if(blocked.value("error","").empty() || blocked.at("blockedFiles")!=Json::array({"tracked.txt"}) ||
        !blocked.at("stashRetry").is_object() || !changes().at("stashes").empty() ||
        read("tracked.txt")!="keep this" || changes().at("version").at("branch")!="topic/one")return 10;
-    write("draft.txt","unsaved");
+    // The saved index alone conflicts on index-only.txt, the saved worktree
+    // alone on tracked.txt, and both on both.txt. Only the latter is repeated.
+    write("index-only.txt","saved index");write("both.txt","saved in index");
+    for(auto file:{"index-only.txt","both.txt"})action("stage",{{"path",file}});
+    write("index-only.txt","current index-only");write("both.txt","saved on disk");
+    auto unicode=fs::u8path("备注.mygh-draft");
+    write("draft.txt","unsaved");write("a.mygh-draft","saved a");write(unicode,"saved notes");
     auto conflict=action("stash").at("stash");
     write("tracked.txt","diverged");
     auto pending=changes();
@@ -101,24 +108,37 @@ int main() {
     if(occupied.at("blockedFiles")!=Json::array({"tracked.txt"}) || occupied.contains("stashRetry") ||
        changes().at("version")!=pending.at("version") || changes().at("stashes")!=pending.at("stashes") ||
        read("tracked.txt")!="diverged" || fs::exists(folder/"draft.txt"))return 15;
-    action("stage",{{"path","tracked.txt"}});
+    write("index-only.txt","current index-only");write("both.txt","committed both layers");
+    write(".gitignore","ignored.txt\n*.mygh-draft");
+    for(auto file:{"tracked.txt","index-only.txt","both.txt",".gitignore"})action("stage",{{"path",file}});
     action("commit",{{"message","change same line"}});
-    auto before=changes();
-    auto stopped=action("restoreStash",{{"stash",conflict}},false);
-    if(stopped.value("error","").find("未写入")==std::string::npos || changes().at("version")!=before.at("version") ||
-       !changes().at("rows").empty() || fs::exists(folder/"draft.txt") || read("tracked.txt")!="diverged" ||
-       changes().at("stashes")!=before.at("stashes"))return 11;
+    // Ignored copies are invisible in Changes, but must still be protected.
+    write("a.mygh-draft","local a");write(unicode,"local notes");
+    auto blockedRestore=[&](const Json& stash,const Json& paths) {
+        auto before=changes();
+        auto stopped=call({{"op","restoreStash"},{"stash",stash},{"version",before.at("version")}},false);
+        auto after=changes();
+        return stopped.at("ok")==false && stopped.value("error","").find("未写入")!=std::string::npos &&
+            stopped.at("stash")==stash && stopped.at("blockedFiles")==paths && !stopped.contains("stashRetry") &&
+            before.at("rows").empty() && after.at("rows").empty() && after.at("version")==before.at("version") &&
+            after.at("stashes")==before.at("stashes") && !fs::exists(folder/"draft.txt") &&
+            read("tracked.txt")=="diverged" && read("index-only.txt")=="current index-only" &&
+            read("both.txt")=="committed both layers" && read("a.mygh-draft")=="local a" && read(unicode)=="local notes";
+    };
+    if(!blockedRestore(conflict,Json::array({"a.mygh-draft","both.txt","index-only.txt","tracked.txt","备注.mygh-draft"})))return 11;
     write("tracked.txt","staged content");action("stage",{{"path","tracked.txt"}});
     write("tracked.txt","unstaged content");write("new.txt","from stash");
     auto compatible=action("stash").at("stash");
-    write(".gitignore","ignored.txt\nnew.txt");action("stage",{{"path",".gitignore"}});
+    write(".gitignore","ignored.txt\n*.mygh-draft\nnew.txt");action("stage",{{"path",".gitignore"}});
     action("commit",{{"message","ignore new file"}});
     write("new.txt","ignored copy");
-    action("restoreStash",{{"stash",compatible}},false);
-    if(read("new.txt")!="ignored copy" || read("tracked.txt")!="diverged" || changes().at("stashes").size()!=2)return 12;
+    if(!blockedRestore(compatible,Json::array({"new.txt"})) || read("new.txt")!="ignored copy" ||
+       changes().at("stashes").size()!=2)return 12;
     fs::remove(folder/"new.txt");
     action("restoreStash",{{"stash",compatible}});
     if(read("new.txt")!="from stash" || read("tracked.txt")!="unstaged content" ||
-       changes().at("staged")!=1 || changes().at("stashes").size()!=1)return 13;
+       changes().at("staged")!=1 || changes().at("stashes").size()!=1 ||
+       changes().at("stashes").front().at("sha")!=conflict || read("a.mygh-draft")!="local a" ||
+       read(unicode)!="local notes" || fs::exists(folder/"draft.txt"))return 13;
     std::cout<<"Branch stash, restore, stale ID and carry passed\n";
 }

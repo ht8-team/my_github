@@ -10,7 +10,6 @@
 namespace mygh::gitdetail {
 namespace {
 namespace fs=std::filesystem;
-constexpr size_t maxPaths=10000;
 constexpr auto changed="工作区、搁置记录或目标已变化，未搁置。请重新选择分支。";
 
 // Hash raw bytes, including untracked content. Git's index checksum alone
@@ -44,16 +43,23 @@ std::string worktreeId(git_repository* repo,const std::string& name,bool deleted
 }
 }
 
+void BlockedFiles::add(const char* path) noexcept {
+    try {
+        if(!path || !*path || (paths.size()>=limit && !paths.contains(path)))truncated=true;
+        else paths.emplace(path);
+    } catch(...) {truncated=true;}
+}
+void BlockedFiles::describe(Json& result) const {
+    if(!paths.empty())result["blockedFiles"]=paths;
+    if(truncated)result["truncated"]=true;
+}
+
 void CheckoutConflicts::observe(git_checkout_options& options) {
     options.notify_flags=GIT_CHECKOUT_NOTIFY_CONFLICT;
-    options.notify_payload=this;
+    options.notify_payload=&blocked;
     options.notify_cb=[](git_checkout_notify_t,const char* path,const git_diff_file*,
                          const git_diff_file*,const git_diff_file*,void* context) noexcept {
-        auto& self=*static_cast<CheckoutConflicts*>(context);
-        try {
-            if(!path || !*path || self.paths.size()>=maxPaths)self.truncated=true;
-            else self.paths.emplace(path);
-        } catch(...) {self.truncated=true;}
+        static_cast<BlockedFiles*>(context)->add(path);
         return 0; // SAFE checkout decides whether the transition can proceed.
     };
 }
@@ -61,7 +67,7 @@ void CheckoutConflicts::observe(git_checkout_options& options) {
 Json CheckoutConflicts::snapshot(git_repository* repo,git_commit* dest,const Json& request) const {
     const auto& version=request.at("version");
     auto branch=version.value("branch","");
-    if(truncated || paths.empty() || version.value("detached",false) || branch.empty() ||
+    if(blocked.truncated || blocked.paths.empty() || version.value("detached",false) || branch.empty() ||
        git_repository_state(repo)!=GIT_REPOSITORY_STATE_NONE)throw std::runtime_error(changed);
     if(!branchStashes(repo,branch).empty())
         throw std::runtime_error("当前分支已有搁置。请先核对已有记录或提交本地更改。");
@@ -70,8 +76,8 @@ Json CheckoutConflicts::snapshot(git_repository* repo,git_commit* dest,const Jso
     Handle<git_status_list,git_status_list_free> list;
     check(git_status_list_new(list.out(),repo,&options),changed);
     auto count=git_status_list_entrycount(list);
-    if(!count || count>maxPaths)throw std::runtime_error(changed);
-    auto pending=paths;
+    if(!count || count>BlockedFiles::limit)throw std::runtime_error(changed);
+    auto pending=blocked.paths;
     Json files=Json::array();
     for(size_t i=0;i<count;++i) {
         auto item=git_status_byindex(list,i);
@@ -97,7 +103,7 @@ Json CheckoutConflicts::snapshot(git_repository* repo,git_commit* dest,const Jso
     scope.erase("strategy");scope.erase("stashRetry");
     scope["destination"]=oid(git_commit_id(dest));
     scope["worktree"]=git_repository_workdir(repo);
-    scope["blockedFiles"]=paths;
+    blocked.describe(scope);
     scope["files"]=std::move(files);
     auto bytes=scope.dump();
     git_oid id{};
@@ -108,14 +114,13 @@ Json CheckoutConflicts::snapshot(git_repository* repo,git_commit* dest,const Jso
 Json CheckoutConflicts::failure(git_repository* repo,git_commit* dest,const Json& request,int rc,bool stashed) const {
     Json result={{"error",stashed?"切换失败，更改已搁置在原分支。请核对工作区和搁置列表。":
                                   "无法完成检出，请检查工作区和文件权限。"}};
-    if(rc!=GIT_ECONFLICT || paths.empty())return result;
-    result["blockedFiles"]=paths;
-    if(truncated)result["truncated"]=true;
+    if(rc!=GIT_ECONFLICT || blocked.paths.empty())return result;
+    blocked.describe(result);
     if(stashed)return result;
     result["error"]="切换会覆盖本地文件，请先保存更改或移走同名文件。";
     if(request.at("version").value("detached",false))
         result["error"]="分离 HEAD 上的更改无法按分支搁置，请先新建分支保存。";
-    else if(!truncated && request.value("strategy","")=="bring" && !request.contains("stashRetry")) {
+    else if(!blocked.truncated && request.value("strategy","")=="bring" && !request.contains("stashRetry")) {
         try {result["stashRetry"]=snapshot(repo,dest,request);}
         catch(const std::runtime_error& e){result["error"]=e.what();}
     }

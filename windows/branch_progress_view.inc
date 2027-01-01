@@ -119,7 +119,7 @@ void BranchProgress::focus(HWND h) {
 }
 void BranchProgress::complete(HWND h,Json& result,std::wstring& notice) {
     if(!feed)return;
-    if(result.value("chooseStrategy",false) || result.contains("branchWorktree")) {
+    if(result.value("chooseStrategy",false) || result.contains("branchWorktree") || result.contains("blockedFiles")) {
         clear(h,true);return;
     }
     if(!refreshing) {

@@ -87,11 +87,21 @@ int main() {
     action("commit",{{"message","main changes"}});
     action("checkout",{{"target","topic/one"}});
     write("tracked.txt","keep this");
-    action("checkout",{{"target","main"},{"strategy","bring"}},false);
-    if(read("tracked.txt")!="keep this" || changes().at("version").at("branch")!="topic/one")return 10;
+    // A stash on the destination must not hide the retry on the source.
+    Json bring={{"target","main"},{"strategy","bring"}};
+    auto blocked=action("checkout",bring,false);
+    if(blocked.value("error","").empty() || blocked.at("blockedFiles")!=Json::array({"tracked.txt"}) ||
+       !blocked.at("stashRetry").is_object() || !changes().at("stashes").empty() ||
+       read("tracked.txt")!="keep this" || changes().at("version").at("branch")!="topic/one")return 10;
     write("draft.txt","unsaved");
     auto conflict=action("stash").at("stash");
-    write("tracked.txt","diverged");action("stage",{{"path","tracked.txt"}});
+    write("tracked.txt","diverged");
+    auto pending=changes();
+    auto occupied=action("checkout",bring,false);
+    if(occupied.at("blockedFiles")!=Json::array({"tracked.txt"}) || occupied.contains("stashRetry") ||
+       changes().at("version")!=pending.at("version") || changes().at("stashes")!=pending.at("stashes") ||
+       read("tracked.txt")!="diverged" || fs::exists(folder/"draft.txt"))return 15;
+    action("stage",{{"path","tracked.txt"}});
     action("commit",{{"message","change same line"}});
     auto before=changes();
     auto stopped=action("restoreStash",{{"stash",conflict}},false);

@@ -526,7 +526,9 @@ jobs:
               git branch topic
               git switch -c collision
               echo incompatible > layout.txt
-              git commit -am 'Change the same line'
+              echo incoming > local.txt
+              git add layout.txt local.txt
+              git commit -m 'Change a tracked file and add a competing local path'
               git switch main
               echo staged > layout.txt
               git add layout.txt
@@ -1905,6 +1907,8 @@ jobs:
               test "$(git branch --show-current)" = main
               test "$(git rev-parse HEAD)" = "$(cat "../switch-policy-$theme.head")"
               test "$(git rev-parse topic)" = "$(git rev-parse HEAD)"
+              test "$(git show collision:local.txt)" = incoming
+              test "$(git show collision:layout.txt)" = incompatible
               test "$(git show :layout.txt)" = staged
               test "$(cat layout.txt)" = working
               test "$(cat local.txt)" = note
@@ -1912,6 +1916,8 @@ jobs:
               test "$(git status --porcelain)" = "$(printf 'MM layout.txt\n?? local.txt')"
               test -z "$(git stash list)"
               test -z "$(git ls-files --unmerged)"
+              test "$(git reflog --format=%gs HEAD | grep -Fxc 'checkout: moving from topic to collision')" = 1
+              test "$(git reflog --format=%gs HEAD | grep -Fxc 'checkout: moving from collision to topic')" = 1
               git reflog --format=%gs HEAD | grep -Fx 'checkout: moving from topic to main'
             )
             (

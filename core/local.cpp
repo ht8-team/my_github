@@ -19,6 +19,7 @@
 #include "image_diff.hpp"
 #include "diff_context.hpp"
 #include "checkout_endings.hpp"
+#include "checkout_conflicts.hpp"
 #include <git2.h>
 #include <algorithm>
 #include <chrono>
@@ -628,6 +629,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
          const CheckoutProgress* progress) {
     ensureGit();
     auto op=q.value("op","changes");
+    if(q.contains("stashRetry") && ((op!="checkout" && op!="checkoutCommit") || q.value("strategy","")!="leave"))
+        throw std::runtime_error("搁置确认只适用于原来的检出操作");
     if(op=="checkout" || op=="checkoutCommit" || op=="createBranch")
         reportCheckout(progress,CheckoutPhase::Checking);
     if(q.value("op","")=="inspectRepository" || q.value("op","")=="droppedFolder") {
@@ -1058,6 +1061,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         if(unborn || !count)throw std::runtime_error("首次提交后，有本地变更时才能搁置");
         return {{"stash",stashAll(repo,branch)}};
     }
+    if(q.contains("stashRetry") && !count)throw std::runtime_error("本地更改已变化，请重新选择目标");
     if(q.contains("branchBase") && (op=="checkout" || op=="checkoutCommit"))
         return branchFromBase(repo,folder,tip,version,q,count,progress);
     if(op=="checkout" || op=="checkoutCommit") {
@@ -1075,6 +1079,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         if(!historical && q.value("followWorktree",false) && !q.contains("pullTip") &&
            !q.contains("remoteTip") && !q.contains("startPoint")) {
             auto row=branchWorktree(repo,q.value("target",""),q.value("expectedTip",""));
+            if(!row.is_null() && q.contains("stashRetry"))throw std::runtime_error("目标分支已在其他工作树打开，未搁置更改");
             if(!row.is_null())return {{"branchWorktree",std::move(row)}};
         }
         auto strategy=q.value("strategy","");
@@ -1107,7 +1112,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
                 auto current=git_reference_target(target);
                 if(!current || !git_oid_equal(current,id) || git_branch_is_checked_out(target)!=0)
                     throw std::runtime_error("本地分支已变化或正在使用，请刷新后再试");
-            } else check(git_branch_create(target.out(),repo,name.c_str(),dest,0),"本地已有同名分支或名称无效，未覆盖");
+            }
         } else if(fromCommit) {
             if(track || !q.value("confirmed",false) || !validBranchName(name))
                 throw std::runtime_error("请确认分支名和起始提交");
@@ -1117,7 +1122,6 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
                (!git_oid_equal(&id,git_commit_id(tip)) && git_graph_descendant_of(repo,git_commit_id(tip),&id)!=1))
                 throw std::runtime_error("起始提交不在当前分支历史中，请刷新后重试");
             check(git_commit_lookup(dest.out(),repo,&id),"找不到起始提交");
-            check(git_branch_create(target.out(),repo,name.c_str(),dest,0),"无法创建本地分支，请检查名称是否已使用");
         } else if(track) {
             if(name.empty() || name.front()=='-' || name=="HEAD" || name.find('\0')!=std::string::npos)
                 throw std::runtime_error("远程分支名无效");
@@ -1126,17 +1130,36 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
             auto tipId=git_reference_target(source);
             if(!tipId || q.at("remoteTip").get<std::string>()!=oid(tipId))throw std::runtime_error("远程跟踪分支已变化，请刷新");
             check(git_commit_lookup(dest.out(),repo,tipId));
-            check(git_branch_create(target.out(),repo,name.c_str(),dest,0),"无法创建同名本地分支，请刷新");
-            if(git_branch_set_upstream(target,remoteName.c_str())<0) {
-                git_branch_delete(target);
-                throw std::runtime_error("无法设置 origin 上游，请核对远程配置");
-            }
         } else {
             check(git_branch_lookup(target.out(),repo,name.c_str(),GIT_BRANCH_LOCAL),"本地分支不存在");
             if(q.contains("expectedTip") && q.value("expectedTip","")!=oid(git_reference_target(target)))
                 throw std::runtime_error("目标分支已更新，请刷新后再试");
             check(git_commit_lookup(dest.out(),repo,git_reference_target(target)));
             if(git_branch_is_checked_out(target)!=0)throw std::runtime_error("该分支已在工作区打开");
+        }
+        // Pin both sides of a confirmed retry before stashing. The same
+        // transaction protects a detached checkout and the return to a branch.
+        Handle<git_transaction,git_transaction_free> tx;
+        if(historical || (!creating && (detached || q.contains("stashRetry")))) {
+            check(git_transaction_new(tx.out(),repo));
+            check(git_transaction_lock_ref(tx,"HEAD"),"其他程序正在切换分支，请刷新后再试");
+            if(!detached)check(git_transaction_lock_ref(tx,git_reference_name(head)),"当前分支正在使用");
+            if(!historical) {
+                check(git_transaction_lock_ref(tx,git_reference_name(target)),"目标分支正在使用");
+                git_oid now{};
+                check(git_reference_name_to_id(&now,repo,git_reference_name(target)));
+                if(!git_oid_equal(&now,git_commit_id(dest)) || git_branch_is_checked_out(target)!=0)
+                    throw std::runtime_error("目标分支已更新或被其他工作区占用，请刷新");
+            }
+        }
+        CheckoutConflicts::verifyRetry(repo,dest,q);
+        if(creating) {
+            check(git_branch_create(target.out(),repo,name.c_str(),dest,0),review?
+                "本地已有同名分支或名称无效，未覆盖":track?"无法创建同名本地分支，请刷新":"无法创建本地分支，请检查名称是否已使用");
+            if(track && git_branch_set_upstream(target,("origin/"+name).c_str())<0) {
+                git_branch_delete(target);
+                throw std::runtime_error("无法设置 origin 上游，请核对远程配置");
+            }
         }
         if(count && strategy=="leave") {
             try {
@@ -1151,20 +1174,7 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
                 throw;
             }
         }
-        // Detaching changes HEAD itself. Lock it before touching the worktree,
-        // then recheck the selected branch or the branch we are returning to.
-        Handle<git_transaction,git_transaction_free> tx;
-        if(historical || (detached && !creating)) {
-            check(git_transaction_new(tx.out(),repo));
-            check(git_transaction_lock_ref(tx,"HEAD"),"其他程序正在切换分支，请刷新后再试");
-            if(!detached)check(git_transaction_lock_ref(tx,git_reference_name(head)),"当前分支正在使用");
-            if(!historical) {
-                check(git_transaction_lock_ref(tx,git_reference_name(target)),"目标分支正在使用");
-                git_oid now{};
-                check(git_reference_name_to_id(&now,repo,git_reference_name(target)));
-                if(!git_oid_equal(&now,git_commit_id(dest)) || git_branch_is_checked_out(target)!=0)
-                    throw std::runtime_error("目标分支已更新或被其他工作区占用，请刷新");
-            }
+        if(tx.ptr) {
             auto current=local(folder,{{"op","changes"}});
             if(!current.value("ok",false) || current.at("version").at("head")!=sha ||
                current.at("version").at("branch")!=branch || (count && strategy=="leave"?
@@ -1178,12 +1188,18 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
         git_checkout_options options=GIT_CHECKOUT_OPTIONS_INIT;
         options.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
         LfsSwitch lfs(q,progress);
+        CheckoutConflicts conflicts;
+        conflicts.observe(options);
+        int rc;
         try {
-            check(lfs.checkout(repo,dest,options),count && strategy=="leave"?"切换失败，更改已搁置在原分支":
-                "本地文件阻止切换分支，请先提交或搁置后再试");
+            rc=lfs.checkout(repo,dest,options);
         } catch(...) {
             if(creating)git_branch_delete(target);
             throw;
+        }
+        if(rc<0) {
+            if(creating)check(git_branch_delete(target),"检出失败，未能移除新建的分支，请刷新核对");
+            return conflicts.failure(repo,dest,q,rc,count && strategy=="leave");
         }
         reportCheckout(progress,CheckoutPhase::UpdatingHead);
         if((tx.ptr?git_transaction_commit(tx):git_repository_set_head(repo,git_reference_name(target)))<0) {

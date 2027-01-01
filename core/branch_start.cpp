@@ -1,4 +1,5 @@
 #include "branch_start.hpp"
+#include "checkout_conflicts.hpp"
 #include "fork.hpp"
 #include "git_handles.hpp"
 #include "stash.hpp"
@@ -98,7 +99,9 @@ Json branchFromBase(git_repository* repo,const std::string& folder,git_commit* h
     check(git_transaction_set_target(creation,target.c_str(),id,nullptr,"branch: Created from selected base"));
     check(git_transaction_set_symbolic_target(tx,"HEAD",target.c_str(),nullptr,message.c_str()));
     bool leave=move && changes && strategy=="leave";
+    if(q.contains("stashRetry") && !leave)throw std::runtime_error("检出目标或更改已变化，请重新选择");
     if(leave) {
+        CheckoutConflicts::verifyRetry(repo,dest,q);
         reportCheckout(progress,CheckoutPhase::Stashing);
         stashAll(repo,branch);
         verify(repo,folder,version,name,base,true);
@@ -106,8 +109,12 @@ Json branchFromBase(git_repository* repo,const std::string& folder,git_commit* h
     git_checkout_options opts=GIT_CHECKOUT_OPTIONS_INIT;
     opts.checkout_strategy=GIT_CHECKOUT_SAFE|GIT_CHECKOUT_DONT_OVERWRITE_IGNORED;
     LfsSwitch lfs(q,progress);
-    if(move && lfs.checkout(repo,dest,opts)<0)
-        throw std::runtime_error(leave?"切换失败，更改已搁置在原分支":"本地文件阻止切换，请先提交或搁置更改");
+    CheckoutConflicts conflicts;
+    conflicts.observe(opts);
+    if(move) {
+        int rc=lfs.checkout(repo,dest,opts);
+        if(rc<0)return conflicts.failure(repo,dest,q,rc,leave);
+    }
     // Publish the branch before pointing HEAD at it. Do not delete a branch
     // after releasing its lock, as a different worktree may already be using it.
     reportCheckout(progress,CheckoutPhase::UpdatingHead);

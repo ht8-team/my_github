@@ -4,6 +4,7 @@ bool hasCurrentPull();
 #include "stash.inc"
 #include "rebase_draft.inc"
 #include "rebase_queue.inc"
+#include "checkout_conflicts.inc"
 #include "merge.inc"
 #include "history.inc"
 #include "tags.inc"
@@ -496,6 +497,7 @@ struct Desktop {
     #include "history_position.inc"
     #include "section_navigation.inc"
     Json pendingCheckout,pendingMerge,updateSource,trackingNames=Json::array();
+    std::string switchOwner,switchPath;
     struct SwitchChoice {
         std::string owner,path;
         prefs::SwitchPolicy policy;
@@ -521,6 +523,31 @@ struct Desktop {
             }
         }
         return DialogBoxParamW(app,MAKEINTRESOURCEW(SWITCH_DIALOG),h,switchProc,(LPARAM)&pendingCheckout);
+    }
+    void reviewBlockedCheckout(HWND h,const Json& result) {
+        auto request=pendingCheckout;
+        const auto owner=switchOwner,root=switchPath;
+        auto current=[&] {
+            return localMode && !task.valid() && pendingPath.empty() && owner==recentOwner() && root==path &&
+                request==pendingCheckout && version==request.at("version") &&
+                request.value("branchCheckout",Json(nullptr))==checkout;
+        };
+        if(!current()){controls(h);set(h,STATUS,L"工作区已变化，请重新选择分支");return;}
+        bool retry=result.contains("stashRetry") && checkout.is_object() && !localView.merging() &&
+            !localView.detached && localView.amendSha.empty() && !fetching.job;
+        BlockedCheckout form{request,result,retry};
+        set(h,STATUS,L"检出已停止，请核对可能被覆盖的文件");
+        auto answer=DialogBoxParamW(app,MAKEINTRESOURCEW(SWITCH_BLOCKED_DIALOG),h,BlockedCheckout::proc,(LPARAM)&form);
+        if(!current()){controls(h);set(h,STATUS,L"账号或工作区已变化，请重新选择分支");return;}
+        if(answer==IDOK && retry && !fetching.job && !localView.merging() && localView.amendSha.empty()) {
+            request["strategy"]="leave";
+            request["stashRetry"]=result.at("stashRetry");
+            start(h,std::move(request));
+            return;
+        }
+        notice=retry?L"已取消切换，本地更改未搁置":wide(result.value("error","切换已停止"));
+        if(request.value("removedRegistration",false))notice+=L"    ·    缺失记录可从「仓库」菜单恢复";
+        start(h,{{"op","changes"}});
     }
     bool sameUpdateContext() const {
         if(!pendingMerge.contains("defaultUpdate"))return true;
@@ -1222,7 +1249,8 @@ struct Desktop {
         if(operation=="history" || operation=="changes")request["branchActivity"]=true;
         if(checkout.is_object() && pendingPath.empty()) {
             if(historyNotice.pending && (operation=="history" || operation=="changes"))request["restoreCheckout"]=checkout;
-            if((conflict && !request.contains("branchCheckout")) || operation=="mergePreview" || operation=="merge" || operation=="finishMerge" ||
+            if(((conflict || operation=="checkout" || operation=="checkoutCommit") && !request.contains("branchCheckout")) ||
+               operation=="mergePreview" || operation=="merge" || operation=="finishMerge" ||
                operation=="rebasePreview" || operation=="rebase" || operation=="undoRebase")
                 request["branchCheckout"]=checkout;
         }
@@ -1237,7 +1265,9 @@ struct Desktop {
         if(operation=="rebase")finishingRebase=request.contains("draftRevision")?
             Json{{"revision",request.at("draftRevision")},{"scope",request.at("draftScope")}}:Json(nullptr);
         pickerSwitch.reset();
-        if(operation=="checkout" || operation=="checkoutCommit")pendingCheckout=request;
+        if(operation=="checkout" || operation=="checkoutCommit") {
+            pendingCheckout=request;switchOwner=recentOwner();switchPath=path;
+        }
         if(operation=="mergePreview")pendingMerge=request;
         if(request.contains("defaultUpdate"))set(h,STATUS,operation=="mergePreview"?
             L"正在核对默认分支与合并结果…":L"正在更新当前本地分支…");
@@ -1645,6 +1675,9 @@ struct Desktop {
                 switchTree(h,tree);
             }
             return;
+        }
+        if((operation=="checkout" || operation=="checkoutCommit") && result.contains("blockedFiles")) {
+            reviewBlockedCheckout(h,result);return;
         }
         if((operation=="checkout" || operation=="checkoutCommit") && result.value("chooseStrategy",false)) {
             set(h,STATUS,L"请选择如何处理当前工作区的更改");

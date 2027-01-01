@@ -24,7 +24,7 @@ int main() {
     auto write=[&](std::string file,std::string text){
         fs::create_directories((dir/file).parent_path());std::ofstream(dir/file,std::ios::binary)<<text<<"\n";
     };
-    auto line=[&]{std::string value;std::ifstream in(dir/"file");std::getline(in,value);return value;};
+    auto line=[&](const char* name="file"){std::string value;std::ifstream in(dir/name);std::getline(in,value);return value;};
     using Phase=mygh::CheckoutPhase;
     struct Step {Phase phase;size_t done,total;};
     std::vector<Step> steps;
@@ -35,7 +35,7 @@ int main() {
         if(throwObserver)throw 1; // Includes callbacks from inside libgit2.
     };
     auto watched=[&](Json q,bool ok=true) {
-        q["version"]=state().at("version");
+        if(!q.contains("version"))q["version"]=state().at("version");
         steps.clear();
         auto result=mygh::local(path,q,nullptr,nullptr,nullptr,&progress);
         if(result.value("ok",false)!=ok)throw std::runtime_error(q.dump()+" -> "+result.dump());
@@ -99,15 +99,37 @@ int main() {
     write(".git/refs/heads/stable.lock","busy");action(create,false);fs::remove(dir/".git/refs/heads/stable.lock");
     write("file","keep");
     if(!watched(create,false).value("chooseStrategy",false) || !phases({Phase::Checking}))return 5;
-    create["strategy"]="bring";watched(create,false);
-    if(line()!="keep" || state().at("branchTips").contains("feature/next") ||
+    auto edited=state();
+    auto unchanged=[&](const char* content){
+        auto current=state();
+        return current.at("version")==edited.at("version") && current.at("branchTips")==edited.at("branchTips") &&
+               current.at("stashes")==edited.at("stashes") && line()==content;
+    };
+    create["strategy"]="bring";
+    auto blocked=watched(create,false);
+    if(blocked.value("error","").empty() || blocked.at("blockedFiles")!=Json::array({"file"}) ||
+       !blocked.at("stashRetry").is_object() || !unchanged("keep") ||
        !phases({Phase::Checking,Phase::CheckingOut}))return 6;
-    create["strategy"]="leave";watched(create);
+    auto retry=create;
+    retry["version"]=edited.at("version");retry["strategy"]="leave";retry["stashRetry"]=blocked.at("stashRetry");
+    stale=retry;stale["version"]["index"]="stale";call(stale,false);
+    if(!unchanged("keep"))return 20;
+    stale=retry;stale["target"]="feature/other";call(stale,false);
+    if(!unchanged("keep"))return 21;
+    // The same number of bytes can change on disk without changing HEAD or the index.
+    write("file","edit");call(retry,false);
+    if(!unchanged("edit"))return 22;
+    write("file","keep");
+    retry["stashRetry"]=watched(create,false).at("stashRetry");
+    auto switched=watched(retry);
     if(!phases({Phase::Checking,Phase::Stashing,Phase::CheckingOut,Phase::UpdatingHead}))return 13;
-    if(line()!="one" || state().at("version").at("head")!=original || !state().at("rows").empty())return 7;
+    if(!switched.value("stashed",false) || line()!="one" || state().at("version").at("branch")!="feature/next" ||
+       state().at("version").at("head")!=original || !state().at("rows").empty())return 7;
     watched({{"op","checkout"},{"target","topic/one"}});
     if(!phases({Phase::Checking,Phase::CheckingOut,Phase::UpdatingHead}))return 14;
-    if(state().at("stashes").size()!=1 || line()!="two")return 8;
+    auto saved=state().at("stashes");
+    if(saved.size()!=1 || line()!="two" ||
+       action({{"op","stashPreview"},{"stash",saved.front().at("sha")}}).value("text","").find("+keep")==std::string::npos)return 8;
     write(".git/refs/remotes/origin/main",original.get<std::string>());
     Json remote={{"kind","origin"},{"name","main"},{"repo",""},{"tip",original}};
     create["target"]="from-origin";create["branchBase"]=remote;create["strategy"]="bring";
@@ -122,7 +144,7 @@ int main() {
     write(".git/refs/remotes/origin/alias","ref: refs/remotes/origin/main");action(create,false);
     if(fs::exists(dir/".git/HEAD.lock") || state().at("branchTips").contains("from-symbolic"))return 10;
     // More than one file ensures a real intermediate libgit2 callback.
-    for(auto name:{"a.txt","b.txt","c.txt","d.txt"}) {
+    for(auto name:{"a.txt","b.txt","c.txt","d.txt","docs/local notes.txt"}) {
         write(name,name);
         action({{"op","stage"},{"path",name}});
     }
@@ -154,4 +176,35 @@ int main() {
     auto count=steps.size();
     action({{"op","checkout"},{"target","from-origin"},{"strategy","bring"}});
     if(steps.size()!=count || !fs::exists(dir/"a.txt"))return 18;
+
+    // A historical checkout may stash on its source branch. A return from
+    // detached HEAD has no branch to associate with a new stash.
+    write("docs/local notes.txt","pending edit");
+    Json visit={{"op","checkoutCommit"},{"target",original},{"confirmed",true},{"strategy","bring"},
+                {"version",state().at("version")}};
+    auto report=call(visit,false);
+    if(report.at("blockedFiles")!=Json::array({"docs/local notes.txt"}) || report.at("stashRetry").at("count")!=2 ||
+       line("docs/local notes.txt")!="pending edit" || line("notes")!="local")return 23;
+    visit["strategy"]="leave";visit["stashRetry"]=report.at("stashRetry");
+    // The unrelated untracked file is absent from the conflict list but
+    // would be saved by stashAll, so an edit must invalidate the review.
+    write("notes","draft");call(visit,false);
+    if(!state().at("stashes").empty() || line("notes")!="draft" ||
+       line("docs/local notes.txt")!="pending edit" || state().at("version")!=visit.at("version"))return 27;
+    write("notes","local");
+    if(!call(visit).value("stashed",false) || !state().at("version").value("detached",false) ||
+       fs::exists(dir/"docs/local notes.txt") || fs::exists(dir/"notes"))return 24;
+    write("a.txt","local copy");
+    Json back={{"op","checkout"},{"target","from-origin"},{"strategy","bring"}};
+    auto detached=action(back,false);
+    if(detached.at("blockedFiles")!=Json::array({"a.txt"}) || detached.contains("stashRetry") ||
+       !state().at("version").value("detached",false) || line("a.txt")!="local copy")return 25;
+
+    // Stashing the unrelated draft would leave the ignored blocker on disk.
+    action({{"op","createBranch"},{"target","review/ignored"},{"confirmed",true}});
+    write(".git/info/exclude","a.txt");write("draft.txt","keep");
+    auto ignored=action(back,false);
+    if(ignored.at("blockedFiles")!=Json::array({"a.txt"}) || ignored.contains("stashRetry") ||
+       !state().at("stashes").empty() || state().at("version").at("branch")!="review/ignored" ||
+       line("a.txt")!="local copy" || line("draft.txt")!="keep")return 26;
 }

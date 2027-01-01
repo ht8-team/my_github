@@ -5,9 +5,17 @@ bool welcome(){return !localMode && selected<0;}
 #include "fullscreen.inc"
 #include "title_bar.inc"
 int toolbarHeight(HWND h){return px(h,titleBar.visible()?78:50);}
+enum class NoticeBar { none,fetch,history,conflict };
+NoticeBar noticeBar() {
+    if(fetchNotice.visible() && !fetchNotice.incoming())return NoticeBar::fetch;
+    if(conflictNotice.active())return NoticeBar::conflict;
+    if(historyNotice.visible())return NoticeBar::history;
+    return fetchNotice.visible()?NoticeBar::fetch:NoticeBar::none;
+}
 int noticeHeight(HWND h) {
-    if(historyNotice.visible())return std::max(px(h,32),uiFonts(h).metrics.compact+px(h,10));
-    return fetchNotice.visible()?px(h,46):0;
+    auto kind=noticeBar();
+    if(kind==NoticeBar::fetch)return px(h,46);
+    return kind==NoticeBar::none?0:std::max(px(h,32),uiFonts(h).metrics.compact+px(h,10));
 }
 int contentTop(HWND h){return toolbarHeight(h)+noticeHeight(h)+px(h,localMode?29:44);}
 int footerTop(HWND h){RECT r{};GetClientRect(h,&r);return r.bottom-px(h,localMode?22:30);}
@@ -257,7 +265,17 @@ void arrange(HWND h) {
             place(ACCOUNTS,last,y,width-last,bar-y);
         } else for(int id:{REPOSITORY,BRANCH_PICK,RELOAD,ACCOUNTS})hide(id);
     }
-    if(historyNotice.visible()) {
+    auto banner=noticeBar();
+    if(banner==NoticeBar::conflict) {
+        int notice=noticeHeight(h);
+        auto [message,action]=conflictNotice.widths(h,width);
+        place(CONFLICT_NOTICE,0,bar,message,notice-1);
+        place(CONFLICT_REVIEW,message,bar+u(2),action,notice-u(4));
+        bar+=notice;
+    } else {
+        hide(CONFLICT_NOTICE);hide(CONFLICT_REVIEW);
+    }
+    if(banner==NoticeBar::history) {
         int notice=noticeHeight(h),y=bar+(notice-u(26))/2,left=width-u(38);
         place(HISTORY_DISMISS,left,y,u(28),u(26));
         if(historyNotice.action) {
@@ -268,7 +286,7 @@ void arrange(HWND h) {
         place(HISTORY_NOTICE,0,bar,left-u(8),notice-1);
         bar+=notice;
     } else for(int id:{HISTORY_NOTICE,HISTORY_UNDO,HISTORY_DISMISS})hide(id);
-    if(fetchNotice.visible() && !historyNotice.visible()) {
+    if(banner==NoticeBar::fetch) {
         int notice=noticeHeight(h),y=bar+(notice-u(27))/2;
         int left=width-u(136);
         place(FETCH_DISMISS,width-u(37),y,u(29),u(27));

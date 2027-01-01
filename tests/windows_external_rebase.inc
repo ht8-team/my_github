@@ -1,7 +1,7 @@
 // The workflow pauses the real Git sequencer on step two and completes it
 // with Git only after checking both the index and the untouched state files.
 struct ExternalRebaseDriver {
-    enum Action { Inspect,Cancel,Resolve,Ready } action;
+    enum Action { Inspect,Review,Cancel,Resolve,Ready } action;
     bool seen=false;
     ULONGLONG deadline=GetTickCount64()+15000;
     static void CALLBACK tick(HWND h,UINT,UINT_PTR,DWORD) {
@@ -17,14 +17,17 @@ struct ExternalRebaseDriver {
             }
         };
         self->seen=true;
-        if(self->action==Inspect || self->action==Ready) {
+        if(self->action==Inspect || self->action==Review || self->action==Ready) {
             require(text(dlg,HEADING)==L"变基  2 / 3    ·    feature/layout" &&
                 text(dlg,ROUTE_TITLE).find(L"调整布局宽度")!=std::wstring::npos &&
                 !IsWindowVisible(GetDlgItem(dlg,MERGE_ABORT)) && IsWindowVisible(GetDlgItem(dlg,TOOL_SHELL)) &&
                 send(dlg,MERGE_FILES,LB_GETCOUNT)==3,__LINE__);
-            if(self->action==Inspect) {
-                require(text(dlg,IDOK)==L"解决冲突…" && snapshot(dlg,L"external-rebase-overview"),__LINE__);
-                inspectQueue(dlg,true);
+            if(self->action!=Ready) {
+                require(text(dlg,IDOK)==L"解决冲突…" && text(dlg,MERGE_NOTE).ends_with(L"2 个冲突    ·    1 项已暂存"),__LINE__);
+                if(self->action==Inspect) {
+                    require(snapshot(dlg,L"external-rebase-overview"),__LINE__);
+                    inspectQueue(dlg,true);
+                }
                 send(dlg,IDCANCEL,BM_CLICK);return;
             }
             require(text(dlg,IDOK)==L"复制命令" && snapshot(dlg,L"external-rebase-ready"),__LINE__);
@@ -63,9 +66,14 @@ bool externalRebaseWindows(HWND h,bool night,const auto& settle) {
         return false;
     };
     auto run=[&](Driver::Action action,int id) {
+        if(id==CONFLICT_REVIEW) {
+            SetFocus(GetDlgItem(h,id));
+            if(GetFocus()!=GetDlgItem(h,id) || !(send(h,id,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE))return false;
+        }
         Driver driver{action};
         if(!SetPropW(h,L"ExternalRebaseDriver",&driver) || !SetTimer(h,117,40,Driver::tick))return false;
-        SendMessageW(h,WM_COMMAND,id,0);
+        if(id==CONFLICT_REVIEW)send(h,id,WM_KEYDOWN,VK_RETURN);
+        else SendMessageW(h,WM_COMMAND,id,0);
         bool ok=settle();
         KillTimer(h,117);RemovePropW(h,L"ExternalRebaseDriver");
         return ok && driver.seen;
@@ -74,12 +82,18 @@ bool externalRebaseWindows(HWND h,bool night,const auto& settle) {
     if(!settle() || !localView.externalRebase() || !localView.canContinue() || !localView.detached ||
        localView.remaining()!=2 || desktop.staged!=1 || rows.size()!=4 || rows.at(0).at("path")!="layout.txt" ||
        rows.at(1).at("detail")!="重放提交已删除" || !IsWindowEnabled(GetDlgItem(h,LOCAL_STAGE)) ||
-       text(h,BRANCH_PICK)!=L"feature/layout" || !snapshot(h,L"external-rebase") ||
+       text(h,BRANCH_PICK)!=L"feature/layout" || !checkConflictBanner(h,L"feature/layout",2) || !snapshot(h,L"external-rebase") ||
        !run(Driver::Inspect,BRANCH_PICK))return fail(__LINE__);
     auto menu=menuEntries(h,MENU_BRANCH);
     if(menu.empty() || menu.front().command!=MERGE_OVERVIEW ||
        std::any_of(menu.begin(),menu.end(),[](auto& e){return e.command==MERGE_ABORT;}))return fail(__LINE__);
     auto state=localView.mergeState,original=desktop.version;
+    if(!run(Driver::Review,CONFLICT_REVIEW) || desktop.version!=original || localView.mergeState!=state ||
+       !checkConflictBanner(h,L"feature/layout",2))return fail(__LINE__);
+    SetFocus(GetDlgItem(h,CONFLICT_REVIEW));
+    if(!(send(h,CONFLICT_REVIEW,WM_GETDLGCODE,VK_ESCAPE)&DLGC_WANTMESSAGE))return fail(__LINE__);
+    send(h,CONFLICT_REVIEW,WM_KEYDOWN,VK_ESCAPE);
+    if(GetFocus()!=GetDlgItem(h,ITEMS) || !checkConflictBanner(h,L"feature/layout",2))return fail(__LINE__);
     auto call=[&](const Json& q){return mygh::local(folder,q);};
     Json q={{"op","mergeFilePreview"},{"version",original},{"mergeHead",state.at("head")},
         {"rebaseState",state.at("rebaseState")},{"path","layout.txt"}};
@@ -133,14 +147,20 @@ bool externalRebaseWindows(HWND h,bool night,const auto& settle) {
     }();
     std::ofstream(progress,std::ios::binary)<<"0\n";
     auto blocked=call({{"op","changes"}});
-    if(!blocked.at("mergeState").contains("blocked") || call(q).value("ok",false))return fail(__LINE__);
+    bool rejected=blocked.at("mergeState").contains("blocked") && !call(q).value("ok",false);
+    desktop.start(h,{{"op","changes"}});
+    bool hidden=settle() && localView.mergeState.contains("blocked") && conflictBannerHidden(h);
     std::ofstream(progress,std::ios::binary)<<progressBytes;
-    if(!run(Driver::Cancel,LOCAL_COMMIT) || desktop.version!=original ||
+    if(!rejected || !hidden)return fail(__LINE__);
+    desktop.start(h,{{"op","changes"}});
+    if(!settle() || !checkConflictBanner(h,L"feature/layout",2))return fail(__LINE__);
+    if(!run(Driver::Cancel,LOCAL_COMMIT) || desktop.version!=original || !checkConflictBanner(h,L"feature/layout",2) ||
        call({{"op","changes"}}).at("version")!=original || !run(Driver::Resolve,LOCAL_STAGE) ||
        desktop.staged!=2 || localView.remaining()!=1 || desktop.version.at("head")!=original.at("head") ||
-       call(q).value("ok",false))return fail(__LINE__);
+       !checkConflictBanner(h,L"feature/layout",1) || call(q).value("ok",false))return fail(__LINE__);
     desktop.open(h,folder);
-    if(!settle() || !localView.externalRebase() || !localView.canContinue())return fail(__LINE__);
+    if(!settle() || !localView.externalRebase() || !localView.canContinue() ||
+       !checkConflictBanner(h,L"feature/layout",1) || !snapshot(h,L"external-rebase-conflict-banner"))return fail(__LINE__);
     q["op"]="mergeFilePreview";q["path"]="legacy.txt";q["version"]=desktop.version;
     auto removal=call(q);
     if(!removal.value("ok",false) || removal.at("item").at("theirs")!=false)return fail(__LINE__);
@@ -148,7 +168,7 @@ bool externalRebaseWindows(HWND h,bool night,const auto& settle) {
     desktop.start(h,std::move(q));
     externalTools.captured={};
     if(!settle() || !localView.canContinue() || localView.remaining()!=0 || desktop.staged!=3 ||
-       text(h,LOCAL_COMMIT)!=L"核对变基步骤…" || !run(Driver::Ready,LOCAL_COMMIT) ||
+       !conflictBannerHidden(h) || text(h,LOCAL_COMMIT)!=L"核对变基步骤…" || !run(Driver::Ready,LOCAL_COMMIT) ||
        externalTools.captured.directory!=std::filesystem::absolute(folder) ||
        externalTools.captured.command.find(L"rebase")!=std::wstring::npos ||
        desktop.version.at("head")!=original.at("head"))return fail(__LINE__);

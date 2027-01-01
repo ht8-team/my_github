@@ -10,9 +10,10 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
-### v0.171 Windows 合并、更新和变基结果 · implemented
+### v0.171 Windows 合并、更新和变基提示 · implemented
 
 - 工具栏下方显示已核对的合并方向、默认分支更新、已是最新、变基和撤销结果。分支名独立加粗和省略，悬停或按 F1 可查看完整名称和提交号。
+- windows/conflict_notice.inc 根据完整索引显示冲突数和目标分支，复用合并及外部变基详情。关闭详情或筛选文件后仍可查看冲突。tests/windows_merge_abort.inc 和 windows_external_rebase.inc 覆盖筛选、键盘、冲突清零和不可处理状态。
 - core/merge.cpp 和 core/rebase.cpp 返回实际来源。windows/history_notice_view.inc 按工作树、档案、分支和提交核对结果。无变化时保留之前的撤销记录。变基横幅与菜单共用确认和恢复检查。
 - tests/windows_paths.inc 以实际字形核对横幅和工具栏中的长分支名末尾。windows_default_update.inc、windows_merge_continue.inc、windows_rebase.inc、windows_drop.inc 和 windows_screens.inc 覆盖取消、草稿、外部合并、重复操作、同路径替换工作树、快进及重放。Actions 用 Git 复核两次撤销前后的引用日志和文件。
 
@@ -1002,7 +1003,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
-- 2027-01-01 v0.171.0 Windows 在工具栏下方展示合并、更新和变基结果，支持直接核对并撤销变基，修复无变化时覆盖撤销记录的问题。
+- 2027-01-01 v0.171.0 Windows 在工具栏下方展示冲突数量与操作结果，支持查看冲突并核对变基撤销，修复分支名二次截断和同路径替换工作树后沿用旧撤销记录的问题。
 - 2027-01-01 v0.170.0 Windows 工具栏显示检出目标和进度，切换结束后核对当前分支，修复 HEAD 写入失败时的文件恢复。
 - 2027-01-01 v0.169.0 Windows 为拣选、压缩、重排增加结果横幅，支持确认后撤销整批拣选。
 - 2026-12-31 v0.168.0 Windows 支持将历史提交直接拖到新分支，选择起点并预览后创建。

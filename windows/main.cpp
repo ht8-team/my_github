@@ -1103,6 +1103,7 @@ void manageCommitDictionary(HWND h);
 #include "sync_panel.inc"
 #include "fetch_notice.inc"
 #include "history_notice_view.inc"
+#include "conflict_notice.inc"
 #include "fetch_progress_view.inc"
 #include "branch_progress_view.inc"
 #include "compare_search.inc"
@@ -1239,8 +1240,22 @@ LRESULT CALLBACK keyProc(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR
         if(!(l&(1L<<30)))desktop.navigateSection(h,w=='G'?LOCAL_SUMMARY:w=='1'?LOCAL_CHANGES:LOCAL_HISTORY);
         return 0;
     }
-    if((id==HISTORY_NOTICE || HistoryNotice::button(id)) && historyNotice.input(h,item,msg,w,l))
+    bool conflict=id==CONFLICT_NOTICE || id==CONFLICT_REVIEW;
+    if((conflict || id==HISTORY_NOTICE || HistoryNotice::button(id)) && noticeTip(h,item,msg,w,l,conflict))
         return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    if(id==CONFLICT_REVIEW && noticeBar()==NoticeBar::conflict) {
+        if(msg==WM_SETCURSOR && IsWindowEnabled(item)){SetCursor(LoadCursorW(nullptr,IDC_HAND));return TRUE;}
+        if(w==VK_RETURN || w==VK_ESCAPE) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            if(msg==WM_KEYDOWN) {
+                if(!(l&(1L<<30))) {
+                    if(w==VK_ESCAPE)SetFocus(GetDlgItem(h,ITEMS));
+                    else send(h,CONFLICT_REVIEW,BM_CLICK);
+                }
+                return 0;
+            }
+        }
+    }
     if(historyNotice.visible() && HistoryNotice::button(id) && (w==VK_RETURN || w==VK_ESCAPE)) {
         if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         if(msg==WM_KEYDOWN) {
@@ -1818,6 +1833,14 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
         if(localMode && (id==CREDIT_EDIT || id==COMMIT_OPTIONS || id==SUMMARY_HINT))return desktop.command(h,id,HIWORD(w));
         if(id==MERGE_OVERVIEW || id==MERGE_ABORT){showMergeOverview(h,id);return TRUE;}
+        if(id==CONFLICT_REVIEW) {
+            if(HIWORD(w)==BN_CLICKED && noticeBar()==NoticeBar::conflict &&
+               IsWindowVisible(GetDlgItem(h,id)) && IsWindowEnabled(GetDlgItem(h,id))) {
+                if(listTips.list==GetDlgItem(h,CONFLICT_NOTICE))listTips.clear();
+                showMergeOverview(h,MERGE_OVERVIEW);
+            }
+            return TRUE;
+        }
         if(id==TAG_PENDING) {
             if(desktop.canPublishPending())desktop.tagAction(h,TAG_PENDING,Json::object());
             return TRUE;

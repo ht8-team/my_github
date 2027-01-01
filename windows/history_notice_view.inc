@@ -154,12 +154,12 @@ void HistoryNotice::invoke(HWND h,int id) {
     dismiss(h);
     desktop.start(h,std::move(request));
 }
-bool HistoryNotice::input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
-    auto info=GetDlgItem(h,HISTORY_NOTICE);
+bool noticeTip(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l,bool conflict) {
+    auto info=GetDlgItem(h,conflict?CONFLICT_NOTICE:HISTORY_NOTICE);
     bool hint=listTips.visible && listTips.list==info;
     if(hint && (msg==WM_KILLFOCUS || msg==WM_MOUSELEAVE || msg==WM_LBUTTONDOWN ||
        msg==WM_SHOWWINDOW || msg==WM_SIZE || msg==WM_DESTROY))listTips.clear();
-    if(!visible())return false;
+    if(noticeBar()!=(conflict?NoticeBar::conflict:NoticeBar::history))return false;
     if(item==info && msg==WM_MOUSEMOVE && !hint) {
         TRACKMOUSEEVENT event{sizeof event,TME_HOVER|TME_LEAVE,item,450};
         TrackMouseEvent(&event);
@@ -169,7 +169,8 @@ bool HistoryNotice::input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
     if(key || (item==info && msg==WM_MOUSEHOVER)) {
         RECT box{};GetClientRect(info,&box);
         listTips.clear();listTips.list=info;
-        listTips.show(info,-1,{px(h,12),box.bottom},title+L"\r\n"+wide(head));
+        listTips.show(info,-1,{px(h,12),box.bottom},conflict?conflictNotice.caption.text():
+            historyNotice.title+L"\r\n"+wide(historyNotice.head));
         return key;
     }
     return false;

@@ -132,6 +132,9 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         g.DrawArc(&p,10,3,8,8,-76,154);g.DrawArc(&p,9,13,13,14,-78,78);
     } else if(id==FETCH_NOTICE) {
         g.DrawEllipse(&p,2,2,20,20);line(12,7,12,13);line(12,17,12,17);
+    } else if(id==CONFLICT_NOTICE) {
+        line(12,2,1,21);line(1,21,23,21);line(23,21,12,2);
+        line(12,9,12,14);line(12,17,12,17);
     } else if(id==SUMMARY_HINT) {
         g.DrawArc(&p,5,2,14,14,145,250);line(6,13,9,17);line(18,13,15,17);
         line(9,17,15,17);line(10,20,14,20);line(11,22,13,22);
@@ -333,7 +336,7 @@ void paintFrame(HWND h,HDC dc) {
     titleBar.draw(h,dc,r);
     if(noticeHeight(h)) {
         int end=bar+noticeHeight(h);
-        fill(dc,{0,bar,r.right,end-1},historyNotice.visible()?surface:fetchNotice.background());
+        fill(dc,{0,bar,r.right,end-1},noticeBar()==NoticeBar::fetch?fetchNotice.background():surface);
         fill(dc,{0,end-1,r.right,end},border());
         bar=end;
     }
@@ -426,7 +429,8 @@ void drawControl(HWND h,const DRAWITEMSTRUCT& d) {
     if(id==MOVE_VIEW){drawMove(h,d,localView.files);return;}
     if(id==PIC_VIEW){paintPictures(h,d);return;}
     if(id==GUTTER){reader.gutter(h,d);return;}
-    if(id==HISTORY_NOTICE || HistoryNotice::button(id))historyNotice.draw(h,d,hot,hit,disabled);
+    if(id==CONFLICT_NOTICE || id==CONFLICT_REVIEW)conflictNotice.draw(h,d,hot,hit,disabled);
+    else if(id==HISTORY_NOTICE || HistoryNotice::button(id))historyNotice.draw(h,d,hot,hit,disabled);
     else if(id==FETCH_NOTICE || FetchNotice::button(id))fetchNotice.draw(h,d,hot,hit,disabled);
     else if(localMode && (id==ITEMS || id==LOG_FILES))localRow(h,d);
     else if(id>=PIC_TWO && id<=PIC_DIFF) {

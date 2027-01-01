@@ -70,7 +70,7 @@ bool abortWindows(HWND h,bool night,const auto& settle) {
         AbortDriver driver{mode};
         if(!SetPropW(h,L"AbortDriver",&driver) || !SetTimer(h,106,40,AbortDriver::tick))return false;
         if(mode==AbortDriver::Recover)SendMessageW(h,WM_COMMAND,DISCARD_RESTORE,0);
-        else send(h,MERGE_OVERVIEW,BM_CLICK);
+        else send(h,mode==AbortDriver::ViewStaged?CONFLICT_REVIEW:MERGE_OVERVIEW,BM_CLICK);
         KillTimer(h,106);RemovePropW(h,L"AbortDriver");
         return driver.step==3 && settle();
     };
@@ -115,11 +115,19 @@ bool abortWindows(HWND h,bool night,const auto& settle) {
     auto again=call(q);
     if(!again.value("ok",false) || again.at("review")!=preview.at("review"))return fail(__LINE__);
     send(h,CF_TOGGLE_BAR,BM_CLICK);set(h,CF_QUERY,L"notes.txt");
-    if(!settle() || changeList.indices.size()!=1 || !run(AbortDriver::ViewStaged) ||
+    if(!settle() || changeList.indices.size()!=1 || !checkConflictBanner(h,L"main",1) ||
+       !snapshot(h,L"merge-conflict-filtered"))return fail(__LINE__);
+    SetFocus(GetDlgItem(h,CONFLICT_REVIEW));
+    if(!(send(h,CONFLICT_REVIEW,WM_GETDLGCODE,VK_F1)&DLGC_WANTMESSAGE))return fail(__LINE__);
+    send(h,CONFLICT_REVIEW,WM_KEYDOWN,VK_F1);
+    if(!listTips.visible || listTips.list!=GetDlgItem(h,CONFLICT_NOTICE) ||
+       listTips.content!=text(h,CONFLICT_NOTICE))return fail(__LINE__);
+    if(!run(AbortDriver::ViewStaged) || listTips.visible ||
        !rows.at(desktop.cursor).value("staged",false) || changeList.active())return fail(__LINE__);
     if(!run(AbortDriver::Cancel) || !localView.canContinue() || desktop.version!=original ||
        !run(AbortDriver::Abort) || localView.merging() || desktop.staged || rows.size()!=2 ||
-       IsWindowVisible(GetDlgItem(h,MERGE_OVERVIEW)) || desktop.version.at("head")!=original.at("head"))return fail(__LINE__);
+       !conflictBannerHidden(h) || IsWindowVisible(GetDlgItem(h,MERGE_OVERVIEW)) ||
+       desktop.version.at("head")!=original.at("head"))return fail(__LINE__);
     if(night && (!run(AbortDriver::Recover) || desktop.staged!=3 || localView.merging() ||
        desktop.version.at("head")!=original.at("head")))return fail(__LINE__);
     std::cout<<"PASS merge overview, abort and rollback"<<std::endl;return true;

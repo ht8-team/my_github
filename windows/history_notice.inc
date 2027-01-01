@@ -26,6 +26,15 @@ struct HistoryNotice {
     void dismiss(HWND h);
     void tick(HWND h,ULONGLONG now);
     void invoke(HWND h,int id);
-    bool input(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l);
     void draw(HWND h,const DRAWITEMSTRUCT& d,bool hot,bool hit,bool disabled) const;
 } historyNotice;
+
+// This notice belongs to the current index, not to a completed operation.
+// Filtering the change list or closing the overview cannot dismiss it.
+struct ConflictNotice {
+    HistoryNotice::Caption caption;
+    bool active() const {return localView.canContinue() && localView.remaining()>0;}
+    void sync(HWND h,const Json& version);
+    std::pair<int,int> widths(HWND h,int width) const;
+    void draw(HWND h,const DRAWITEMSTRUCT& d,bool hot,bool hit,bool disabled) const;
+} conflictNotice;

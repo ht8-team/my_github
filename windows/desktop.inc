@@ -1165,6 +1165,7 @@ struct Desktop {
         enabled(h,LOG_JUMP,ready && localLog && !rows.empty());
         enabled(h,FILE_JUMP,ready && !localView.files.empty());
         enabled(h,MERGE_OVERVIEW,ready && localView.canContinue());
+        enabled(h,CONFLICT_REVIEW,ready && conflictNotice.active());
         enabled(h,STASH_VIEW,ready && !localView.merging());
         enabled(h,STASH_RESTORE,ready && rows.empty());
         enabled(h,STASH_DROP,ready);
@@ -1409,6 +1410,7 @@ struct Desktop {
             }
         }
         version=result.at("version");
+        conflictNotice.sync(h,version);
         if(rewriteReceipt.is_object() && (rewriteReceipt.at("path")!=path || rewriteReceipt.at("branch")!=version.at("branch") ||
            rewriteReceipt.at("commit")!=version.at("head")))rewriteReceipt=nullptr;
         localView.detached=version.value("detached",false);

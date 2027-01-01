@@ -1215,7 +1215,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!dropWindows(h,night,settle))return 346;
     if(!rebaseWindows(h,night,settle))return 349;
     if(!externalRebaseWindows(h,night,settle))return 391;
-    for(bool batch:{false,true})if(!externalPickWindows(h,night,batch,settle))return 510;
+    for(auto mode:{"single","batch","empty"})if(!externalPickWindows(h,night,mode,settle))return 510;
     if(!worktreeWindows(h,night,settle))return 415;
     if(!renameTreeWindows(h,night,settle))return 419;
     if(!archiveTreeWindows(h,settle))return 420;

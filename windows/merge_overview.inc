@@ -11,6 +11,7 @@ struct MergeOverview {
     bool external() const {return picking() || merge.value("externalRebase",false);}
     const Json& step() const {return merge.at(picking()?"pickState":"rebaseState");}
     bool hasQueue() const {return external() && (!picking() || step().value("sequence",false));}
+    bool emptyPick() const {return picking() && sources.empty();}
     std::wstring continueCommand() const {return picking()?L"git cherry-pick --continue":L"git rebase --continue";}
     bool current() const {
         return localView.canContinue() && !desktop.task.valid() && root==desktop.path && checkout==desktop.checkout &&
@@ -34,6 +35,13 @@ struct MergeOverview {
         bool conflict=selectedRow>=0 && rows.at(selectedRow).value("conflict",false);
         bool ready=!localView.remaining();
         enabled(h,FILE_EDITOR,selectedRow>=0 && fileTarget(ITEMS,selectedRow,true).available());
+        if(emptyPick()) {
+            set(h,INFO,L"本步没有暂存差异。请在原工具中核对是否跳过或保留空提交。");
+            ShowWindow(GetDlgItem(h,MERGE_FILES),SW_HIDE);
+            ShowWindow(GetDlgItem(h,IDOK),SW_HIDE);
+            ShowWindow(GetDlgItem(h,FILE_EDITOR),SW_HIDE);
+            return;
+        }
         if(ready && external()) {
             set(h,IDOK,L"复制命令");
             set(h,INFO,L"核对暂存内容后，在仓库终端运行 "+continueCommand());
@@ -104,7 +112,7 @@ struct MergeOverview {
             }
             send(h,MERGE_FILES,LB_SETCURSEL,initial);
             self->update(h);
-            SetFocus(GetDlgItem(h,self->sources.empty()?IDCANCEL:MERGE_FILES));return FALSE;
+            SetFocus(GetDlgItem(h,self->emptyPick()?TOOL_SHELL:self->sources.empty()?IDCANCEL:MERGE_FILES));return FALSE;
         }
         if(msg==WM_DRAWITEM) {
             if(w!=MERGE_FILES)return repositoryDivider(w,l);
@@ -122,7 +130,7 @@ struct MergeOverview {
             }
             if(id==TOOL_SHELL && self->current()){EndDialog(h,TOOL_SHELL);return TRUE;}
             if(id==IDOK && !localView.remaining()) {
-                if(self->current())set(h,INFO,Reader::copyUnicode(h,self->continueCommand())?
+                if(!self->emptyPick() && self->current())set(h,INFO,Reader::copyUnicode(h,self->continueCommand())?
                     L"已复制 "+self->continueCommand()+L"。请在仓库终端中核对后执行。":L"无法复制命令，请重试。");
                 return TRUE;
             }

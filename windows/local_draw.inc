@@ -324,7 +324,8 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             label(dc,{u(12),composeTop+u(6),split-u(blocked?10:88),composeTop+u(30)},localView.externalSequence()?localView.operationProgress():
                 blocked?L"Git 操作进行中":L"合并到  "+text(h,BRANCH_PICK),uiFonts(h).compactBold,ink);
             auto detail=blocked?L"当前仅限查看，请检查底部提示":localView.remaining()?
-                L"双击冲突文件，逐个解决并暂存":localView.externalSequence()?L"已解决冲突，请在原工具中继续":L"冲突已解决，请核对全部暂存变更";
+                L"双击冲突文件，逐个解决并暂存":localView.externalPick()?L"冲突已解决，请核对拣选步骤":
+                localView.externalSequence()?L"已解决冲突，请在原工具中继续":L"冲突已解决，请核对全部暂存变更";
             label(dc,{u(12),composeTop+u(28),split-u(10),composeTop+u(50)},detail,uiFonts(h).smallFont,muted);
         }
         if(recentCommit.current()) {

@@ -1,7 +1,7 @@
 // Git creates the stopped operation and resumes it after the window exits.
 // The client may resolve one index entry, but must never advance the sequencer.
 struct ExternalPickDriver {
-    enum Action { Review,Cancel,Edit,Take,Ready } action;
+    enum Action { Review,Cancel,Edit,Take,Keep,Ready,Empty } action;
     bool batch,seen=false,nested=false;
     HWND parent=nullptr;
     ULONGLONG deadline=GetTickCount64()+15000;
@@ -17,7 +17,7 @@ struct ExternalPickDriver {
         auto dlg=GetWindow(parent,GW_ENABLEDPOPUP);
         if(!dlg || dlg==parent || !IsWindowVisible(dlg))return;
         if(self->parent) {
-            if(self->action==Take) {
+            if(self->action==Take || self->action==Keep) {
                 check(GetDlgItem(dlg,IDYES) && GetDlgItem(dlg,IDNO),__LINE__);
                 self->nested=true;send(dlg,IDYES,BM_CLICK);return;
             }
@@ -36,6 +36,15 @@ struct ExternalPickDriver {
             send(dlg,IDCANCEL,BM_CLICK);return;
         }
         self->seen=true;
+        if(self->action==Empty) {
+            auto seq=GetClipboardSequenceNumber();
+            check(send(dlg,MERGE_FILES,LB_GETCOUNT)==0 && !IsWindowVisible(GetDlgItem(dlg,IDOK)) &&
+                  !IsWindowVisible(GetDlgItem(dlg,MERGE_ABORT)) && IsWindowVisible(GetDlgItem(dlg,TOOL_SHELL)) &&
+                  text(dlg,INFO).find(L"没有暂存差异")!=std::wstring::npos && snapshot(dlg,L"external-pick-empty"),__LINE__);
+            SendMessageW(dlg,WM_COMMAND,IDOK,0);
+            check(IsWindow(dlg) && GetClipboardSequenceNumber()==seq,__LINE__);
+            send(dlg,IDCANCEL,BM_CLICK);return;
+        }
         if(self->action==Review || self->action==Ready) {
             auto heading=text(dlg,HEADING);
             check(heading.find(L"拣选")!=heading.npos && heading.find(L"main")!=heading.npos &&
@@ -59,8 +68,8 @@ struct ExternalPickDriver {
         check(text(dlg,CHOOSE_OURS)==L"使用当前版本" && text(dlg,CHOOSE_THEIRS)==L"使用拣选版本" &&
               !IsWindowVisible(GetDlgItem(dlg,REBASE_PAUSE)) && conflictText(dlg,file) &&
               file.starts_with(L"// local edit") && file.find(L"<<<<<<<")!=file.npos,__LINE__);
-        if(self->action==Take) {
-            self->parent=dlg;send(dlg,CHOOSE_THEIRS,BM_CLICK);check(self->nested,__LINE__);return;
+        if(self->action==Take || self->action==Keep) {
+            self->parent=dlg;send(dlg,self->action==Keep?CHOOSE_OURS:CHOOSE_THEIRS,BM_CLICK);check(self->nested,__LINE__);return;
         }
         if(self->action==Edit)check(snapshot(dlg,L"external-pick-editor"),__LINE__);
         send(dlg,IDOK,BM_CLICK); // Unresolved markers must keep the editor open.
@@ -70,9 +79,10 @@ struct ExternalPickDriver {
         send(dlg,self->action==Cancel?IDCANCEL:IDOK,BM_CLICK);
     }
 };
-bool externalPickWindows(HWND h,bool night,bool batch,const auto& settle) {
+bool externalPickWindows(HWND h,bool night,const std::string& mode,const auto& settle) {
     using Driver=ExternalPickDriver;
-    auto root=std::filesystem::absolute(std::string("external-pick-")+(batch?"batch-":"single-")+(night?"dark":"light"));
+    bool batch=mode=="batch";
+    auto root=std::filesystem::absolute("external-pick-"+mode+(night?"-dark":"-light"));
     auto folder=utfPath(root);
     auto fail=[&](int line) {
         std::cerr<<"External pick failed at "<<line<<" "<<folder<<" "<<toUtf8(text(h,STATUS))
@@ -87,6 +97,13 @@ bool externalPickWindows(HWND h,bool night,bool batch,const auto& settle) {
         KillTimer(h,201);RemovePropW(h,L"ExternalPickDriver");return ok;
     };
     desktop.open(h,folder);
+    if(mode=="empty") {
+        if(!settle() || !localView.externalPick() || localView.remaining()!=1 || desktop.staged ||
+           !run(Driver::Keep,LOCAL_STAGE) || !localView.canContinue() || localView.remaining() || desktop.staged ||
+           !conflictBannerHidden(h) || !run(Driver::Empty,LOCAL_COMMIT))return fail(__LINE__);
+        std::cout<<"PASS empty external cherry-pick stays with Git"<<std::endl;
+        return true;
+    }
     if(!settle() || !localView.externalPick() || !localView.canContinue() || localView.detached ||
        !localView.mergeState.value("externalPick",false) || localView.remaining()!=1 || desktop.staged!=1 ||
        !checkConflictBanner(h,L"main",1) || patchView.lines.empty() || patchView.lines.front().value!=L"// local edit" ||

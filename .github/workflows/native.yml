@@ -646,7 +646,7 @@ jobs:
               echo keep > draft.md
               sha256sum .git/REBASE_HEAD .git/rebase-merge/{done,git-rebase-todo,msgnum,end,head-name,onto,orig-head,stopped-sha} > "../sequencer-$theme.sha"
             )
-            for mode in single batch; do
+            for mode in single batch empty; do
               (
                 repo="external-pick-$mode-$theme"
                 git init -b main "$repo"
@@ -663,7 +663,7 @@ jobs:
                 git add .
                 git commit -m '保存偏好设置'
                 echo 'width = 320' > layout.txt
-                echo staged > palette.txt
+                if [[ "$mode" != empty ]]; then echo staged > palette.txt; fi
                 git add .
                 git commit --author='Alice <alice@example.invalid>' -m '调整布局宽度' -m '保留拣选说明'
                 echo tail > next.txt
@@ -678,7 +678,7 @@ jobs:
                 if git cherry-pick "${picks[@]}"; then exit 1; fi
                 test "$(git rev-parse CHERRY_PICK_HEAD)" = "$(git rev-parse feature/layout~1)"
                 test "$(git diff --name-only --diff-filter=U)" = layout.txt
-                test "$(git show :palette.txt)" = staged
+                if [[ "$mode" != empty ]]; then test "$(git show :palette.txt)" = staged; fi
                 sed -i '1i// local edit' layout.txt
                 echo keep > draft.md
                 git rev-parse HEAD > "../$repo.head"
@@ -1948,7 +1948,7 @@ jobs:
               test "$(cat draft.md)" = keep
               test "$(git status --porcelain)" = '?? draft.md'
             )
-            for mode in single batch; do
+            for mode in single batch empty; do
               (
                 repo="external-pick-$mode-$theme"
                 cd "$repo"
@@ -1957,6 +1957,16 @@ jobs:
                 test "$(git rev-parse HEAD)" = "$(cat "../$repo.head")"
                 [[ ! -e .git/hook-ran && ! -e .git/index.lock && ! -e .git/CHERRY_PICK_HEAD.lock ]]
                 test -z "$(git ls-files --unmerged)"
+                if [[ "$mode" == empty ]]; then
+                  git diff HEAD --exit-code
+                  test "$(cat layout.txt)" = 'width = 280'
+                  test "$(cat draft.md)" = keep
+                  git cherry-pick --skip
+                  test "$(git rev-parse HEAD)" = "$(git rev-parse before-pick)"
+                  test ! -e .git/CHERRY_PICK_HEAD
+                  test "$(git status --porcelain)" = '?? draft.md'
+                  exit 0
+                fi
                 test "$(git diff --cached --name-only)" = "$(printf 'layout.txt\npalette.txt')"
                 test "$(git show :palette.txt)" = staged
                 expected=$(printf '// local edit\nwidth = 360')

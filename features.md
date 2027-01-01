@@ -14,7 +14,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 - core/pick_state_win.hpp 核对当前分支、来源提交和 Git 保存的说明，批量操作同时核对起点、当前 HEAD 与待处理队列。core/merge_continue.cpp 复用单文件解决与索引锁，拒绝已过期的编辑和普通合并的完成、中止请求。
 - windows/desktop.inc 将编辑结果绑定到预览时的账号、目录、工作树、索引和操作。windows/merge_overview.inc 显示来源标题、冲突及暂存文件，批量时可核对剩余提交。冲突清零后可复制继续命令或打开仓库终端。继续、跳过和中止均由发起工具处理。
-- tests/windows_external_pick.inc 在明暗主题下处理单条与批量拣选，覆盖取消、编辑、选择整侧、记录变化与只读队列。Actions 复核 Git 状态文件和工作区，再由 Git 继续并检查作者、说明与后续提交。
+- tests/windows_external_pick.inc 在明暗主题下处理单条与批量拣选，覆盖取消、编辑、选择整侧、空拣选、记录变化与只读队列。Actions 复核 Git 状态文件和工作区，再由 Git 继续并检查作者、说明与后续提交。
 
 ### v0.171 Windows 合并、更新和变基提示 · implemented
 

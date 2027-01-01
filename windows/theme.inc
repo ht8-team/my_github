@@ -111,6 +111,13 @@ void glyph(HDC dc,int id,int x,int y,int size,COLORREF color) {
         g.TranslateTransform(12.f,12.f);
         Gdiplus::Pen tooth(rgb(color),3.5f);
         for(int i=0;i<8;++i){g.DrawLine(&tooth,0,-11,0,-8);g.RotateTransform(45.f);}
+    } else if(id==LIB_PIN || id==LIB_UNPIN) {
+        Gdiplus::Point pin[]={{9,3},{21,15},{17,15},{13,18},{12,21},{3,12},{6,11},{9,7}};
+        if(id==LIB_UNPIN) {
+            Gdiplus::SolidBrush head(rgb(color));
+            g.FillPolygon(&head,pin,8);
+        }
+        g.DrawPolygon(&p,pin,8);line(8,16,2,22);
     } else if(id==CLONE_LOCK) {
         g.DrawRectangle(&p,4,10,16,11);g.DrawArc(&p,7,2,10,10,180,180);
         line(7,7,7,10);line(17,7,17,10);line(12,14,12,17);

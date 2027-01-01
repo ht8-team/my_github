@@ -23,7 +23,7 @@ struct PickerDriver {
                 send(dialog,PICKER_LIST,WM_LBUTTONUP,0,start==first?blank:start);
                 if(state->choice!=-1 || state->pressed!=-1 || !IsWindowVisible(dialog))std::exit(220);
             }
-            SetFocus(GetDlgItem(dialog,QUERY));set(dialog,QUERY,L"feature/NewPanel");
+            SetFocus(GetDlgItem(dialog,QUERY));set(dialog,QUERY,L"  feature/NewPanel　");
             if(send(dialog,PICKER_LIST,LB_GETCOUNT)!=0 || !IsWindowEnabled(GetDlgItem(dialog,IDOK)) ||
                !IsWindowVisible(GetDlgItem(dialog,INFO)) || !snapshot(dialog,L"branches-empty"))std::exit(221);
             ++driver->step;PostMessageW(GetDlgItem(dialog,QUERY),WM_KEYDOWN,VK_RETURN,0);
@@ -89,6 +89,12 @@ int pickerWindows(HWND h) {
     set(chooser,QUERY,L"Fpin");
     if(send(chooser,PICKER_LIST,LB_GETCOUNT)!=1 || fixture.selectedRow(chooser)!=1 ||
        !snapshot(chooser,L"branches-filter"))return fail(__LINE__);
+    set(chooser,QUERY,L"  feature/pins　");
+    if(fixture.selectedRow(chooser)!=1 || send(chooser,PICKER_LIST,LB_GETCOUNT)!=1)return fail(__LINE__);
+    set(chooser,QUERY,L"  　");
+    send(chooser,QUERY,WM_KEYDOWN,VK_RETURN);
+    if(!fixture.search.query.empty() || fixture.choice!=-1 || !IsWindowVisible(chooser) ||
+       !fixture.proposed.empty() || fixture.selectedRow(chooser)!=fixture.current)return fail(__LINE__);
     set(chooser,QUERY,L"sync");
     if(fixture.selectedRow(chooser)!=4)return fail(__LINE__);
     set(chooser,QUERY,L"feature/ReviewPanel");
@@ -100,6 +106,23 @@ int pickerWindows(HWND h) {
     auto shade=fixture.foldout.right;
     DestroyWindow(chooser);
     if(tip.card || IsWindow(shade) || GetPropW(GetDlgItem(h,BRANCH_PICK),L"MyGitHub.Foldout"))return fail(__LINE__);
+    {
+        Picker ambiguous{BRANCH_PICK,{L"main",L"origin/demo",L"origin/demo"},0,-1,true};
+        ambiguous.localCount=2;
+        auto panel=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&ambiguous);
+        if(!panel)return fail(__LINE__);
+        set(panel,QUERY,L"origin/demo");
+        if(send(panel,PICKER_LIST,LB_GETCOUNT)!=2 || !snapshot(panel,L"branches-sources"))return fail(__LINE__);
+        for(int row=0;row<2;++row) {
+            auto index=send(panel,PICKER_LIST,LB_GETITEMDATA,row);
+            auto size=send(panel,PICKER_LIST,LB_GETTEXTLEN,row);
+            if(index!=row+1 || size<=0 || ambiguous.branchTarget(int(index)).tracking!=(row==1))return fail(__LINE__);
+            std::wstring label(size+1,L'\0');
+            if(send(panel,PICKER_LIST,LB_GETTEXT,row,LPARAM(label.data()))!=size ||
+               label.find(row?L"远程分支":L"本地分支")==label.npos)return fail(__LINE__);
+        }
+        DestroyWindow(panel);
+    }
     {
         std::wstring path=L"feature/desktop/branch-picker/long-name-with-more-context/调整工具栏/定位末尾";
         Picker names{BRANCH_PICK,{L"main",path},0};

@@ -1371,6 +1371,9 @@ jobs:
             build/Release/windows_reader_tests.exe "--stale-$theme"
             git -C "rebase-$theme" update-ref refs/remotes/origin/integration integration
             build/Release/windows_reader_tests.exe "--$theme"
+            for screen in repositories-pinned repositories-pinned-filter branches-sources; do
+              test -s "screenshots/$theme-$screen.png"
+            done
             (
               echo "Checking Git LFS fixture after $theme window tests"
               cd "lfs-switch-$theme"

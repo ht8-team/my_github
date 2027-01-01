@@ -296,6 +296,11 @@ struct Desktop {
     bool messageChanged(HWND h) const {
         return draft(h)!=originalAmend;
     }
+    bool canLeaveAmend(HWND h) const {
+        if(localView.amendSha.empty() || !messageChanged(h))return true;
+        set(h,STATUS,L"最近提交的说明已更改，请先完成或取消修改。");
+        return false;
+    }
     void stopAmend(HWND h) {
         if(localView.amendSha.empty())return;
         localView.amendSha.clear();
@@ -509,6 +514,7 @@ struct Desktop {
     };
     std::optional<SwitchChoice> pickerSwitch;
     void switchFromPicker(HWND h,Json request) {
+        if(!canLeaveAmend(h))return;
         start(h,std::move(request));
         if(!localView.detached && !version.value("head","").empty() &&
            branchTips.contains(version.value("branch","")) && !localView.merging() && localView.amendSha.empty())
@@ -2202,6 +2208,7 @@ struct Desktop {
         }
     }
     void promptFolder(HWND h,std::string initial={},std::string old={},bool dropped=false) {
+        if(!canLeaveAmend(h))return;
         LocalFolder form{old,std::move(initial)};
         auto owner=recentOwner();
         form.dropped=dropped;
@@ -2224,25 +2231,25 @@ struct Desktop {
         else start(h,{{"op","changes"}});
     }
     void open(HWND h,std::string folder={},bool created=false) {
-        if(task.valid())return;
+        if(task.valid() || !canLeaveAmend(h))return;
         if(folder.empty()){promptFolder(h);return;}
         relocating.clear();openingCreatedRepository=created;
         pendingPath=std::move(folder);
         start(h,{{"op","changes"}});
     }
     void showListedTrees(HWND h,const std::string& folder) {
-        if(task.valid() || !repoLibrary.contains(folder))return;
+        if(task.valid() || !repoLibrary.contains(folder) || !canLeaveAmend(h))return;
         treeOpen=TreeOpen{recentOwner(),folder,folder,true};
         open(h,folder);
     }
     void openReviewed(HWND h,const std::string& folder,RepositoryAccountChange change,const Json& reference) {
-        if(task.valid() || !change.matches() || change.listedSource!=folder || !reference.is_object())return;
+        if(task.valid() || !change.matches() || change.listedSource!=folder || !reference.is_object() || !canLeaveAmend(h))return;
         relocating.clear();pendingPath=folder;
         accountChange=std::move(change);
         start(h,{{"op","changes"},{"restoreCheckout",reference}});
     }
     void openAs(HWND h,const std::string& folder,int index,bool created=false) {
-        if(task.valid() || folder.empty() || index < -1 || index>=int(accounts.size()))return;
+        if(task.valid() || folder.empty() || index < -1 || index>=int(accounts.size()) || !canLeaveAmend(h))return;
         if(index==selected){open(h,folder,created);return;}
         accountChange=RepositoryAccountChange{recentOwner(),profileId(index),index,created,
             created?Json(nullptr):RepositoryAccountChange::snapshot(version,origin,gitAuthor,gitEmail,signingPolicy)};
@@ -2677,7 +2684,7 @@ INT_PTR CALLBACK branchProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return FALSE;
 }
 void branchFromHistory(HWND h,const Json& row) {
-    if(!desktop.branchTips.contains(desktop.version.value("branch","")))return;
+    if(!desktop.branchTips.contains(desktop.version.value("branch","")) || !desktop.canLeaveAmend(h))return;
     BranchForm form{false,row.value("title",""),{},row.value("sha","")};
     if(DialogBoxParamW(app,MAKEINTRESOURCEW(BRANCH_DIALOG),h,branchProc,(LPARAM)&form)==IDOK)
         desktop.start(h,{{"op","checkout"},{"version",desktop.version},{"target",form.name},
@@ -2863,6 +2870,8 @@ std::vector<MenuEntry> menuEntries(HWND h,int id,EditSelection* opened=nullptr) 
             if(localLog && !localView.pendingTags.empty())
                 add(TAG_PENDING,L"待发布标签…  ("+displayCount(localView.pendingTags.size())+L")",desktop.canPublishPending());
             separator();
+            if(repoLibrary.isPinned(desktop.path))add(LIB_UNPIN,L"取消置顶");
+            else add(LIB_PIN,L"置顶仓库",repoLibrary.contains(desktop.path));
             add(LIB_ALIAS,repoLibrary.aliases.contains(desktop.path)?L"更改仓库别名…":L"创建仓库别名…");
             if(repoLibrary.aliases.contains(desktop.path))add(LIB_RESET,L"移除别名");
             add(LIB_REMOVE,L"移除仓库…");

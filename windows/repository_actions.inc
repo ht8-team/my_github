@@ -13,6 +13,23 @@ bool canSwitchRepositoryAccount(bool listed=false);
 void openListedRepositorySettings(HWND h,const std::string& path);
 #include "repository_profile_menu.inc"
 void switchRepositoryAccount(HWND h,const std::string& folder,const std::optional<RepositoryProfile>& preferred=std::nullopt);
+bool pinCommand(int id) {return id==LIB_PIN || id==LIB_UNPIN || id==LIB_PIN_UP || id==LIB_PIN_DOWN;}
+bool changeRepositoryPin(HWND h,int id,const std::string& path) {
+    if(!pinCommand(id) || !repoLibrary.contains(path))return false;
+    bool moved=id==LIB_PIN_UP || id==LIB_PIN_DOWN;
+    bool applied=false;
+    if(!editLibrary(h,[&](auto& list) {
+        // Use the latest library under its per-profile lock. A reorder must
+        // still refer to the same neighbours the user saw in this window.
+        if(!list.contains(path) || list.pinned!=repoLibrary.pinned)return;
+        if(moved)list.movePin(path,id==LIB_PIN_UP?-1:1);
+        else list.setPinned(path,id==LIB_PIN);
+        applied=true;
+    }))return false;
+    if(!applied){set(h,STATUS,L"仓库列表已变化，请重新打开列表核对。");return false;}
+    set(h,STATUS,(moved?L"已调整置顶顺序    ":id==LIB_PIN?L"已置顶    ":L"已取消置顶    ")+repositoryTitle(path));
+    return true;
+}
 HMENU RepositoryMenu::build(bool toolbar,bool unavailable) {
     profiles.clear();
     auto menu=CreatePopupMenu();
@@ -26,6 +43,15 @@ HMENU RepositoryMenu::build(bool toolbar,bool unavailable) {
     AppendMenuW(menu,MF_STRING|(active || switching?0:MF_GRAYED),WORKTREE_PICK,L"查看工作树…\tCtrl+Alt+W");
     AppendMenuW(menu,MF_STRING|((active?canAddWorktree():switching)?0:MF_GRAYED),TREE_NEW,L"新建工作树…\tCtrl+Shift+W");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    auto pin=std::find(repoLibrary.pinned.begin(),repoLibrary.pinned.end(),path);
+    bool pinned=pin!=repoLibrary.pinned.end();
+    std::wstring pinLabel=pinned?L"取消置顶":L"置顶仓库";
+    if(!toolbar)pinLabel+=L"\tCtrl+D";
+    AppendMenuW(menu,MF_STRING|(repoLibrary.contains(path)?0:MF_GRAYED),pinned?LIB_UNPIN:LIB_PIN,pinLabel.c_str());
+    if(pinned && !toolbar) {
+        AppendMenuW(menu,MF_STRING|(pin==repoLibrary.pinned.begin()?MF_GRAYED:0),LIB_PIN_UP,L"向上移动置顶项\tCtrl+Shift+↑");
+        AppendMenuW(menu,MF_STRING|(pin+1==repoLibrary.pinned.end()?MF_GRAYED:0),LIB_PIN_DOWN,L"向下移动置顶项\tCtrl+Shift+↓");
+    }
     bool alias=repoLibrary.aliases.contains(path);
     std::wstring rename=alias?L"更改仓库别名…":L"创建仓库别名…";
     if(!toolbar)rename+=L"\tF2";
@@ -109,9 +135,10 @@ INT_PTR CALLBACK libraryProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return FALSE;
 }
 bool repositoryAction(int id) {
-    return id==FORK_ISSUE || (id>=LIB_ALIAS && id<=LIB_REVEAL) || id==TOOL_EDITOR || id==TOOL_SHELL;
+    return pinCommand(id) || id==FORK_ISSUE || (id>=LIB_ALIAS && id<=LIB_REVEAL) || id==TOOL_EDITOR || id==TOOL_SHELL;
 }
 void repositoryCommand(HWND h,int id,std::string path) {
+    if(pinCommand(id)){changeRepositoryPin(h,id,path);return;}
     if(id==TOOL_EDITOR || id==TOOL_ONCE || id==TOOL_SHELL) {
         openWorkspaceTool(h,id,path);return;
     }

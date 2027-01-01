@@ -27,6 +27,8 @@ struct ShortcutGuide {
         {Repositories,0,L"在仓库列表显示或收起详情",L"F1"},
         {Repositories,0,L"在仓库列表检查本地状态",L"F5"},
         {Repositories,0,L"在仓库列表设置别名",L"F2"},
+        {Repositories,0,L"在仓库列表置顶或取消置顶",L"Ctrl+D"},
+        {Repositories,0,L"在未筛选的仓库列表移动置顶项",L"Ctrl+Shift+↑ / ↓"},
         {Repositories,0,L"在仓库列表复制本地路径",L"Ctrl+C"},
         {Repositories,0,L"在仓库列表确认移除",L"Delete"},
         {Repositories,GIT_FETCH,L"抓取 origin",L"Ctrl+Shift+T"},

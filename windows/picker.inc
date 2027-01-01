@@ -101,9 +101,10 @@ struct Picker {
     int pointer(HWND dialog,HWND item,UINT msg,WPARAM w,LPARAM l) {
         if(msg==WM_MOUSEMOVE || msg==WM_MOUSELEAVE) {
             int row=msg==WM_MOUSEMOVE?hitRow(dialog,l):-1;
-            if(hot!=row) {
+            bool overPin=pinHit(dialog,row,l);
+            if(hot!=row || pinHot!=overPin) {
                 if(!repoTips.keyboard)repoTips.clear();
-                hot=row;InvalidateRect(item,nullptr,FALSE);
+                hot=row;pinHot=overPin;InvalidateRect(item,nullptr,FALSE);
                 if(pullTab && !quick.keyboard) {
                     if(row<0)quick.leave();else quick.hide();
                 }
@@ -115,7 +116,11 @@ struct Picker {
             return 1;
         }
         if(msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK) {
+            bool afterPin=std::exchange(lastClickPinned,false);
             pressed=hitRow(dialog,l);
+            pinPressed=pinHit(dialog,pressed,l);
+            // A pin can move the row under the pointer on the first release.
+            if((afterPin || pinPressed) && msg==WM_LBUTTONDBLCLK){pressed=-1;pinPressed=false;return 1;}
             if(pressed>=0) {
                 SetFocus(item);SendMessageW(item,LB_SETCURSEL,pressed,0);SetCapture(item);
             }
@@ -123,14 +128,20 @@ struct Picker {
         }
         if(msg==WM_LBUTTONUP) {
             int prior=std::exchange(pressed,-1);
+            bool pin=std::exchange(pinPressed,false);
             if(GetCapture()==item) {
                 ReleaseCapture();
-                if(prior>=0 && prior==hitRow(dialog,l) && prior==send(dialog,PICKER_LIST,LB_GETCURSEL))
-                    return 2;
+                if(prior>=0 && prior==hitRow(dialog,l) && prior==send(dialog,PICKER_LIST,LB_GETCURSEL) &&
+                   pin==pinHit(dialog,prior,l)) {
+                    if(!pin)return 2;
+                    lastClickPinned=true;
+                    int index=selectedRow(dialog);
+                    if(size_t(index)<items.size())pinSelected(dialog,items[index].pinned?LIB_UNPIN:LIB_PIN);
+                }
             }
             return 1;
         }
-        if(msg==WM_CAPTURECHANGED || msg==WM_CANCELMODE)pressed=-1;
+        if(msg==WM_CAPTURECHANGED || msg==WM_CANCELMODE){pressed=-1;pinPressed=false;}
         return 0;
     }
 };
@@ -153,8 +164,9 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         bool escape=w==VK_ESCAPE && (search || list || clear) && !state->repoTips.visible && state->quick.index<0 &&
             IsWindowVisible(GetDlgItem(dialog,PICKER_CLEAR));
         bool add=state->repository() && GetDlgCtrlID(item)==PICKER_ADD && w==VK_DOWN;
-        bool blank=search && state->repository() && w==VK_RETURN &&
-            state->search.query.find_first_not_of(L" \t\r\n")==std::wstring::npos;
+        bool blank=search && w==VK_RETURN &&
+            ((state->repository() && state->search.query.find_first_not_of(L" \t\r\n　")==std::wstring::npos) ||
+             (state->branchPanel() && state->search.query.empty() && GetWindowTextLengthW(item)>0));
         if(escape || add || blank || (clear && w==VK_RETURN)) {
             if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
             if(!(l&(1L<<30)) && !blank)SendMessageW(dialog,WM_COMMAND,add?PICKER_ADD:PICKER_CLEAR,0);
@@ -166,6 +178,16 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
     if(state->repository() && (search || list) && (msg==WM_GETDLGCODE || msg==WM_KEYDOWN) &&
        GetKeyState(VK_CONTROL)<0) {
         bool shift=GetKeyState(VK_SHIFT)<0,alt=GetKeyState(VK_MENU)<0;
+        bool toggle=!shift && w=='D',move=shift && (w==VK_UP || w==VK_DOWN);
+        if(!alt && !state->composing && (toggle || move)) {
+            if(msg==WM_GETDLGCODE)return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
+            auto index=state->selectedRow(dialog);
+            if(!(l&(1L<<30)) && size_t(index)<state->items.size()) {
+                int command=toggle?(state->items[index].pinned?LIB_UNPIN:LIB_PIN):(w==VK_UP?LIB_PIN_UP:LIB_PIN_DOWN);
+                SendMessageW(dialog,WM_COMMAND,command,0);
+            }
+            return 0;
+        }
         int action=w=='K' && shift && !alt?REPO_ACCOUNT:
             w=='W' && shift!=alt?(shift?TREE_NEW:WORKTREE_PICK):0;
         if(action) {
@@ -310,7 +332,12 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
         if((state->pullTab || state->directories() || state->branchPanel()) && msg==WM_MOUSEHOVER) {
             int row=state->hitRow(dialog,l);
             if(row>=0 && row==state->hot && !(w&MK_LBUTTON) && !state->repoTips.keyboard && !state->quick.keyboard) {
-                if(state->directories() || state->branchPanel())state->describeRepository(dialog,row);
+                if(state->pinHit(dialog,row,l)) {
+                    auto index=send(dialog,PICKER_LIST,LB_GETITEMDATA,row);
+                    state->repoTips.clear();
+                    state->repoTips.show(item,row,{short(LOWORD(l)),short(HIWORD(l))},
+                        state->items.at(index).pinned?L"取消置顶    Ctrl+D":L"置顶仓库    Ctrl+D");
+                } else if(state->directories() || state->branchPanel())state->describeRepository(dialog,row);
                 else state->showQuick(dialog,row,false);
             }
             return 0;
@@ -341,6 +368,8 @@ LRESULT CALLBACK pickerKeys(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWORD_
                 if(size_t(index)>=state->entries.size())return 0;
                 repositoryPopup.emplace(toUtf8(state->entries[index]));
                 menu=repositoryPopup->build(false,state->status.unavailable(index));
+                if(!state->search.query.empty())for(int id:{LIB_PIN_UP,LIB_PIN_DOWN})
+                    EnableMenuItem(menu,id,MF_BYCOMMAND|MF_GRAYED);
             } else if(state->branchPanel()) {
                 int index=state->selectedRow(dialog);
                 if(size_t(index)>=state->entries.size())return 0;
@@ -589,6 +618,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         }
     }
     if(state->repository()) {
+        if(pinCommand(id)){state->pinSelected(h,id);return TRUE;}
         if(id==RELOAD) {
             state->status.refresh(h,state->selectedRow(h));
             if(state->repoTips.keyboard)state->describeRepository(h,int(send(h,PICKER_LIST,LB_GETCURSEL)),true);
@@ -613,14 +643,14 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(id==PICKER_EXTRA && !state->merge && !state->deleting &&
        IsWindowEnabled(GetDlgItem(h,id))) {EndDialog(h,id);return TRUE;}
     if(id==PICKER_ADD && !state->merge && IsWindowEnabled(GetDlgItem(h,id))) {
-        if(state->canCreate())state->proposed=readField(h,QUERY);
+        if(state->canCreate())state->proposed=toUtf8(trimCommitField(text(h,QUERY)));
         EndDialog(h,id);return TRUE;
     }
     if(id==IDOK) {
         if(!IsWindowEnabled(GetDlgItem(h,IDOK)))return TRUE;
         int source=state->selectedRow(h);
         if(source<0 && state->canCreate() && !state->search.query.empty()) {
-            state->proposed=readField(h,QUERY);EndDialog(h,PICKER_ADD);return TRUE;
+            state->proposed=toUtf8(trimCommitField(text(h,QUERY)));EndDialog(h,PICKER_ADD);return TRUE;
         }
         if(state->repository() && state->status.unavailable(source)) {
             state->choice=source;EndDialog(h,LIB_LOCATE);return TRUE;
@@ -632,6 +662,7 @@ INT_PTR CALLBACK pickerProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     return FALSE;
 }
 void createBranch(HWND h,bool rename=false,std::string proposed={}) {
+    if(!desktop.canLeaveAmend(h))return;
     auto current=desktop.version.value("branch","");
     if(!canNewBranch() || (rename && localView.detached)){set(h,STATUS,L"请先切换到可用的本地分支");return;}
     if(!rename && !localView.detached && !initialBranch()) {

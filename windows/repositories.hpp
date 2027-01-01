@@ -12,7 +12,7 @@ using Names=std::map<std::string,std::string>;
 // A repository belongs to the account's library until it is explicitly
 // removed. Recency is a separate, bounded projection of that library.
 struct Library {
-    std::vector<std::string> paths,recent,locations;
+    std::vector<std::string> paths,recent,locations,pinned;
     Names owners,aliases,origins;
     using Checkouts=std::map<std::string,Json>;
     Checkouts parents,fetchCheckouts,pushCheckouts,pendingTagRecords;
@@ -73,6 +73,8 @@ public:
         for(const auto& entry:removedTrees)if(entry.at("receipt").at("id")==receipt.at("id"))
             throw std::runtime_error("恢复记录已存在");
         Json entry={{"receipt",receipt},{"path",path},{"known",contains(path)}};
+        auto position=std::find(pinned.begin(),pinned.end(),path);
+        if(position!=pinned.end())entry["pinIndex"]=size_t(position-pinned.begin());
         if(aliases.contains(path))entry["alias"]=aliases.at(path);
         if(origins.contains(path))entry["origin"]=origins.at(path);
         if(parents.contains(path))entry["parent"]=parents.at(path);
@@ -85,6 +87,8 @@ public:
         if(!cancel && !restore){forget(path);return;}
         if(restore && found->value("known",false) && !contains(path)) {
             paths.push_back(path);
+            if(found->contains("pinIndex"))
+                pinned.insert(pinned.begin()+std::min(found->at("pinIndex").get<size_t>(),pinned.size()),path);
             if(found->contains("alias"))aliases[path]=found->at("alias").get<std::string>();
             if(found->contains("origin")) {
                 auto name=found->value("origin","");
@@ -112,6 +116,20 @@ public:
     bool operator==(const Library&) const=default;
     bool contains(const std::string& path) const {
         return std::find(paths.begin(),paths.end(),path)!=paths.end();
+    }
+    bool isPinned(const std::string& path) const {
+        return std::find(pinned.begin(),pinned.end(),path)!=pinned.end();
+    }
+    void setPinned(const std::string& path,bool value) {
+        if(!contains(path))throw std::runtime_error("仓库记录已变化");
+        if(value) {
+            if(!isPinned(path))pinned.insert(pinned.begin(),path);
+        } else std::erase(pinned,path);
+    }
+    void movePin(const std::string& path,int delta) {
+        auto it=std::find(pinned.begin(),pinned.end(),path);
+        if(it==pinned.end() || (delta!=-1 && delta!=1))throw std::runtime_error("请重新选择置顶仓库");
+        if(delta<0?it!=pinned.begin():it+1!=pinned.end())std::iter_swap(it,it+delta);
     }
     bool lastOpened(const std::string& path) const {
         return !recent.empty() && recent.front()==path && contains(path);
@@ -170,13 +188,13 @@ public:
         }
     }
     void forget(const std::string& path) {
-        std::erase(recent,path);std::erase(paths,path);
+        std::erase(pinned,path);std::erase(recent,path);std::erase(paths,path);
         owners.erase(path);aliases.erase(path);origins.erase(path);parents.erase(path);fetchCheckouts.erase(path);pushCheckouts.erase(path);pendingTagRecords.erase(path);
     }
     void renameCheckout(const std::string& old,const std::string& target) {
         if(contains(target))throw std::runtime_error("目标路径已登记");
         if(!contains(old))return;
-        for(auto* entries:{&paths,&recent})std::replace(entries->begin(),entries->end(),old,target);
+        for(auto* entries:{&paths,&recent,&pinned})std::replace(entries->begin(),entries->end(),old,target);
         auto rekey=[&](auto& records) {
             auto entry=records.extract(old);
             if(entry.empty())return;
@@ -188,6 +206,7 @@ public:
         if(old!=path && (!contains(old) || contains(path)))throw std::runtime_error("目标记录已变化");
         auto retained=parent(old,originName(origin));
         if(old!=path) {
+            std::replace(pinned.begin(),pinned.end(),old,path);
             if(aliases.contains(old))aliases[path]=aliases.at(old);
             forget(old);
         }
@@ -218,7 +237,7 @@ public:
     }
     Json encode(const std::string& id) const {
         auto data=identity(id);
-        data.update({{"version",1},{"paths",paths},{"recent",recent},{"locations",locations},{"owners",owners},
+        data.update({{"version",1},{"paths",paths},{"recent",recent},{"pinned",pinned},{"locations",locations},{"owners",owners},
                      {"aliases",aliases},{"origins",origins},{"parents",parents},{"fetchCheckouts",fetchCheckouts},
                      {"pushCheckouts",pushCheckouts},{"pendingTags",pendingTagRecords},{"removedTrees",removedTrees}});
         return data;
@@ -238,6 +257,7 @@ public:
         else {
             if(data.at("version")!=1)throw std::runtime_error("未知的仓库列表版本");
             list.recent=data.at("recent").get<std::vector<std::string>>();
+            list.pinned=data.value("pinned",std::vector<std::string>{});
             for(const auto& location:data.value("locations",std::vector<std::string>{})) {
                 if(!validLocation(location) || list.locations.size()>=5 ||
                    std::any_of(list.locations.begin(),list.locations.end(),[&](const auto& prior){return sameLocation(prior,location);}))
@@ -254,6 +274,7 @@ public:
             for(const auto& entry:list.removedTrees) {
                 auto& receipt=entry.at("receipt");
                 if(entry.value("path","").empty() || receipt.value("id","").empty() ||
+                   (entry.contains("pinIndex") && !entry.at("pinIndex").is_number_unsigned()) ||
                    receipt.at("tree").value("common","").empty() || receipt.at("tree").value("path","").empty() ||
                    !receipt.at("state").is_object())throw std::runtime_error("工作树恢复记录无效");
             }
@@ -266,6 +287,10 @@ public:
         for(const auto& path:list.recent)
             if(!known.contains(path) || !seen.insert(path).second || seen.size()>10)
                 throw std::runtime_error("最近仓库列表无效");
+        seen.clear();
+        for(const auto& path:list.pinned)
+            if(!known.contains(path) || !seen.insert(path).second)
+                throw std::runtime_error("置顶仓库列表无效");
         for(const auto* map:{&list.owners,&list.aliases,&list.origins})
             for(auto& [path,value]:*map)
                 if(!known.contains(path) || value.empty() || value.find_first_of("\r\n")!=value.npos ||

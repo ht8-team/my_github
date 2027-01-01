@@ -84,6 +84,9 @@ int main() {
     git_reflog* reflog=nullptr;
     git_signature* actor=nullptr;
     if(git_reflog_read(&reflog,repo,"HEAD") || git_signature_default(&actor,repo))return 85;
+    if(git_reflog_append(reflog,&id,actor,"checkout: moving from refs/heads/topic to main") ||
+       git_reflog_write(reflog) ||
+       call({{"op","changes"},{"branchActivity",true}}).at("recentBranches")!=Json::array({"topic"}))return 106;
     for(auto movement:{"checkout: moving from main to topic","checkout: moving from topic to gone",
                       "checkout: moving from gone to topic","checkout: moving from topic to main"})
         if(git_reflog_append(reflog,&id,actor,movement))return 86;

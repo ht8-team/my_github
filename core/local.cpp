@@ -351,6 +351,12 @@ void branchActivity(git_repository* repo,const std::set<std::string>& names,Json
     Handle<git_reflog,git_reflog_free> log;
     if(git_reference_has_log(repo,"HEAD")==1 && git_reflog_read(log.out(),repo,"HEAD")==0) {
         std::set<std::string> seen{fallback};
+        auto remember=[&](std::string_view ref) {
+            if(ref.starts_with("refs/heads/"))ref.remove_prefix(11);
+            std::string branch(ref);
+            if(recent.size()<5 && names.contains(branch) && seen.insert(branch).second)
+                recent.push_back(branch);
+        };
         const auto& version=result.at("version");
         auto lookingFor=version.value("detached",false)?version.value("head",""):std::string();
         for(size_t i=0;i<std::min<size_t>(git_reflog_entrycount(log),2500) && recent.size()<5;++i) {
@@ -374,15 +380,15 @@ void branchActivity(git_repository* repo,const std::set<std::string>& names,Json
                     lookingFor.clear();
                 } else lookingFor=from==oid(git_reflog_entry_id_old(entry))?from:std::string();
             }
-            auto name=note.substr(sep+4);
-            if(name.starts_with("refs/heads/"))name.remove_prefix(11);
             if(rename && sep>16) {
                 auto old=note.substr(16,sep-16);
                 if(old.starts_with("refs/heads/"))old.remove_prefix(11);
                 seen.emplace(old);
             }
-            std::string branch(name);
-            if(names.contains(branch) && seen.insert(branch).second)recent.push_back(branch);
+            remember(note.substr(sep+4));
+            // A newly created or truncated HEAD log can contain only the
+            // departure from a branch. The destination is always more recent.
+            if(!rename && sep>prefix.size())remember(note.substr(prefix.size(),sep-prefix.size()));
         }
     }
     auto& dates=result["tipDates"]=Json::object();

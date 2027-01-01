@@ -271,6 +271,17 @@ void commitWindows(HWND h,bool night,Settle settle) {
     check(desktop.draft(h)==draft,__LINE__);
     send(h,LOG_AMEND,BM_CLICK);
     check(!localView.amendSha.empty() && desktop.people.empty(),__LINE__);
+    {
+        check(desktop.canLeaveAmend(h),__LINE__);
+        set(h,LOCAL_BODY,L"正在编辑的说明");
+        const auto edited=desktop.draft(h);
+        desktop.switchFromPicker(h,{{"op","checkout"},{"target","other"},{"version",desktop.version}});
+        check(!desktop.task.valid() && !localView.amendSha.empty() && desktop.draft(h)==edited &&
+            text(h,STATUS).find(L"完成或取消")!=std::wstring::npos,__LINE__);
+        desktop.open(h,"other-folder");
+        createBranch(h,false,"other");
+        check(!desktop.task.valid() && desktop.draft(h)==edited && !desktop.canLeaveAmend(h),__LINE__);
+    }
     send(h,LOG_AMEND,BM_CLICK);
     check(localView.amendSha.empty() && desktop.draft(h)==draft,__LINE__);
     set(h,LOCAL_BODY,L"Co-authored-by: Sam <214+sam-lee@users.noreply.github.com>");

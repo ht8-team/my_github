@@ -10,6 +10,12 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 当前能力
 
+### v0.175 Windows 仓库置顶与分支选择 · implemented
+
+- windows/picker_list.inc 按档案显示置顶仓库，支持图钉、右键、Ctrl+D 和 Ctrl+Shift+上下键。筛选按路径去重，保留输入选区和原工作区。windows/repositories.hpp 在目录变更或工作树恢复时保留顺序。
+- 分支搜索标明同名的本地和远程来源，粘贴分支名时忽略两端空白。core/local.cpp 也能从仅剩离开记录的 HEAD 日志识别最近分支。修改最近提交的说明后，切换仓库、检出或新建分支前会提示先处理编辑。
+- tests/windows_repository_pins.inc、windows_picker.inc 和 windows_commit.inc 覆盖双主题交互与草稿保护。tests/windows_vault.cpp 和 tests/local.cpp 核对档案隔离、旧版读取、路径恢复和引用日志。
+
 ### v0.174 Windows 跨搁置记录查找与丢弃确认 · implemented
 
 - windows/stash_catalog.inc 在变更和搁置页提供 Ctrl+Alt+H。按新旧路径和 ID 前缀搜索已加载的记录，直接打开匹配的文件层。丢弃前展示全部文件，默认取消，支持复制相对路径。
@@ -1022,6 +1028,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 
 ## 更新记录
 
+- 2027-01-01 v0.175.0 Windows 支持按账号置顶仓库和调整顺序，分支搜索显示来源，切换前保护修改中的提交说明。
 - 2027-01-01 v0.174.0 Windows 可跨当前分支的搁置记录查找文件，丢弃前显示整条记录涉及的更改。
 
 - 2027-01-01 v0.173.0 Windows 切换受阻时列出文件，支持复制相对路径和确认后搁置全部更改再继续。恢复预检受阻时保留当前搁置差异。

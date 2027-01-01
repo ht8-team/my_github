@@ -171,6 +171,7 @@ bool fetchReviewedPull(HWND h,PullReview& form,Json& base) {
     return true;
 }
 void reviewPull(HWND h,PullReview& form) {
+    if(!form.worktree && !desktop.canLeaveAmend(h))return;
     Json checkout;
     if(!fetchReviewedPull(h,form,checkout))return;
     if(form.worktree) {

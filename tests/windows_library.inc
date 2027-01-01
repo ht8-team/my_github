@@ -1,3 +1,4 @@
+#include "windows_repository_pins.inc"
 struct LibraryDriver {
     int step=0;
     ULONGLONG deadline=GetTickCount64()+10000;
@@ -41,6 +42,7 @@ struct LibraryDriver {
     }
 };
 bool libraryWindows(HWND h) {
+    repositoryPinWindows(h);
     LibraryDriver driver;
     if(!SetPropW(h,L"LibraryDriver",&driver) || !SetTimer(h,96,40,LibraryDriver::tick))return false;
     auto path=desktop.path;

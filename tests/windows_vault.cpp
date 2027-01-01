@@ -42,7 +42,7 @@ int main(int argc,char** argv) {
     auto before=Library::read(storage,"10");
     if(before.recent!=before.paths || before.owners.at(legacy)!="octo" || !Library::read(storage,"20").paths.empty())return 31;
     if(!before.locations.empty())return 110;
-    auto previous=before.encode("30");previous.erase("locations");save(previous,storage);
+    auto previous=before.encode("30");previous.erase("locations");previous.erase("pinned");save(previous,storage);
     if(Library::read(storage,"30")!=before)return 111;
     auto history=Library::update(storage,"30",[](Library& list) {
         for(int i=0;i<7;++i)list.remember("D:\\Project"+std::to_string(i)+"\\repo",Json::object(),true);
@@ -66,6 +66,37 @@ int main(int argc,char** argv) {
     });
     if(many.paths.size()!=16 || many.recent.size()!=10 || many.recent.front()!="D:\\Code\\repo-14" ||
        many.aliases.at(legacy)!="桌面客户端" || Library::read(storage,"10")!=many)return 32;
+    {
+        const std::string peer="D:\\Code\\repo-3",moved="C:\\Projects\\备用",other="C:\\Projects\\legacy";
+        auto pinned=Library::update(storage,"52",[&](Library& list) {
+            list=many;list.setPinned(legacy,true);list.setPinned(peer,true);list.setPinned(legacy,true);
+            list.movePin(legacy,1);
+        });
+        if(pinned.pinned!=std::vector<std::string>{peer,legacy} || pinned.recent!=many.recent ||
+           Library::read(storage,"52")!=pinned || !Library::read(storage,"10").pinned.empty())return 130;
+        auto update=[&](auto change) {return Library::update(storage,"52",change);};
+        auto shifted=update([&](Library& list) {
+            list.movePin(legacy,-1);list.relocate(legacy,moved,{{"repo","octo/legacy"}});
+            list.reclone(moved,other,"octo/legacy",{{"repo","octo/legacy"}});
+            list.renameCheckout(other,legacy);
+        });
+        if(shifted.pinned!=std::vector<std::string>{legacy,peer} || Library::read(storage,"52")!=shifted)return 131;
+        Json receipt={{"id","pin-1"},{"tree",{{"common","D:\\Code\\.git"},{"path",peer}}},{"state",Json::object()}};
+        update([&](Library& list){list.prepareRemoval(peer,receipt);});
+        auto archived=update([&](Library& list){list.finishRemoval(receipt,false);});
+        if(archived.isPinned(peer) || archived.contains(peer))return 132;
+        auto back=update([&](Library& list){list.finishRemoval(receipt,true);});
+        if(back.pinned!=shifted.pinned || Library::read(storage,"52")!=back)return 133;
+        try {update([&](Library& list){list.setPinned(moved,true);});return 134;}catch(const std::runtime_error&){}
+        try {update([&](Library& list){list.movePin(legacy,2);});return 135;}catch(const std::runtime_error&){}
+        if(Library::read(storage,"52")!=back)return 136;
+        auto cleared=update([&](Library& list){list.setPinned(legacy,false);list.forget(peer);});
+        if(!cleared.pinned.empty() || !cleared.contains(legacy) || Library::read(storage,"52")!=cleared)return 137;
+        for(auto invalid:{Json::array({legacy,legacy}),Json::array({moved})}) {
+            auto record=many.encode("53");record["pinned"]=invalid;save(record,storage);
+            try {Library::read(storage,"53");return 138;}catch(const std::runtime_error&){}
+        }
+    }
     auto moved=Library::update(storage,"10",[&](Library& list) {
         list.relocate(legacy,"D:\\Code\\new",{{"repo","octo/legacy"}});
         list.recent.clear();

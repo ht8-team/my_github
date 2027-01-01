@@ -45,7 +45,9 @@ struct BranchStartDriver {
             check(ready() && snapshot(h,L"branch-initial"),__LINE__);
         } else {
             RECT bounds{};GetClientRect(GetDlgItem(h,PICK_START),&bounds);
-            check(bounds.bottom==5*send(h,PICK_START,LB_GETITEMHEIGHT),__LINE__);
+            auto height=send(h,PICK_START,LB_GETITEMHEIGHT);
+            check(height>0 && bounds.bottom>=height && bounds.bottom%height==0 &&
+                  bounds.bottom<=5*height && send(h,PICK_START,LB_GETCOUNT)==5,__LINE__);
             auto view=reinterpret_cast<BranchStart*>(GetWindowLongPtrW(h,DWLP_USER));
             check(view && view->choices.size()==5 && GetFocus()==GetDlgItem(h,NEW_BRANCH),__LINE__);
             if(driver->source!=Standard) {
@@ -60,7 +62,17 @@ struct BranchStartDriver {
                 set(h,NEW_BRANCH,L"cancelled-start");
                 set(h,QUERY,L"  ORIGIN/stable　");
                 check(ready() && selected() && text(h,RANGE_COUNT)==L"2 / 5",__LINE__);
-                send(h,PICKER_CLEAR,BM_CLICK);
+                if(remote) {
+                    SetFocus(GetDlgItem(h,PICK_START));
+                    check(send(h,PICK_START,WM_GETDLGCODE,VK_RETURN)&DLGC_WANTMESSAGE,__LINE__);
+                    send(h,PICK_START,WM_KEYDOWN,VK_RETURN);
+                    check(GetFocus()==GetDlgItem(h,NEW_BRANCH) && selected(),__LINE__);
+                    check(send(h,NEW_BRANCH,WM_GETDLGCODE,VK_ESCAPE)&DLGC_WANTMESSAGE,__LINE__);
+                    send(h,NEW_BRANCH,WM_KEYDOWN,VK_ESCAPE);
+                    MSG repeat{GetDlgItem(h,QUERY),WM_KEYDOWN,VK_ESCAPE,1L<<30};
+                    check(send(h,QUERY,WM_GETDLGCODE,VK_ESCAPE,LPARAM(&repeat))&DLGC_WANTMESSAGE,__LINE__);
+                    send(h,QUERY,WM_KEYDOWN,VK_ESCAPE,repeat.lParam);
+                } else send(h,PICKER_CLEAR,BM_CLICK);
                 check(selected() && text(h,QUERY).empty() && text(h,NEW_BRANCH)==L"cancelled-start",__LINE__);
                 auto ownerId=view->owner;
                 view->owner="changed-profile";

@@ -28,6 +28,9 @@ struct PickerDriver {
                !IsWindowVisible(GetDlgItem(dialog,INFO)) || !snapshot(dialog,L"branches-empty"))std::exit(221);
             ++driver->step;PostMessageW(GetDlgItem(dialog,QUERY),WM_KEYDOWN,VK_RETURN,0);
         } else if(driver->step==1 && GetDlgItem(dialog,NEW_BRANCH)) {
+            MSG repeat{GetDlgItem(dialog,NEW_BRANCH),WM_KEYDOWN,VK_RETURN,1L<<30};
+            if(!(send(dialog,NEW_BRANCH,WM_GETDLGCODE,VK_RETURN,LPARAM(&repeat))&DLGC_WANTMESSAGE))std::exit(222);
+            send(dialog,NEW_BRANCH,WM_KEYDOWN,VK_RETURN,repeat.lParam);
             if(text(dialog,NEW_BRANCH)!=L"feature/NewPanel" || !IsWindowEnabled(GetDlgItem(dialog,IDOK)) ||
                !snapshot(dialog,L"branch-proposed"))std::exit(222);
             ++driver->step;send(dialog,IDCANCEL,BM_CLICK);

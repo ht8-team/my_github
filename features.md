@@ -13,6 +13,7 @@ implemented 表示已有可运行实现，in progress 表示部分场景待补�
 ### v0.176 Windows 从所选分支新建与起点筛选 · implemented
 
 - windows/branch_actions.inc 和 windows/picker.inc 支持右键从此分支新建，在分支列表按 Ctrl+Shift+N 预选原行。windows/branch_start_search.inc 按分支名或提交 ID 前缀筛选，保留原始索引，支持 F1 详情与键盘选择。
+- 抓取 Fork 上游后保留手选起点。列表回车回到名称框，按住回车或 Esc 不重复确认或关闭。tests/windows_repository_settings.inc 在本地分支匹配度更高时模拟抓取完成，核对上游选择和草稿。
 - windows/new_worktree.inc 传递本地或远程来源，修复同名分支创建工作树时预览选错提交的问题。起点列表和工作树预览均复用已读取的分支，分支确认前核对账号和仓库，写入时由核心核对引用。
 - tests/windows_branch_start.inc 和 tests/windows_worktree_source.inc 操作两套同名且提交不同的引用。Actions 核对创建出的分支、原引用、取消后的目录与草稿，并检查两种主题截图。
 

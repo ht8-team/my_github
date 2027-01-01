@@ -1123,6 +1123,7 @@ jobs:
                 git commit --allow-empty -m '准备关联远程'
                 if [[ "$kind" == origin ]]; then
                   git remote add origin https://github.com/studio/notes.git
+                  git branch stable
                   git update-ref refs/remotes/origin/main HEAD
                   git update-ref refs/remotes/origin/topic/docs HEAD
                   git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
@@ -1374,7 +1375,7 @@ jobs:
             git -C "rebase-$theme" update-ref refs/remotes/origin/integration integration
             build/Release/windows_reader_tests.exe "--$theme"
             for screen in repositories-pinned repositories-pinned-filter branches-sources \
-              branch-start-filter branch-start-empty branch-start-tail branch-start-id \
+              branch-start-filter branch-start-empty branch-start-tail branch-start-id branch-start-upstream-selected \
               worktree-source-local worktree-source-remote; do
               test -s "screenshots/$theme-$screen.png"
             done

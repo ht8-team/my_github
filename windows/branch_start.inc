@@ -9,7 +9,7 @@ struct BranchStart {
     std::vector<Choice> choices;
     ChangeList search;
     ListTips details;
-    bool composing=false,accepting=false;
+    bool composing=false;
     std::string owner=recentOwner();
     std::string name,current=desktop.version.value("branch",""),path=desktop.path;
     Json version=desktop.version,parent=desktop.forkParent();
@@ -83,8 +83,18 @@ struct BranchStart {
         enabled(h,IDOK,fetch || !problem);
     }
     #include "branch_start_search.inc"
+    void receivedParent(HWND h,int source,const std::string& sha) {
+        if(!matches() || index!=source || !needsFetch()) {
+            set(h,INFO,L"账号、仓库或起点已变化，请重新选择起点。");return;
+        }
+        auto& choice=choices.at(source);
+        choice.base["tip"]=sha;
+        choice.sha=wide(sha);
+        filter(h,true);SetFocus(GetDlgItem(h,NEW_BRANCH));
+    }
     void fetch(HWND h) {
         if(!matches() || !needsFetch())return;
+        int source=index;
         GitJob job;
         if(selected>=0)job.account=accounts.at(selected);
         job.title=L"抓取上游默认分支";job.path=path;
@@ -94,11 +104,7 @@ struct BranchStart {
         if(!job.result.value("ok",false)) {
             set(h,INFO,wide(job.result.value("error","抓取失败，请重试或选择本地起点")));return;
         }
-        if(!matches()){set(h,INFO,L"账号或仓库已变化，请重新选择起点。");return;}
-        auto& choice=choices.at(index);
-        choice.base["tip"]=job.result.at("sha");
-        choice.sha=wide(choice.base.value("tip",""));
-        filter(h);SetFocus(GetDlgItem(h,NEW_BRANCH));
+        receivedParent(h,source,job.result.at("sha").get<std::string>());
     }
     void draw(HWND h,const DRAWITEMSTRUCT& item) const {
         if(item.itemID==UINT(-1) || item.itemData>=choices.size())return;
@@ -138,7 +144,7 @@ INT_PTR CALLBACK branchStartProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         set(h,HEADING,L"选择起点    ·    当前分支 "+wide(view->current));
         send(h,NEW_BRANCH,EM_SETCUEBANNER,TRUE,(LPARAM)L"例如 feature/navigation");
         send(h,QUERY,EM_SETCUEBANNER,TRUE,(LPARAM)L"筛选分支名或提交 ID 前缀    Ctrl+F");
-        for(int id:{NEW_BRANCH,QUERY,PICK_START,PICKER_CLEAR})
+        for(int id:{NEW_BRANCH,QUERY,PICK_START,PICKER_CLEAR,IDOK,IDCANCEL})
             SetWindowSubclass(GetDlgItem(h,id),BranchStart::input,1,(DWORD_PTR)view);
         fitDialogRows(h,PICK_START,view->choices.size());
         RECT list{};GetWindowRect(GetDlgItem(h,PICK_START),&list);

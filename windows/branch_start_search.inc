@@ -5,7 +5,7 @@ int remembered=0;
 bool hashMatch(const Choice& choice) const {
     return search.query.size()>=4 && choice.sha.starts_with(search.query);
 }
-void filter(HWND h) {
+void filter(HWND h,bool keepSource=false) {
     details.clear();
     if(size_t(index)<choices.size())remembered=index;
     auto inputText=text(h,QUERY);
@@ -33,7 +33,7 @@ void filter(HWND h) {
             send(h,PICK_START,LB_RESETCONTENT);
             set(h,OPT_EMPTY,L"无法加载分支列表，请关闭窗口再试。");break;
         }
-        if(i==remembered && score==hits.front().first)selectedRow=int(row);
+        if(i==remembered && (keepSource || score==hits.front().first))selectedRow=int(row);
     }
     int count=int(send(h,PICK_START,LB_GETCOUNT));
     send(h,PICK_START,WM_SETREDRAW,TRUE);
@@ -51,6 +51,11 @@ void describe(HWND h,int row) {
     auto source=send(h,PICK_START,LB_GETITEMDATA,row);
     RECT r{};
     if(size_t(source)>=choices.size() || send(h,PICK_START,LB_GETITEMRECT,row,LPARAM(&r))==LB_ERR)return;
+    RECT view{};GetClientRect(GetDlgItem(h,PICK_START),&view);
+    if(r.bottom<=0 || r.top>=view.bottom) {
+        send(h,PICK_START,LB_SETTOPINDEX,row);
+        if(send(h,PICK_START,LB_GETITEMRECT,row,LPARAM(&r))==LB_ERR)return;
+    }
     if(!details.window)details.init(h);
     details.clear();details.list=GetDlgItem(h,PICK_START);details.index=row;
     const auto& choice=choices[source];
@@ -77,20 +82,24 @@ static LRESULT CALLBACK input(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
             TRACKMOUSEEVENT track{sizeof track,TME_HOVER|TME_LEAVE,item,450};TrackMouseEvent(&track);
         }
     }
-    if(msg==WM_KEYUP && w==VK_RETURN)view.accepting=false;
-    if(msg==WM_CHAR && !view.composing && (w==6 || (w==VK_RETURN && (id==QUERY || view.accepting))))return 0;
+    if(msg==WM_CHAR && !view.composing && (w==6 || w==VK_RETURN || w==VK_ESCAPE))return 0;
     if(msg!=WM_GETDLGCODE && msg!=WM_KEYDOWN)return DefSubclassProc(item,msg,w,l);
     if(view.composing) {
         if(msg==WM_GETDLGCODE && (w==VK_RETURN || w==VK_ESCAPE || w==VK_DOWN || w==VK_UP))
             return DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l);
         return DefSubclassProc(item,msg,w,l);
     }
-    if(msg==WM_KEYDOWN && (w!=VK_RETURN || !(l&(1L<<30))))view.accepting=false;
+    // A held key may reach another control or even a newly opened dialog.
+    // Claim repeats before the dialog manager activates the default button.
+    if(w==VK_RETURN || w==VK_ESCAPE) {
+        auto key=msg==WM_KEYDOWN?l:l?reinterpret_cast<const MSG*>(l)->lParam:0;
+        if(key&(1L<<30))return msg==WM_GETDLGCODE?DLGC_WANTMESSAGE|DefSubclassProc(item,msg,w,l):0;
+    }
     bool find=w=='F' && GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_MENU)>=0 && GetKeyState(VK_SHIFT)>=0;
     bool field=id==QUERY,info=w==VK_F1 && (field || id==PICK_START);
     bool arrow=field && (w==VK_UP || w==VK_DOWN);
-    bool dismiss=w==VK_ESCAPE && (view.details.visible || ((field || id==PICK_START) && GetWindowTextLengthW(GetDlgItem(h,QUERY))));
-    bool enter=w==VK_RETURN && (field || view.accepting);
+    bool dismiss=w==VK_ESCAPE && (view.details.visible || GetWindowTextLengthW(GetDlgItem(h,QUERY)));
+    bool enter=w==VK_RETURN && (field || id==PICK_START);
     if(!find && !arrow && !dismiss && !enter && !info) {
         if(msg==WM_KEYDOWN)view.details.clear();
         return DefSubclassProc(item,msg,w,l);
@@ -108,7 +117,7 @@ static LRESULT CALLBACK input(HWND item,UINT msg,WPARAM w,LPARAM l,UINT_PTR,DWOR
         send(h,PICK_START,LB_SETCURSEL,std::clamp(row+(w==VK_UP?-1:1),0,count-1));
         view.update(h);
     } else if(enter && row>=0) {
-        view.accepting=true;SetFocus(GetDlgItem(h,NEW_BRANCH));
+        SetFocus(GetDlgItem(h,NEW_BRANCH));
         send(h,NEW_BRANCH,EM_SETSEL,0,-1);
     }
     return 0;

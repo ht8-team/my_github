@@ -210,6 +210,23 @@ bool repositorySettingsWindows(HWND h,bool night,const auto& settle) {
         if(!create || !start.needsFetch() || start.choices.front().base.at("name")!="release/stable" ||
            text(create,IDOK)!=L"抓取上游…" || text(create,INFO).find(L"\r\n")==std::wstring::npos ||
            !snapshot(create,L"branch-upstream"))return fail(__LINE__);
+        // An exact local name outranks the upstream suffix. Completing the
+        // simulated fetch must keep the manually selected upstream row.
+        set(create,QUERY,L"stable");
+        if(send(create,PICK_START,LB_GETCOUNT)!=2 || start.index<=0 ||
+           start.choices.at(start.index).title!=L"stable")return fail(__LINE__);
+        auto sha=desktop.version.value("head","");
+        start.receivedParent(create,0,sha);
+        if(!start.choices.front().sha.empty() || start.index==0)return fail(__LINE__);
+        send(create,PICK_START,LB_SETCURSEL,1);
+        SendMessageW(create,WM_COMMAND,MAKEWPARAM(PICK_START,LBN_SELCHANGE),LPARAM(GetDlgItem(create,PICK_START)));
+        if(start.index!=0 || !start.needsFetch())return fail(__LINE__);
+        start.receivedParent(create,0,sha);
+        if(start.index!=0 || start.needsFetch() || send(create,PICK_START,LB_GETCURSEL)!=1 ||
+           start.choices.front().base.at("tip")!=sha || start.choices.front().sha!=wide(sha) ||
+           text(create,IDOK)!=L"创建并切换" || !IsWindowEnabled(GetDlgItem(create,IDOK)) ||
+           text(create,QUERY)!=L"stable" || text(create,NEW_BRANCH)!=L"feature/notes" ||
+           !snapshot(create,L"branch-start-upstream-selected"))return fail(__LINE__);
         DestroyWindow(create);
         Picker picker{BRANCH_PICK,{L"main"},0};
         auto popup=CreateDialogParamW(app,MAKEINTRESOURCEW(PICKER_DIALOG),h,pickerProc,(LPARAM)&picker);

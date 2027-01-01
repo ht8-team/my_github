@@ -321,10 +321,10 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
             bool blocked=!localView.canContinue();
             auto tone=blocked || localView.remaining()?(dark?RGB(227,179,65):RGB(154,103,0)):accent;
             fill(dc,{0,composeTop,split,composeTop+u(2)},tone);
-            label(dc,{u(12),composeTop+u(6),split-u(blocked?10:88),composeTop+u(30)},localView.externalRebase()?localView.rebaseProgress():
+            label(dc,{u(12),composeTop+u(6),split-u(blocked?10:88),composeTop+u(30)},localView.externalSequence()?localView.operationProgress():
                 blocked?L"Git 操作进行中":L"合并到  "+text(h,BRANCH_PICK),uiFonts(h).compactBold,ink);
             auto detail=blocked?L"当前仅限查看，请检查底部提示":localView.remaining()?
-                L"双击冲突文件，逐个解决并暂存":localView.externalRebase()?L"已解决冲突，请在原工具中继续":L"冲突已解决，请核对全部暂存变更";
+                L"双击冲突文件，逐个解决并暂存":localView.externalSequence()?L"已解决冲突，请在原工具中继续":L"冲突已解决，请核对全部暂存变更";
             label(dc,{u(12),composeTop+u(28),split-u(10),composeTop+u(50)},detail,uiFonts(h).smallFont,muted);
         }
         if(recentCommit.current()) {
@@ -350,7 +350,7 @@ void localFrame(HWND h,HDC dc,RECT r,int bar,int ft) {
         } else if(rows.empty()) {
             fill(dc,{split+u(2),bar,r.right,ft},surface);
             if(localView.merging())label(dc,{split+u(16),bar,r.right-u(16),ft},localView.canContinue()?
-                localView.externalRebase()?L"本步没有暂存差异，请在原工具中核对":L"文件与当前分支一致，仍需完成合并":L"请在原工具中继续操作",uiFonts(h).heading,ink,DT_CENTER);
+                localView.externalSequence()?L"本步没有暂存差异，请在原工具中核对":L"文件与当前分支一致，仍需完成合并":L"请在原工具中继续操作",uiFonts(h).heading,ink,DT_CENTER);
             else drawCleanView(h,dc,emptyPanel(h,split,r.right,bar,ft));
         }
     }

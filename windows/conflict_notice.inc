@@ -2,8 +2,8 @@ void ConflictNotice::sync(HWND h,const Json& version) {
     auto previous=caption.text();
     if(active()) {
         bool rebase=localView.externalRebase();
-        const auto& source=rebase?localView.mergeState.at("rebaseState"):version;
-        caption={rebase?L"继续变基 ":L"合并到 ",wide(source.value("branch","")),
+        const auto& source=localView.externalSequence()?localView.externalStep():version;
+        caption={rebase?L"继续变基 ":localView.externalPick()?L"拣选到 ":L"合并到 ",wide(source.value("branch","")),
             L" 前还需解决 "+displayCount(localView.remaining())+L" 个冲突。"};
     } else caption={};
     auto next=caption.text();

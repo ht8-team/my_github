@@ -133,7 +133,7 @@ bool branchBadgeInput(HWND h,HWND item,UINT msg,WPARAM w,LPARAM l) {
             bool clipped=labelWidth(dc,branch,uiFonts(h).compactBold)>box.right-px(h,36)-px(h,24);
             ReleaseDC(item,dc);
             if(!branch.empty() && (clipped || msg==WM_KEYDOWN)) {
-                if(!localView.detached && !localView.externalRebase() && desktop.version.is_object()) {
+                if(!localView.detached && !localView.externalSequence() && desktop.version.is_object()) {
                     auto ref=BranchTarget{desktop.version.value("branch","")}.upstream();
                     if(!ref.empty())branch+=L"\r\n跟踪  origin/"+wide(ref);
                 }

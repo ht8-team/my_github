@@ -74,6 +74,7 @@ void displayConflict(HWND h,const Json& file) {
     if(file.value("external",false)) {
         set(h,IDOK,L"保存并暂存");
         set(h,INFO,writable && file.value("externalRebase",false)?L"正在编辑工作区文件。新基底包含此前已重放的提交。采用任一版本会立即暂存。":
+            writable && file.value("externalPick",false)?L"移除冲突标记后保存，或选择当前分支和拣选提交中的一个完整版本并暂存。":
             writable?L"这里显示工作区的实际内容。移除冲突标记后保存，或选择一侧的完整版本。":
             L"此文件不支持文本编辑。选择一侧将覆盖工作区并暂存，取消可保留现状。");
         return;
@@ -104,8 +105,15 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
                 item->value("resumed",false)?L"继续解决变基冲突":L"解决变基冲突");
             set(h,CHOOSE_OURS,item->value("ours",false)?L"使用新基底版本":L"保留基底删除");
             set(h,CHOOSE_THEIRS,item->value("theirs",false)?L"使用重放版本":L"保留提交删除");
-        } else if(!item->value("ours",false))set(h,CHOOSE_OURS,L"当前侧已删除");
-        if(!rebasing && !item->value("theirs",false))set(h,CHOOSE_THEIRS,L"来源侧已删除");
+        } else if(item->value("externalPick",false)) {
+            SetWindowTextW(h,L"解决外部拣选冲突");
+            set(h,CHOOSE_OURS,item->value("ours",false)?L"使用当前版本":L"保留当前删除");
+            set(h,CHOOSE_THEIRS,item->value("theirs",false)?L"使用拣选版本":L"保留拣选删除");
+            set(h,QUEUE_OPEN,L"拣选队列…");
+        } else {
+            if(!item->value("ours",false))set(h,CHOOSE_OURS,L"当前侧已删除");
+            if(!item->value("theirs",false))set(h,CHOOSE_THEIRS,L"来源侧已删除");
+        }
         // Keep the caret at the first conflict. The dialog manager would
         // otherwise select the whole file when assigning initial focus.
         SetFocus(GetDlgItem(h,CONFLICT_EDITOR));
@@ -192,7 +200,7 @@ INT_PTR CALLBACK conflictProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
     if(id!=IDOK || !IsWindowEnabled(GetDlgItem(h,IDOK)))return FALSE;
     std::wstring value;
     if(!conflictText(h,value)) {
-        set(h,INFO,L"无法完整读取编辑结果，请重试或取消合并。");return TRUE;
+        set(h,INFO,L"无法完整读取编辑结果，请重试或取消编辑。");return TRUE;
     }
     for(auto marker:{L"<<<<<<<",L"|||||||",L"=======",L">>>>>>>"}) {
         auto pos=value.starts_with(marker)?0:value.find(std::wstring(L"\r")+marker);

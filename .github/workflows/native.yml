@@ -646,6 +646,57 @@ jobs:
               echo keep > draft.md
               sha256sum .git/REBASE_HEAD .git/rebase-merge/{done,git-rebase-todo,msgnum,end,head-name,onto,orig-head,stopped-sha} > "../sequencer-$theme.sha"
             )
+            for mode in single batch; do
+              (
+                repo="external-pick-$mode-$theme"
+                git init -b main "$repo"
+                cd "$repo"
+                git config user.name "Pick Fixture"
+                git config user.email "pick@example.invalid"
+                git config core.autocrlf false
+                git config rerere.enabled false
+                echo 'width = 240' > layout.txt
+                git add layout.txt
+                git commit -m '初始布局'
+                git switch -c feature/layout
+                echo settings > settings.txt
+                git add .
+                git commit -m '保存偏好设置'
+                echo 'width = 320' > layout.txt
+                echo staged > palette.txt
+                git add .
+                git commit --author='Alice <alice@example.invalid>' -m '调整布局宽度' -m '保留拣选说明'
+                echo tail > next.txt
+                git add .
+                git commit --author='Bob <bob@example.invalid>' -m '启用新布局'
+                git switch main
+                echo 'width = 280' > layout.txt
+                git commit -am '更新默认宽度'
+                git branch before-pick
+                picks=(feature/layout~1)
+                if [[ "$mode" == batch ]]; then picks=(feature/layout~2 feature/layout~1 feature/layout); fi
+                if git cherry-pick "${picks[@]}"; then exit 1; fi
+                test "$(git rev-parse CHERRY_PICK_HEAD)" = "$(git rev-parse feature/layout~1)"
+                test "$(git diff --name-only --diff-filter=U)" = layout.txt
+                test "$(git show :palette.txt)" = staged
+                sed -i '1i// local edit' layout.txt
+                echo keep > draft.md
+                git rev-parse HEAD > "../$repo.head"
+                sha256sum .git/CHERRY_PICK_HEAD .git/MERGE_MSG .git/logs/HEAD > "../$repo.sha"
+                if [[ "$mode" == batch ]]; then
+                  test "$(git rev-parse HEAD^)" = "$(git rev-parse before-pick)"
+                  test "$(git show HEAD:settings.txt)" = settings
+                  test "$(grep -c '^pick ' .git/sequencer/todo)" = 2
+                  sha256sum .git/sequencer/* >> "../$repo.sha"
+                else
+                  test ! -e .git/sequencer
+                  test "$(git rev-parse HEAD)" = "$(git rev-parse before-pick)"
+                fi
+                # Only the later, explicit Git handoff may create a commit.
+                printf '#!/bin/sh\necho unexpected > .git/hook-ran\nexit 1\n' > .git/hooks/prepare-commit-msg
+                chmod +x .git/hooks/prepare-commit-msg
+              )
+            done
             (
               git init -b main "continue-$theme"
               cd "continue-$theme"
@@ -1897,6 +1948,42 @@ jobs:
               test "$(cat draft.md)" = keep
               test "$(git status --porcelain)" = '?? draft.md'
             )
+            for mode in single batch; do
+              (
+                repo="external-pick-$mode-$theme"
+                cd "$repo"
+                sha256sum --check "../$repo.sha"
+                test "$(git branch --show-current)" = main
+                test "$(git rev-parse HEAD)" = "$(cat "../$repo.head")"
+                [[ ! -e .git/hook-ran && ! -e .git/index.lock && ! -e .git/CHERRY_PICK_HEAD.lock ]]
+                test -z "$(git ls-files --unmerged)"
+                test "$(git diff --cached --name-only)" = "$(printf 'layout.txt\npalette.txt')"
+                test "$(git show :palette.txt)" = staged
+                expected=$(printf '// local edit\nwidth = 360')
+                if [[ "$mode" == batch ]]; then expected='width = 320'; fi
+                test "$(git show :layout.txt)" = "$expected"
+                git diff --exit-code
+                test "$(cat draft.md)" = keep
+                rm .git/hooks/prepare-commit-msg
+                GIT_EDITOR=true git -c commit.cleanup=strip cherry-pick --continue
+                picked=HEAD
+                if [[ "$mode" == batch ]]; then
+                  picked=HEAD^
+                  test "$(git log -1 --format='%an|%s')" = 'Bob|启用新布局'
+                  test "$(git show HEAD:next.txt)" = tail
+                  test "$(git show HEAD:settings.txt)" = settings
+                else
+                  [[ ! -e next.txt && ! -e settings.txt ]]
+                fi
+                test "$(git show -s --format=%P "$picked")" = "$(cat "../$repo.head")"
+                test "$(git log -1 --format='%an|%ae|%s' "$picked")" = 'Alice|alice@example.invalid|调整布局宽度'
+                test "$(git log -1 --format=%b "$picked")" = '保留拣选说明'
+                test "$(git show HEAD:layout.txt)" = "$expected"
+                test "$(git show HEAD:palette.txt)" = staged
+                [[ ! -e .git/CHERRY_PICK_HEAD && ! -e .git/sequencer ]]
+                test "$(git status --porcelain)" = '?? draft.md'
+              )
+            done
             (
               cd "continue-$theme"
               test "$(git show -s --format=%P HEAD)" = "$(git rev-parse before-merge) $(git rev-parse incoming)"

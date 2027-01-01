@@ -5,15 +5,19 @@ struct MergeOverview {
     int selectedRow=-1;
     Json abortRequest;
     std::string root=desktop.path,owner=recentOwner();
-    Json version=desktop.version,merge=localView.mergeState;
+    Json version=desktop.version,merge=localView.mergeState,checkout=desktop.checkout;
 
-    bool rebasing() const {return merge.value("externalRebase",false);}
+    bool picking() const {return merge.value("externalPick",false);}
+    bool external() const {return picking() || merge.value("externalRebase",false);}
+    const Json& step() const {return merge.at(picking()?"pickState":"rebaseState");}
+    bool hasQueue() const {return external() && (!picking() || step().value("sequence",false));}
+    std::wstring continueCommand() const {return picking()?L"git cherry-pick --continue":L"git rebase --continue";}
     bool current() const {
-        return localView.canContinue() && !desktop.task.valid() && root==desktop.path &&
+        return localView.canContinue() && !desktop.task.valid() && root==desktop.path && checkout==desktop.checkout &&
             owner==recentOwner() && desktop.version==version && localView.mergeState==merge;
     }
     bool confirmAbort(HWND h) {
-        if(!current() || rebasing())return false;
+        if(!current() || external())return false;
         DiscardForm form;
         form.aborting=true;
         form.query={{"op","abortMergePreview"},{"version",version},{"owner",owner},{"recovery",recoveryFolder()},
@@ -30,9 +34,9 @@ struct MergeOverview {
         bool conflict=selectedRow>=0 && rows.at(selectedRow).value("conflict",false);
         bool ready=!localView.remaining();
         enabled(h,FILE_EDITOR,selectedRow>=0 && fileTarget(ITEMS,selectedRow,true).available());
-        if(ready && rebasing()) {
+        if(ready && external()) {
             set(h,IDOK,L"复制命令");
-            set(h,INFO,L"核对后在原工具中继续，或在仓库终端运行 git rebase --continue");
+            set(h,INFO,L"核对暂存内容后，在仓库终端运行 "+continueCommand());
             return;
         }
         set(h,IDOK,ready?L"继续合并…":conflict?L"解决冲突…":L"查看差异");
@@ -77,13 +81,15 @@ struct MergeOverview {
                 L"    ·    来源  "+wide(self->merge.value("head","").substr(0,8)));
             set(h,MERGE_NOTE,(count?std::to_wstring(count)+L" 个文件待解决":std::wstring(L"没有待解决的冲突"))+
                 L"    ·    "+std::to_wstring(desktop.staged)+L" 项已暂存");
-            if(self->rebasing()) {
-                const auto& step=self->merge.at("rebaseState");
-                SetWindowTextW(h,L"变基详情");
-                fitConflictLabel(h,HEADING,QUEUE_OPEN);
-                set(h,HEADING,localView.rebaseProgress()+L"    ·    "+wide(step.value("branch","")));
-                set(h,ROUTE_TITLE,L"重放  "+wide(step.value("source","").substr(0,8))+L"    "+wide(step.value("title","")));
-                set(h,MERGE_NOTE,L"基底  "+wide(step.value("onto","").substr(0,8))+L"    ·    "+
+            if(self->external()) {
+                const auto& step=self->step();
+                SetWindowTextW(h,localView.overviewTitle());
+                if(self->hasQueue())fitConflictLabel(h,HEADING,QUEUE_OPEN);
+                if(self->picking())set(h,QUEUE_OPEN,L"拣选队列…");
+                set(h,HEADING,localView.operationProgress()+L"    ·    "+wide(step.value("branch","")));
+                set(h,ROUTE_TITLE,(self->picking()?L"拣选  ":L"重放  ")+wide(step.value("source","").substr(0,8))+L"    "+wide(step.value("title","")));
+                auto target=self->picking()?L"当前  "+wide(step.value("head","").substr(0,8)):L"基底  "+wide(step.value("onto","").substr(0,8));
+                set(h,MERGE_NOTE,target+L"    ·    "+
                     std::to_wstring(count)+L" 个冲突    ·    "+std::to_wstring(desktop.staged)+L" 项已暂存");
                 ShowWindow(GetDlgItem(h,MERGE_ABORT),SW_HIDE);
                 ShowWindow(GetDlgItem(h,TOOL_SHELL),SW_SHOW);
@@ -109,15 +115,15 @@ struct MergeOverview {
         if(msg!=WM_COMMAND || !self)return FALSE;
         int id=LOWORD(w);
         if(id==IDCANCEL){EndDialog(h,id);return TRUE;}
-        if(self->rebasing()) {
-            if(id==QUEUE_OPEN && self->current()) {
-                RebaseQueue::external(self->root,self->version,self->merge.at("rebaseState")).open(h);
+        if(self->external()) {
+            if(id==QUEUE_OPEN && self->hasQueue() && self->current()) {
+                RebaseQueue::external(self->root,self->version,self->step(),self->checkout).open(h);
                 return TRUE;
             }
             if(id==TOOL_SHELL && self->current()){EndDialog(h,TOOL_SHELL);return TRUE;}
             if(id==IDOK && !localView.remaining()) {
-                if(self->current())set(h,INFO,Reader::copyUnicode(h,L"git rebase --continue")?
-                    L"已复制 git rebase --continue。请在仓库终端中核对后执行。":L"无法复制命令，请重试。");
+                if(self->current())set(h,INFO,Reader::copyUnicode(h,self->continueCommand())?
+                    L"已复制 "+self->continueCommand()+L"。请在仓库终端中核对后执行。":L"无法复制命令，请重试。");
                 return TRUE;
             }
         }
@@ -147,7 +153,7 @@ void showMergeOverview(HWND h,int command) {
         DialogBoxParamW(app,MAKEINTRESOURCEW(MERGE_OVERVIEW_DIALOG),h,MergeOverview::proc,(LPARAM)&form);
     if(!form.current() || answer==IDCANCEL)return;
     int row=form.selectedRow;
-    if(answer==TOOL_SHELL && form.rebasing())openWorkspaceTool(h,TOOL_SHELL,form.root);
+    if(answer==TOOL_SHELL && form.external())openWorkspaceTool(h,TOOL_SHELL,form.root);
     else if(answer==MERGE_ABORT)desktop.start(h,std::move(form.abortRequest));
     else if(answer==LOCAL_COMMIT)desktop.resumeMerge(h,false);
     else if(size_t(row)<rows.size()) {

@@ -1,6 +1,7 @@
 #include "merge.hpp"
 #include "worktree_win.hpp"
 #include "rebase_state_win.hpp"
+#include "pick_state_win.hpp"
 #include <sstream>
 #include <array>
 
@@ -131,7 +132,7 @@ Json finish(git_repository* repo,git_commit* tip,git_index* index,git_transactio
 
 Json pendingMerge(git_repository* repo,git_index* index,const Json& version,Json& rows) {
     if(git_repository_state(repo)==GIT_REPOSITORY_STATE_NONE && !git_index_has_conflicts(index))return nullptr;
-    bool rebasing=ExternalRebase::active(repo);
+    bool rebasing=ExternalRebase::active(repo),picking=ExternalPick::active(repo);
     std::set<std::string> paths;
     for(size_t i=0;i<git_index_entrycount(index);++i) {
         auto e=git_index_get_byindex(index,i);
@@ -142,7 +143,7 @@ Json pendingMerge(git_repository* repo,git_index* index,const Json& version,Json
         auto theirs=git_index_get_bypath(index,name.c_str(),3);
         auto base=git_index_get_bypath(index,name.c_str(),1);
         auto detail=!ours && !theirs?"路径冲突":!ours?(rebasing?"新基底已删除":"当前分支已删除"):
-            !theirs?(rebasing?"重放提交已删除":"来源分支已删除"):
+            !theirs?(rebasing?"重放提交已删除":picking?"拣选提交已删除":"来源分支已删除"):
             !base?"双方新增":"双方修改";
         rows.push_back({{"title",name},{"path",name},{"staged",false},{"kind","冲突"},
             {"conflict",true},{"next",nullptr},{"detail",detail}});
@@ -155,6 +156,12 @@ Json pendingMerge(git_repository* repo,git_index* index,const Json& version,Json
             step.read(repo,version);
             state["head"]=step.metadata.at("source");
             state["rebaseState"]=std::move(step.metadata);
+        } else if(picking) {
+            state["externalPick"]=true;
+            ExternalPick pick;
+            pick.read(repo,version);
+            state["head"]=pick.metadata.at("source");
+            state["pickState"]=std::move(pick.metadata);
         } else {
             state["head"]=mergeHead(repo,version);
             state["message"]=mergeMessage(repo);
@@ -168,22 +175,28 @@ Json continueMerge(git_repository* repo,git_index* index,git_commit* tip,const J
     bool apply=op=="resolveMergeFile" || op=="finishMerge" || op=="abortMerge";
     require(q.at("version")==version,"分支或暂存区已变化，请刷新");
     ExternalRebase step;
-    bool rebasing=ExternalRebase::active(repo);
-    if(op=="externalRebaseQueue") {
-        require(rebasing,"外部变基已结束，请刷新");
+    ExternalPick pick;
+    bool rebasing=ExternalRebase::active(repo),picking=ExternalPick::active(repo);
+    bool queue=op=="externalRebaseQueue" || op=="externalPickQueue";
+    // A stopped sequence owns its commits and state files. Even a stale
+    // request must never fall through to ordinary merge completion or abort.
+    require(q.contains("pickState")==picking && q.contains("rebaseState")==rebasing,
+            "外部 Git 操作已变化，请刷新后重新核对");
+    const auto& metadata=picking?pick.metadata:step.metadata;
+    if(rebasing || picking) {
+        require(op=="diff" || op=="mergeFilePreview" || op=="resolveMergeFile" ||
+                op==(picking?"externalPickQueue":"externalRebaseQueue"),
+                picking?"外部拣选须由发起工具继续或中止":"外部变基须由发起工具继续或中止");
         std::vector<RebaseInstruction> steps;
-        step.read(repo,version,&steps);
-        require(q.at("rebaseState")==step.metadata,"变基步骤或队列已变化，请刷新");
-        return rebaseQueuePage(repo,steps,step.metadata.at("position").get<size_t>(),step.metadata.value("source",""),q);
-    }
-    if(rebasing || q.contains("rebaseState")) {
-        require(rebasing && (op=="diff" || op=="mergeFilePreview" || op=="resolveMergeFile"),
-            "外部变基须由发起工具继续或中止");
-        step.read(repo,version);
-        require(q.contains("rebaseState") && step.metadata==q.at("rebaseState"),"变基步骤或队列已变化，请刷新");
-    }
+        if(picking)pick.read(repo,version,queue?&steps:nullptr);
+        else step.read(repo,version,queue?&steps:nullptr);
+        require(q.at(picking?"pickState":"rebaseState")==metadata,
+                picking?"拣选步骤或队列已变化，请刷新":"变基步骤或队列已变化，请刷新");
+        if(queue)return rebaseQueuePage(repo,steps,metadata.at("position").get<size_t>(),metadata.value("source",""),q);
+    } else require(!queue,"外部 Git 操作已结束，请刷新");
     auto verify=[&] {
         if(rebasing)step.verify(repo,version);
+        else if(picking)pick.verify(repo,version);
         else verifyHead(repo,version);
     };
     Handle<git_transaction,git_transaction_free> tx;
@@ -191,15 +204,15 @@ Json continueMerge(git_repository* repo,git_index* index,git_commit* tip,const J
     if(apply) {
         require(q.value("confirmed",false),"请先确认合并操作");
         check(git_transaction_new(tx.out(),repo));
-        auto branch=rebasing?step.branchRef:"refs/heads/"+version.value("branch","");
-        for(const char* ref:{"HEAD",branch.c_str(),rebasing?"REBASE_HEAD":"MERGE_HEAD","ORIG_HEAD"})
+        auto branch=rebasing?step.branchRef:picking?pick.branchRef:"refs/heads/"+version.value("branch","");
+        for(const char* ref:{"HEAD",branch.c_str(),rebasing?"REBASE_HEAD":picking?"CHERRY_PICK_HEAD":"MERGE_HEAD","ORIG_HEAD"})
             check(git_transaction_lock_ref(tx,ref),"其他工具正在修改分支或冲突状态");
         verify();
         lock.acquire(index,version);
         require(lock.copy.ptr!=nullptr,"找不到合并索引");
     }
-    auto head=rebasing?step.metadata.value("source",""):mergeHead(repo,version);
-    require(q.at("mergeHead")==head,rebasing?"重放提交已变化，请刷新":"合并来源已变化，请刷新");
+    auto head=rebasing || picking?metadata.value("source",""):mergeHead(repo,version);
+    require(q.at("mergeHead")==head,rebasing?"重放提交已变化，请刷新":picking?"拣选提交已变化，请刷新":"合并来源已变化，请刷新");
     if(op=="abortMergePreview" || op=="abortMerge") {
         require(q.at("originalMessage")==mergeMessage(repo),"合并说明已变化，请刷新后核对");
         MergeMetadata metadata(repo,head,apply);
@@ -222,6 +235,7 @@ Json continueMerge(git_repository* repo,git_index* index,git_commit* tip,const J
     auto before=disk(path,remaining);
     Json item={{"path",name},{"ours",bool(ours)},{"theirs",bool(theirs)},{"external",true},{"digest",digest(before)}};
     if(rebasing)item["externalRebase"]=true;
+    if(picking)item["externalPick"]=true;
     if(editable(before) && (!ours || !theirs || ours->mode==theirs->mode)) {
         auto& bytes=before.get_binary();
         item["content"]=std::string(bytes.begin(),bytes.end());
@@ -266,7 +280,7 @@ Json continueMerge(git_repository* repo,git_index* index,git_commit* tip,const J
         check(git_index_write(lock.copy),"无法准备冲突解决结果");
         lock.dirty=true;
         verify();
-        if(!rebasing)require(mergeHead(repo,version)==head,"合并来源已变化");
+        if(!rebasing && !picking)require(mergeHead(repo,version)==head,"合并来源已变化");
         lock.publish();
     } catch(...) {
         try {replace(root,name,after,before);}

@@ -169,6 +169,12 @@
 
 [原生用例](../tests/windows_external_rebase.inc)覆盖中间步骤的文本与删除冲突、残缺状态、旧队列、冲突标记、文件内容、剪贴板和终端启动参数。Actions 独立校验队列校验和、索引和原分支未移动，再由 Git 执行后续步骤并核对作者、提交数量、已暂存与未跟踪文件。libgit2 [不支持打开交互式重放队列](https://github.com/libgit2/libgit2/blob/main/src/libgit2/rebase.c#L401)，应用只处理当前冲突，不代替发起工具完成或清理队列。
 
+## 外部拣选
+
+参照 [Desktop 读取单次和批量拣选](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/lib/git/cherry-pick.ts#L216-L365)、[拣选冲突横幅](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/banners/cherry-pick-conflicts-banner.tsx)和 [Git 拣选手册](https://git-scm.com/docs/git-cherry-pick)。[原生核心](../core/pick_state_win.hpp)以 CHERRY_PICK_HEAD 确定来源，批量时核对队列首项和目标分支当前提交。Git 保存的 todo 从冲突项开始，[队列](../windows/rebase_queue.inc)按剩余项显示，不推测整批原有多少条。
+
+[拣选详情](../windows/merge_overview.inc)与变基、合并共用文件列表。[编辑器](../windows/merge.inc)区分当前分支与来源提交，采用整侧前确认覆盖。应用只解决并暂存，继续和中止由发起工具执行。[窗口用例](../tests/windows_external_pick.inc)覆盖批量第二项冲突及单次拣选，Actions 通过 Git 复核继续前后的引用、状态文件、作者和说明。
+
 ## 拖到分支拣选
 
 参照 [Desktop 分支按钮悬停](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/toolbar/branch-dropdown.tsx#L289)和[分支落点](https://github.com/desktop/desktop/blob/c946f77afcd5a98804cf5ec18c713b106da5f3f7/app/src/ui/branches/branches-container.tsx#L466)。[原生面板](../windows/drop_branches.inc)由历史列表保留鼠标捕获，按 DPI 计算分支行与滚动位置。默认留在来源分支，按住 Shift 松开可在完成后切换。普通历史排除当前分支，比较历史允许将对方独有的提交拣选到当前分支。

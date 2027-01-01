@@ -754,7 +754,8 @@ Json run(const std::string& folder,const Json& q,ImageDiff* images,DiffContext* 
     if(op=="stashPreview")return stashPreview(repo,branch,q,images,context);
     if(op=="tagDetails")return tagDetails(repo,q);
 #ifdef _WIN32
-    if(op=="externalRebaseQueue" || op=="abortMergePreview" || op=="abortMerge" || op=="mergeFilePreview" || op=="resolveMergeFile" || op=="finishMerge" ||
+    if(op=="externalRebaseQueue" || op=="externalPickQueue" || op=="abortMergePreview" || op=="abortMerge" ||
+       op=="mergeFilePreview" || op=="resolveMergeFile" || op=="finishMerge" ||
        (op=="diff" && q.value("conflict",false)))return continueMerge(repo,index,tip,version,q);
 #endif
     if(op=="diff") {

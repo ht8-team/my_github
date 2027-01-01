@@ -625,6 +625,7 @@ bool mergeBanner(HWND h,std::wstring_view from,bool current=false) {
 #include "windows_rebase.inc"
 #include "windows_merge_continue.inc"
 #include "windows_external_rebase.inc"
+#include "windows_external_pick.inc"
 #include "windows_worktrees.inc"
 #include "windows_remove_worktree.inc"
 #include "windows_branch_worktree.inc"
@@ -1214,6 +1215,7 @@ int captureWindows(bool night,int rebasePhase=0) {
     if(!dropWindows(h,night,settle))return 346;
     if(!rebaseWindows(h,night,settle))return 349;
     if(!externalRebaseWindows(h,night,settle))return 391;
+    for(bool batch:{false,true})if(!externalPickWindows(h,night,batch,settle))return 510;
     if(!worktreeWindows(h,night,settle))return 415;
     if(!renameTreeWindows(h,night,settle))return 419;
     if(!archiveTreeWindows(h,settle))return 420;

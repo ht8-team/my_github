@@ -21,7 +21,7 @@ struct BranchPullIndex {
         return it!=entries.end() && bound() && desktop.trackingTips.contains("origin/"+ref)?&it->second:nullptr;
     }
     const Badge* current() const {
-        if(entries.empty() || !localMode || localView.detached || localView.externalRebase() || !desktop.version.is_object())return nullptr;
+        if(entries.empty() || !localMode || localView.detached || localView.externalSequence() || !desktop.version.is_object())return nullptr;
         return find(desktop.originBranches.value(desktop.version.value("branch",""),""));
     }
     void invalidate(HWND h) {

@@ -967,9 +967,16 @@ struct LocalView {
     bool merging() const {return localMode && !localLog && mergeState.is_object();}
     bool canContinue() const {return merging() && !mergeState.contains("blocked");}
     bool externalRebase() const {return merging() && mergeState.value("externalRebase",false);}
-    std::wstring rebaseProgress() const {
-        if(!externalRebase() || !canContinue())return L"变基进行中";
-        const auto& step=mergeState.at("rebaseState");
+    bool externalPick() const {return merging() && mergeState.value("externalPick",false);}
+    bool externalSequence() const {return externalPick() || externalRebase();}
+    const char* stepKey() const {return externalPick()?"pickState":"rebaseState";}
+    const Json& externalStep() const {return mergeState.at(stepKey());}
+    const wchar_t* overviewTitle() const {return externalPick()?L"拣选详情":externalRebase()?L"变基详情":L"合并详情";}
+    std::wstring operationProgress() const {
+        if(!canContinue())return externalPick()?L"拣选进行中":L"变基进行中";
+        const auto& step=externalStep();
+        if(externalPick())return step.value("sequence",false)?
+            L"拣选  ·  剩余 "+std::to_wstring(step.value("total",0))+L" 项":L"正在拣选";
         return L"变基  "+std::to_wstring(step.value("position",0))+L" / "+std::to_wstring(step.value("total",0));
     }
     int remaining() const {return merging()?mergeState.value("remaining",0):0;}
@@ -1896,9 +1903,9 @@ INT_PTR CALLBACK mainProc(HWND h,UINT msg,WPARAM w,LPARAM l) {
         if(localMode && ((id>=DIFF_OPTIONS && id<=DIFF_CLOSE) || id==DIFF_CLEAR || id==DIFF_CONTEXT || id==DIFF_SYNTAX || (id>=DIFF_REVIEW && id<=REVIEW_CLOSE))){diffCommand(h,id,HIWORD(w));return TRUE;}
         if(id==IDCANCEL){EndDialog(h,0);return TRUE;}
         if(desktop.busy() && !localMode && (id==QUICK_LOGIN || id==NEW_ACCOUNT || id==IMPORT_ZIP || id==DAV_SYNC || id==ACCOUNT_CENTER))return TRUE;
-        if(localView.externalRebase() && (id==BRANCH_PICK || id==RETURN_BRANCH || id==NEW_BRANCH)) {
+        if(localView.externalSequence() && (id==BRANCH_PICK || id==RETURN_BRANCH || id==NEW_BRANCH)) {
             if(localView.canContinue())showMergeOverview(h,MERGE_OVERVIEW);
-            else set(h,STATUS,wide(localView.mergeState.value("blocked","请在原工具中继续变基")));
+            else set(h,STATUS,wide(localView.mergeState.value("blocked","请在原工具中继续操作")));
             return TRUE;
         }
         if(localMode && localView.detached && id==RETURN_BRANCH) {

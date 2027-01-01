@@ -11,10 +11,14 @@ struct RebaseQueue {
     Json entries=Json::array();
     int page=0,currentPage=0,pages=1;
     bool returning=false;
-    static RebaseQueue external(const std::string& root,const Json& version,const Json& step) {
-        return {root,{{"op","externalRebaseQueue"},{"version",version},{"rebaseState",step}},
+    static RebaseQueue external(const std::string& root,const Json& version,const Json& step,const Json& checkout=nullptr) {
+        bool pick=step.value("sequence",false);
+        Json request={{"op",pick?"externalPickQueue":"externalRebaseQueue"},{"version",version},
+                      {pick?"pickState":"rebaseState",step}};
+        if(checkout.is_object())request["branchCheckout"]=checkout;
+        return {root,std::move(request),
             step.value("position",0),step.value("total",0),wide(step.value("branch","")),
-            wide(step.value("onto","").substr(0,8)),false};
+            wide(step.value(pick?"original":"onto","").substr(0,8)),false};
     }
     static RebaseQueue native(const Json& q,const Json& plan) {
         return {q.at("draftScope").value("root",""),{{"op","rebaseQueue"},{"version",q.at("version")},
@@ -70,7 +74,7 @@ struct RebaseQueue {
         if(task.valid())return;
         send(h,QUEUE_STEPS,LB_RESETCONTENT);entries.clear();
         for(int id:{QUEUE_CURRENT,QUEUE_BACK,QUEUE_NEXT,IDOK})enabled(h,id,false);
-        set(h,INFO,L"正在核对变基进度并读取提交…");
+        set(h,INFO,L"正在核对队列并读取提交…");
         auto request=query;
         if(next>=0)request["page"]=next;
         if(!SetTimer(h,1,35,nullptr)){set(h,INFO,L"无法启动预览，请重新打开队列。");return;}
@@ -146,9 +150,15 @@ struct RebaseQueue {
             styleDialog(h);
             send(h,HEADING,WM_SETFONT,(WPARAM)heading,TRUE);
             send(h,INFO,WM_SETFONT,(WPARAM)compactFont,TRUE);
-            set(h,HEADING,(self->preview?L"变基预览  ·  ":L"正在变基  ·  ")+self->branch);
-            set(h,ROUTE_TITLE,L"步骤 "+std::to_wstring(self->position)+L" / "+std::to_wstring(self->total)+
-                L"    ·    基底  "+self->base);
+            if(self->query.contains("pickState")) {
+                SetWindowTextW(h,L"拣选队列");
+                set(h,HEADING,L"正在拣选  ·  "+self->branch);
+                set(h,ROUTE_TITLE,L"剩余 "+std::to_wstring(self->total)+L" 项（含当前）    ·    批次起点  "+self->base);
+            } else {
+                set(h,HEADING,(self->preview?L"变基预览  ·  ":L"正在变基  ·  ")+self->branch);
+                set(h,ROUTE_TITLE,L"步骤 "+std::to_wstring(self->position)+L" / "+std::to_wstring(self->total)+
+                    L"    ·    基底  "+self->base);
+            }
             if(self->total<=50) {
                 for(int id:{QUEUE_BACK,QUEUE_NEXT})ShowWindow(GetDlgItem(h,id),SW_HIDE);
                 RECT left{};GetWindowRect(GetDlgItem(h,QUEUE_BACK),&left);
